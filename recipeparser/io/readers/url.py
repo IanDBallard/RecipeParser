@@ -12,6 +12,9 @@ its visible text. Jina answers 451 for whole domains it will not read —
 seriouseats.com, 2026-10-02 — and those sites serve the page itself to an
 ordinary GET.
 
+A page that comes back very short (``SHORT_PAGE_CHARS``) is read again after a
+pause, then directly, and the longest reading is kept (Cayenne F-914).
+
 With ``PAGE_FETCH_PROXY`` set, the direct fetch (never Jina's) goes through that
 HTTP proxy: in production the owner's Raspberry Pi, so the page is fetched from
 a home connection rather than the VM's Google Cloud address, which Dotdash
@@ -37,6 +40,7 @@ import logging
 import os
 import re
 import socket
+import time
 from dataclasses import dataclass
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 from urllib.parse import parse_qs, unquote, urljoin, urlparse
@@ -57,8 +61,14 @@ _MAX_REDIRECTS = 5
 # pay-per-crawl (seriouseats.com answered it to the server, 2026-10-02, while
 # serving a browser), 451 is what Jina answers for a domain it will not read.
 _REFUSING_STATUSES = frozenset({401, 402, 403, 451})
-_PASTE_INSTEAD = "Open it in your browser, copy the recipe and paste its text in place of the link."
+PASTE_INSTEAD = "Open it in your browser, copy the recipe and paste its text in place of the link."
 _MAX_HTML_CHARS = 3_000_000
+# A page read shorter than this is doubted: Jina answered 376 characters for a recipe page that
+# gave 7,729 moments later (umamigirl.com, 2026-11-29; Cayenne F-914). A real recipe this short
+# costs one more read, and its text stands.
+SHORT_PAGE_CHARS = 600
+SHORT_PAGE_PAUSE = 3.0  # seconds before the second read
+_SHORT_PAGE_LOG_CHARS = 400
 
 PAGE_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
@@ -78,6 +88,11 @@ PAGE_HEADERS = _PAGE_HEADERS
 # 402 (pay-per-crawl) to every request (2026-11-15). Unset or blank: no proxy.
 PAGE_FETCH_PROXY_ENV = "PAGE_FETCH_PROXY"
 _PROXY_CONNECT_TIMEOUT = 10  # seconds: an unreachable proxy is given up on quickly, then skipped
+
+
+def is_short_page(text: str) -> bool:
+    """True when a page's text is too short to be trusted as the whole page (Cayenne F-914)."""
+    return len(text.strip()) < SHORT_PAGE_CHARS
 
 
 def page_fetch_proxy() -> Optional[str]:
@@ -545,6 +560,8 @@ class UrlReader(RecipeReader):
 
         try:
             text = self._read_via_jina(source)
+            if is_short_page(text):
+                text = self._read_short_page_again(source, text)
         except UrlFetchError as jina_error:
             # Best effort: whatever goes wrong in the fallback — a refusal, or a bug in
             # parsing some site's HTML — the job reports a sentence, never a traceback's.
@@ -602,10 +619,35 @@ class UrlReader(RecipeReader):
             # The site's bot protection challenged Jina: a refusal of automated readers, so the
             # job names the site and what to do, as the direct fetch's refusal does (F-480).
             raise SiteRefusedError(
-                f"is blocked by the site's bot-protection challenge page. {_PASTE_INSTEAD}", host=host_of(source)
+                f"is blocked by the site's bot-protection challenge page. {PASTE_INSTEAD}", host=host_of(source)
             )
         log.info("UrlReader: received %d chars for %s", len(text), source)
         return text
+
+    def _read_short_page_again(self, source: str, first: str) -> str:
+        """The longest of ``first``, a second Jina read and the direct fetch, stopping at a full page.
+
+        Nothing here fails the job: ``first`` is text Jina did return, so whatever goes wrong
+        leaves it standing, and the job decides what a short page with no recipe means.
+        """
+        from recipeparser.exceptions import UrlFetchError
+
+        log.warning(
+            "UrlReader: only %d chars for %s, reading it again. They start: %.*r",
+            len(first), source, _SHORT_PAGE_LOG_CHARS, first,
+        )
+        time.sleep(SHORT_PAGE_PAUSE)
+        best = first
+        for read in (self._read_via_jina, self._read_directly):
+            try:
+                best = max(best, read(source), key=len)
+            except UrlFetchError as exc:
+                log.warning("UrlReader: reading %s again failed: %s", source, exc)
+            except Exception as exc:  # fail-loud.bare-except-ok: the first reading stands; logged  # noqa: BLE001
+                log.warning("UrlReader: reading %s again failed: %r", source, exc)
+            if not is_short_page(best):
+                break
+        return best
 
     def _read_directly(self, source: str) -> str:
         """The page fetched with a browser user-agent, read from its Recipe JSON-LD or visible text."""
@@ -680,11 +722,11 @@ def _fetch_page_html(source: str, proxy: Optional[str], timeout_s: float) -> str
 
     if is_cloudflare_challenge(response.headers):
         raise SiteRefusedError(
-            f"is blocked by the site's bot-protection challenge page. {_PASTE_INSTEAD}", host=host_of(url)
+            f"is blocked by the site's bot-protection challenge page. {PASTE_INSTEAD}", host=host_of(url)
         )
     if response.status_code in _REFUSING_STATUSES:
         raise SiteRefusedError(
-            f"refuses automated readers (HTTP {response.status_code}). {_PASTE_INSTEAD}", host=host_of(url)
+            f"refuses automated readers (HTTP {response.status_code}). {PASTE_INSTEAD}", host=host_of(url)
         )
     if not 200 <= response.status_code < 300:
         raise UrlFetchError(f"could not be fetched (HTTP {response.status_code}).")
@@ -694,6 +736,6 @@ def _fetch_page_html(source: str, proxy: Optional[str], timeout_s: float) -> str
     html = response.text[:_MAX_HTML_CHARS]
     if looks_like_html_challenge(html):
         raise SiteRefusedError(
-            f"is blocked by the site's bot-protection challenge page. {_PASTE_INSTEAD}", host=host_of(url)
+            f"is blocked by the site's bot-protection challenge page. {PASTE_INSTEAD}", host=host_of(url)
         )
     return str(html)

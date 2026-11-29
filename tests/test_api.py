@@ -189,7 +189,7 @@ class TestPostJobs:
         from unittest.mock import AsyncMock
 
         mock_http_resp = MagicMock()
-        mock_http_resp.text = "# Pasta\nog:image: https://example.com/img.jpg\nBoil water."
+        mock_http_resp.text = "# Pasta\nog:image: https://example.com/img.jpg\n" + "Boil water.\n" * 60
         mock_http_resp.raise_for_status = MagicMock()
 
         # The job is drained inside the patches: the reader's GET runs in a worker thread, which a
