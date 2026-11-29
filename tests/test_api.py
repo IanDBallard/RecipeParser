@@ -189,7 +189,7 @@ class TestPostJobs:
         from unittest.mock import AsyncMock
 
         mock_http_resp = MagicMock()
-        mock_http_resp.text = "# Pasta\nog:image: https://example.com/img.jpg\nBoil water."
+        mock_http_resp.text = "# Pasta\nog:image: https://example.com/img.jpg\n" + "Boil water.\n" * 60
         mock_http_resp.raise_for_status = MagicMock()
 
         # The job is drained inside the patches: the reader's GET runs in a worker thread, which a
@@ -287,7 +287,7 @@ class TestPostJobs:
         )
 
         class _Resp:
-            text = markdown
+            text = markdown + "\nStir well." * 60
 
             def raise_for_status(self) -> None:
                 return None
@@ -339,7 +339,7 @@ class TestPostJobs:
         )
 
         class _Resp:
-            text = markdown
+            text = markdown + "\nStir well." * 60
 
             def raise_for_status(self) -> None:
                 return None
@@ -379,7 +379,7 @@ class TestPostJobs:
         markdown = "Title: Noodles\n\n![Dish](https://cdn.site.test/uploads/dish.jpg)\n\n1 cup noodles"
 
         class _Resp:
-            text = markdown
+            text = markdown + "\nStir well." * 60
 
             def raise_for_status(self) -> None:
                 return None

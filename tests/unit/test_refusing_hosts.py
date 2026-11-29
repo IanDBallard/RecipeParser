@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
-from typing import Any, List, Tuple
+from typing import Any, List, Optional, Tuple
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 import recipeparser.adapters.api as api
 from recipeparser.adapters import refusing_hosts
 from recipeparser.core.fsm import PipelineController
+from recipeparser.core.models import Chunk, InputType
 from recipeparser.exceptions import SiteRefusedError
 
 NOW = datetime(2026, 11, 14, tzinfo=timezone.utc)
@@ -106,17 +107,28 @@ def test_record_refusal_swallows_errors():
     refusing_hosts.clear_refusal(sb, "nytimes.com")
 
 
-def _run(monkeypatch, read, url_host) -> List[Tuple[str, bool]]:
+def _run(
+    monkeypatch, read, url_host, recipes: int = 1, payloads: Optional[List[dict]] = None,
+) -> List[Tuple[str, bool]]:
     notes: List[Tuple[str, bool]] = []
+    kept: List[dict] = payloads if payloads is not None else []
     monkeypatch.setattr(api, "_note_refusal", lambda host, refused: notes.append((host, refused)))
-    monkeypatch.setattr(api, "_finalize_ingestion_job", lambda jid, payload: None)
+    monkeypatch.setattr(api, "_finalize_ingestion_job", lambda jid, payload: kept.append(payload))
     monkeypatch.setattr(api, "_update_total_chunks", lambda *a, **k: None)
     monkeypatch.setattr(api, "_make_progress_writer", lambda jid: (lambda pct: None))
     monkeypatch.setattr(api, "_create_restore_categories", lambda *a, **k: {})
     monkeypatch.setattr(api._ai_gate, "allowance", lambda uid: None)
     monkeypatch.setattr(api.usage, "attributed", lambda *a, **k: nullcontext())
-    with patch.object(api, "RecipePipeline"), patch.object(api, "SupabaseCategorySource") as cat, \
+    monkeypatch.setattr(api._ai_gate, "consume_recipe", lambda uid: True)
+    monkeypatch.setattr(api, "write_recipe_to_supabase", lambda *a, **k: "rid")
+
+    def _pipeline_run(chunks, on_result, **_kwargs):
+        for _ in range(recipes):
+            on_result(MagicMock(title="Soup", source_key=None))
+
+    with patch.object(api, "RecipePipeline") as pipeline, patch.object(api, "SupabaseCategorySource") as cat, \
             patch.object(api, "SupabaseImageStore"):
+        pipeline.return_value.run.side_effect = _pipeline_run
         cat.return_value.load_category_ids.return_value = {}
         asyncio.run(api._run_ingestion_job("j", "u", PipelineController(), read, None, "Job", url_host=url_host))
     return notes
@@ -134,6 +146,50 @@ def test_refusal_cleared_on_url_success(monkeypatch):
         return MagicMock(), []
 
     assert _run(monkeypatch, read, "food52.com") == [("food52.com", False)]
+
+
+def _chunk(text: str) -> Chunk:
+    return Chunk(text=text, input_type=InputType.URL, source_url="https://food52.com/x")
+
+
+def test_a_url_job_that_found_nothing_does_not_clear(monkeypatch):
+    """Cayenne F-914: a page with no recipe in it says nothing about the host serving us."""
+    async def read():
+        return MagicMock(), [_chunk("A page about kitchens. " * 60)]
+
+    payloads: List[dict] = []
+    assert _run(monkeypatch, read, "food52.com", recipes=0, payloads=payloads) == []
+    assert payloads[-1]["status"] == "done"
+
+
+def test_a_url_job_whose_page_came_back_short_is_an_error(monkeypatch):
+    """Cayenne F-914: umamigirl.com's 376 characters were reported as a page with no recipe."""
+    async def read():
+        return MagicMock(), [_chunk("One moment, please.")]
+
+    payloads: List[dict] = []
+    assert _run(monkeypatch, read, "food52.com", recipes=0, payloads=payloads) == []
+    assert payloads[-1]["status"] == "error"
+    assert "came back almost empty" in payloads[-1]["error_message"]
+    assert "paste its text" in payloads[-1]["error_message"]
+
+
+def test_a_short_page_that_gave_a_recipe_is_not_an_error(monkeypatch):
+    async def read():
+        return MagicMock(), [_chunk("Toast: bread, butter. Toast it.")]
+
+    payloads: List[dict] = []
+    assert _run(monkeypatch, read, "food52.com", recipes=1, payloads=payloads) == [("food52.com", False)]
+    assert payloads[-1]["status"] == "done"
+
+
+def test_a_short_pasted_text_without_a_recipe_is_not_an_error(monkeypatch):
+    async def read():
+        return MagicMock(), [_chunk("hello")]
+
+    payloads: List[dict] = []
+    assert _run(monkeypatch, read, None, recipes=0, payloads=payloads) == []
+    assert payloads[-1]["status"] == "done"
 
 
 def test_text_job_with_source_url_does_not_clear(monkeypatch):

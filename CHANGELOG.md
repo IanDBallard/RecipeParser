@@ -12,6 +12,14 @@ Two rules for what the shopping list loses between a recipe and the shop (Cayenn
 ### 🐛 Fixed
 - REFINE puts back the count a line writes before a bracketed size when the model left the amount out: "1 (6- to 8-pound) boneless … city ham" is 1, at 8 pounds, not a line with no amount (F-910).
 - The shopping classifier refuses an aisle key ("other") as a food: it asks once more, then uses the ingredient's own name, so the add never fails for it. A remembered aisle key is no longer offered as a known food (F-911).
+## [9.52.2] — 2026-11-29
+
+A page read too short is read again, and is never reported as a page without a recipe (Cayenne F-914).
+
+### 🐛 Fixed
+- `UrlReader` doubts a page under 600 characters: it pauses, reads it through Jina once more, then directly, and keeps the longest reading. The start of the short page is logged. On 2026-11-29 umamigirl.com answered 376 characters for a page that gave 7,729 moments later.
+- A URL job whose page stayed that short and gave no recipe ends in error, saying the page came back almost empty and to paste its text, where it ended `done` with no recipe and no reason.
+- A URL job that wrote no recipe no longer clears its host from `refusing_hosts`.
 
 ## [9.52.1] — 2026-11-28
 
