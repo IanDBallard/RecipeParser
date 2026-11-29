@@ -525,6 +525,43 @@ class TestABracketedSizeAfterTheFood:
         assert fill_bracketed_size(_line("i", "3 ripe Bosc pears (about 1 pound)", 3.0, None, "pears")) is False
 
 
+class TestADroppedCount:
+    """Cayenne F-910: "1 (6- to 8-pound) … city ham" came back with no amount, and Shopping read "as needed"."""
+
+    @pytest.mark.parametrize("line,amount,size,unit", [
+        ("1 (6- to 8-pound) boneless, unsliced city ham (brined and cooked)", 1.0, 8.0, "pound"),
+        ("2 (14-ounce) cans chickpeas", 2.0, 14.0, "ounce"),
+        ("1 1/2 (400g) tins tomatoes", 1.5, 400.0, "g"),
+    ])
+    def test_a_count_before_its_bracketed_size_is_put_back(self, line, amount, size, unit):
+        ing = _line("ing_01", line, None, None, "thing")
+        result, _ = _refine(_refinement(ing), raw=_raw(line))
+        got = result.structured_ingredients[0]
+        assert (got.amount, got.unit) == (amount, None)
+        assert (got.converted_amount, got.converted_unit, got.is_ai_converted) == (size, unit, False)
+
+    @pytest.mark.parametrize("line", [
+        "Salt to taste",
+        "Ham (6 to 8 pounds), to serve",
+        "1 (2-inch) piece ginger",
+        "1 (about) handful parsley",
+    ])
+    def test_a_line_without_a_count_and_a_weighed_or_poured_size_is_left(self, line):
+        ing = _line("ing_01", line, None, None, "thing")
+        result, _ = _refine(_refinement(ing), raw=_raw(line))
+        got = result.structured_ingredients[0]
+        assert got.amount is None and got.converted_amount is None
+
+    def test_an_amount_the_model_gave_is_kept(self):
+        line = "1 (6- to 8-pound) ham"
+        ing = _line("ing_01", line, 8.0, "pounds", "ham")
+        result, _ = _refine(_refinement(ing), raw=_raw(line))
+        assert (result.structured_ingredients[0].amount, result.structured_ingredients[0].unit) == (8.0, "pounds")
+
+    def test_the_backfills_rule_still_leaves_a_line_without_an_amount(self):
+        assert fill_bracketed_size(_line("i", "1 (6- to 8-pound) ham", None, None, "ham")) is False
+
+
 class TestAnExtraAmount:
     """Fix Roadmap F-685: "60g coconut cream, plus 100g extra for the coriander cream" was stored as 60 g."""
 

@@ -462,6 +462,25 @@ def _size_value(token: str) -> float:
     return total
 
 
+def _restore_dropped_counts(refinement: CayenneRefinement) -> None:
+    """
+    Cayenne F-910, in place. "1 (6- to 8-pound) boneless … city ham" came back from the model with no
+    amount and no unit, so the line had no count and no weight and Shopping read "Ham · as needed".
+    The count the line itself writes before a size in brackets is put back; _fill_bracketed_sizes then
+    reads the size. Only here, not in fill_bracketed_size: the F-888 backfill's lines were counted and
+    agreed by that rule.
+    """
+    for ing in refinement.structured_ingredients:
+        if ing.kind == "heading" or ing.amount is not None or ing.unit is not None:
+            continue
+        line = ing.fallback_string or ""
+        m = _BRACKETED_SIZE_RE.match(line)
+        if not m or _kind(m.group(2)) is None:
+            continue
+        ing.amount = _size_value(_LEADING_COUNT_RE.match(line).group(1))
+        log.warning("refine(): %s's amount was missing; %s restored from its line.", ing.id, ing.amount)
+
+
 def _fill_bracketed_sizes(refinement: CayenneRefinement) -> None:
     """
     F-686, in place. A count with its size in brackets ("1 (4- to 5-pound) brisket") keeps the size
@@ -736,6 +755,7 @@ def refine(
     for line in yield_warnings:
         log.warning("refine(): '%s': %s", result.title, line)
     _repair_token_ids(result)
+    _restore_dropped_counts(result)
     _sum_extra_amounts(result)
     _validate_fat_tokens(result)
     _check_mentions(result)

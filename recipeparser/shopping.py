@@ -139,6 +139,18 @@ INGREDIENTS:
 """
 
 
+def _is_aisle_key(food: str) -> bool:
+    return food.strip().lower() in AISLES
+
+
+def _aisle_key_answers(
+    items: Sequence[ClassifiedItem], ingredients: Sequence[ClassifyIngredient]
+) -> List[ClassifiedItem]:
+    """The items whose food is an aisle key ("other") and not what the ingredient is called (Cayenne F-911)."""
+    names = {i.key: i.name.strip().lower() for i in ingredients}
+    return [i for i in items if _is_aisle_key(i.food) and names.get(i.key) != i.food.strip().lower()]
+
+
 def build_classify_prompt(
     ingredients: Sequence[ClassifyIngredient], known_foods: Sequence[str]
 ) -> str:
@@ -147,7 +159,8 @@ def build_classify_prompt(
     seen: dict[str, None] = {}
     for food in known_foods:
         cleaned = food.strip()
-        if cleaned:
+        # A household that was answered "other" before F-911 remembers it as a food.
+        if cleaned and not _is_aisle_key(cleaned):
             seen.setdefault(cleaned, None)
     return _PROMPT_HEAD.format(
         aisles=", ".join(AISLES),
@@ -228,6 +241,15 @@ def classify_ingredients(
         try:
             items = _once(client, prompt)
             _check(items, ingredients)
+            unnamed = _aisle_key_answers(items, ingredients)
+            if unnamed and attempt == 1:
+                raise ValueError(f"an aisle answered as the food for key {unnamed[0].key}")
+            # Asked twice: the ingredient's own name is a better line than "other", and no reason to
+            # fail the whole add.
+            names = {i.key: i.name.strip().lower() for i in ingredients}
+            for item in unnamed:
+                log.warning("Classify answered %r as the food for %s; its name is used.", item.food, item.key)
+                item.food = names[item.key] or item.food
             return items
         except ValueError as exc:
             last = str(exc)

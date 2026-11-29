@@ -128,6 +128,36 @@ class TestChecks:
         assert len(client.calls) == 2
         assert reason_word in str(err.value).lower()
 
+    @pytest.mark.parametrize("food", ["other", "Other", " spices ", "dry_goods"])
+    def test_an_aisle_key_answered_as_the_food_is_asked_again(self, food):
+        """Cayenne F-911: mayonnaise and star anise came back as the food "other"."""
+        client = ScriptedClient([reply([item("r1:i1"), item("r1:i2", food=food, aisle="spices")]), GOOD])
+        assert [i.food for i in classify_ingredients(client, ING, [])] == ["flour", "salt"]
+        assert len(client.calls) == 2
+
+    def test_an_aisle_key_twice_takes_the_ingredients_own_name(self):
+        """The add never fails for it, and "other" never reaches the list."""
+        bad = reply([item("r1:i1"), item("r1:i2", food="other", aisle="other")])
+        client = ScriptedClient([bad, bad])
+        assert [i.food for i in classify_ingredients(client, ING, [])] == ["flour", "salt"]
+        assert len(client.calls) == 2
+
+    def test_an_aisle_key_beside_a_worse_fault_still_fails(self):
+        bad = reply([item("r1:i1", food="other")])
+        with pytest.raises(ClassifyCheckError):
+            classify_ingredients(ScriptedClient([bad, bad]), ING, [])
+
+    def test_an_ingredient_named_like_an_aisle_keeps_its_name(self):
+        ing = [ClassifyIngredient(key="k", text="mixed spices", name="Spices")]
+        client = ScriptedClient([reply([item("k", food="spices", aisle="spices")])])
+        assert classify_ingredients(client, ing, [])[0].food == "spices"
+        assert len(client.calls) == 1
+
+    def test_a_remembered_aisle_key_is_not_offered_as_a_known_food(self):
+        prompt = build_classify_prompt(ING, ["flour", "other", " Other "])
+        body = prompt[prompt.index("KNOWN FOODS:"):prompt.index("INGREDIENTS:")]
+        assert '"flour"' in body and "ther" not in body
+
     def test_check_accepts_null_or_positive_grams(self):
         good = reply([item("r1:i1", grams=None), item("r1:i2", grams=12.0)])
         client = ScriptedClient([good])
