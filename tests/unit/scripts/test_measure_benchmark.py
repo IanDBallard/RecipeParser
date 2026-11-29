@@ -9,6 +9,7 @@ from typing import Any, Callable, Dict, List
 
 import pytest
 
+from recipeparser import gemini
 from recipeparser.exceptions import DailyQuotaExhaustedError
 from scripts import measure_benchmark
 from scripts.measure_benchmark import Case, Score, answers, batches, cases, passes, run, score, spread
@@ -200,6 +201,7 @@ def test_a_run_that_stops_writes_what_it_has_as_partial(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
 ) -> None:
     monkeypatch.setattr(measure_benchmark, "STORED_BATCH", 3)
+    monkeypatch.setattr(gemini, "BACKOFF_BASE_SECS", 0)
     sent: List[str] = []
 
     def reply(prompt: str) -> str:

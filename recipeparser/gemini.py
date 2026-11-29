@@ -6,6 +6,7 @@ rate-limit back-off, and transient-server-error retry. ``get_embeddings`` and
 an embedding has no parse step worth retrying, and the connectivity probe is
 meant to return a fast verdict rather than retry a dead key five times.
 """
+import hashlib
 import json
 import logging
 import re
@@ -1270,6 +1271,12 @@ def build_measures_prompt(lines: Sequence[str], *, per_100_ml: bool = False) -> 
     )
 
 
+def _measures_schema(*, per_100_ml: bool = False) -> dict:
+    schema = _schema_for_gemini(MeasureAnswers)
+    schema["$defs"]["MeasureAnswer"] = _ask_per(schema["$defs"]["MeasureAnswer"], per_100_ml)
+    return schema
+
+
 def ask_measures(
     lines: Sequence[str],
     client: Any,
@@ -1287,13 +1294,14 @@ def ask_measures(
         Whatever ``_call_with_retry`` raises. ValueError: the reply is empty, is not JSON, or holds
         no list of answers.
     """
-    schema = _schema_for_gemini(MeasureAnswers)
-    schema["$defs"]["MeasureAnswer"] = _ask_per(schema["$defs"]["MeasureAnswer"], per_100_ml)
     response: Any = _call_with_retry(
         client,
         model=GEMINI_MODEL,
         contents=build_measures_prompt(lines, per_100_ml=per_100_ml),
-        config={"response_mime_type": "application/json", "response_json_schema": schema},
+        config={
+            "response_mime_type": "application/json",
+            "response_json_schema": _measures_schema(per_100_ml=per_100_ml),
+        },
         what="Measures",
         limiter=limiter,
     )
@@ -1485,6 +1493,22 @@ def refine_measures_schema(*, per_100_ml: bool = False) -> dict:
             line["properties"][name] = field
             line["required"].append(name)
     return json_schema
+
+
+def measure_hash() -> str:
+    """What the model is sent about measures: the rules, and the fact fields of both asks' schemas, in
+    order. config/architecture/measure_benchmark.json holds the hash its scores are of."""
+
+    def facts(line: dict) -> list:
+        fields = MeasureAnswer.model_fields.keys() - {"index"}
+        return [[name, field, name in line["required"]] for name, field in line["properties"].items() if name in fields]
+
+    sent = [
+        _MEASURE_RULES,
+        facts(refine_measures_schema()["$defs"]["StructuredIngredient"]),
+        facts(_measures_schema()["$defs"]["MeasureAnswer"]),
+    ]
+    return hashlib.sha256(json.dumps(sent, ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
 def refine_recipe_for_cayenne(

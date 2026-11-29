@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 from types import SimpleNamespace
-from typing import Any, Dict, List
+from typing import Any, Callable, Dict, List
 
 import pytest
 
@@ -147,3 +148,68 @@ def test_grams_per_100_ml_come_back_as_grams_per_millilitre() -> None:
 def test_a_reply_with_no_answers_raises(text: str) -> None:
     with pytest.raises(ValueError):
         gemini.ask_measures(["1 cup flour"], _Client(text))
+
+
+# ---------------------------------------------------------------------------
+# The record: a change to what the model is sent needs a recorded score
+# ---------------------------------------------------------------------------
+
+RECORD = Path(__file__).resolve().parents[2] / "config" / "architecture" / "measure_benchmark.json"
+
+
+def test_the_record_is_of_the_rules_as_they_are() -> None:
+    record = json.loads(RECORD.read_text(encoding="utf-8"))
+    assert gemini.measure_hash() == record["hash"], (
+        "The measure rules or a fact field changed: run scripts/measure_benchmark.py and record its scores."
+    )
+    assert record["status"] in ("candidate", "passed")
+    assert (record["status"] == "passed") == ("scores" in record)
+
+
+def test_the_hash_changes_with_the_rules(monkeypatch: pytest.MonkeyPatch) -> None:
+    before = gemini.measure_hash()
+    monkeypatch.setattr(gemini, "_MEASURE_RULES", gemini._MEASURE_RULES + " ")
+    assert gemini.measure_hash() != before
+
+
+def _renamed(line: Dict[str, Any]) -> None:
+    line["properties"] = {("weight" if k == "g_each" else k): v for k, v in line["properties"].items()}
+
+
+def _reordered(line: Dict[str, Any]) -> None:
+    line["properties"]["measure_food"] = line["properties"].pop("measure_food")
+
+
+def _redescribed(line: Dict[str, Any]) -> None:
+    line["properties"]["g_per_ml"]["description"] += " Guess."
+
+
+@pytest.mark.parametrize("change", [_renamed, _reordered, _redescribed])
+@pytest.mark.parametrize("name", ["StructuredIngredient", "MeasureAnswer"])
+def test_the_hash_changes_with_a_fact_field_in_either_schema(
+    monkeypatch: pytest.MonkeyPatch, name: str, change: Callable[[Dict[str, Any]], None]
+) -> None:
+    before = gemini.measure_hash()
+    builder = "refine_measures_schema" if name == "StructuredIngredient" else "_measures_schema"
+    real = getattr(gemini, builder)
+
+    def changed(**kwargs: Any) -> Dict[str, Any]:
+        schema = json.loads(json.dumps(real(**kwargs)))
+        change(schema["$defs"][name])
+        return schema
+
+    monkeypatch.setattr(gemini, builder, changed)
+    assert gemini.measure_hash() != before
+
+
+def test_the_hash_ignores_refines_other_fields(monkeypatch: pytest.MonkeyPatch) -> None:
+    before = gemini.measure_hash()
+    real = gemini.refine_measures_schema
+
+    def changed(**kwargs: Any) -> Dict[str, Any]:
+        schema = real(**kwargs)
+        schema["$defs"]["StructuredIngredient"]["properties"]["name"]["description"] = "Other."
+        return schema
+
+    monkeypatch.setattr(gemini, "refine_measures_schema", changed)
+    assert gemini.measure_hash() == before
