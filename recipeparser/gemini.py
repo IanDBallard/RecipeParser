@@ -42,6 +42,7 @@ from recipeparser.exceptions import (
     DailyQuotaExhaustedError,
     ExtractionParseError,
     JobCancelledError,
+    ModelCallError,
     UnsupportedGenerationParameterError,
 )
 from recipeparser.models import (
@@ -306,6 +307,17 @@ def _call_with_retry(
         return response
 
     return _with_backoff(_once, limiter=limiter, max_retries=max_retries)
+
+
+def call_once(client, model: str, contents: str, config: dict, *, what: str) -> object:
+    """One ``generate_content`` call with no retry, whose failure the caller has an answer for.
+
+    Raises ``ModelCallError`` for an API or transport error; a cancel or a spent daily quota passes through.
+    """
+    try:
+        return _call_with_retry(client, model=model, contents=contents, config=config, what=what, max_retries=0)
+    except (genai_errors.APIError, httpx.HTTPError) as exc:
+        raise ModelCallError(type(exc).__name__) from exc
 
 
 # A 429 is the daily quota (not the per-minute one) when its QuotaFailure names a per-day

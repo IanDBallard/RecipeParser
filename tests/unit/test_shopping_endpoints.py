@@ -129,7 +129,7 @@ def test_a_good_call_answers_the_items(client, monkeypatch):
 
 def test_classify_passes_made_through(client, monkeypatch):
     made = json.dumps({"items": [
-        {"key": "r1:i1", "food": "turkey", "aisle": "meat_fish", "pantry": False,
+        {"key": "r1:i1", "food": "flour", "aisle": "dry_goods", "pantry": False,
          "count": None, "count_unit": None, "made": True},
         {"key": "r1:i2", "food": "crème fraîche", "aisle": "dairy_eggs", "pantry": False,
          "count": None, "count_unit": None, "made": False},

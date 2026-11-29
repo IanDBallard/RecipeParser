@@ -104,6 +104,9 @@ PICTURE_TIMEOUT_SECS: int = 60
 # A cook is waiting at Generate: one bounded call, not a long think. Applied as
 # the HTTP timeout of the classify call (shopping design, Part 3 §2).
 CLASSIFY_TIMEOUT_SECS: int = 60
+# The second, small call about the doubtful lines of the first (Cayenne F-911): the cook is still
+# waiting, and when it is slow the lines keep their own words instead.
+CLASSIFY_REASK_TIMEOUT_SECS: int = 20
 
 # The model behind POST /shopping/aisles (Cayenne "typed items get a section"): the
 # Gemini Decisions API, launched 2026-11-11, which answers closed-set questions with

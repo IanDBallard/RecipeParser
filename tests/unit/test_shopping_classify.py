@@ -6,12 +6,14 @@ test_classify_golden.py); here every reply is scripted.
 from __future__ import annotations
 
 import json
-from typing import List, Optional
+from typing import List, Optional, Sequence
 
+import httpx
 import pytest
-
+from google.genai import errors as genai_errors
 from pydantic import ValidationError
 
+from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
 from recipeparser.shopping import (
     AISLES,
     ClassifiedItem,
@@ -39,9 +41,9 @@ def reply(items: List[dict]) -> str:
 
 
 class ScriptedClient:
-    """client.models.generate_content answering from a list of texts, in order."""
+    """client.models.generate_content answering from a list of texts (or raising an error in it), in order."""
 
-    def __init__(self, texts: List[str]) -> None:
+    def __init__(self, texts: Sequence[str | BaseException]) -> None:
         self._texts = list(texts)
         self.calls: List[dict] = []
 
@@ -51,8 +53,12 @@ class ScriptedClient:
             def generate_content(self, *, model, contents, config):
                 outer.calls.append({"model": model, "contents": contents, "config": config})
 
+                answer = outer._texts.pop(0)
+                if isinstance(answer, BaseException):
+                    raise answer
+
                 class _R:
-                    text = outer._texts.pop(0)
+                    text = answer
 
                 return _R()
 
@@ -128,25 +134,6 @@ class TestChecks:
         assert len(client.calls) == 2
         assert reason_word in str(err.value).lower()
 
-    @pytest.mark.parametrize("food", ["other", "Other", " spices ", "dry_goods"])
-    def test_an_aisle_key_answered_as_the_food_is_asked_again(self, food):
-        """Cayenne F-911: mayonnaise and star anise came back as the food "other"."""
-        client = ScriptedClient([reply([item("r1:i1"), item("r1:i2", food=food, aisle="spices")]), GOOD])
-        assert [i.food for i in classify_ingredients(client, ING, [])] == ["flour", "salt"]
-        assert len(client.calls) == 2
-
-    def test_an_aisle_key_twice_takes_the_ingredients_own_name(self):
-        """The add never fails for it, and "other" never reaches the list."""
-        bad = reply([item("r1:i1"), item("r1:i2", food="other", aisle="other")])
-        client = ScriptedClient([bad, bad])
-        assert [i.food for i in classify_ingredients(client, ING, [])] == ["flour", "salt"]
-        assert len(client.calls) == 2
-
-    def test_an_aisle_key_beside_a_worse_fault_still_fails(self):
-        bad = reply([item("r1:i1", food="other")])
-        with pytest.raises(ClassifyCheckError):
-            classify_ingredients(ScriptedClient([bad, bad]), ING, [])
-
     def test_an_ingredient_named_like_an_aisle_keeps_its_name(self):
         ing = [ClassifyIngredient(key="k", text="mixed spices", name="Spices")]
         client = ScriptedClient([reply([item("k", food="spices", aisle="spices")])])
@@ -159,7 +146,7 @@ class TestChecks:
         assert '"flour"' in body and "ther" not in body
 
     def test_check_accepts_null_or_positive_grams(self):
-        good = reply([item("r1:i1", grams=None), item("r1:i2", grams=12.0)])
+        good = reply([item("r1:i1", grams=None), item("r1:i2", food="salt", grams=12.0)])
         client = ScriptedClient([good])
         items = classify_ingredients(client, ING, [])
         assert [i.grams for i in items] == [None, 12.0]
@@ -187,6 +174,113 @@ class TestChecks:
                                              pantry=False)])])
         assert "crème fraîche" in build_classify_prompt(ing, [])
         assert classify_ingredients(client, ing, [])[0].food == "crème fraîche"
+
+
+CLOVES = [
+    ClassifyIngredient(key="c", text="20 to 30 cloves", name="cloves", amount=20.0),
+    ClassifyIngredient(key="f", text="2 cups plain flour", name="plain flour", amount=2.0, unit="cup"),
+]
+WRONG = item("c", food="allspice", aisle="spices", pantry=True, count=20.0, count_unit="allspice", grams=9.0, made=True)
+FLOUR = item("f")
+
+
+class TestCheckAndReAsk:
+    """Cayenne F-911: a food that shares no word with its line is asked about again before it is believed."""
+
+    def test_nothing_doubtful_makes_one_call(self):
+        client = ScriptedClient([reply([item("c", food="clove", aisle="spices"), FLOUR])])
+        assert [i.food for i in classify_ingredients(client, CLOVES, [])] == ["clove", "flour"]
+        assert len(client.calls) == 1
+
+    def test_only_the_doubtful_lines_are_asked_again(self):
+        client = ScriptedClient([reply([WRONG, FLOUR]), reply([item("c", food="clove", aisle="spices")])])
+        items = classify_ingredients(client, CLOVES, ["allspice", "red onion"])
+        assert [(i.key, i.food) for i in items] == [("c", "clove"), ("f", "flour")]
+        assert len(client.calls) == 2
+        asked = client.calls[1]["contents"]
+        known, ingredients = asked[asked.index("KNOWN FOODS:"):].split("INGREDIENTS:")
+        assert "20 to 30 cloves" in ingredients and "plain flour" not in ingredients
+        assert "red onion" in known and "allspice" in known
+
+    def test_the_re_ask_has_its_own_shorter_timeout(self):
+        client = ScriptedClient([reply([WRONG, FLOUR]), reply([item("c", food="clove", aisle="spices")])])
+        classify_ingredients(client, CLOVES, [])
+        assert [c["config"]["http_options"]["timeout"] for c in client.calls] == [60_000, 20_000]
+
+    def test_the_second_answer_stands_whole_when_it_shares_a_word(self):
+        second = item("c", food="clove", aisle="produce", pantry=False, count=3.0, count_unit="jar", grams=7.0)
+        client = ScriptedClient([reply([WRONG, FLOUR]), reply([second])])
+        assert classify_ingredients(client, CLOVES, [])[0] == ClassifiedItem.model_validate(second)
+
+    @pytest.mark.parametrize("text, name, first, second, kept", [
+        ("3 scallions, sliced", "scallions", "spring onion", "spring onions", "spring onions"),
+        ("200 g de farine", "farine", "flour", "flour", "flour"),
+        ("3 ounces (85g) Parmigiano-Reggiano cheese", "Parmigiano-Reggiano cheese", "parmesan", "parmesan", "parmesan"),
+    ])
+    def test_two_calls_that_agree_stand(self, text, name, first, second, kept):
+        line = [ClassifyIngredient(key="k", text=text, name=name, amount=3.0)]
+        client = ScriptedClient([reply([item("k", food=first)]), reply([item("k", food=second, grams=4.0)])])
+        [got] = classify_ingredients(client, line, [])
+        assert (got.food, got.grams) == (kept, 4.0)
+
+    def test_two_calls_that_differ_take_the_lines_own_words(self):
+        second = item("c", food="nutmeg", aisle="condiments", pantry=False, count=2.0, count_unit="nutmeg", grams=5.0)
+        client = ScriptedClient([reply([WRONG, FLOUR]), reply([second])])
+        got = classify_ingredients(client, CLOVES, [])[0]
+        assert (got.food, got.count, got.count_unit, got.grams) == ("cloves", None, None, None)
+        assert (got.aisle, got.pantry, got.made) == ("condiments", False, False)
+
+    @pytest.mark.parametrize("food", ["other", "Other", " spices "])
+    def test_an_aisle_key_twice_takes_own_words(self, food):
+        client = ScriptedClient([
+            reply([item("c", food=food, aisle="spices"), FLOUR]), reply([item("c", food=food, aisle="spices")]),
+        ])
+        assert [i.food for i in classify_ingredients(client, CLOVES, [])] == ["cloves", "flour"]
+        assert len(client.calls) == 2
+
+    @pytest.mark.parametrize("failure", [
+        httpx.ReadTimeout("slow"),
+        httpx.ConnectError("down"),
+        genai_errors.APIError(400, {"message": "no", "status": "INVALID_ARGUMENT"}),
+        genai_errors.APIError(503, {"message": "busy", "status": "UNAVAILABLE"}),
+        "not json",
+        reply([]),
+        reply([item("c", food="clove"), item("x", food="clove")]),
+    ], ids=["timeout", "down", "refused", "busy", "unreadable", "left-out", "extra-key"])
+    def test_a_failed_re_ask_takes_own_words(self, failure):
+        client = ScriptedClient([reply([WRONG, FLOUR]), failure])
+        items = classify_ingredients(client, CLOVES, [])
+        got = items[0]
+        assert (got.food, got.count, got.count_unit, got.grams) == ("cloves", None, None, None)
+        assert (got.aisle, got.pantry, got.made) == ("spices", True, True)
+        assert items[1].food == "flour"
+        assert len(client.calls) == 2
+
+    @pytest.mark.parametrize("error", [JobCancelledError("stop"), DailyQuotaExhaustedError(None)])
+    def test_cancel_and_quota_pass_through(self, error):
+        with pytest.raises(type(error)):
+            classify_ingredients(ScriptedClient([reply([WRONG, FLOUR]), error]), CLOVES, [])
+
+    def test_a_structural_retry_still_comes_first(self):
+        client = ScriptedClient([
+            reply([FLOUR]), reply([WRONG, FLOUR]), reply([item("c", food="clove", aisle="spices")]),
+        ])
+        assert [i.food for i in classify_ingredients(client, CLOVES, [])] == ["clove", "flour"]
+        assert len(client.calls) == 3
+
+    def test_a_blank_name_keeps_the_first_food(self):
+        line = [ClassifyIngredient(key="k", text="1 ?", name=" ")]
+        client = ScriptedClient([reply([item("k", food="salt")]), reply([item("k", food="sugar")])])
+        assert classify_ingredients(client, line, [])[0].food == "salt"
+
+    def test_the_log_names_no_food(self, caplog):
+        with caplog.at_level("WARNING", logger="recipeparser.shopping"):
+            classify_ingredients(
+                ScriptedClient([reply([WRONG, FLOUR]), reply([item("c", food="nutmeg")])]), CLOVES, [],
+            )
+        assert caplog.records
+        said = " ".join(r.getMessage() for r in caplog.records)
+        assert not any(w in said for w in ("clove", "allspice", "nutmeg"))
 
 
 class TestFinalizeTimeout:
