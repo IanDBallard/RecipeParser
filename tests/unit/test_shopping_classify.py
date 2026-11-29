@@ -329,7 +329,7 @@ def test_the_made_rule_counters_a_bought_food_in_a_prepared_state():
     assert "is bought and then cooked or prepared" in prompt
     for example in ("cooked rice", "melted butter", "toasted almonds"):
         assert example in prompt
-    assert 'when unsure, "made" is false' in prompt
+    assert 'When unsure, "made" is false' in prompt
 
 
 class TestGradeAndOriginWords:
