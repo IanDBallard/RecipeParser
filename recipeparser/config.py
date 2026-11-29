@@ -284,6 +284,15 @@ MAX_UPLOAD_BYTES: int = 100_000_000
 MAX_PICTURE_BYTES: int = 50_000_000
 
 # ---------------------------------------------------------------------------
+# Measure facts (Cayenne's measure facts design)
+# ---------------------------------------------------------------------------
+
+# The plausible range of grams per millilitre, and of grams of one counted item, ends included. A
+# figure outside it is no answer. Ratios, not unit sizes: nothing converts with them.
+MEASURE_G_PER_ML: tuple[float, float] = (0.02, 3.0)
+MEASURE_G_EACH: tuple[float, float] = (0.01, 20000.0)
+
+# ---------------------------------------------------------------------------
 # Live-write guard
 # ---------------------------------------------------------------------------
 #
