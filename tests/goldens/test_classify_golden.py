@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import pytest
 
-from recipeparser.shopping import ClassifyIngredient, classify_ingredients
+from recipeparser.shopping import AISLES, ClassifyIngredient, classify_ingredients
 from tests.goldens.golden_client import MissingRecordingError
 
 FIXTURE = "shopping-classify"
@@ -297,3 +297,80 @@ def test_meat_by_weight_has_grams_and_no_count(golden_client):
     assert items["a"].grams is not None and 1500 <= items["a"].grams <= 2500
     assert items["b"].count is None
     assert items["b"].grams is not None and 400 <= items["b"].grams <= 600
+
+
+# Batch 94 (Cayenne F-911 to F-913), from the 2026-11-29 holiday retest. The prompt names some of
+# these foods as examples; the rest are held out, so a pass is the rule's and not the example's.
+
+
+def test_a_near_relative_is_not_a_known_food(golden_client):
+    """F-911: the ham's whole cloves came back as allspice and its clementines as oranges."""
+    items = by_key(classify_ingredients(golden_client(FIXTURE), [
+        ing("a", "20 to 30 cloves", "cloves", 20.0),
+        ing("b", "6 clementines, halved through the equator then deseeded", "clementines", 6.0),
+        ing("c", "3 satsumas, peeled", "satsumas", 3.0),
+        ing("d", "1 tsp dried marjoram", "dried marjoram", 1.0, "tsp"),
+        ing("e", "1/2 tsp ground mace", "ground mace", 0.5, "tsp"),
+        ing("f", "4 makrut lime leaves", "makrut lime leaves", 4.0),
+    ], ["allspice", "orange", "oregano", "nutmeg", "lime", "flour"]))
+    assert "clove" in items["a"].food and "garlic" not in items["a"].food
+    assert items["b"].food == "clementine"
+    assert items["c"].food == "satsuma"
+    assert "marjoram" in items["d"].food
+    assert "mace" in items["e"].food
+    assert "leaf" in items["f"].food or "leaves" in items["f"].food
+
+
+def test_every_food_is_named_and_never_by_its_aisle(golden_client):
+    """F-911: mayonnaise and star anise came back as the food "other"."""
+    items = by_key(classify_ingredients(golden_client(FIXTURE), [
+        ing("a", "1 scant cup mayonnaise", "mayonnaise", 1.0, "scant cup"),
+        ing("b", "1 star anise (or 1/8 teaspoon star anise powder)",
+            "star anise (or 1/8 teaspoon star anise powder)", 1.0),
+        ing("c", "2 tbsp gochujang", "gochujang", 2.0, "tbsp"),
+        ing("d", "1 sheet nori", "nori", 1.0, "sheet"),
+    ], ["allspice", "orange"]))
+    assert not [i.food for i in items.values() if i.food.strip().lower() in AISLES]
+    assert items["a"].food == "mayonnaise"
+    assert items["b"].food == "star anise"
+    assert items["c"].food == "gochujang"
+    assert "nori" in items["d"].food
+
+
+def test_another_recipe_named_on_the_line_is_not_made(golden_client):
+    """F-912: the lasagna's ragù was set aside as made, and nothing on the list made it."""
+    items = by_key(classify_ingredients(golden_client(FIXTURE), [
+        ing("a", "1 1/2 quarts (1.5L) warm ragù bolognese (choose either this classic slow-cooked version , "
+            "this extra-rich oven-baked version , or this pressure-cooker version )", "ragù bolognese", 1.5, "quarts"),
+        ing("b", "1 recipe pie dough (see page 12)", "pie dough", 1.0, "recipe"),
+        ing("c", "2 cups Basic Tomato Sauce (recipe here)", "Basic Tomato Sauce", 2.0, "cups"),
+        ing("d", "2 cups leftover roast turkey, shredded", "leftover roast turkey", 2.0, "cups"),
+        ing("e", "Pan drippings from a roasted turkey", "pan drippings"),
+        ing("f", "1 cup chocolate ganache (from step 2)", "chocolate ganache", 1.0, "cup"),
+    ], []))
+    assert [items[k].made for k in "abc"] == [False, False, False]
+    assert [items[k].made for k in "def"] == [True, True, True]
+
+
+def test_a_spoonful_of_a_solid_has_grams_whatever_else_the_line_says(golden_client):
+    """F-913: "1 1/2 tsp sugar(any type)" had no grams, so the sugar read "1 1/4 tsp + 301 g"."""
+    items = by_key(classify_ingredients(golden_client(FIXTURE), [
+        ing("a", "1 1/2 tsp sugar(any type)", "sugar", 1.5, "tsp"),
+        ing("b", "2 tsp cornstarch / cornflour", "cornstarch", 2.0, "tsp"),
+        ing("c", "1 tbsp plain flour (or rice flour)", "plain flour", 1.0, "tbsp"),
+        ing("d", "1 tbsp vegetable oil (or any neutral oil)", "vegetable oil", 1.0, "tbsp"),
+    ], ["sugar", "flour"]))
+    assert items["a"].grams is not None and 3 <= items["a"].grams <= 12
+    assert items["b"].grams is not None and 3 <= items["b"].grams <= 9
+    assert items["c"].grams is not None and 5 <= items["c"].grams <= 14
+    assert items["d"].grams is None
+
+
+def test_a_stock_is_not_renamed(golden_client):
+    """F-911, found in the stored labels: beef stock was chicken broth."""
+    items = by_key(classify_ingredients(golden_client(FIXTURE), [
+        ing("a", "5 cups (1/4 liter) beef stock", "beef stock", 5.0, "cup"),
+        ing("b", "2 cups vegetable stock", "vegetable stock", 2.0, "cup"),
+    ], ["chicken broth", "milk"]))
+    assert "beef" in items["a"].food
+    assert "vegetable" in items["b"].food

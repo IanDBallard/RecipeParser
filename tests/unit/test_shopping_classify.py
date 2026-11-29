@@ -372,3 +372,9 @@ class TestGradeAndOriginWords:
         prompt = build_classify_prompt(ING, [])
         assert "flaky finishing salt" not in prompt
         assert "celery salt is not salt" in prompt
+
+
+def test_the_prompt_says_another_recipe_is_not_made():
+    prompt = build_classify_prompt(ING, [])
+    assert "sends the cook to another recipe" in " ".join(prompt.split())
+    assert "1 recipe pie dough" in prompt

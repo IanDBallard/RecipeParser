@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "cdc1b68467717d5c7ea2589d7a6ad10ecaaa7e1d8e11b6f7cd235473822d2e18",
-  "response_text": "{\n  \"items\": [\n    {\n      \"key\": \"a\",\n      \"food\": \"baking powder\",\n      \"aisle\": \"dry_goods\",\n      \"pantry\": true,\n      \"count\": null,\n      \"count_unit\": null,\n      \"made\": false,\n      \"grams\": 5\n    },\n    {\n      \"key\": \"b\",\n      \"food\": \"evaporated milk\",\n      \"aisle\": \"tins_jars\",\n      \"pantry\": true,\n      \"count\": null,\n      \"count_unit\": null,\n      \"made\": false,\n      \"grams\": null\n    },\n    {\n      \"key\": \"c\",\n      \"food\": \"salt\",\n      \"aisle\": \"spices\",\n      \"pantry\": true,\n      \"count\": null,\n      \"count_unit\": null,\n      \"made\": false,\n      \"grams\": null\n    }\n  ]\n}"
+  "prompt_sha256": "e545c2b3bde3b51b10dff4b32191b189e5e727d28adff869ada83b67dd7ca023",
+  "response_text": "{\"items\": [{\"key\": \"a\", \"food\": \"baking powder\", \"aisle\": \"dry_goods\", \"pantry\": true, \"count\": null, \"count_unit\": null, \"made\": false, \"grams\": 5}, {\"key\": \"b\", \"food\": \"evaporated milk\", \"aisle\": \"tins_jars\", \"pantry\": false, \"count\": null, \"count_unit\": null, \"made\": false, \"grams\": null}, {\"key\": \"c\", \"food\": \"salt\", \"aisle\": \"spices\", \"pantry\": true, \"count\": null, \"count_unit\": null, \"made\": false, \"grams\": null}]}"
 }

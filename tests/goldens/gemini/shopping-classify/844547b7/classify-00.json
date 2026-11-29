@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "593d3b9555f38ce755bf1b78f822fcb6a917978ac53244b7d5db4f0e009d7f14",
-  "response_text": "{\n  \"items\": [\n    {\n      \"key\": \"a\",\n      \"food\": \"turkey\",\n      \"aisle\": \"meat_fish\",\n      \"pantry\": false,\n      \"count\": null,\n      \"count_unit\": null,\n      \"made\": true,\n      \"grams\": 200\n    },\n    {\n      \"key\": \"b\",\n      \"food\": \"chocolate ganache\",\n      \"aisle\": \"condiments\",\n      \"pantry\": false,\n      \"count\": null,\n      \"count_unit\": null,\n      \"made\": true,\n      \"grams\": 250\n    },\n    {\n      \"key\": \"c\",\n      \"food\": \"butter\",\n      \"aisle\": \"dairy_eggs\",\n      \"pantry\": true,\n      \"count\": null,\n      \"count_unit\": null,\n      \"made\": false,\n      \"grams\": 200\n    }\n  ]\n}"
+  "prompt_sha256": "5f96750d367a29388854ef4f3de3a3264fff304563e3b2e68f46eab90b935dc1",
+  "response_text": "{\"items\":[{\"key\":\"a\",\"food\":\"turkey\",\"aisle\":\"meat_fish\",\"pantry\":false,\"count\":null,\"count_unit\":null,\"made\":true,\"grams\":450},{\"key\":\"b\",\"food\":\"chocolate ganache\",\"aisle\":\"bakery\",\"pantry\":false,\"count\":null,\"count_unit\":null,\"made\":true,\"grams\":240},{\"key\":\"c\",\"food\":\"butter\",\"aisle\":\"dairy_eggs\",\"pantry\":true,\"count\":null,\"count_unit\":null,\"made\":false,\"grams\":200}]}"
 }

@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "fab021dde1fca776f7655e770700e89cd792c325cb5feb22a6ffb45661800a66",
+  "prompt_sha256": "bb392cca7129488a433028097bd23f3efa6ddb1abd5992038b37f6ebf6e3606b",
   "response_text": "{\n  \"items\": [\n    {\n      \"key\": \"a\",\n      \"food\": \"parsley\",\n      \"aisle\": \"produce\",\n      \"pantry\": false,\n      \"count\": null,\n      \"count_unit\": null,\n      \"made\": false,\n      \"grams\": null\n    }\n  ]\n}"
 }

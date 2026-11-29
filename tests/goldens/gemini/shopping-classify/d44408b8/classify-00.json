@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "a48cd996f1f4a58e3c17a20728a2f81d775090e613fa6542bde5f1aa197f6b0b",
-  "response_text": "{\n  \"items\": [\n    {\n      \"key\": \"a\",\n      \"food\": \"rice\",\n      \"aisle\": \"dry_goods\",\n      \"pantry\": true,\n      \"count\": null,\n      \"count_unit\": null,\n      \"made\": false,\n      \"grams\": 370\n    },\n    {\n      \"key\": \"b\",\n      \"food\": \"chicken stock\",\n      \"aisle\": \"tins_jars\",\n      \"pantry\": false,\n      \"count\": null,\n      \"count_unit\": null,\n      \"made\": false,\n      \"grams\": null\n    },\n    {\n      \"key\": \"c\",\n      \"food\": \"butter\",\n      \"aisle\": \"dairy_eggs\",\n      \"pantry\": true,\n      \"count\": null,\n      \"count_unit\": null,\n      \"made\": false,\n      \"grams\": 50\n    }\n  ]\n}"
+  "prompt_sha256": "2afc72f2994fb890dda7009ac852ea153e415fa3497adcf56dc12600601702de",
+  "response_text": "{\"items\": [{\"key\": \"a\", \"food\": \"rice\", \"aisle\": \"dry_goods\", \"pantry\": true, \"count\": null, \"count_unit\": null, \"made\": false, \"grams\": 360}, {\"key\": \"b\", \"food\": \"chicken stock\", \"aisle\": \"tins_jars\", \"pantry\": true, \"count\": null, \"count_unit\": null, \"made\": false, \"grams\": null}, {\"key\": \"c\", \"food\": \"butter\", \"aisle\": \"dairy_eggs\", \"pantry\": false, \"count\": null, \"count_unit\": null, \"made\": false, \"grams\": 50}]}"
 }

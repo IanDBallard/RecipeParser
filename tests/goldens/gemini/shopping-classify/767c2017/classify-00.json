@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "4870c3ef3d75fc6b38a6cdac350b0b1d4821470c53e532b43cbe91769f9ea09a",
+  "prompt_sha256": "36797fdfb7112568130b843dc1acfd801b64a98332ee240768e1d1680bce568e",
   "response_text": "{\n  \"items\": [\n    {\n      \"key\": \"a\",\n      \"food\": \"red onion\",\n      \"aisle\": \"produce\",\n      \"pantry\": false,\n      \"count\": 1,\n      \"count_unit\": \"onion\",\n      \"made\": false,\n      \"grams\": 150\n    },\n    {\n      \"key\": \"b\",\n      \"food\": \"onion\",\n      \"aisle\": \"produce\",\n      \"pantry\": false,\n      \"count\": 1,\n      \"count_unit\": \"onion\",\n      \"made\": false,\n      \"grams\": 150\n    }\n  ]\n}"
 }

@@ -1,0 +1,16 @@
+{
+  "stage": "classify",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 60000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "b960ef409feaf508dba697dc74065c89466bd31412ab4321cba2952aa7126194",
+  "response_text": "{\"items\": [{\"key\": \"a\", \"food\": \"sugar\", \"aisle\": \"dry_goods\", \"pantry\": true, \"count\": null, \"count_unit\": null, \"made\": false, \"grams\": 6}, {\"key\": \"b\", \"food\": \"cornstarch\", \"aisle\": \"dry_goods\", \"pantry\": true, \"count\": null, \"count_unit\": null, \"made\": false, \"grams\": 5}, {\"key\": \"c\", \"food\": \"plain flour\", \"aisle\": \"dry_goods\", \"pantry\": true, \"count\": null, \"count_unit\": null, \"made\": false, \"grams\": 8}, {\"key\": \"d\", \"food\": \"vegetable oil\", \"aisle\": \"dry_goods\", \"pantry\": true, \"count\": null, \"count_unit\": null, \"made\": false, \"grams\": null}]}"
+}

@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "e4e4547dc5191dc8308c20b96906bc667f0bd97ed6da1e4930a0437abbd97fd8",
-  "response_text": "{\n  \"items\": [\n    {\n      \"key\": \"a\",\n      \"food\": \"chicken thighs\",\n      \"aisle\": \"meat_fish\",\n      \"pantry\": false,\n      \"count\": null,\n      \"count_unit\": null,\n      \"made\": false,\n      \"grams\": 2000\n    },\n    {\n      \"key\": \"b\",\n      \"food\": \"mince\",\n      \"aisle\": \"meat_fish\",\n      \"pantry\": false,\n      \"count\": null,\n      \"count_unit\": null,\n      \"made\": false,\n      \"grams\": 500\n    }\n  ]\n}"
+  "prompt_sha256": "fc54c45895fd5934dcc4b66285f6f124f5bb0da212dae9c384a401fa2e6fce9a",
+  "response_text": "{\"items\": [{\"key\": \"a\", \"food\": \"chicken thighs\", \"aisle\": \"meat_fish\", \"pantry\": false, \"count\": null, \"count_unit\": null, \"made\": false, \"grams\": 2000}, {\"key\": \"b\", \"food\": \"mince\", \"aisle\": \"meat_fish\", \"pantry\": false, \"count\": null, \"count_unit\": null, \"made\": false, \"grams\": 500}]}"
 }
