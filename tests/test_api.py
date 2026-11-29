@@ -287,7 +287,7 @@ class TestPostJobs:
         )
 
         class _Resp:
-            text = markdown
+            text = markdown + "\nStir well." * 60
 
             def raise_for_status(self) -> None:
                 return None
@@ -339,7 +339,7 @@ class TestPostJobs:
         )
 
         class _Resp:
-            text = markdown
+            text = markdown + "\nStir well." * 60
 
             def raise_for_status(self) -> None:
                 return None
@@ -379,7 +379,7 @@ class TestPostJobs:
         markdown = "Title: Noodles\n\n![Dish](https://cdn.site.test/uploads/dish.jpg)\n\n1 cup noodles"
 
         class _Resp:
-            text = markdown
+            text = markdown + "\nStir well." * 60
 
             def raise_for_status(self) -> None:
                 return None

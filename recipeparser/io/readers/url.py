@@ -627,8 +627,8 @@ class UrlReader(RecipeReader):
     def _read_short_page_again(self, source: str, first: str) -> str:
         """The longest of ``first``, a second Jina read and the direct fetch, stopping at a full page.
 
-        Nothing here fails the job: ``first`` is text Jina did return, so whatever goes wrong
-        leaves it standing, and the job decides what a short page with no recipe means.
+        A failed read is logged and ``first`` stands, since Jina did return it; a cancel or a spent
+        quota passes through. The job decides what a short page with no recipe means.
         """
         from recipeparser.exceptions import UrlFetchError
 
@@ -641,9 +641,7 @@ class UrlReader(RecipeReader):
         for read in (self._read_via_jina, self._read_directly):
             try:
                 best = max(best, read(source), key=len)
-            except UrlFetchError as exc:
-                log.warning("UrlReader: reading %s again failed: %s", source, exc)
-            except Exception as exc:  # fail-loud.bare-except-ok: the first reading stands; logged  # noqa: BLE001
+            except (UrlFetchError, requests.RequestException, ValueError) as exc:
                 log.warning("UrlReader: reading %s again failed: %r", source, exc)
             if not is_short_page(best):
                 break
