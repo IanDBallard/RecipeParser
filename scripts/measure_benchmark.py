@@ -3,14 +3,43 @@ How often, and how well, the prompt answers a measure: scored against USDA FoodD
 portions (Cayenne's measure facts design, 2026-11-29). The truth file, tests/fixtures/measure_truth.json, is
 grams per millilitre and grams per item, worked out in Cayenne through its own unit sizes, so nothing here
 converts a volume. Nothing is written to a database: this script has no write path.
+
+    python scripts/measure_benchmark.py calls                      how many calls a run of each kind makes
+    python scripts/measure_benchmark.py run KIND --out DIR         ask the model (paid), three runs
+
+"today" is REFINE as it ships, "refine" is REFINE with the measure rules and "stored" is the ask of stored
+lines; "-100" asks for grams per 100 ml. A run's file is marked partial when the run stopped, and a partial
+run is never scored. ``run`` needs GOOGLE_API_KEY.
 """
 
 from __future__ import annotations
 
+import argparse
+import datetime
+import json
+import sys
 from dataclasses import dataclass
-from typing import Any, Dict, List, Literal, Mapping, Optional, Sequence, Tuple
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Dict, List, Literal, Mapping, Optional, Sequence, Tuple
 
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from recipeparser import gemini  # noqa: E402
+from recipeparser.config import GEMINI_MODEL  # noqa: E402
+from recipeparser.core.measure_facts import check_facts  # noqa: E402
+from recipeparser.models import RecipeExtraction  # noqa: E402
+
+if TYPE_CHECKING:
+    from recipeparser.core.rate_limiter import GlobalRateLimiter
+
+TRUTH = ROOT / "tests" / "fixtures" / "measure_truth.json"
 Kind = Literal["cup", "spoon", "item"]
+#: What a run asks: today's REFINE, or one of the two new asks in one of its two phrasings.
+RUN_KINDS = ("today", "refine", "refine-100", "stored", "stored-100")
+#: Lines in one REFINE recipe, and in one ask of stored lines.
+REFINE_BATCH = 20
+STORED_BATCH = 50
 
 KINDS: Tuple[Kind, ...] = ("cup", "spoon", "item")
 #: How far from the truth is still right.
@@ -118,3 +147,125 @@ def passes(
     elif all(abs(flour[name] - flour["flour"]) <= SAME_FIGURE * flour["flour"] for name in FLOURS):
         reasons.append("the three flours are all on the prompt's flour figure")
     return reasons
+
+
+# ---------------------------------------------------------------------------
+# Asking
+# ---------------------------------------------------------------------------
+
+
+def batches(asked: Sequence[Case], size: int) -> List[List[Case]]:
+    """``asked`` in groups of at most ``size``, neighbours (the same food in two forms) kept apart."""
+    count = -(-len(asked) // size)
+    return [list(asked[n::count]) for n in range(count)]
+
+
+def _size(kind: str) -> int:
+    return STORED_BATCH if kind.startswith("stored") else REFINE_BATCH
+
+
+def _ask(kind: str, batch: Sequence[Case], client: Any) -> Any:
+    """One call's answers: REFINE's ingredient rows, or the stored ask's by line; None when unreadable."""
+    lines = [c.line for c in batch]
+    per_100_ml = kind.endswith("-100")
+    try:
+        if kind.startswith("stored"):
+            found = gemini.ask_measures(lines, client, per_100_ml=per_100_ml)
+            return {str(n): facts for n, facts in found.items()}
+        measures = kind != "today"
+        recipe = RecipeExtraction(name="Pantry", ingredients=lines, directions=["Put everything away."])
+        schema = gemini.refine_measures_schema(per_100_ml=per_100_ml) if measures else gemini.refine_json_schema()
+        response: Any = gemini._call_with_retry(
+            client,
+            model=GEMINI_MODEL,
+            contents=gemini.build_refine_prompt(recipe, None, measures=measures, per_100_ml=per_100_ml),
+            config={"response_mime_type": "application/json", "response_json_schema": schema},
+            what="Measure benchmark",
+        )
+        return json.loads(response.text or "")["structured_ingredients"]
+    except (ValueError, KeyError, TypeError) as exc:  # not JSON, or not the shape asked for
+        print(f"  unreadable reply: {exc}")
+        return None
+
+
+def run(
+    kind: str, client: Any, out: Path, asked: Sequence[Case], *, limiter: Optional["GlobalRateLimiter"] = None
+) -> None:
+    """Ask every case once and write the replies; a run that stops writes what it has, marked partial."""
+    done: List[Dict[str, Any]] = []
+    record: Dict[str, Any] = {
+        "kind": kind,
+        "date": datetime.datetime.now(datetime.timezone.utc).date().isoformat(),
+        "model": GEMINI_MODEL,
+        "partial": True,
+        "batches": done,
+    }
+    try:
+        for batch in batches(asked, _size(kind)):
+            if limiter is not None:
+                limiter.wait_then_record_start()
+            reply = _ask(kind, batch, client)
+            done.append({"cases": [c.index for c in batch], "reply": reply})
+        record["partial"] = False
+    finally:
+        out.write_text(json.dumps(record, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def answers(record: Mapping[str, Any], asked: Sequence[Case]) -> Dict[int, float]:
+    """A new ask's figure for each case, through the fact checks; a dropped fact is no answer."""
+    if record["partial"]:
+        raise ValueError("a partial run is not scored")
+    by_index = {c.index: c for c in asked}
+    per_100_ml = record["kind"].endswith("-100")
+    found: Dict[int, float] = {}
+    for batch in record["batches"]:
+        reply = batch["reply"]
+        rows: Dict[int, Mapping[str, object]] = {}
+        if isinstance(reply, dict):
+            rows = {int(n): facts for n, facts in reply.items()}
+        else:
+            for row in reply or []:
+                n = row.get("line_index") if isinstance(row, dict) else None
+                if isinstance(n, int) and not isinstance(n, bool):
+                    rows.setdefault(n, gemini.read_measures(row, per_100_ml=per_100_ml))
+        for n, raw in rows.items():
+            if not 0 <= n < len(batch["cases"]):
+                continue
+            case = by_index[batch["cases"][n]]
+            facts = check_facts(case.line, case.unit, case.amount, raw)
+            figure = facts.g_each if case.kind == "item" else facts.g_per_ml
+            if figure is not None:
+                found[case.index] = figure
+    return found
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Ask and record the measure benchmark.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("calls")
+    ask = commands.add_parser("run")
+    ask.add_argument("kind", choices=RUN_KINDS)
+    ask.add_argument("--out", type=Path, required=True)
+    ask.add_argument("--runs", type=int, default=RUNS)
+    args = parser.parse_args()
+    asked = cases(json.loads(TRUTH.read_text(encoding="utf-8")))
+    if args.command == "calls":
+        for kind in RUN_KINDS:
+            print(f"{kind}: {len(batches(asked, _size(kind)))} calls a run, {len(asked)} lines")
+        return 0
+
+    from recipeparser import client as gemini_client  # noqa: PLC0415
+    from recipeparser.core.rate_limiter import GlobalRateLimiter  # noqa: PLC0415
+
+    if gemini_client is None:
+        raise SystemExit("GOOGLE_API_KEY must be set.")
+    args.out.mkdir(parents=True, exist_ok=True)
+    for n in range(1, args.runs + 1):
+        out = args.out / f"{args.kind}-{n}.json"
+        run(args.kind, gemini_client, out, asked, limiter=GlobalRateLimiter())
+        print(f"{out}: {len(asked)} lines asked")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

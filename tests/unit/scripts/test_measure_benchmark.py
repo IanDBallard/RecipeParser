@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any, Callable, Dict, List
 
 import pytest
 
-from scripts.measure_benchmark import Case, Score, cases, passes, score, spread
+from recipeparser.exceptions import DailyQuotaExhaustedError
+from scripts import measure_benchmark
+from scripts.measure_benchmark import Case, Score, answers, batches, cases, passes, run, score, spread
 
 TRUTH: Dict[str, Any] = {
     "source": "test",
@@ -122,3 +127,104 @@ def test_a_partial_run_scores_nothing(partial: Dict[str, Score]) -> None:
 
 def test_fewer_than_three_runs_do_not_pass() -> None:
     assert passes(TODAY, GOOD[:2], FLOUR) == ["three runs of each are needed"]
+
+
+# ---------------------------------------------------------------------------
+# The runner
+# ---------------------------------------------------------------------------
+
+
+def _client(reply: Callable[[str], str]) -> Any:
+    def generate_content(**kwargs: Any) -> Any:
+        return SimpleNamespace(text=reply(kwargs["contents"]), usage_metadata=None, candidates=[])
+
+    return SimpleNamespace(models=SimpleNamespace(generate_content=generate_content))
+
+
+def _stored(prompt: str) -> str:
+    lines = prompt.split("LINES:\n")[1].strip().splitlines()
+    return json.dumps({"answers": [{"index": n, "g_per_ml": 0.4, "g_each": 150} for n in range(len(lines))]})
+
+
+def test_a_run_is_recorded(tmp_path: Path) -> None:
+    out = tmp_path / "run.json"
+    run("stored", _client(_stored), out, cases(TRUTH))
+    record = json.loads(out.read_text(encoding="utf-8"))
+    assert record["kind"] == "stored" and record["partial"] is False
+    assert record["model"] and record["date"]
+    assert answers(record, cases(TRUTH)) == {0: 0.4, 1: 0.4, 2: 0.4, 3: 150, 4: 150, 5: 150}
+
+
+def test_a_run_asks_refine_with_the_rules_and_reads_the_line_index(tmp_path: Path) -> None:
+    sent: List[str] = []
+
+    def refine(prompt: str) -> str:
+        sent.append(prompt)
+        return json.dumps({"structured_ingredients": [{"line_index": 1, "measure_food": "honey", "g_per_ml": 1.4}]})
+
+    asked = cases(TRUTH)[:2]
+    run("refine", _client(refine), tmp_path / "r.json", asked)
+    assert "6. MEASURES:" in sent[0]
+    assert answers(json.loads((tmp_path / "r.json").read_text(encoding="utf-8")), asked) == {1: 1.4}
+
+
+def test_todays_run_asks_todays_prompt_and_keeps_the_pairs(tmp_path: Path) -> None:
+    sent: List[str] = []
+
+    def refine(prompt: str) -> str:
+        sent.append(prompt)
+        row = {"line_index": 0, "amount": 1, "unit": "cup", "converted_amount": 95, "converted_unit": "g"}
+        return json.dumps({"structured_ingredients": [row]})
+
+    out = tmp_path / "t.json"
+    run("today", _client(refine), out, cases(TRUTH)[:1])
+    assert "6. MEASURES:" not in sent[0]
+    assert json.loads(out.read_text(encoding="utf-8"))["batches"][0]["reply"][0]["converted_amount"] == 95
+
+
+def test_a_reply_that_is_not_readable_costs_its_batch(tmp_path: Path) -> None:
+    run("stored", _client(lambda _: "not json"), tmp_path / "r.json", cases(TRUTH))
+    record = json.loads((tmp_path / "r.json").read_text(encoding="utf-8"))
+    assert record["partial"] is False
+    assert answers(record, cases(TRUTH)) == {}
+
+
+def test_a_fact_the_checks_drop_is_no_answer(tmp_path: Path) -> None:
+    reply = json.dumps({"answers": [{"index": 0, "g_per_ml": 9.0}]})
+    run("stored", _client(lambda _: reply), tmp_path / "r.json", cases(TRUTH))
+    assert answers(json.loads((tmp_path / "r.json").read_text(encoding="utf-8")), cases(TRUTH)) == {}
+
+
+@pytest.mark.parametrize("error", [DailyQuotaExhaustedError(None), RuntimeError("gone")])
+def test_a_run_that_stops_writes_what_it_has_as_partial(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    monkeypatch.setattr(measure_benchmark, "STORED_BATCH", 3)
+    sent: List[str] = []
+
+    def reply(prompt: str) -> str:
+        sent.append(prompt)
+        if len(sent) > 1:
+            raise error
+        return _stored(prompt)
+
+    out = tmp_path / "run.json"
+    with pytest.raises(type(error)):
+        run("stored", _client(reply), out, cases(TRUTH))
+    record = json.loads(out.read_text(encoding="utf-8"))
+    assert record["partial"] is True
+    assert len(record["batches"]) == 1
+
+
+def test_a_partial_run_has_no_answers_to_score(tmp_path: Path) -> None:
+    record = {"kind": "stored", "partial": True, "batches": [{"cases": [0], "reply": {"0": {"g_per_ml": 0.4}}}]}
+    with pytest.raises(ValueError, match="partial"):
+        answers(record, cases(TRUTH))
+
+
+def test_batches_spread_like_foods_apart_and_ask_each_case_once() -> None:
+    asked = [_case(n, "cup", 1.0) for n in range(45)]
+    found = batches(asked, 20)
+    assert len(found) == 3 and max(map(len, found)) <= 20
+    assert sorted(c.index for b in found for c in b) == list(range(45))
+    assert [c.index for c in found[0]][:2] == [0, 3]
