@@ -1193,9 +1193,152 @@ _TINS_VOCAB_TEXT = _TINS_VOCAB.format(**_TINS_FILL)
 _TINS_RULES_TEXT = _TINS_RULES.format(**_TINS_FILL)
 
 
+# One text for both asks of the measure facts: REFINE's, and the ask of stored lines (Cayenne's measure
+# facts design, 2026-11-29). Only scripts/measure_benchmark.py reaches it until it passes; a change to it
+# needs a recorded score (config/architecture/measure_benchmark.json). It states no unit's size.
+_MEASURE_RULES = """\
+   - "measure_food": the food the line measures, in the line's own words, without its amount, its unit,
+     its size or how it is cut or kept: "1 cup sliced almonds" -> "almonds"; "2 large onions, diced" ->
+     "onions"; "1 tbsp lemon zest" -> "lemon zest". Copy words from the line; never use a word it does not write.
+   - "measure_form": the line's own words for how the food is cut, kept, packed or sized, when that changes
+     what it weighs: "sliced", "melted", "packed", "large". Null for the food as it is bought.
+   - "also_each": for a line that counts things and also states a measure. "each" when that measure is one
+     item's ("2 (5-pound) chickens"), "total" when it is all of them together ("2 onions, about 300 g in
+     all"), "unknown" when the words do not settle it. Null for a line with no second measure, and for a
+     line measured by weight or volume.
+   - "g_per_ml": for EVERY line measured by weight or volume, the grams in one millilitre of the food in the
+     form the line gives it, as a cook fills a measure with it: spooned, not pressed down, unless the line
+     says "packed". Liquids too. Work it out from what you know of that food, not from a food like it:
+     flours, sugars, nuts and cheeses differ from one another, and so do a food's forms. Null for a line
+     that counts things.
+   - "g_each": for EVERY line that counts things and states how many, the grams of ONE of what it counts, in
+     the form and size the line gives: one onion for "2 onions", one clove for "3 cloves garlic", one slice
+     for "4 slices bread". The edible part as a recipe uses it. Null for a line measured by weight or
+     volume, for a line with no amount, and where a weight makes no sense ("1 pinch salt", "1 recipe pastry").
+   - An unsure figure is better than none: give your best estimate, and never answer null only because you
+     are unsure."""  # noqa: E501 -- prompt text: wrapping it changes what the model reads
+# The benchmark's other phrasing: a figure with fewer leading noughts, under its own field name.
+_MEASURE_RULES_PER_100_ML = _MEASURE_RULES.replace(
+    '"g_per_ml": for EVERY line measured by weight or volume, the grams in one millilitre of the food in the',
+    '"g_per_100_ml": for EVERY line measured by weight or volume, the grams in 100 millilitres of the food in the',
+)
+
+
+class MeasureAnswer(BaseModel):
+    """The model's facts for one line. Each field is asked for, and null when the line has none."""
+
+    index: int = Field(description="The line's number in LINES.")
+    measure_food: Optional[str] = Field(description="The food the line measures, in the line's own words.")
+    measure_form: Optional[str] = Field(
+        description="The line's own words for a cut, state, packing or size that changes the weight."
+    )
+    also_each: Optional[str] = Field(
+        description='"each", "total" or "unknown" for a counted line with a second measure.'
+    )
+    g_per_ml: Optional[float] = Field(description="The food's density, for a line measured by weight or volume.")
+    g_each: Optional[float] = Field(description="Grams of one of what the line counts.")
+
+
+class MeasureAnswers(BaseModel):
+    answers: List[MeasureAnswer] = Field(description="One answer for each line, in order.")
+
+
+def _measure_rules(per_100_ml: bool) -> str:
+    return _MEASURE_RULES_PER_100_ML if per_100_ml else _MEASURE_RULES
+
+
+def _density_field(name: str, per_100_ml: bool) -> str:
+    return "g_per_100_ml" if per_100_ml and name == "g_per_ml" else name
+
+
+def _ask_per(schema: dict, per_100_ml: bool) -> dict:
+    """``schema``, an object's, with the density's field named as the phrasing names it."""
+    return {
+        **schema,
+        "properties": {_density_field(n, per_100_ml): f for n, f in schema["properties"].items()},
+        "required": [_density_field(n, per_100_ml) for n in schema["required"]],
+    }
+
+
+def build_measures_prompt(lines: Sequence[str], *, per_100_ml: bool = False) -> str:
+    """The prompt asking the measure facts of stored ingredient lines, numbered from 0."""
+    numbered = "\n".join(f"{n}: {line}" for n, line in enumerate(lines))
+    return (
+        "You are a culinary data refiner. Answer for each ingredient line below, each on its own; the lines "
+        'are not one recipe. Give one answer for every line, in order, with its number in "index".\n\n'
+        f"RULES:\n{_measure_rules(per_100_ml)}\n\nLINES:\n{numbered}\n"
+    )
+
+
+def ask_measures(
+    lines: Sequence[str],
+    client: Any,
+    *,
+    per_100_ml: bool = False,
+    limiter: Optional["GlobalRateLimiter"] = None,
+) -> Dict[int, Dict[str, object]]:
+    """The model's facts for each of ``lines``, by its index, under the names core.measure_facts checks.
+
+    Read by hand, so one bad field costs that field and one bad answer that answer. A line with no
+    usable answer is absent; the first of two answers counts. The density is grams per millilitre
+    whichever phrasing asked.
+
+    Raises:
+        Whatever ``_call_with_retry`` raises. ValueError: the reply is empty, is not JSON, or holds
+        no list of answers.
+    """
+    schema = _schema_for_gemini(MeasureAnswers)
+    schema["$defs"]["MeasureAnswer"] = _ask_per(schema["$defs"]["MeasureAnswer"], per_100_ml)
+    response: Any = _call_with_retry(
+        client,
+        model=GEMINI_MODEL,
+        contents=build_measures_prompt(lines, per_100_ml=per_100_ml),
+        config={"response_mime_type": "application/json", "response_json_schema": schema},
+        what="Measures",
+        limiter=limiter,
+    )
+    if not response.text or not response.text.strip():
+        raise ValueError("Measures reply was empty")
+    reply = json.loads(response.text)  # JSONDecodeError is a ValueError
+    answers = reply.get("answers") if isinstance(reply, dict) else None
+    if not isinstance(answers, list):
+        raise ValueError("Measures reply held no list of answers")
+    found: Dict[int, Dict[str, object]] = {}
+    for answer in answers:
+        index = answer.get("index") if isinstance(answer, dict) else None
+        if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < len(lines):
+            continue
+        found.setdefault(index, read_measures(answer, per_100_ml=per_100_ml))
+    return found
+
+
+def read_measures(answer: Dict[str, Any], *, per_100_ml: bool = False) -> Dict[str, object]:
+    """One line's answer, from either ask, under the names core.measure_facts checks."""
+
+    def number(name: str) -> Optional[float]:
+        raw = answer.get(name)
+        return None if isinstance(raw, bool) or not isinstance(raw, (int, float)) else raw
+
+    def text(name: str) -> Optional[str]:
+        raw = answer.get(name)
+        return raw if isinstance(raw, str) else None
+
+    density = number(_density_field("g_per_ml", per_100_ml))
+    return {
+        "food": text("measure_food"),
+        "form": text("measure_form"),
+        "also_each": text("also_each"),
+        "g_per_ml": density / 100 if per_100_ml and density is not None else density,
+        "g_each": number("g_each"),
+    }
+
+
 def build_refine_prompt(
     raw_recipe: object,
     source_host: Optional[str],
+    *,
+    measures: bool = False,
+    per_100_ml: bool = False,
 ) -> str:
     """The Pass-2 prompt: structured ingredients, fat tokens and the source system.
 
@@ -1203,7 +1346,10 @@ def build_refine_prompt(
 
     ``SOURCE HOST`` sits before ``RAW RECIPE:`` because the golden replay keys a refine call by the
     text after that marker (tests/goldens/golden_client.py).
+
+    ``measures`` adds the measure rules and nothing else; only the measure benchmark asks for it.
     """
+    measure_rules = f"\n\n6. MEASURES:\n{_measure_rules(per_100_ml)}" if measures else ""
     return f"""
 You are a culinary data refiner. Transform this raw recipe into the structured Cayenne format.
 
@@ -1306,7 +1452,7 @@ RULES:
    - Leave both null when nothing above applies.
 
 5. TINS AND BAKING:
-{_TINS_RULES_TEXT}
+{_TINS_RULES_TEXT}{measure_rules}
 
 SOURCE HOST: {source_host or "none"}
 
@@ -1327,6 +1473,18 @@ def refine_json_schema() -> dict:
     # Set by refine() from check_yield, never by the model.
     json_schema["properties"].pop("yield_checked", None)
     return schema_without_client_fields(json_schema)
+
+
+def refine_measures_schema(*, per_100_ml: bool = False) -> dict:
+    """``refine_json_schema`` with the fact fields on each ingredient, for the measure benchmark."""
+    json_schema = refine_json_schema()
+    facts = _ask_per(_schema_for_gemini(MeasureAnswer), per_100_ml)
+    line = json_schema["$defs"]["StructuredIngredient"]
+    for name, field in facts["properties"].items():
+        if name != "index":
+            line["properties"][name] = field
+            line["required"].append(name)
+    return json_schema
 
 
 def refine_recipe_for_cayenne(
