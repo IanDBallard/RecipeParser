@@ -108,7 +108,7 @@ def test_url_reader_returns_single_chunk_with_url_input_type() -> None:
     - source_url == the original URL (not the Jina-prefixed one)
     - text == the body returned by requests.get
     """
-    fake_body = "# Chocolate Cake\n\nIngredients: flour, sugar, cocoa"
+    fake_body = "# Chocolate Cake\n\nIngredients: flour, sugar, cocoa" + "\nStir well." * 60
     mock_response = MagicMock()
     mock_response.text = fake_body
     mock_response.raise_for_status = MagicMock()
@@ -664,7 +664,7 @@ class TestReaderCitations:
 
     def test_url_reader_chunk_carries_the_host(self):
         response = MagicMock()
-        response.text = "Tomato soup\n1 tin tomatoes\nHeat."
+        response.text = "Tomato soup\n1 tin tomatoes\nHeat." + "\nStir well." * 60
         response.raise_for_status = MagicMock()
         with patch("recipeparser.io.readers.url.requests.get", return_value=response):
             chunk = UrlReader().read("https://www.seriouseats.com/tomato-soup")[0]

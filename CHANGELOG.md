@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.52.2] — 2026-11-29
+
+A page read too short is read again, and is never reported as a page without a recipe (Cayenne F-914).
+
+### 🐛 Fixed
+- `UrlReader` doubts a page under 600 characters: it pauses, reads it through Jina once more, then directly, and keeps the longest reading. The start of the short page is logged. On 2026-11-29 umamigirl.com answered 376 characters for a page that gave 7,729 moments later.
+- A URL job whose page stayed that short and gave no recipe ends in error, saying the page came back almost empty and to paste its text, where it ended `done` with no recipe and no reason.
+- A URL job that wrote no recipe no longer clears its host from `refusing_hosts`.
+
 ## [9.52.1] — 2026-11-28
 
 ruff checks the whole package on every pull request, and three dead models are gone (architecture compliance roadmap, Phase 3b). No change to the package's behaviour.

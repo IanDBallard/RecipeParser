@@ -89,6 +89,7 @@ from recipeparser.exceptions import (
     JobCancelledError,
     SiteRefusedError,
     UnreadableInputError,
+    UrlFetchError,
 )
 from recipeparser.io.category_sources.restore_paths import clean_path, ensure_category_paths, restore_grid
 from recipeparser.io.category_sources.supabase_source import SupabaseCategorySource
@@ -98,7 +99,14 @@ from recipeparser.io.readers.mela import MelaReader as _MelaReader
 from recipeparser.io.readers.paprika import PaprikaReader as _PaprikaReader
 from recipeparser.io.readers.pdf import PdfReader as _PdfReader
 from recipeparser.io.readers.url import PAGE_HEADERS as _PAGE_HEADERS
-from recipeparser.io.readers.url import PageMeta, UrlReader, looks_like_badge, page_meta_from_html
+from recipeparser.io.readers.url import (
+    PASTE_INSTEAD,
+    PageMeta,
+    UrlReader,
+    is_short_page,
+    looks_like_badge,
+    page_meta_from_html,
+)
 from recipeparser.io.readers.url import is_unsafe_fetch_target as _is_unsafe_fetch_target
 from recipeparser.io.readers.url import page_fetch_proxy as _page_fetch_proxy
 from recipeparser.io.writers.image_store import SupabaseImageStore
@@ -1365,8 +1373,10 @@ async def _run_ingestion_job(
     only an EMBED call is left. A restore with stored embeddings (no AI call) runs at the cap and
     while paused; one without them is covered by the pause but never by the cap.
 
-    ``url_host`` is set only for a job that fetched a web address: a clean finish clears that
-    host from the refusal record, and a SiteRefusedError records it. A pasted text never sets it.
+    ``url_host`` is set only for a job that fetched a web address: a clean finish that wrote a
+    recipe clears that host from the refusal record, and a SiteRefusedError records it. A page
+    that came back very short and gave no recipe is an error, not a page without one (Cayenne
+    F-914). A pasted text never sets it.
 
     ``pictures_lost`` is filled by ``read`` with each ``(label, reason)`` picture it could not
     store (a URL import stores its page picture before the pipeline runs); once the sink exists
@@ -1445,6 +1455,12 @@ async def _run_ingestion_job(
                 "Job %s completed — %d recipe(s), %d skipped, %d refused link(s), lost tag write(s) or picture(s).",
                 job_id, sink.recipe_count, sink.skipped_count, sink.refused_link_count,
             )
+            stopped = controller.cancel_requested or signal.cancelled
+            if (
+                url_host and not stopped and sink.recipe_count == 0 and sink.skipped_count == 0
+                and any(c.text for c in chunks) and all(is_short_page(c.text) for c in chunks)
+            ):
+                raise UrlFetchError(f"came back almost empty. {PASTE_INSTEAD}")
             await asyncio.to_thread(
                 _finalize_ingestion_job,
                 job_id,
@@ -1453,7 +1469,7 @@ async def _run_ingestion_job(
                 # also knows a cancel that came before the controller left IDLE.
                 sink.finalize_payload(True, cancelled=controller.cancel_requested or signal.cancelled),
             )
-            if url_host and not (controller.cancel_requested or signal.cancelled):
+            if url_host and sink.recipe_count > 0 and not stopped:
                 await asyncio.to_thread(_note_refusal, url_host, False)
         except JobCancelledError:
             # Stopped by its owner at a checkpoint (Cayenne F-426): not a failure. The row
