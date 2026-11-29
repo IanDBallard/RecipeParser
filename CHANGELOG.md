@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.52.3] — 2026-11-29
+
+Two rules for what the shopping list loses between a recipe and the shop (Cayenne batch 94, F-910 and F-911). No prompt changes.
+
+### 🐛 Fixed
+- REFINE puts back the count a line writes before a bracketed size when the model left the amount out: "1 (6- to 8-pound) boneless … city ham" is 1, at 8 pounds, not a line with no amount (F-910).
+- The shopping classifier refuses an aisle key ("other") as a food: it asks once more, then uses the ingredient's own name, so the add never fails for it. A remembered aisle key is no longer offered as a known food (F-911).
+
 ## [9.52.1] — 2026-11-28
 
 ruff checks the whole package on every pull request, and three dead models are gone (architecture compliance roadmap, Phase 3b). No change to the package's behaviour.
