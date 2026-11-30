@@ -12,7 +12,7 @@ import pytest
 from recipeparser import gemini
 from recipeparser.exceptions import DailyQuotaExhaustedError
 from scripts import measure_benchmark
-from scripts.measure_benchmark import Case, Score, answers, batches, cases, passes, run, score, spread
+from scripts.measure_benchmark import Case, Score, answers, batches, cases, flours, passes, report, run, score, spread
 
 TRUTH: Dict[str, Any] = {
     "source": "test",
@@ -236,3 +236,43 @@ def test_batches_spread_like_foods_apart_and_ask_each_case_once() -> None:
     assert len(found) == 3 and max(map(len, found)) <= 20
     assert sorted(c.index for b in found for c in b) == list(range(45))
     assert [c.index for c in found[0]][:2] == [0, 3]
+
+
+# ---------------------------------------------------------------------------
+# The report
+# ---------------------------------------------------------------------------
+
+
+def test_a_flours_figure_is_the_mean_of_the_runs_that_gave_one() -> None:
+    wheat = Case(0, "1 cup flour", "cup", 1, "cup", "flour", 0.53)
+    asked = [wheat, Case(1, "1 cup rice flour", "cup", 1, "cup", "rice flour", 0.67)]
+    assert flours(asked, [{0: 0.5, 1: 0.6}, {0: 0.6}]) == {"flour": pytest.approx(0.55), "rice flour": 0.6}
+
+
+def _record(folder: Path, kind: str, n: int, **more: Any) -> None:
+    reply = {str(i): {"g_per_ml": c.truth, "g_each": c.truth} for i, c in enumerate(cases(TRUTH))}
+    record = {"kind": kind, "partial": False, "batches": [{"cases": list(range(6)), "reply": reply}], **more}
+    (folder / f"{kind}-{n}.json").write_text(json.dumps(record), encoding="utf-8")
+
+
+def test_the_report_scores_each_kind_and_says_why_a_new_one_fails(tmp_path: Path) -> None:
+    for n in (1, 2, 3):
+        _record(tmp_path, "today", n, batches=[])
+        (tmp_path / f"today-{n}.pairs.json").write_text('{"0": 0.4}', encoding="utf-8")
+        _record(tmp_path, "stored", n)
+    text = report(tmp_path, cases(TRUTH))
+    assert "today      cup   right 100% +/- 0%  answered 1/1 1/1 1/1" in text
+    assert "today      spoon right   0% +/- 0%  answered 0/2 0/2 0/2" in text
+    assert "stored     item  right 100% +/- 0%  answered 3/3 3/3 3/3" in text
+    assert "stored fails: cups are no better than today's beyond the spread; a flour has no figure" in text
+
+
+def test_the_report_says_a_partial_run_is_one(tmp_path: Path) -> None:
+    _record(tmp_path, "stored", 1, partial=True)
+    assert report(tmp_path, cases(TRUTH)) == "stored-1.json is partial: not scored"
+
+
+def test_the_report_needs_todays_pairs(tmp_path: Path) -> None:
+    _record(tmp_path, "today", 1)
+    with pytest.raises(FileNotFoundError):
+        report(tmp_path, cases(TRUTH))

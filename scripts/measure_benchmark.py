@@ -6,10 +6,12 @@ converts a volume. Nothing is written to a database: this script has no write pa
 
     python scripts/measure_benchmark.py calls                      how many calls a run of each kind makes
     python scripts/measure_benchmark.py run KIND --out DIR         ask the model (paid), three runs
+    python scripts/measure_benchmark.py report DIR                 score the runs in DIR
 
 "today" is REFINE as it ships, "refine" is REFINE with the measure rules and "stored" is the ask of stored
 lines; "-100" asks for grams per 100 ml. A run's file is marked partial when the run stopped, and a partial
-run is never scored. ``run`` needs GOOGLE_API_KEY.
+run is never scored. ``run`` needs GOOGLE_API_KEY. ``report`` needs today's pairs, which Cayenne's
+scripts/measure-truth.mjs works out (``pairs today-*.json``).
 """
 
 from __future__ import annotations
@@ -241,6 +243,44 @@ def answers(record: Mapping[str, Any], asked: Sequence[Case]) -> Dict[int, float
     return found
 
 
+def flours(asked: Sequence[Case], runs: Sequence[Mapping[int, float]]) -> Dict[str, float]:
+    """The mean figure the runs gave wheat flour and each of ``FLOURS``; one no run answered is left out."""
+    found: Dict[str, float] = {}
+    for case in asked:
+        if case.food in ("flour", *FLOURS) and case.kind == "cup":
+            given = [r[case.index] for r in runs if case.index in r]
+            if given:
+                found[case.food] = sum(given) / len(given)
+    return found
+
+
+def report(folder: Path, asked: Sequence[Case]) -> str:
+    """The scores of the runs in ``folder`` by kind, and why each new ask fails or that it passes."""
+    lines: List[str] = []
+    given: Dict[str, List[Dict[int, float]]] = {}
+    for kind in RUN_KINDS:
+        for path in sorted(folder.glob(f"{kind}-[0-9].json")):
+            record = json.loads(path.read_text(encoding="utf-8"))
+            if record["partial"]:
+                lines.append(f"{path.name} is partial: not scored")
+            elif kind == "today":
+                pairs = json.loads(path.with_suffix(".pairs.json").read_text(encoding="utf-8"))
+                given.setdefault(kind, []).append({int(n): figure for n, figure in pairs.items()})
+            else:
+                given.setdefault(kind, []).append(answers(record, asked))
+    scores = {kind: [score(asked, a) for a in runs] for kind, runs in given.items()}
+    for kind, runs in scores.items():
+        for name in KINDS:
+            right, half = spread(runs, name)
+            counts = " ".join(f"{r[name].answered}/{r[name].asked}" for r in runs)
+            lines.append(f"{kind:<10} {name:<5} right {right:4.0%} +/- {half:.0%}  answered {counts}")
+    for kind, runs in scores.items():
+        if kind != "today":
+            reasons = passes(scores.get("today", []), runs, flours(asked, given[kind]))
+            lines.append(f"{kind} fails: {'; '.join(reasons)}" if reasons else f"{kind} passes")
+    return "\n".join(lines)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Ask and record the measure benchmark.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -249,11 +289,16 @@ def main() -> int:
     ask.add_argument("kind", choices=RUN_KINDS)
     ask.add_argument("--out", type=Path, required=True)
     ask.add_argument("--runs", type=int, default=RUNS)
+    commands.add_parser("report").add_argument("folder", type=Path)
     args = parser.parse_args()
     asked = cases(json.loads(TRUTH.read_text(encoding="utf-8")))
     if args.command == "calls":
         for kind in RUN_KINDS:
             print(f"{kind}: {len(batches(asked, _size(kind)))} calls a run, {len(asked)} lines")
+        return 0
+
+    if args.command == "report":
+        print(report(args.folder, asked))
         return 0
 
     from recipeparser import client as gemini_client  # noqa: PLC0415
