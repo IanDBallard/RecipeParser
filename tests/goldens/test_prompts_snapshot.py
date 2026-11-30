@@ -89,7 +89,7 @@ class TestBuildersMatchTheCallSites:
 
     def test_refine(self, monkeypatch):
         sent = _sent_contents(monkeypatch, lambda c: gemini.refine_recipe_for_cayenne(PLACEHOLDER_RECIPE, c))
-        assert sent == gemini.build_refine_prompt(PLACEHOLDER_RECIPE, None)
+        assert sent == gemini.build_refine_prompt(PLACEHOLDER_RECIPE, None, measures=True)
 
     def test_categorize_batch(self, monkeypatch):
         rows = [{"id": "r1", "title": "Lasagne", "ingredient_lines": ["pasta"], "direction_steps": ["Bake."]}]
@@ -123,10 +123,10 @@ class TestPromptSnapshots:
 
     def test_refine_prompt(self, snapshot: SnapshotAssertion):
         # It asks for no tags since Cayenne Fix Roadmap F-246: the TAG stage does.
-        assert gemini.build_refine_prompt(PLACEHOLDER_RECIPE, None) == snapshot
+        assert gemini.build_refine_prompt(PLACEHOLDER_RECIPE, None, measures=True) == snapshot
 
     def test_refine_prompt_with_a_host(self, snapshot: SnapshotAssertion):
-        assert gemini.build_refine_prompt(PLACEHOLDER_RECIPE, "taste.com.au") == snapshot
+        assert gemini.build_refine_prompt(PLACEHOLDER_RECIPE, "taste.com.au", measures=True) == snapshot
 
     def test_categorize_batch_prompt_for_one_axis(self, snapshot: SnapshotAssertion):
         # The shape the import's TAG stage sends: one axis per call (F-246).
@@ -159,7 +159,7 @@ class TestSchemaSnapshots:
 
     def test_cayenne_refinement_schema(self, snapshot: SnapshotAssertion):
         # What REFINE sends, which offers no field for tags (F-246).
-        assert gemini.refine_json_schema() == snapshot
+        assert gemini.refine_measures_schema() == snapshot
 
     def test_direction_mentions_schema(self, snapshot: SnapshotAssertion):
         assert gemini._schema_for_gemini(DirectionMentions) == snapshot

@@ -38,9 +38,9 @@
           'source_uom_system_evidence': '1 tbsp (20 ml)',
           'structured_ingredients': list([
             dict({
-              'also_amount': None,
+              'also_amount': 250.0,
               'also_each': None,
-              'also_unit': None,
+              'also_unit': 'ml',
               'amount': 2.0,
               'converted_amount': 250.0,
               'converted_unit': 'ml',
@@ -58,9 +58,9 @@
               'unit': 'cups',
             }),
             dict({
-              'also_amount': None,
+              'also_amount': 20.0,
               'also_each': None,
-              'also_unit': None,
+              'also_unit': 'ml',
               'amount': 1.0,
               'converted_amount': 20.0,
               'converted_unit': 'ml',
@@ -78,9 +78,9 @@
               'unit': 'tbsp',
             }),
             dict({
-              'also_amount': None,
+              'also_amount': 125.0,
               'also_each': None,
-              'also_unit': None,
+              'also_unit': 'ml',
               'amount': 0.5,
               'converted_amount': 125.0,
               'converted_unit': 'ml',

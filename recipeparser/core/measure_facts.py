@@ -463,6 +463,31 @@ def facts_of(
     )
 
 
+def work_out(line: StructuredIngredient) -> None:
+    """
+    All of these fields on a line REFINE has just parsed, in place, once its amount and pair are final: each
+    from the reply's answer checked against the line's own words, so a fact not answered is null whatever the
+    reply held. The food counts as answered when the reply's row names it, even as null; which rows do is what
+    ``model_fields_set`` keeps of a parse, so this reads a line once, before anything has set its food.
+    """
+    if line.kind == "heading":
+        settle_measures(line)
+        return
+    raw: dict[str, object] = {
+        "form": line.measure_form,
+        "also_each": line.also_each,
+        "g_per_ml": line.g_per_ml,
+        "g_each": line.g_each,
+    }
+    if "measure_food" in line.model_fields_set:
+        raw["food"] = line.measure_food
+    pair = (line.converted_amount, line.converted_unit, line.is_ai_converted)
+    facts = facts_of(line.fallback_string, line.unit, line.amount, raw, pair)
+    line.also_amount, line.also_unit, line.also_each = facts.also_amount, facts.also_unit, facts.also_each
+    line.g_per_ml, line.g_each = facts.g_per_ml, facts.g_each
+    line.measure_food, line.measure_form = facts.food, facts.form
+
+
 def due(lines: Sequence[StructuredIngredient]) -> bool:
     """Whether a line still waits for an answer: an ingredient with an amount and no measure_food."""
     return any(x.kind == "ingredient" and x.amount is not None and x.measure_food is None for x in lines)
