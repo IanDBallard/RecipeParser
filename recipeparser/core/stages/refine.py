@@ -27,6 +27,7 @@ from recipeparser.core.measure_facts import (
     _LEADING_COUNT_RE,
     _bracketed_size,
     _size_value,
+    settle_measures,
     writes_measure,
 )
 from recipeparser.core.pans import apply_pan_checks, check_core_flags
@@ -102,6 +103,7 @@ def _normalise_headings(refinement: CayenneRefinement) -> None:
         ing.converted_unit = None
         ing.is_ai_converted = False
         ing.state = None
+        settle_measures(ing)
         ing.name = heading_name(ing.fallback_string)
 
 
@@ -266,6 +268,7 @@ def _sum_extra_amounts(refinement: CayenneRefinement) -> None:
         if ing.converted_amount is not None:
             ing.converted_amount = round(ing.converted_amount * ing.amount / before, 3)
             ing.is_ai_converted = True
+        settle_measures(ing)
         log.info("refine(): %s's amount %s -> %s: the line adds %r", ing.id, before, ing.amount, extra.group(0))
 
 
