@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
@@ -60,6 +61,7 @@ def _line(line: str, amount: Optional[float], unit: Optional[str], **over: Any) 
         ("1 ham (about 7 lb) or 2 small (3 lb) hams", None, 1, none, None),
         ("250g/2 cups flour", "g", 250, (2, "cups", False), (2, "cups", None)),
         ("1 cup flour", "cup", 1, (120, "g", True), None),  # the AI's
+        ("250g/2 cups flour", "g", 250, (2, "cups", True), None),  # the AI's, though the line writes it
     ],
 )
 def test_the_writers_second_measure(
@@ -96,6 +98,21 @@ def test_the_writers_second_measure(
         ("1 cup (3 oz each) pasta nests", "cup", 1, none),
         ("1 dozen eggs (700 g)", None, 1, none),
         ("3 eggs (about 2)", None, 3, (2, None, False)),
+        # A mixed number with a hyphen is no range, and a range's ends are no figure, in the pair too.
+        ("1 (1-1/2 pound) flank steak", None, 1, none),
+        ("2 (1-1/2-pound) steaks", None, 2, none),
+        ("1 steak (1-1/2 lb)", None, 1, none),
+        ("1 (1-1/2 pound) flank steak", None, 1, (0.5, "pound", False)),
+        ("1 (5-5 lb) ham", None, 1, none),
+        ("9 large egg whites (about 280-300 gms)", None, 9, (300, "gms", False)),
+        ("9 large egg whites (280 to 300 gms)", None, 9, (300, "gms", False)),
+        ("9 large egg whites (280 gms to 300 gms)", None, 9, (280, "gms", False)),
+        ("9 large egg whites (280–300 gms)", None, 9, (300, "gms", False)),
+        ("2 (14-ounce) cans, plus 1 (8-ounce) can", None, 3, none),
+        ("1 (14-ounce) can, plus 1 (8-ounce) can", None, 2, none),
+        ("2 lb chicken breasts (6 oz each) and 8 oz skin", "lb", 2, (6, "oz", False)),  # the 6 oz is each item's
+        ("1 can (" + "9" * 309 + " g) tomatoes", "can", 1, none),  # too big for a float
+        ("1 can (400 g total), plus 1 extra", "can", 2, none),  # a total no longer matches
     ],
 )
 def test_a_line_that_holds_no_second_measure(line: str, unit: Optional[str], amount: Any, pair: Pair) -> None:
@@ -128,10 +145,13 @@ def test_a_line_that_holds_no_second_measure(line: str, unit: Optional[str], amo
         ("1 pound (450 g/16 oz) beef", "pound", 1, none, (450, "g", None)),
         ("1 ounce (about 1/3 packed cup) pecorino", "ounce", 1, (0.333, "cup", False), (0.333, "cup", None)),
         ("About 1 cup (240 g) flour", "cup", 1, (240, "g", False), (240, "g", None)),
-        ("9 large egg whites (about 280-300 gms)", None, 9, (300, "gms", False), (300, "gms", None)),
         ("2 cans (14.5 oz)", "cans", 2, (14.5, "oz", False), (14.5, "oz", None)),
         ("1 chicken, about 3 lb", None, 1, (3, "lb", False), (3, "lb", "each")),
-        ("1 onion (about 8 oz), diced (1 1/2 cups)", None, 1, (8, "oz", False), (8, "oz", "each")),
+        # Several size brackets: the pair keeps its figure, and settles nothing.
+        ("1 onion (about 8 oz), diced (1 1/2 cups)", None, 1, (8, "oz", False), (8, "oz", None)),
+        ("1 ham (about 7 lb) or 2 small (3 lb) hams", None, 1, (3, "lb", False), (3, "lb", None)),
+        ("250 g or 2 cups flour", "g", 250, (2, "cups", False), (2, "cups", None)),  # no range
+        ("1 can - 400 g tomatoes", "can", 1, (400, "g", False), (400, "g", "each")),
         ("1/2 cup (1 stick) butter", "cup", 0.5, (1, "stick", False), (1, "stick", None)),
         ("1 can (400 g) tomatoes", "can", 1, (14, "oz", False), (400, "g", "each")),  # the words win
     ],
@@ -169,7 +189,7 @@ def test_more_lines(
         ("A dozen eggs (700 g)", None, 12, none, (700, "g", None)),
         ("A dozen eggs (60 g each)", None, 12, none, (60, "g", "each")),
         ("1 half dozen eggs (350 g)", "half dozen", 1, none, (350, "g", None)),
-        ("1 half-dozen eggs (350 g)", None, 6, none, None),
+        ("1 half-dozen eggs (350 g)", None, 6, none, (350, "g", None)),
         ("A half dozen eggs (350 g)", None, 6, none, (350, "g", None)),
         ("A half dozen eggs (60 g each)", None, 6, none, (60, "g", "each")),
         ("One and a half dozen eggs (1 kg)", None, 18, none, (1, "kg", None)),
@@ -239,6 +259,46 @@ def test_an_answer_fills_what_such_a_word_does_not_settle() -> None:
     line = "A couple of chicken breasts (300 g)"
     assert facts_of(line, None, 2, {"also_each": "total"}, none).also_each == "total"
     assert facts_of(line, None, 2, {}, none).also_each is None
+
+
+# A figure 1 is a count of one only when the amount is, or the line's own extra makes it up.
+@pytest.mark.parametrize(
+    ("line", "unit", "amount", "pair", "answer"),
+    [
+        ("1 and 1/2 sticks (170 g) butter", "sticks", 1.5, none, (170, "g", None)),
+        ("1 & 1/2 onions (200 g)", None, 1.5, none, (200, "g", None)),
+        ("1 large or 2 small onions (300 g)", None, 2, none, (300, "g", None)),
+        ("1 pair kippers (400 g)", None, 2, none, (400, "g", None)),
+        ("1 pair kippers, 400 g", None, 2, (400, "g", False), (400, "g", None)),
+        ("1 hundred clams (2 kg)", None, 100, none, (2, "kg", None)),
+        ("1 half chicken (1 kg)", None, 0.5, none, (1, "kg", None)),
+        ("1 onion, plus 2 to serve (300 g)", None, 3, none, (300, "g", None)),
+        ("1 (14-ounce) can tomatoes", "can", 2, none, (14, "ounce", None)),
+        ("1 x 400 g tin, or 2 small", "tin", 2, (400, "g", False), (400, "g", None)),
+        ("1 can (400 g), plus 2 extra", "can", 2, none, (400, "g", None)),
+        ("1 can (400 g), plus 1 extra", "can", 2, none, (400, "g", "each")),
+        ("1 can (400 g) and 1 extra", "can", 2, none, (400, "g", "each")),
+        ("1 (400 g) can, plus 2 to serve", "can", 3, none, (400, "g", "each")),
+        ("1 can, 400 g, plus 1 extra", "can", 2, (400, "g", False), (400, "g", "each")),
+        ("1 pair (400 g) kippers", "pair", 1, none, (400, "g", "each")),
+        ("1 pair kippers (400 g)", "pair", 1, none, (400, "g", "each")),
+        ("1 pair kippers (200 g each)", None, 2, none, (200, "g", "each")),
+        ("1 can (400 g), plus 1/0 extra", "can", 2, none, (400, "g", None)),
+    ],
+)
+def test_a_figure_one_is_a_count_of_one_only_when_the_amount_is(
+    line: str, unit: Optional[str], amount: float, pair: Pair, answer: Optional[Tuple[float, str, Optional[str]]]
+) -> None:
+    assert also_measure(line, unit, amount, pair) == answer
+
+
+@pytest.mark.parametrize("gap", [" " * 4000, " \t\n" * 1400])
+@pytest.mark.parametrize("line", ["1{gap}can (400 g) tomatoes", "1 can ({gap}400 g{gap}) tomatoes", "{gap}", "1{gap}"])
+def test_a_long_run_of_spaces_is_one_space(line: str, gap: str) -> None:
+    start = time.perf_counter()
+    found = also_measure(line.format(gap=gap), "can", 1, none)
+    assert time.perf_counter() - start < 0.5
+    assert found == ((400, "g", "each") if "400" in line else None)
 
 
 OLD = json.loads((Path(__file__).resolve().parents[1] / "fixtures" / "old_pair_before.json").read_text("utf-8"))

@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from typing import Any, Literal, Mapping, Optional, Sequence, Tuple, cast
 
 from recipeparser import config
-from recipeparser.core.count_tokens import WORDS, count_value
+from recipeparser.core.count_tokens import MEASURE_NUM, WORDS, count_value, measure_value
 from recipeparser.core.numbers import written_measures
 from recipeparser.core.unit_kinds import IRREGULAR_PLURALS, VOLUME_WORDS, WEIGHT_WORDS, kind, singular
 from recipeparser.exceptions import MeasureFactsError
@@ -214,6 +214,14 @@ _EACH_OUTSIDE = re.compile(
 # What stands before the larger end of a range: "150-", "150 g to ".
 _RANGE_BEFORE = re.compile(r"[\d¼-¾⅐-⅞]\s*[a-z.]*\s*(?:-|–|—|\bto\b|\bor\b)\s*$", re.IGNORECASE)
 _RANGE_AFTER = re.compile(rf"\s*(?:-|–|—|\bto\b|\bor\b)\s*(?:$|{_ONE})", re.IGNORECASE)
+# What lies between the ends of a range, a unit of the first aside: "280-300", "4- to 5", "280 g to 300 g".
+_RANGE_GAP = re.compile(r"\s*-?\s*(?P<unit>[a-z. ]*?)\s*(?:-|–|—|\bto\b|(?P<or>\bor\b))\s*", re.IGNORECASE)
+# The extra a line adds to its amount: "plus 1 extra", "plus 2 to serve", "and 1 extra".
+_EXTRA = re.compile(
+    rf"\bplus\s+(?:an?\s+)?(?:extra\s+|additional\s+|another\s+|further\s+)?(?P<plus>{MEASURE_NUM})"
+    rf"|\band\s+(?P<more>{MEASURE_NUM})\s+extra\b",
+    re.IGNORECASE,
+)
 _WORD_LEADS = re.compile(rf"\s*({_WORD_FIGURE})", re.IGNORECASE)
 _DOZEN = re.compile(r"\bdoz(?:en)?s?\b", re.IGNORECASE)
 _DOZEN_LEADS = re.compile(r"\s*(a|\d{1,2}|[a-z-]+)\s+doz(?:en)?\b", re.IGNORECASE)
@@ -258,23 +266,40 @@ def _leading_figure(line: str, unit: Optional[str]) -> Optional[float]:
     return None if _RANGE_AFTER.match(after) else value
 
 
-def _opens_a_longer_number(line: str, lead: Optional[float], amount: float) -> bool:
+def _one_covers(line: str, lead: Optional[float], amount: float) -> int:
     """
-    Whether the "a", "an" or "one" a line opens with is not its count: the amount is not 1, so it is part of
-    a longer number ("a couple", "a hundred", "a half") and settles nothing.
+    How much of a line its leading 1 counts: all of it when the amount is 1, what stands before the extra
+    that makes up the amount ("1 can (400 g), plus 1 extra", 2), and nothing otherwise. A "1", "a" or "one"
+    that is not the amount is part of a longer number or one of two ("1 and 1/2", "a couple", "1 pair").
     """
-    word = _WORD_LEADS.match(line)
-    return word is not None and word.group(1).lower() in ("a", "an", "one") and lead == 1 and not _close(1, amount)
+    if lead != 1:
+        return 0
+    if _close(1, amount):
+        return len(line)
+    extra = _EXTRA.search(line) if line.startswith("1") else None
+    if extra is None:
+        return 0
+    try:
+        more = measure_value(extra.group("plus") or extra.group("more"))
+    except ZeroDivisionError:
+        return 0
+    return extra.start() if _close(1 + more, amount) else 0
 
 
 def _written_size(m: "re.Match[str]") -> Optional[Tuple[float, str]]:
-    """A pattern's figure and unit, when it is a weight or volume above zero."""
+    """
+    A pattern's figure and unit, when it is a weight or volume above zero. A range whose ends are not in
+    order is none: "(1-1/2 pound)" is one and a half.
+    """
     try:
         value = _size_value(m.group("num"))
+        low = m.groupdict().get("low")
+        if low is not None and not _size_value(low) < value:
+            return None
     except ZeroDivisionError:
         return None
     unit = m.group("unit").strip()
-    return (value, unit) if value > 0 and kind(unit) is not None else None
+    return (value, unit) if value > 0 and math.isfinite(value) and kind(unit) is not None else None
 
 
 def _said(m: "re.Match[str]") -> Settled:
@@ -288,23 +313,27 @@ def _size_brackets(line: str) -> "list[re.Match[str]]":
 
 
 def _words_on_a_count(
-    line: str, lead: Optional[float], amount: float, count_settles: bool
+    line: str, lead: Optional[float], amount: float, covered: int, dozen: bool
 ) -> Optional[Tuple[float, str, Settled]]:
     """
     The second measure a count line's words give. Straight after the count ("2 (5-pound) chickens") or
     in "2 x 400 g tins" it is each item's. After that only a line with one such figure says which is
     meant: "150 g each", or one size in brackets, each item's when it says so or the count is one, and
     the total when it says that. A range is a figure only where the words settle it (today's rule).
-    Where the count settles nothing, only its words do.
+    A dozen's count settles nothing, and a count of one only what it covers (``_one_covers``).
     """
+
+    def settles(m: "re.Match[str]") -> bool:
+        return not dozen and (lead != 1 or m.end() <= covered)
+
     brackets = _size_brackets(line)
     m = _COUNT_THEN_BRACKET.match(line)
-    if m and count_settles and (size := _written_size(m)):
+    if m and settles(m) and (size := _written_size(m)):
         if len(brackets) > 1 and not _close(lead, amount):
             return None  # "1 (14-ounce) can, plus 1 (8-ounce)": not each item's of them all
         return (*size, _said(m) or "each")
     m = _TIMES.match(line)
-    if m and count_settles and (size := _written_size(m)):
+    if m and settles(m) and (size := _written_size(m)):
         return (*size, "each")
     rest = _ALSO_BRACKET_RE.sub("()", line)
     outside = [m for m in _EACH_OUTSIDE.finditer(rest) if not _RANGE_BEFORE.search(rest[: m.start()])]
@@ -315,7 +344,7 @@ def _words_on_a_count(
         return (*size, "each") if size else None
     found = brackets[0]
     size = _written_size(found)
-    settled: Settled = _said(found) or ("each" if lead == 1 and count_settles else None)
+    settled: Settled = _said(found) or ("each" if lead == 1 and settles(found) else None)
     if size is None or (found.group("low") and settled != "each"):
         return None
     return (*size, settled)
@@ -332,10 +361,27 @@ def _words_on_a_measure(line: str, unit: Optional[str]) -> Optional[Tuple[float,
     return (*size, None) if size else None
 
 
+def _ends_a_range(written: "list[Tuple[float, str]]", i: int, unit: str) -> bool:
+    """Whether the i-th of a line's figures is one end of a range in ``unit``: a range is not a figure."""
+
+    def gap(after: str) -> bool:
+        m = _RANGE_GAP.fullmatch(after)
+        if m is None:
+            return False
+        between = _unit_words(m.group("unit"))
+        # "2 or 3 cups" is a range; "250 g or 2 cups" is not.
+        return not between or (between == _unit_words(unit) and m.group("or") is None)
+
+    return (i > 0 and gap(written[i - 1][1])) or (i + 1 < len(written) and gap(written[i][1]))
+
+
 def _from_the_pair(
-    line: str, unit: Optional[str], amount: float, one: bool, pair: Pair
+    line: str, unit: Optional[str], amount: float, one: str, pair: Pair
 ) -> Optional[Tuple[float, str, Settled]]:
-    """The writer's pair, where the line writes that figure in that unit."""
+    """
+    The writer's pair, where the line writes that figure in that unit. ``one`` is the part of a count line
+    its count of one covers.
+    """
     value, pair_unit, by_the_ai = pair
     if by_the_ai or value is None or not value > 0 or not pair_unit:
         return None
@@ -345,11 +391,19 @@ def _from_the_pair(
         log.info("measure_facts: dropped a second measure of %s %s, which its line does not write.", value, pair_unit)
         return None
     tol = _tolerance(value)
-    afters = [a for v, a in written_measures(line) if abs(v - value) <= tol and _writes_unit(a, pair_unit)]
+    written = written_measures(line)
+    afters = [
+        a for i, (v, a) in enumerate(written)
+        if abs(v - value) <= tol and _writes_unit(a, pair_unit) and not _ends_a_range(written, i, pair_unit)
+    ]
+    if not afters:
+        return None
     each_items = all(_EACH_RE.search(re.split(r"[),;]", a, maxsplit=1)[0]) for a in afters)
     if kind(unit) is not None:
         return None if each_items else (value, pair_unit.strip(), None)
-    return (value, pair_unit.strip(), "each" if each_items or one else None)
+    if len(_size_brackets(line)) > 1:
+        return (value, pair_unit.strip(), None)  # the words do not say which is meant
+    return (value, pair_unit.strip(), "each" if each_items or writes_measure(one, value, pair_unit) else None)
 
 
 def also_measure(
@@ -359,17 +413,20 @@ def also_measure(
     The writer's second measure on a line: its amount, its unit, and on a count line whether it is each
     item's or the total, None where the words do not settle it. The line's words decide; the pair is
     read only where they give none. When the line's leading figure is not the stored amount only an
-    ``each`` measure is kept: a total no longer matches.
+    ``each`` measure is kept: a total no longer matches. A leading 1 that is not the amount may be part of
+    a longer number, so there an unsettled measure is kept too.
     """
     if amount is None or not amount > 0:
         return None
+    line = re.sub(r"\s+", " ", line).strip()
     lead = _leading_figure(line, unit)
     counted = kind(unit) is None
-    longer = counted and _opens_a_longer_number(line, lead, amount)
-    count_settles = not longer and not _by_the_dozen(line, unit)
-    found = _words_on_a_count(line, lead, amount, count_settles) if counted else _words_on_a_measure(line, unit)
-    found = found or _from_the_pair(line, unit, amount, lead == 1 and count_settles, pair)
-    if found is None or (found[2] != "each" and not longer and not _close(lead, amount)):
+    covered, dozen = _one_covers(line, lead, amount), _by_the_dozen(line, unit)
+    found = _words_on_a_count(line, lead, amount, covered, dozen) if counted else _words_on_a_measure(line, unit)
+    found = found or _from_the_pair(line, unit, amount, "" if dozen else line[:covered], pair)
+    if found is None or found[2] == "each" or _close(lead, amount):
+        return found
+    if not counted or lead != 1 or writes_measure(line[:covered], found[0], found[1]):
         return None
     return found
 

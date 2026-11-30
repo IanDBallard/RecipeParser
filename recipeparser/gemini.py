@@ -1484,11 +1484,16 @@ def refine_recipe_for_cayenne(
         raw_data = json.loads(response.text)
         # REFINE asks for no tags (F-246); a reply that carries some anyway, or a
         # recording made before the change, must not leak them past the TAG stage.
-        return schema.model_validate(raw_data).model_copy(update={"grid_categories": {}})
+        refinement = schema.model_validate(raw_data).model_copy(update={"grid_categories": {}})
     except ValueError as e:  # json.JSONDecodeError and pydantic's ValidationError
         name = getattr(raw_recipe, "name", None) or "a recipe"
         log.error("Cayenne refinement reply for '%s' could not be parsed: %s", name, e)
         raise ValueError(f"Cayenne refinement reply for '{name}' could not be parsed: {e}") from e
+    # Nor does it ask for the measure facts yet: an unasked one is unchecked, and must not be stored.
+    for line in refinement.structured_ingredients:
+        for field in MEASURE_FIELDS:
+            setattr(line, field, None)
+    return refinement
 
 
 def build_mentions_prompt(ingredients: List[StructuredIngredient], steps: List[str]) -> str:
