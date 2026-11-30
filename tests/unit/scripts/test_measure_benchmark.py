@@ -25,6 +25,7 @@ from scripts.measure_benchmark import (
     run,
     score,
     spread,
+    stamp,
 )
 
 TRUTH: Dict[str, Any] = {
@@ -208,11 +209,54 @@ def test_a_run_is_recorded(tmp_path: Path) -> None:
     assert answers(record, asked) == {0: 0.4, 1: 0.4, 2: 0.4, 3: 150, 4: 150, 5: 150}
 
 
-def test_a_run_can_ask_the_weight_lines_alone_or_the_rest() -> None:
-    asked = cases(TRUTH)
-    assert {c.kind for c in measure_benchmark.chosen(asked, "weight")} == {"weight"}
-    assert {c.kind for c in measure_benchmark.chosen(asked, "rest")} == {"cup", "spoon", "item"}
-    assert measure_benchmark.chosen(asked, None) == asked
+def test_the_first_of_two_rows_for_a_line_counts_and_a_line_index_must_be_one() -> None:
+    rows = [
+        {"line_index": 0, "g_per_ml": 0.4},
+        {"line_index": 0, "g_per_ml": 1.4},
+        {"line_index": -1, "g_per_ml": 1.4},
+        {"line_index": 9, "g_per_ml": 1.4},
+        {"line_index": True, "g_per_ml": 1.4},
+        None,
+        "row",
+    ]
+    asked = cases(TRUTH)[:2]
+    record = {**stamp("refine"), "partial": False, "batches": [{"cases": [0, 1], "reply": rows}]}
+    assert answers(record, asked) == {0: 0.4}
+
+
+@pytest.mark.parametrize("reply", ['{"structured_ingredients": 5}', '{"structured_ingredients": {"a": 1}}', "[]"])
+def test_a_reply_that_is_not_a_list_of_rows_is_unreadable(tmp_path: Path, reply: str) -> None:
+    run("refine", _client(lambda _: reply), tmp_path / "r.json", cases(TRUTH))
+    record = json.loads((tmp_path / "r.json").read_text(encoding="utf-8"))
+    assert [b["reply"] for b in record["batches"]] == [None, None]
+    assert answers(record, cases(TRUTH)) == {}
+
+
+def test_weight_lines_are_in_batches_of_their_own(tmp_path: Path) -> None:
+    run("refine", _client(_rows(g_per_ml=0.4)), tmp_path / "r.json", cases(TRUTH))
+    record = json.loads((tmp_path / "r.json").read_text(encoding="utf-8"))
+    by_index = {c.index: c for c in cases(TRUTH)}
+    kinds = [{"weight" if by_index[n].kind == "weight" else "rest" for n in b["cases"]} for b in record["batches"]]
+    assert kinds == [{"rest"}, {"weight"}]
+
+
+def test_a_run_says_what_it_was_run_with(tmp_path: Path) -> None:
+    run("refine", _client(_rows(g_per_ml=0.4)), tmp_path / "r.json", cases(TRUTH))
+    record = json.loads((tmp_path / "r.json").read_text(encoding="utf-8"))
+    assert record["rules"] == gemini.measure_hash()
+    assert record["batch"] == measure_benchmark.BATCH
+    assert record["packing"] == "weight lines apart"
+    assert record["truth"] == measure_benchmark.truth_hash()
+    run("today", _client(_rows()), tmp_path / "t.json", cases(TRUTH))
+    assert json.loads((tmp_path / "t.json").read_text(encoding="utf-8"))["rules"] is None
+
+
+def test_a_run_is_not_written_over(tmp_path: Path) -> None:
+    out = tmp_path / "r.json"
+    out.write_text("paid for", encoding="utf-8")
+    with pytest.raises(FileExistsError):
+        run("refine", _client(_rows(g_per_ml=0.4)), out, cases(TRUTH))
+    assert out.read_text(encoding="utf-8") == "paid for"
 
 
 def test_a_run_asks_refine_with_the_rules_and_reads_the_line_index(tmp_path: Path) -> None:
@@ -279,7 +323,7 @@ def test_a_run_that_stops_writes_what_it_has_as_partial(
 
 def test_a_partial_run_has_no_answers_to_score(tmp_path: Path) -> None:
     rows = [{"line_index": 0, "g_per_ml": 0.4}]
-    record = {"kind": "refine", "partial": True, "batches": [{"cases": [0], "reply": rows}]}
+    record = {**stamp("refine"), "partial": True, "batches": [{"cases": [0], "reply": rows}]}
     with pytest.raises(ValueError, match="partial"):
         answers(record, cases(TRUTH))
 
@@ -288,6 +332,7 @@ def test_the_record_is_of_the_batch_it_was_scored_with() -> None:
     path = measure_benchmark.ROOT / "config" / "architecture" / "measure_benchmark.json"
     record = json.loads(path.read_text(encoding="utf-8"))
     assert record["batch"] == measure_benchmark.BATCH
+    assert record["packing"] == measure_benchmark.PACKING
 
 
 def test_batches_spread_like_foods_apart_and_ask_each_case_once() -> None:
@@ -324,36 +369,34 @@ def test_a_flours_figure_is_the_mean_of_the_runs_that_gave_one() -> None:
     assert flours(asked, [{0: 0.5, 1: 0.6}, {0: 0.6}]) == {"flour": pytest.approx(0.55), "rice flour": 0.6}
 
 
-def _record(folder: Path, kind: str, n: int, **more: Any) -> None:
-    asked = [c for c in cases(TRUTH) if c.kind != "weight"]
-    rows = [{"line_index": i, "g_per_ml": c.truth, "g_each": c.truth} for i, c in enumerate(asked)]
-    record = {"kind": kind, "partial": False, "batches": [{"cases": [c.index for c in asked], "reply": rows}], **more}
+def _record(folder: Path, kind: str, n: int, off: Any = (), **more: Any) -> None:
+    """A run that gives each case its truth, or twice it for the kinds in ``off``."""
+    asked = cases(TRUTH)
+    rows = [
+        {"line_index": i, "g_per_ml": c.truth * (2 if c.kind in off else 1), "g_each": c.truth}
+        for i, c in enumerate(asked)
+    ]
+    record = {**stamp(kind), "partial": False, "batches": [{"cases": [c.index for c in asked], "reply": rows}], **more}
     (folder / f"{kind}-{n}.json").write_text(json.dumps(record), encoding="utf-8")
-
-
-def _weights(folder: Path, kind: str, n: int) -> None:
-    asked = [c for c in cases(TRUTH) if c.kind == "weight"]
-    rows = [{"line_index": i, "g_per_ml": c.truth} for i, c in enumerate(asked)]
-    record = {"kind": kind, "partial": False, "batches": [{"cases": [c.index for c in asked], "reply": rows}]}
-    (folder / f"{kind}-weight-{n}.json").write_text(json.dumps(record), encoding="utf-8")
 
 
 def _pairs(folder: Path, n: int, text: str) -> None:
     (folder / f"today-{n}.pairs.json").write_text(text, encoding="utf-8")
-    (folder / f"today-weight-{n}.pairs.json").write_text('{"6": 0.4}', encoding="utf-8")
+
+
+def _report(folder: Path, monkeypatch: pytest.MonkeyPatch, held: Callable[[Case], bool] = lambda _: True) -> str:
+    monkeypatch.setattr(measure_benchmark, "held_out", lambda asked: [c for c in asked if held(c)])
+    return report(folder, cases(TRUTH))
 
 
 def test_the_report_scores_each_kind_and_says_why_a_new_one_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(measure_benchmark, "held_out", lambda asked: list(asked))
     for n in (1, 2, 3):
         _record(tmp_path, "today", n)
-        _weights(tmp_path, "today", n)
-        _pairs(tmp_path, n, '{"0": 0.4}')
+        _pairs(tmp_path, n, '{"0": 0.4, "6": 0.4}')
         _record(tmp_path, "refine", n)
-        _weights(tmp_path, "refine", n)
-    text = report(tmp_path, cases(TRUTH))
+    text = _report(tmp_path, monkeypatch)
     assert "today    cup    right 100% +/- 0%  answered 1/1 1/1 1/1" in text
     assert "today    spoon  right   0% +/- 0%  answered 0/2 0/2 0/2" in text
     assert "today    weight right  33% +/- 0%  answered 1/3 1/3 1/3" in text
@@ -363,36 +406,67 @@ def test_the_report_scores_each_kind_and_says_why_a_new_one_fails(
     assert f"refine on the half held out: fails: {reasons}" in text
 
 
-def test_the_report_scores_the_new_ask_on_the_lines_today_answers(
+def test_the_verdict_is_of_the_half_held_out_and_not_of_all_the_foods(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(measure_benchmark, "held_out", lambda asked: list(asked))
+    # Today answers the cup rightly, and the new ask is wrong on cups. On the half with no cup there is
+    # nothing to fail on but the flours, so a verdict of all the foods would name the cups.
     for n in (1, 2, 3):
         _record(tmp_path, "today", n)
-        _pairs(tmp_path, n, '{"0": 0.6, "1": 1.4}')
+        _pairs(tmp_path, n, '{"0": 0.4}')
+        _record(tmp_path, "refine", n, off=("cup",))
+    everything = _report(tmp_path, monkeypatch)
+    assert "cups are no better than today's beyond the spread" in everything.splitlines()[-1]
+    rest = _report(tmp_path, monkeypatch, lambda c: c.kind != "cup")
+    assert "cups are" not in rest.splitlines()[-1]
+
+
+def test_like_for_like_is_of_the_half_and_of_each_todays_own_answers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Run 1 of today answers honey (1) rightly; run 2 answers salt (2) wrongly; run 3 answers nothing.
+    for n, pairs in ((1, '{"1": 1.4}'), (2, '{"2": 9.0}'), (3, "{}")):
+        _record(tmp_path, "today", n)
+        _pairs(tmp_path, n, pairs)
         _record(tmp_path, "refine", n)
-    text = report(tmp_path, cases(TRUTH))
-    assert "on the cups today answers: today 0%, refine 100%" in text
-    assert "on the spoons today answers: today 100%, refine 100%" in text
+    lines = _report(tmp_path, monkeypatch).splitlines()
+    assert "on the spoons today answers: today 50%, refine 100%" in lines
+    only_honey = _report(tmp_path, monkeypatch, lambda c: c.food == "honey").splitlines()
+    held = only_honey[only_honey.index("-- held out") :]
+    assert "on the spoons today answers: today 100%, refine 100%" in held
 
 
-def test_a_run_without_its_weight_lines_is_partial(tmp_path: Path) -> None:
+def test_flours_are_judged_on_all_the_foods(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    rows = [("flour", 0.53), ("chickpea flour", 0.39), ("rice flour", 0.67), ("cornmeal", 0.52)]
+    truth = {
+        "densities": [
+            *(
+                {"fdcId": 1, "food": f, "form": None, "state": "solid", "g_per_ml": g, "from": "cup"}
+                for f, g in rows
+            ),
+            {"fdcId": 2, "food": "honey", "form": None, "state": "liquid", "g_per_ml": 1.4, "from": "tbsp"},
+        ],
+        "items": [{"fdcId": 3, "food": "onions", "form": "large", "count_word": "", "g_each": 150}],
+    }
+    asked = cases(truth)
     for n in (1, 2, 3):
-        _record(tmp_path, "today", n)
+        reply = [{"line_index": i, "g_per_ml": c.truth, "g_each": c.truth} for i, c in enumerate(asked)]
+        for kind in ("today", "refine"):
+            record = {**stamp(kind), "partial": False, "batches": [{"cases": [c.index for c in asked], "reply": reply}]}
+            (tmp_path / f"{kind}-{n}.json").write_text(json.dumps(record), encoding="utf-8")
         _pairs(tmp_path, n, "{}")
-        _record(tmp_path, "refine", n)
-    assert "refine on the half held out: fails: a run is partial" in report(tmp_path, cases(TRUTH))
+    # Wheat, chickpea and rice are in the other half, so a flour rule of the half alone has no figure.
+    flours_out = ("flour", "chickpea flour", "rice flour")
+    monkeypatch.setattr(measure_benchmark, "held_out", lambda a: [c for c in a if c.food not in flours_out])
+    assert report(tmp_path, asked).splitlines()[-1] == "refine on the half held out: passes"
 
 
-def test_the_pass_mark_is_judged_on_the_half_held_out(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(measure_benchmark, "held_out", lambda asked: [c for c in asked if c.kind == "item"])
-    for n in (1, 2, 3):
-        _record(tmp_path, "today", n)
-        _pairs(tmp_path, n, "{}")
-        _record(tmp_path, "refine", n)
-    text = report(tmp_path, cases(TRUTH))
-    assert "-- held out" in text and "-- all" in text
-    assert "refine on the half held out: " in text
+def test_the_report_refuses_a_run_of_other_rules_or_of_another_truth(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for key in ("rules", "batch", "truth", "packing"):
+        _record(tmp_path, "refine", 1, **{key: "other"})
+        assert _report(tmp_path, monkeypatch) == f"refine-1.json is of another {key}: not scored"
 
 
 def test_the_report_says_a_partial_run_is_one(tmp_path: Path) -> None:

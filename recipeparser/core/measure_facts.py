@@ -10,7 +10,6 @@ Only the benchmark calls this in slice 1; nothing is stored or shown.
 
 from __future__ import annotations
 
-import math
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -77,9 +76,10 @@ def _own_text(line: str, unit: Optional[str]) -> str:
 
 
 def _figure(raw: object, bounds: tuple[float, float]) -> Optional[float]:
-    if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not math.isfinite(raw):
+    """``raw`` to four figures, when a number in ``bounds``; NaN, infinity and one too big for a float are not."""
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not bounds[0] <= raw <= bounds[1]:
         return None
-    return float(f"{raw:.4g}") if bounds[0] <= raw <= bounds[1] else None
+    return float(f"{raw:.4g}")
 
 
 def check_facts(line: str, unit: Optional[str], amount: Optional[float], raw: Mapping[str, object]) -> LineFacts:

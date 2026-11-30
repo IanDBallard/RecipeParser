@@ -100,3 +100,16 @@ def test_normalise_food_is_cayennes() -> None:
 )
 def test_line_kind(unit: str | None, kind: str | None) -> None:
     assert line_kind(unit) == kind
+
+
+@pytest.mark.parametrize("huge", [10**400, -(10**400)])
+def test_a_figure_too_big_for_a_float_is_no_answer(huge: int) -> None:
+    assert check_facts("1 cup flour", "cup", 1, {"g_per_ml": huge}).g_per_ml is None
+    assert check_facts("2 onions", None, 2, {"g_each": huge}).g_each is None
+
+
+def test_a_figure_just_under_the_ranges_low_end_is_no_answer() -> None:
+    assert check_facts("1 cup flour", "cup", 1, {"g_per_ml": 0.019}).g_per_ml is None
+    assert check_facts("1 cup flour", "cup", 1, {"g_per_ml": 0.02}).g_per_ml == 0.02
+    assert check_facts("2 onions", None, 2, {"g_each": 0.009}).g_each is None
+    assert check_facts("2 onions", None, 2, {"g_each": 0.01}).g_each == 0.01

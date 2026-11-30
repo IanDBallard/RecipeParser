@@ -124,8 +124,8 @@ def test_the_hash_changes_with_a_fact_field(
     before = gemini.measure_hash()
     real = gemini.refine_measures_schema
 
-    def changed(**kwargs: Any) -> Dict[str, Any]:
-        schema = json.loads(json.dumps(real(**kwargs)))
+    def changed() -> Dict[str, Any]:
+        schema = json.loads(json.dumps(real()))
         change(schema["$defs"]["StructuredIngredient"])
         return schema
 
@@ -137,8 +137,8 @@ def test_the_hash_ignores_refines_other_fields(monkeypatch: pytest.MonkeyPatch) 
     before = gemini.measure_hash()
     real = gemini.refine_measures_schema
 
-    def changed(**kwargs: Any) -> Dict[str, Any]:
-        schema = real(**kwargs)
+    def changed() -> Dict[str, Any]:
+        schema = real()
         schema["$defs"]["StructuredIngredient"]["properties"]["name"]["description"] = "Other."
         return schema
 

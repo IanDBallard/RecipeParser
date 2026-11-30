@@ -1194,9 +1194,9 @@ _TINS_VOCAB_TEXT = _TINS_VOCAB.format(**_TINS_FILL)
 _TINS_RULES_TEXT = _TINS_RULES.format(**_TINS_FILL)
 
 
-# One text for both asks of the measure facts: REFINE's, and the ask of stored lines (Cayenne's measure
-# facts design, 2026-11-29). Only scripts/measure_benchmark.py reaches it until it passes; a change to it
-# needs a recorded score (config/architecture/measure_benchmark.json). It states no unit's size.
+# The measure rules (Cayenne's measure facts design, 2026-11-29). Only scripts/measure_benchmark.py reaches
+# them until slice 2; a change to them needs a recorded score (config/architecture/measure_benchmark.json).
+# They state no unit's size.
 _MEASURE_RULES = """\
    - "measure_food": the food the line measures, in the line's own words, without its amount, its unit,
      its size or how it is cut or kept: "1 cup sliced almonds" -> "almonds"; "2 large onions, diced" ->
@@ -1223,6 +1223,8 @@ _MEASURE_RULES = """\
      volume, for a line with no amount, and where a weight makes no sense ("1 pinch salt", "1 recipe pastry").
    - An unsure figure is better than none: give your best estimate, and never answer null only because you
      are unsure."""  # noqa: E501 -- prompt text: wrapping it changes what the model reads
+
+
 class MeasureAnswer(BaseModel):
     """The facts REFINE answers for one line beside its fields, each asked for and null when it has none."""
 

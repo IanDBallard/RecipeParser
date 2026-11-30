@@ -8,7 +8,7 @@
   "frame": "REFINE, with the measure rules, over packed lines",
   "batch": 20,
   "runs": 3,
-  "judged_on": "the half of the foods held out; the flour rule on all foods",
+  "judged_on": "the half of the foods held out; the flour rule on all foods; round 1's misses were read before the rules changed",
   "not_in_the_mark": [
     "items' accuracy",
     "weight lines' accuracy"
@@ -90,5 +90,7 @@
         ]
       }
     }
-  }
+  },
+  "packing": "weight lines apart",
+  "truth": "b70c5a5a08d2d0541fd480a15d26fd8fa7baa637520b63d9c4160a313ca63156"
 }
