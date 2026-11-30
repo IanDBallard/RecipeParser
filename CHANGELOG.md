@@ -14,7 +14,7 @@ The shopping list names what the recipe says (Cayenne batch 94, F-911 and F-912)
 - The `made` rule: an ingredient whose line sends the cook to another recipe for it is not made (F-912).
 
 ### 🔧 Changed
-- Every classify golden is re-recorded. A synonym of a known food may come back in the recipe's own word ("3 scallions" as scallion); Cayenne joins the two.
+- Every classify golden is re-recorded. A synonym of a known food may come back in the recipe's own word ("3 scallions" as scallion, Parmigiano-Reggiano as itself). Cayenne joins only the pairs in its `FOOD_ALIASES`.
 
 ## [9.52.3] — 2026-11-29
 

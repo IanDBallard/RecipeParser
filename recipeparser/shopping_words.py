@@ -15,11 +15,16 @@ _NOT_THE_FOOD = frozenset(
     "fresh dried ground whole large small medium chopped sliced grated shredded minced diced "
     "and or of the a with to".split()
 )
-_WORD_RE = re.compile(r"[a-z]+")
+_WORD_RE = re.compile(r"[^\W\d_]+")
+# Letters with no decomposition of their own (casefold already makes ß "ss"), and apostrophes, which join
+# a word rather than end it: the "s" of "goat's" is no word to share.
+_LETTERS = str.maketrans({
+    "œ": "oe", "æ": "ae", "ø": "o", "ł": "l", "đ": "d", "ı": "i", "'": "", "\u2019": "",
+})
 
 
 def _words(text: str) -> List[str]:
-    plain = unicodedata.normalize("NFKD", text.lower())
+    plain = unicodedata.normalize("NFKD", text.casefold().translate(_LETTERS))
     return _WORD_RE.findall("".join(c for c in plain if not unicodedata.combining(c)))
 
 
@@ -65,7 +70,7 @@ def shares_a_word(food: str, *texts: str) -> bool:
 def same_food(a: str, b: str) -> bool:
     """True when two answers name one food, word for word, plurals and accents aside."""
     one, two = _words(a), _words(b)
-    return len(one) == len(two) and all(_same_word(x, y) for x, y in zip(one, two, strict=True))
+    return bool(one) and len(one) == len(two) and all(_same_word(x, y) for x, y in zip(one, two, strict=True))
 
 
 def own_words(name: str) -> str:
