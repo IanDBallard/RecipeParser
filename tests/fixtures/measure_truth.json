@@ -1,0 +1,3817 @@
+{
+ "source": "U.S. Department of Agriculture, Agricultural Research Service. FoodData Central, SR Legacy 2018-04. fdc.nal.usda.gov (CC0 1.0)",
+ "densities": [
+  {
+   "fdcId": 167747,
+   "food": "lemon juice",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.031,
+   "from": "cup"
+  },
+  {
+   "fdcId": 167749,
+   "food": "lemon zest",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.4,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 167749,
+   "food": "lemon zest",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.4,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 167755,
+   "food": "raspberries",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.5199,
+   "from": "cup"
+  },
+  {
+   "fdcId": 167758,
+   "food": "rhubarb",
+   "form": "diced",
+   "state": "solid",
+   "g_per_ml": 0.5157,
+   "from": "cup"
+  },
+  {
+   "fdcId": 167762,
+   "food": "strawberries",
+   "form": "halved",
+   "state": "solid",
+   "g_per_ml": 0.6425,
+   "from": "cup"
+  },
+  {
+   "fdcId": 167762,
+   "food": "strawberries",
+   "form": "sliced",
+   "state": "solid",
+   "g_per_ml": 0.7016,
+   "from": "cup"
+  },
+  {
+   "fdcId": 167762,
+   "food": "strawberries",
+   "form": "whole",
+   "state": "solid",
+   "g_per_ml": 0.6087,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168153,
+   "food": "kiwifruit",
+   "form": "sliced",
+   "state": "solid",
+   "g_per_ml": 0.7608,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168156,
+   "food": "lime juice",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.023,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168164,
+   "food": "golden raisins",
+   "form": "packed",
+   "state": "solid",
+   "g_per_ml": 0.6974,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168164,
+   "food": "golden raisins",
+   "form": "unpacked",
+   "state": "solid",
+   "g_per_ml": 0.6129,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168165,
+   "food": "raisins",
+   "form": "packed",
+   "state": "solid",
+   "g_per_ml": 0.6974,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168165,
+   "food": "raisins",
+   "form": "unpacked",
+   "state": "solid",
+   "g_per_ml": 0.6129,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168389,
+   "food": "asparagus",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.5664,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168409,
+   "food": "cucumbers",
+   "form": "sliced",
+   "state": "solid",
+   "g_per_ml": 0.4396,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168421,
+   "food": "kale",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.08876,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168434,
+   "food": "cremini mushrooms",
+   "form": "whole",
+   "state": "solid",
+   "g_per_ml": 0.3677,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168434,
+   "food": "cremini mushrooms",
+   "form": "sliced",
+   "state": "solid",
+   "g_per_ml": 0.3043,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168446,
+   "food": "potato flour",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.6763,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168462,
+   "food": "spinach",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.1268,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168556,
+   "food": "ketchup",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.133,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 168556,
+   "food": "ketchup",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.014,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168567,
+   "food": "sun-dried tomatoes",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.2282,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168576,
+   "food": "jalapeño peppers",
+   "form": "sliced",
+   "state": "solid",
+   "g_per_ml": 0.3804,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168588,
+   "food": "almond butter",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.067,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 168588,
+   "food": "almond butter",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.057,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168819,
+   "food": "orange marmalade",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.333,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 168819,
+   "food": "orange marmalade",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.353,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168820,
+   "food": "molasses",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.424,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168833,
+   "food": "brown sugar",
+   "form": "unpacked",
+   "state": "solid",
+   "g_per_ml": 0.6,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 168833,
+   "food": "brown sugar",
+   "form": "packed",
+   "state": "solid",
+   "g_per_ml": 0.9299,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168833,
+   "food": "brown sugar",
+   "form": "unpacked",
+   "state": "solid",
+   "g_per_ml": 0.6129,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168833,
+   "food": "brown sugar",
+   "form": "packed",
+   "state": "solid",
+   "g_per_ml": 0.92,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 168836,
+   "food": "dark corn syrup",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.386,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168836,
+   "food": "dark corn syrup",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.333,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 168837,
+   "food": "light corn syrup",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.441,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168837,
+   "food": "light corn syrup",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.467,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 168872,
+   "food": "oat bran",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.3973,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168874,
+   "food": "quinoa",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.7185,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168877,
+   "food": "long-grain white rice",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.7819,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168879,
+   "food": "medium-grain white rice",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.8242,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168881,
+   "food": "short-grain white rice",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.8454,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168883,
+   "food": "glutinous rice",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.7819,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168885,
+   "food": "dark rye flour",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.541,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168892,
+   "food": "wheat germ",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.4861,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168895,
+   "food": "self-rising flour",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.5283,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168896,
+   "food": "bread flour",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.5791,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168898,
+   "food": "brown rice flour",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.6678,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168933,
+   "food": "semolina",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.7059,
+   "from": "cup"
+  },
+  {
+   "fdcId": 168943,
+   "food": "sorghum flour",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.5114,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169103,
+   "food": "orange zest",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.4,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 169103,
+   "food": "orange zest",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.4,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 169118,
+   "food": "pears",
+   "form": "sliced",
+   "state": "solid",
+   "g_per_ml": 0.5917,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169118,
+   "food": "pears",
+   "form": "cubed",
+   "state": "solid",
+   "g_per_ml": 0.6805,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169228,
+   "food": "eggplants",
+   "form": "cubed",
+   "state": "solid",
+   "g_per_ml": 0.3466,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169230,
+   "food": "garlic",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.5748,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169230,
+   "food": "garlic",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.56,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 169231,
+   "food": "fresh ginger",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.4,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 169246,
+   "food": "leeks",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.3762,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169247,
+   "food": "romaine lettuce",
+   "form": "shredded",
+   "state": "solid",
+   "g_per_ml": 0.1987,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169251,
+   "food": "white mushrooms",
+   "form": "whole",
+   "state": "solid",
+   "g_per_ml": 0.4058,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169260,
+   "food": "okra",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.4227,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169276,
+   "food": "radishes",
+   "form": "sliced",
+   "state": "solid",
+   "g_per_ml": 0.4903,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169291,
+   "food": "zucchini",
+   "form": "chopped",
+   "state": "solid",
+   "g_per_ml": 0.5241,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169291,
+   "food": "zucchini",
+   "form": "sliced",
+   "state": "solid",
+   "g_per_ml": 0.4776,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169385,
+   "food": "fennel",
+   "form": "sliced",
+   "state": "solid",
+   "g_per_ml": 0.3677,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169387,
+   "food": "arugula",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.08454,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169395,
+   "food": "serrano peppers",
+   "form": "chopped",
+   "state": "solid",
+   "g_per_ml": 0.4438,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169414,
+   "food": "flaxseeds",
+   "form": "whole",
+   "state": "solid",
+   "g_per_ml": 0.6867,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 169414,
+   "food": "flaxseeds",
+   "form": "whole",
+   "state": "solid",
+   "g_per_ml": 0.7101,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169414,
+   "food": "flaxseeds",
+   "form": "ground",
+   "state": "solid",
+   "g_per_ml": 0.4667,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 169414,
+   "food": "flaxseeds",
+   "form": "whole",
+   "state": "solid",
+   "g_per_ml": 0.68,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 169414,
+   "food": "flaxseeds",
+   "form": "ground",
+   "state": "solid",
+   "g_per_ml": 0.5,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 169593,
+   "food": "unsweetened cocoa powder",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.3635,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169593,
+   "food": "unsweetened cocoa powder",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.36,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 169640,
+   "food": "honey",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.433,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169640,
+   "food": "honey",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.4,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 169655,
+   "food": "sugar",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.84,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 169655,
+   "food": "sugar",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.8454,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169656,
+   "food": "powdered sugar",
+   "form": "unsifted",
+   "state": "solid",
+   "g_per_ml": 0.5072,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169656,
+   "food": "powdered sugar",
+   "form": "sifted",
+   "state": "solid",
+   "g_per_ml": 0.4227,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169656,
+   "food": "powdered sugar",
+   "form": "unsifted",
+   "state": "solid",
+   "g_per_ml": 0.5333,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 169656,
+   "food": "powdered sugar",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.5,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 169661,
+   "food": "maple syrup",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.333,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 169661,
+   "food": "maple syrup",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.331,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169694,
+   "food": "masa harina",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.4818,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169697,
+   "food": "cornmeal",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.5157,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169698,
+   "food": "cornstarch",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.541,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169699,
+   "food": "couscous",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.7312,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169702,
+   "food": "millet",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.8454,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169714,
+   "food": "rice flour",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.6678,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169717,
+   "food": "pearl tapioca",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.6425,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169722,
+   "food": "wheat bran",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.2452,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169726,
+   "food": "wild rice",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.6763,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169739,
+   "food": "barley flour",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.6256,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169741,
+   "food": "oat flour",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.4396,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169761,
+   "food": "flour",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.5283,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169928,
+   "food": "peaches",
+   "form": "sliced",
+   "state": "solid",
+   "g_per_ml": 0.6509,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169957,
+   "food": "bean sprouts",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.4396,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169975,
+   "food": "green cabbage",
+   "form": "chopped",
+   "state": "solid",
+   "g_per_ml": 0.3762,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169975,
+   "food": "green cabbage",
+   "form": "shredded",
+   "state": "solid",
+   "g_per_ml": 0.2959,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169977,
+   "food": "red cabbage",
+   "form": "chopped",
+   "state": "solid",
+   "g_per_ml": 0.3762,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169977,
+   "food": "red cabbage",
+   "form": "shredded",
+   "state": "solid",
+   "g_per_ml": 0.2959,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169988,
+   "food": "celery",
+   "form": "chopped",
+   "state": "solid",
+   "g_per_ml": 0.4269,
+   "from": "cup"
+  },
+  {
+   "fdcId": 169988,
+   "food": "celery",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.5,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 169994,
+   "food": "chives",
+   "form": "chopped",
+   "state": "solid",
+   "g_per_ml": 0.2,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 169994,
+   "food": "chives",
+   "form": "chopped",
+   "state": "solid",
+   "g_per_ml": 0.2,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 169997,
+   "food": "fresh cilantro",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.06763,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170000,
+   "food": "onions",
+   "form": "chopped",
+   "state": "solid",
+   "g_per_ml": 0.6763,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170000,
+   "food": "onions",
+   "form": "sliced",
+   "state": "solid",
+   "g_per_ml": 0.4861,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170000,
+   "food": "onions",
+   "form": "chopped",
+   "state": "solid",
+   "g_per_ml": 0.6667,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 170005,
+   "food": "scallions",
+   "form": "chopped",
+   "state": "solid",
+   "g_per_ml": 0.4227,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170005,
+   "food": "scallions",
+   "form": "chopped",
+   "state": "solid",
+   "g_per_ml": 0.4,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 170026,
+   "food": "potatoes",
+   "form": "diced",
+   "state": "solid",
+   "g_per_ml": 0.634,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170054,
+   "food": "tomato sauce",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.036,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170108,
+   "food": "red bell peppers",
+   "form": "chopped",
+   "state": "solid",
+   "g_per_ml": 0.6298,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170108,
+   "food": "red bell peppers",
+   "form": "sliced",
+   "state": "solid",
+   "g_per_ml": 0.3889,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170108,
+   "food": "red bell peppers",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.62,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 170173,
+   "food": "canned coconut milk",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.9552,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170173,
+   "food": "canned coconut milk",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 170182,
+   "food": "pecans",
+   "form": "chopped",
+   "state": "solid",
+   "g_per_ml": 0.4607,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170182,
+   "food": "pecans",
+   "form": "halved",
+   "state": "solid",
+   "g_per_ml": 0.4184,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170184,
+   "food": "pistachios",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.5199,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170187,
+   "food": "walnuts",
+   "form": "chopped",
+   "state": "solid",
+   "g_per_ml": 0.4945,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170187,
+   "food": "walnuts",
+   "form": "ground",
+   "state": "solid",
+   "g_per_ml": 0.3381,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170189,
+   "food": "tahini",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 170284,
+   "food": "pearl barley",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.8454,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170286,
+   "food": "buckwheat groats",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.7185,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170379,
+   "food": "broccoli",
+   "form": "chopped",
+   "state": "solid",
+   "g_per_ml": 0.3846,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170383,
+   "food": "brussels sprouts",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.372,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170390,
+   "food": "bok choy",
+   "form": "shredded",
+   "state": "solid",
+   "g_per_ml": 0.2959,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170393,
+   "food": "carrots",
+   "form": "chopped",
+   "state": "solid",
+   "g_per_ml": 0.541,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170393,
+   "food": "carrots",
+   "form": "grated",
+   "state": "solid",
+   "g_per_ml": 0.4649,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170416,
+   "food": "fresh parsley",
+   "form": "chopped",
+   "state": "solid",
+   "g_per_ml": 0.2536,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170416,
+   "food": "fresh parsley",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.2533,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 170419,
+   "food": "green peas",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.6129,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170427,
+   "food": "green bell peppers",
+   "form": "chopped",
+   "state": "solid",
+   "g_per_ml": 0.6298,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170427,
+   "food": "green bell peppers",
+   "form": "sliced",
+   "state": "solid",
+   "g_per_ml": 0.3889,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170427,
+   "food": "green bell peppers",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.62,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 170459,
+   "food": "tomato paste",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.116,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170459,
+   "food": "tomato paste",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.067,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 170460,
+   "food": "tomato puree",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.057,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170465,
+   "food": "turnips",
+   "form": "cubed",
+   "state": "solid",
+   "g_per_ml": 0.5495,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170499,
+   "food": "shallots",
+   "form": "chopped",
+   "state": "solid",
+   "g_per_ml": 0.6667,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 170556,
+   "food": "pumpkin seeds",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.5453,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170562,
+   "food": "sunflower seeds",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.5917,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170567,
+   "food": "almonds",
+   "form": "whole",
+   "state": "solid",
+   "g_per_ml": 0.6044,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170567,
+   "food": "almonds",
+   "form": "sliced",
+   "state": "solid",
+   "g_per_ml": 0.3889,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170567,
+   "food": "almonds",
+   "form": "slivered",
+   "state": "solid",
+   "g_per_ml": 0.4565,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170567,
+   "food": "almonds",
+   "form": "ground",
+   "state": "solid",
+   "g_per_ml": 0.4015,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170577,
+   "food": "sweetened flaked coconut",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.3593,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170581,
+   "food": "hazelnuts",
+   "form": "chopped",
+   "state": "solid",
+   "g_per_ml": 0.4861,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170581,
+   "food": "hazelnuts",
+   "form": "ground",
+   "state": "solid",
+   "g_per_ml": 0.317,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170581,
+   "food": "hazelnuts",
+   "form": "whole",
+   "state": "solid",
+   "g_per_ml": 0.5706,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170591,
+   "food": "pine nuts",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.5706,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170645,
+   "food": "apricot jam",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.333,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 170674,
+   "food": "turbinado sugar",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.92,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 170674,
+   "food": "turbinado sugar",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.8538,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170688,
+   "food": "bulgur",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.5917,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170844,
+   "food": "monterey jack cheese",
+   "form": "diced",
+   "state": "solid",
+   "g_per_ml": 0.5579,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170844,
+   "food": "monterey jack cheese",
+   "form": "shredded",
+   "state": "solid",
+   "g_per_ml": 0.4776,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170845,
+   "food": "mozzarella cheese",
+   "form": "shredded",
+   "state": "solid",
+   "g_per_ml": 0.4734,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170851,
+   "food": "ricotta cheese",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.048,
+   "from": "cup"
+  },
+  {
+   "fdcId": 170859,
+   "food": "heavy cream",
+   "form": null,
+   "state": "liquid",
+   "g_per_ml": 1,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 170918,
+   "food": "caraway seeds",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.42,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 170918,
+   "food": "caraway seeds",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.4467,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 170919,
+   "food": "cardamom",
+   "form": "ground",
+   "state": "solid",
+   "g_per_ml": 0.4,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 170919,
+   "food": "cardamom",
+   "form": "ground",
+   "state": "solid",
+   "g_per_ml": 0.3867,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 170920,
+   "food": "celery seeds",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.4,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 170920,
+   "food": "celery seeds",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.4333,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 170921,
+   "food": "dried cilantro",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.12,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 170921,
+   "food": "dried cilantro",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.12,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 170922,
+   "food": "coriander seeds",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.36,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 170922,
+   "food": "coriander seeds",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.3333,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 170923,
+   "food": "cumin seeds",
+   "form": "whole",
+   "state": "solid",
+   "g_per_ml": 0.42,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 170923,
+   "food": "cumin seeds",
+   "form": "whole",
+   "state": "solid",
+   "g_per_ml": 0.4,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 170924,
+   "food": "curry powder",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.4,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 170924,
+   "food": "curry powder",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.42,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 170925,
+   "food": "dill seeds",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.42,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 170925,
+   "food": "dill seeds",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.44,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 170926,
+   "food": "ground ginger",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.36,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 170926,
+   "food": "ground ginger",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.3467,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 170927,
+   "food": "ground mace",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.34,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 170927,
+   "food": "ground mace",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.3533,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 170929,
+   "food": "ground mustard",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.4,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 170929,
+   "food": "ground mustard",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.42,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 170930,
+   "food": "dried parsley",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.1,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 170930,
+   "food": "dried parsley",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.1067,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 170931,
+   "food": "black pepper",
+   "form": "ground",
+   "state": "solid",
+   "g_per_ml": 0.46,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 170931,
+   "food": "black pepper",
+   "form": "ground",
+   "state": "solid",
+   "g_per_ml": 0.46,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 170931,
+   "food": "black pepper",
+   "form": "whole",
+   "state": "solid",
+   "g_per_ml": 0.58,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 170932,
+   "food": "cayenne pepper",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.36,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 170932,
+   "food": "cayenne pepper",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.3533,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 170933,
+   "food": "white pepper",
+   "form": "ground",
+   "state": "solid",
+   "g_per_ml": 0.48,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 170933,
+   "food": "white pepper",
+   "form": "ground",
+   "state": "solid",
+   "g_per_ml": 0.4733,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 170937,
+   "food": "dried tarragon",
+   "form": "ground",
+   "state": "solid",
+   "g_per_ml": 0.32,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 170937,
+   "food": "dried tarragon",
+   "form": "ground",
+   "state": "solid",
+   "g_per_ml": 0.32,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 170938,
+   "food": "dried thyme",
+   "form": "ground",
+   "state": "solid",
+   "g_per_ml": 0.28,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 170938,
+   "food": "dried thyme",
+   "form": "ground",
+   "state": "solid",
+   "g_per_ml": 0.2867,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 171009,
+   "food": "mayonnaise",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.92,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 171009,
+   "food": "mayonnaise",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.9299,
+   "from": "cup"
+  },
+  {
+   "fdcId": 171016,
+   "food": "sesame oil",
+   "form": null,
+   "state": "liquid",
+   "g_per_ml": 0.9067,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 171016,
+   "food": "sesame oil",
+   "form": null,
+   "state": "liquid",
+   "g_per_ml": 0.9214,
+   "from": "cup"
+  },
+  {
+   "fdcId": 171016,
+   "food": "sesame oil",
+   "form": null,
+   "state": "liquid",
+   "g_per_ml": 0.9,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 171167,
+   "food": "teriyaki sauce",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.2,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 171167,
+   "food": "teriyaki sauce",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.217,
+   "from": "cup"
+  },
+  {
+   "fdcId": 171242,
+   "food": "gruyere cheese",
+   "form": "diced",
+   "state": "solid",
+   "g_per_ml": 0.5579,
+   "from": "cup"
+  },
+  {
+   "fdcId": 171242,
+   "food": "gruyere cheese",
+   "form": "shredded",
+   "state": "solid",
+   "g_per_ml": 0.4565,
+   "from": "cup"
+  },
+  {
+   "fdcId": 171251,
+   "food": "swiss cheese",
+   "form": "diced",
+   "state": "solid",
+   "g_per_ml": 0.5579,
+   "from": "cup"
+  },
+  {
+   "fdcId": 171251,
+   "food": "swiss cheese",
+   "form": "melted",
+   "state": "solid",
+   "g_per_ml": 1.031,
+   "from": "cup"
+  },
+  {
+   "fdcId": 171251,
+   "food": "swiss cheese",
+   "form": "shredded",
+   "state": "solid",
+   "g_per_ml": 0.4565,
+   "from": "cup"
+  },
+  {
+   "fdcId": 171255,
+   "food": "half-and-half",
+   "form": null,
+   "state": "liquid",
+   "g_per_ml": 1,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 171255,
+   "food": "half-and-half",
+   "form": null,
+   "state": "liquid",
+   "g_per_ml": 1.023,
+   "from": "cup"
+  },
+  {
+   "fdcId": 171265,
+   "food": "whole milk",
+   "form": null,
+   "state": "liquid",
+   "g_per_ml": 1.031,
+   "from": "cup"
+  },
+  {
+   "fdcId": 171265,
+   "food": "whole milk",
+   "form": null,
+   "state": "liquid",
+   "g_per_ml": 1,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 171272,
+   "food": "instant nonfat dry milk",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.2874,
+   "from": "cup"
+  },
+  {
+   "fdcId": 171275,
+   "food": "sweetened condensed milk",
+   "form": null,
+   "state": "liquid",
+   "g_per_ml": 1.293,
+   "from": "cup"
+  },
+  {
+   "fdcId": 171276,
+   "food": "evaporated milk",
+   "form": null,
+   "state": "liquid",
+   "g_per_ml": 1.065,
+   "from": "cup"
+  },
+  {
+   "fdcId": 171315,
+   "food": "ground allspice",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.38,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 171315,
+   "food": "ground allspice",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.4,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 171316,
+   "food": "anise seeds",
+   "form": "whole",
+   "state": "solid",
+   "g_per_ml": 0.42,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 171316,
+   "food": "anise seeds",
+   "form": "whole",
+   "state": "solid",
+   "g_per_ml": 0.4467,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 171317,
+   "food": "dried basil",
+   "form": "ground",
+   "state": "solid",
+   "g_per_ml": 0.28,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 171317,
+   "food": "dried basil",
+   "form": "ground",
+   "state": "solid",
+   "g_per_ml": 0.3,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 171319,
+   "food": "chili powder",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.54,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 171319,
+   "food": "chili powder",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.5333,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 171320,
+   "food": "ground cinnamon",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.52,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 171320,
+   "food": "ground cinnamon",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.52,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 171321,
+   "food": "ground cloves",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.42,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 171321,
+   "food": "ground cloves",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.4333,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 171322,
+   "food": "dried dill weed",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.2,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 171322,
+   "food": "dried dill weed",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.2067,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 171323,
+   "food": "fennel seeds",
+   "form": "whole",
+   "state": "solid",
+   "g_per_ml": 0.4,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 171323,
+   "food": "fennel seeds",
+   "form": "whole",
+   "state": "solid",
+   "g_per_ml": 0.3867,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 171324,
+   "food": "fenugreek seeds",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.74,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 171324,
+   "food": "fenugreek seeds",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.74,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 171325,
+   "food": "garlic powder",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.62,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 171325,
+   "food": "garlic powder",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.6467,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 171326,
+   "food": "ground nutmeg",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.44,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 171326,
+   "food": "ground nutmeg",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.4667,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 171327,
+   "food": "onion powder",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.48,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 171327,
+   "food": "onion powder",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.46,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 171328,
+   "food": "dried oregano",
+   "form": "ground",
+   "state": "solid",
+   "g_per_ml": 0.36,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 171329,
+   "food": "paprika",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.46,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 171329,
+   "food": "paprika",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.4533,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 171330,
+   "food": "poppy seeds",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.56,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 171330,
+   "food": "poppy seeds",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.5867,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 171333,
+   "food": "dried rosemary",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.24,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 171333,
+   "food": "dried rosemary",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.22,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 171401,
+   "food": "lard",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.8533,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 171401,
+   "food": "lard",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.8665,
+   "from": "cup"
+  },
+  {
+   "fdcId": 171412,
+   "food": "coconut oil",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.9067,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 171412,
+   "food": "coconut oil",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.9214,
+   "from": "cup"
+  },
+  {
+   "fdcId": 171412,
+   "food": "coconut oil",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.9,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 171413,
+   "food": "olive oil",
+   "form": null,
+   "state": "liquid",
+   "g_per_ml": 0.9,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 171413,
+   "food": "olive oil",
+   "form": null,
+   "state": "liquid",
+   "g_per_ml": 0.913,
+   "from": "cup"
+  },
+  {
+   "fdcId": 171413,
+   "food": "olive oil",
+   "form": null,
+   "state": "liquid",
+   "g_per_ml": 0.9,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 171610,
+   "food": "worcestershire sauce",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.133,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 171610,
+   "food": "worcestershire sauce",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.162,
+   "from": "cup"
+  },
+  {
+   "fdcId": 171688,
+   "food": "apples",
+   "form": "sliced",
+   "state": "solid",
+   "g_per_ml": 0.4607,
+   "from": "cup"
+  },
+  {
+   "fdcId": 171697,
+   "food": "apricots",
+   "form": "halved",
+   "state": "solid",
+   "g_per_ml": 0.6551,
+   "from": "cup"
+  },
+  {
+   "fdcId": 171697,
+   "food": "apricots",
+   "form": "sliced",
+   "state": "solid",
+   "g_per_ml": 0.6974,
+   "from": "cup"
+  },
+  {
+   "fdcId": 171705,
+   "food": "avocados",
+   "form": "cubed",
+   "state": "solid",
+   "g_per_ml": 0.634,
+   "from": "cup"
+  },
+  {
+   "fdcId": 171705,
+   "food": "avocados",
+   "form": "sliced",
+   "state": "solid",
+   "g_per_ml": 0.6171,
+   "from": "cup"
+  },
+  {
+   "fdcId": 171711,
+   "food": "blueberries",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.6256,
+   "from": "cup"
+  },
+  {
+   "fdcId": 171719,
+   "food": "sweet cherries",
+   "form": "pitted",
+   "state": "solid",
+   "g_per_ml": 0.6509,
+   "from": "cup"
+  },
+  {
+   "fdcId": 171722,
+   "food": "cranberries",
+   "form": "chopped",
+   "state": "solid",
+   "g_per_ml": 0.4649,
+   "from": "cup"
+  },
+  {
+   "fdcId": 171722,
+   "food": "cranberries",
+   "form": "whole",
+   "state": "solid",
+   "g_per_ml": 0.4227,
+   "from": "cup"
+  },
+  {
+   "fdcId": 171724,
+   "food": "dried currants",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.6087,
+   "from": "cup"
+  },
+  {
+   "fdcId": 171726,
+   "food": "deglet noor dates",
+   "form": "chopped",
+   "state": "solid",
+   "g_per_ml": 0.6213,
+   "from": "cup"
+  },
+  {
+   "fdcId": 172183,
+   "food": "egg whites",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.027,
+   "from": "cup"
+  },
+  {
+   "fdcId": 172184,
+   "food": "egg yolks",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.027,
+   "from": "cup"
+  },
+  {
+   "fdcId": 172225,
+   "food": "buttermilk",
+   "form": null,
+   "state": "liquid",
+   "g_per_ml": 1.036,
+   "from": "cup"
+  },
+  {
+   "fdcId": 172231,
+   "food": "ground turmeric",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.6,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 172231,
+   "food": "ground turmeric",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.6267,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 172232,
+   "food": "fresh basil",
+   "form": "chopped",
+   "state": "solid",
+   "g_per_ml": 0.1767,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 172234,
+   "food": "yellow mustard",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.052,
+   "from": "cup"
+  },
+  {
+   "fdcId": 172237,
+   "food": "distilled white vinegar",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.9933,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 172237,
+   "food": "distilled white vinegar",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.006,
+   "from": "cup"
+  },
+  {
+   "fdcId": 172237,
+   "food": "distilled white vinegar",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 172239,
+   "food": "dried mint",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.1,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 172239,
+   "food": "dried mint",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.1067,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 172240,
+   "food": "red wine vinegar",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.9933,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 172240,
+   "food": "red wine vinegar",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.01,
+   "from": "cup"
+  },
+  {
+   "fdcId": 172240,
+   "food": "red wine vinegar",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 172241,
+   "food": "balsamic vinegar",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.067,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 172241,
+   "food": "balsamic vinegar",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.078,
+   "from": "cup"
+  },
+  {
+   "fdcId": 172241,
+   "food": "balsamic vinegar",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.06,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 172336,
+   "food": "canola oil",
+   "form": null,
+   "state": "liquid",
+   "g_per_ml": 0.9333,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 172336,
+   "food": "canola oil",
+   "form": null,
+   "state": "liquid",
+   "g_per_ml": 0.9214,
+   "from": "cup"
+  },
+  {
+   "fdcId": 172336,
+   "food": "canola oil",
+   "form": null,
+   "state": "liquid",
+   "g_per_ml": 0.9,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 172346,
+   "food": "margarine",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.9333,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 172346,
+   "food": "margarine",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.9595,
+   "from": "cup"
+  },
+  {
+   "fdcId": 172346,
+   "food": "margarine",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.94,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 172420,
+   "food": "lentils",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.8115,
+   "from": "cup"
+  },
+  {
+   "fdcId": 172420,
+   "food": "lentils",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.8,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 172428,
+   "food": "green split peas",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.8284,
+   "from": "cup"
+  },
+  {
+   "fdcId": 172430,
+   "food": "peanuts",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.6171,
+   "from": "cup"
+  },
+  {
+   "fdcId": 172442,
+   "food": "miso",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.133,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 172442,
+   "food": "miso",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.162,
+   "from": "cup"
+  },
+  {
+   "fdcId": 172803,
+   "food": "baking powder",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.92,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 172806,
+   "food": "seasoned dry bread crumbs",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.5072,
+   "from": "cup"
+  },
+  {
+   "fdcId": 172883,
+   "food": "beef stock",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.014,
+   "from": "cup"
+  },
+  {
+   "fdcId": 172884,
+   "food": "chicken stock",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.014,
+   "from": "cup"
+  },
+  {
+   "fdcId": 172886,
+   "food": "hoisin sauce",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.067,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 173412,
+   "food": "ghee",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.8533,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 173412,
+   "food": "ghee",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.8665,
+   "from": "cup"
+  },
+  {
+   "fdcId": 173418,
+   "food": "cream cheese",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.9667,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 173418,
+   "food": "cream cheese",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.9806,
+   "from": "cup"
+  },
+  {
+   "fdcId": 173420,
+   "food": "feta cheese",
+   "form": "crumbled",
+   "state": "solid",
+   "g_per_ml": 0.634,
+   "from": "cup"
+  },
+  {
+   "fdcId": 173430,
+   "food": "unsalted butter",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.9467,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 173430,
+   "food": "unsalted butter",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.9595,
+   "from": "cup"
+  },
+  {
+   "fdcId": 173468,
+   "food": "table salt",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.2,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 173468,
+   "food": "table salt",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.2,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 173468,
+   "food": "table salt",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.234,
+   "from": "cup"
+  },
+  {
+   "fdcId": 173469,
+   "food": "cider vinegar",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.9933,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 173469,
+   "food": "cider vinegar",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.01,
+   "from": "cup"
+  },
+  {
+   "fdcId": 173469,
+   "food": "cider vinegar",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 173470,
+   "food": "fresh thyme",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.16,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 173471,
+   "food": "vanilla extract",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.84,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 173471,
+   "food": "vanilla extract",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.8667,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 173471,
+   "food": "vanilla extract",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.8792,
+   "from": "cup"
+  },
+  {
+   "fdcId": 173472,
+   "food": "prepared horseradish",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 173472,
+   "food": "prepared horseradish",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 173584,
+   "food": "vegetable shortening",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.8533,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 173584,
+   "food": "vegetable shortening",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.8665,
+   "from": "cup"
+  },
+  {
+   "fdcId": 173734,
+   "food": "dried black beans",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.82,
+   "from": "cup"
+  },
+  {
+   "fdcId": 173734,
+   "food": "dried black beans",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.8067,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 173744,
+   "food": "dried red kidney beans",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.7777,
+   "from": "cup"
+  },
+  {
+   "fdcId": 173744,
+   "food": "dried red kidney beans",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.8133,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 173755,
+   "food": "carob flour",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.4354,
+   "from": "cup"
+  },
+  {
+   "fdcId": 173755,
+   "food": "carob flour",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.4,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 173756,
+   "food": "dried chickpeas",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.8454,
+   "from": "cup"
+  },
+  {
+   "fdcId": 173756,
+   "food": "dried chickpeas",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.8333,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 173904,
+   "food": "rolled oats",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.3424,
+   "from": "cup"
+  },
+  {
+   "fdcId": 173941,
+   "food": "dried apricots",
+   "form": "halved",
+   "state": "solid",
+   "g_per_ml": 0.5495,
+   "from": "cup"
+  },
+  {
+   "fdcId": 173944,
+   "food": "bananas",
+   "form": "mashed",
+   "state": "solid",
+   "g_per_ml": 0.951,
+   "from": "cup"
+  },
+  {
+   "fdcId": 173944,
+   "food": "bananas",
+   "form": "sliced",
+   "state": "solid",
+   "g_per_ml": 0.634,
+   "from": "cup"
+  },
+  {
+   "fdcId": 173946,
+   "food": "blackberries",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.6087,
+   "from": "cup"
+  },
+  {
+   "fdcId": 174256,
+   "food": "dried mung beans",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.8749,
+   "from": "cup"
+  },
+  {
+   "fdcId": 174256,
+   "food": "dried mung beans",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.8667,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 174266,
+   "food": "peanut butter",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.067,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 174266,
+   "food": "peanut butter",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.091,
+   "from": "cup"
+  },
+  {
+   "fdcId": 174277,
+   "food": "soy sauce",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.067,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 174277,
+   "food": "soy sauce",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.06,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 174277,
+   "food": "soy sauce",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.078,
+   "from": "cup"
+  },
+  {
+   "fdcId": 174278,
+   "food": "tamari",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.2,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 174278,
+   "food": "tamari",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.2,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 174284,
+   "food": "red lentils",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.8115,
+   "from": "cup"
+  },
+  {
+   "fdcId": 174288,
+   "food": "chickpea flour",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.3889,
+   "from": "cup"
+  },
+  {
+   "fdcId": 174529,
+   "food": "oyster sauce",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.2,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 174531,
+   "food": "fish sauce",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.2,
+   "from": "tbsp"
+  },
+  {
+   "fdcId": 174536,
+   "food": "chicken broth",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 1.052,
+   "from": "cup"
+  },
+  {
+   "fdcId": 174928,
+   "food": "dry bread crumbs",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.4565,
+   "from": "cup"
+  },
+  {
+   "fdcId": 175040,
+   "food": "baking soda",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.92,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 175041,
+   "food": "cream of tartar",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.6,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 175043,
+   "food": "active dry yeast",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.8,
+   "from": "tsp"
+  },
+  {
+   "fdcId": 175043,
+   "food": "active dry yeast",
+   "form": null,
+   "state": "solid",
+   "g_per_ml": 0.8,
+   "from": "tbsp"
+  }
+ ],
+ "items": [
+  {
+   "fdcId": 167755,
+   "food": "raspberries",
+   "form": null,
+   "count_word": "",
+   "g_each": 1.9
+  },
+  {
+   "fdcId": 167758,
+   "food": "rhubarb",
+   "form": null,
+   "count_word": "stalk",
+   "g_each": 51
+  },
+  {
+   "fdcId": 167762,
+   "food": "strawberries",
+   "form": "extra large",
+   "count_word": "",
+   "g_each": 27
+  },
+  {
+   "fdcId": 167762,
+   "food": "strawberries",
+   "form": "large",
+   "count_word": "",
+   "g_each": 18
+  },
+  {
+   "fdcId": 167762,
+   "food": "strawberries",
+   "form": "medium",
+   "count_word": "",
+   "g_each": 12
+  },
+  {
+   "fdcId": 167762,
+   "food": "strawberries",
+   "form": "small",
+   "count_word": "",
+   "g_each": 7
+  },
+  {
+   "fdcId": 168153,
+   "food": "kiwifruit",
+   "form": null,
+   "count_word": "",
+   "g_each": 69
+  },
+  {
+   "fdcId": 168155,
+   "food": "limes",
+   "form": null,
+   "count_word": "",
+   "g_each": 67
+  },
+  {
+   "fdcId": 168165,
+   "food": "raisins",
+   "form": null,
+   "count_word": "",
+   "g_each": 0.52
+  },
+  {
+   "fdcId": 168389,
+   "food": "asparagus",
+   "form": "small",
+   "count_word": "spear",
+   "g_each": 12
+  },
+  {
+   "fdcId": 168389,
+   "food": "asparagus",
+   "form": "medium",
+   "count_word": "spear",
+   "g_each": 16
+  },
+  {
+   "fdcId": 168389,
+   "food": "asparagus",
+   "form": "large",
+   "count_word": "spear",
+   "g_each": 20
+  },
+  {
+   "fdcId": 168389,
+   "food": "asparagus",
+   "form": "extra large",
+   "count_word": "spear",
+   "g_each": 24
+  },
+  {
+   "fdcId": 168409,
+   "food": "cucumbers",
+   "form": null,
+   "count_word": "",
+   "g_each": 301
+  },
+  {
+   "fdcId": 168436,
+   "food": "dried shiitake mushrooms",
+   "form": null,
+   "count_word": "",
+   "g_each": 3.6
+  },
+  {
+   "fdcId": 168462,
+   "food": "spinach",
+   "form": null,
+   "count_word": "bunch",
+   "g_each": 340
+  },
+  {
+   "fdcId": 168462,
+   "food": "spinach",
+   "form": null,
+   "count_word": "leaf",
+   "g_each": 10
+  },
+  {
+   "fdcId": 168566,
+   "food": "tomatillos",
+   "form": "medium",
+   "count_word": "",
+   "g_each": 34
+  },
+  {
+   "fdcId": 168576,
+   "food": "jalapeño peppers",
+   "form": null,
+   "count_word": "",
+   "g_each": 14
+  },
+  {
+   "fdcId": 169118,
+   "food": "pears",
+   "form": "small",
+   "count_word": "",
+   "g_each": 148
+  },
+  {
+   "fdcId": 169118,
+   "food": "pears",
+   "form": "medium",
+   "count_word": "",
+   "g_each": 178
+  },
+  {
+   "fdcId": 169118,
+   "food": "pears",
+   "form": "large",
+   "count_word": "",
+   "g_each": 230
+  },
+  {
+   "fdcId": 169230,
+   "food": "garlic",
+   "form": null,
+   "count_word": "clove",
+   "g_each": 3
+  },
+  {
+   "fdcId": 169231,
+   "food": "fresh ginger",
+   "form": null,
+   "count_word": "slice",
+   "g_each": 2.2
+  },
+  {
+   "fdcId": 169246,
+   "food": "leeks",
+   "form": null,
+   "count_word": "",
+   "g_each": 89
+  },
+  {
+   "fdcId": 169246,
+   "food": "leeks",
+   "form": null,
+   "count_word": "slice",
+   "g_each": 6
+  },
+  {
+   "fdcId": 169247,
+   "food": "romaine lettuce",
+   "form": null,
+   "count_word": "head",
+   "g_each": 626
+  },
+  {
+   "fdcId": 169251,
+   "food": "white mushrooms",
+   "form": "large",
+   "count_word": "",
+   "g_each": 23
+  },
+  {
+   "fdcId": 169251,
+   "food": "white mushrooms",
+   "form": "medium",
+   "count_word": "",
+   "g_each": 18
+  },
+  {
+   "fdcId": 169251,
+   "food": "white mushrooms",
+   "form": null,
+   "count_word": "slice",
+   "g_each": 6
+  },
+  {
+   "fdcId": 169251,
+   "food": "white mushrooms",
+   "form": "small",
+   "count_word": "",
+   "g_each": 10
+  },
+  {
+   "fdcId": 169260,
+   "food": "okra",
+   "form": null,
+   "count_word": "pod",
+   "g_each": 11.88
+  },
+  {
+   "fdcId": 169276,
+   "food": "radishes",
+   "form": "large",
+   "count_word": "",
+   "g_each": 9
+  },
+  {
+   "fdcId": 169276,
+   "food": "radishes",
+   "form": "medium",
+   "count_word": "",
+   "g_each": 4.5
+  },
+  {
+   "fdcId": 169276,
+   "food": "radishes",
+   "form": null,
+   "count_word": "slice",
+   "g_each": 1
+  },
+  {
+   "fdcId": 169276,
+   "food": "radishes",
+   "form": "small",
+   "count_word": "",
+   "g_each": 2
+  },
+  {
+   "fdcId": 169291,
+   "food": "zucchini",
+   "form": "large",
+   "count_word": "",
+   "g_each": 323
+  },
+  {
+   "fdcId": 169291,
+   "food": "zucchini",
+   "form": "medium",
+   "count_word": "",
+   "g_each": 196
+  },
+  {
+   "fdcId": 169291,
+   "food": "zucchini",
+   "form": null,
+   "count_word": "slice",
+   "g_each": 9.9
+  },
+  {
+   "fdcId": 169291,
+   "food": "zucchini",
+   "form": "small",
+   "count_word": "",
+   "g_each": 118
+  },
+  {
+   "fdcId": 169385,
+   "food": "fennel",
+   "form": null,
+   "count_word": "bulb",
+   "g_each": 234
+  },
+  {
+   "fdcId": 169387,
+   "food": "arugula",
+   "form": null,
+   "count_word": "leaf",
+   "g_each": 2
+  },
+  {
+   "fdcId": 169395,
+   "food": "serrano peppers",
+   "form": null,
+   "count_word": "",
+   "g_each": 6.1
+  },
+  {
+   "fdcId": 169910,
+   "food": "mangoes",
+   "form": null,
+   "count_word": "",
+   "g_each": 336
+  },
+  {
+   "fdcId": 169917,
+   "food": "navel oranges",
+   "form": null,
+   "count_word": "",
+   "g_each": 140
+  },
+  {
+   "fdcId": 169928,
+   "food": "peaches",
+   "form": "small",
+   "count_word": "",
+   "g_each": 130
+  },
+  {
+   "fdcId": 169928,
+   "food": "peaches",
+   "form": "medium",
+   "count_word": "",
+   "g_each": 150
+  },
+  {
+   "fdcId": 169928,
+   "food": "peaches",
+   "form": "large",
+   "count_word": "",
+   "g_each": 175
+  },
+  {
+   "fdcId": 169928,
+   "food": "peaches",
+   "form": "extra large",
+   "count_word": "",
+   "g_each": 224
+  },
+  {
+   "fdcId": 169975,
+   "food": "green cabbage",
+   "form": "large",
+   "count_word": "head",
+   "g_each": 1248
+  },
+  {
+   "fdcId": 169975,
+   "food": "green cabbage",
+   "form": "large",
+   "count_word": "leaf",
+   "g_each": 33
+  },
+  {
+   "fdcId": 169975,
+   "food": "green cabbage",
+   "form": "medium",
+   "count_word": "head",
+   "g_each": 908
+  },
+  {
+   "fdcId": 169975,
+   "food": "green cabbage",
+   "form": "medium",
+   "count_word": "leaf",
+   "g_each": 23
+  },
+  {
+   "fdcId": 169975,
+   "food": "green cabbage",
+   "form": "small",
+   "count_word": "head",
+   "g_each": 714
+  },
+  {
+   "fdcId": 169975,
+   "food": "green cabbage",
+   "form": null,
+   "count_word": "leaf",
+   "g_each": 15
+  },
+  {
+   "fdcId": 169977,
+   "food": "red cabbage",
+   "form": "large",
+   "count_word": "head",
+   "g_each": 1134
+  },
+  {
+   "fdcId": 169977,
+   "food": "red cabbage",
+   "form": null,
+   "count_word": "leaf",
+   "g_each": 23
+  },
+  {
+   "fdcId": 169977,
+   "food": "red cabbage",
+   "form": "medium",
+   "count_word": "head",
+   "g_each": 839
+  },
+  {
+   "fdcId": 169977,
+   "food": "red cabbage",
+   "form": "small",
+   "count_word": "head",
+   "g_each": 567
+  },
+  {
+   "fdcId": 169986,
+   "food": "cauliflower",
+   "form": "large",
+   "count_word": "head",
+   "g_each": 840
+  },
+  {
+   "fdcId": 169986,
+   "food": "cauliflower",
+   "form": "medium",
+   "count_word": "head",
+   "g_each": 588
+  },
+  {
+   "fdcId": 169986,
+   "food": "cauliflower",
+   "form": "small",
+   "count_word": "head",
+   "g_each": 265
+  },
+  {
+   "fdcId": 169988,
+   "food": "celery",
+   "form": "large",
+   "count_word": "stalk",
+   "g_each": 64
+  },
+  {
+   "fdcId": 169988,
+   "food": "celery",
+   "form": "medium",
+   "count_word": "stalk",
+   "g_each": 40
+  },
+  {
+   "fdcId": 169988,
+   "food": "celery",
+   "form": "small",
+   "count_word": "stalk",
+   "g_each": 17
+  },
+  {
+   "fdcId": 169997,
+   "food": "fresh cilantro",
+   "form": null,
+   "count_word": "sprig",
+   "g_each": 2.222
+  },
+  {
+   "fdcId": 170000,
+   "food": "onions",
+   "form": "large",
+   "count_word": "",
+   "g_each": 150
+  },
+  {
+   "fdcId": 170000,
+   "food": "onions",
+   "form": "large",
+   "count_word": "slice",
+   "g_each": 38
+  },
+  {
+   "fdcId": 170000,
+   "food": "onions",
+   "form": "medium",
+   "count_word": "",
+   "g_each": 110
+  },
+  {
+   "fdcId": 170000,
+   "food": "onions",
+   "form": "medium",
+   "count_word": "slice",
+   "g_each": 14
+  },
+  {
+   "fdcId": 170000,
+   "food": "onions",
+   "form": "small",
+   "count_word": "",
+   "g_each": 70
+  },
+  {
+   "fdcId": 170005,
+   "food": "scallions",
+   "form": "large",
+   "count_word": "",
+   "g_each": 25
+  },
+  {
+   "fdcId": 170005,
+   "food": "scallions",
+   "form": "medium",
+   "count_word": "",
+   "g_each": 15
+  },
+  {
+   "fdcId": 170005,
+   "food": "scallions",
+   "form": "small",
+   "count_word": "",
+   "g_each": 5
+  },
+  {
+   "fdcId": 170026,
+   "food": "potatoes",
+   "form": "large",
+   "count_word": "",
+   "g_each": 369
+  },
+  {
+   "fdcId": 170026,
+   "food": "potatoes",
+   "form": "medium",
+   "count_word": "",
+   "g_each": 213
+  },
+  {
+   "fdcId": 170026,
+   "food": "potatoes",
+   "form": "small",
+   "count_word": "",
+   "g_each": 170
+  },
+  {
+   "fdcId": 170108,
+   "food": "red bell peppers",
+   "form": "large",
+   "count_word": "",
+   "g_each": 164
+  },
+  {
+   "fdcId": 170108,
+   "food": "red bell peppers",
+   "form": "medium",
+   "count_word": "",
+   "g_each": 119
+  },
+  {
+   "fdcId": 170108,
+   "food": "red bell peppers",
+   "form": "small",
+   "count_word": "",
+   "g_each": 74
+  },
+  {
+   "fdcId": 170379,
+   "food": "broccoli",
+   "form": null,
+   "count_word": "bunch",
+   "g_each": 608
+  },
+  {
+   "fdcId": 170379,
+   "food": "broccoli",
+   "form": null,
+   "count_word": "spear",
+   "g_each": 31
+  },
+  {
+   "fdcId": 170379,
+   "food": "broccoli",
+   "form": null,
+   "count_word": "stalk",
+   "g_each": 151
+  },
+  {
+   "fdcId": 170383,
+   "food": "brussels sprouts",
+   "form": null,
+   "count_word": "",
+   "g_each": 19
+  },
+  {
+   "fdcId": 170390,
+   "food": "bok choy",
+   "form": null,
+   "count_word": "head",
+   "g_each": 840
+  },
+  {
+   "fdcId": 170390,
+   "food": "bok choy",
+   "form": null,
+   "count_word": "leaf",
+   "g_each": 14
+  },
+  {
+   "fdcId": 170393,
+   "food": "carrots",
+   "form": "large",
+   "count_word": "",
+   "g_each": 72
+  },
+  {
+   "fdcId": 170393,
+   "food": "carrots",
+   "form": "medium",
+   "count_word": "",
+   "g_each": 61
+  },
+  {
+   "fdcId": 170393,
+   "food": "carrots",
+   "form": "small",
+   "count_word": "",
+   "g_each": 50
+  },
+  {
+   "fdcId": 170393,
+   "food": "carrots",
+   "form": null,
+   "count_word": "slice",
+   "g_each": 3
+  },
+  {
+   "fdcId": 170416,
+   "food": "fresh parsley",
+   "form": null,
+   "count_word": "sprig",
+   "g_each": 1
+  },
+  {
+   "fdcId": 170427,
+   "food": "green bell peppers",
+   "form": "large",
+   "count_word": "",
+   "g_each": 164
+  },
+  {
+   "fdcId": 170427,
+   "food": "green bell peppers",
+   "form": "medium",
+   "count_word": "",
+   "g_each": 119
+  },
+  {
+   "fdcId": 170427,
+   "food": "green bell peppers",
+   "form": "small",
+   "count_word": "",
+   "g_each": 74
+  },
+  {
+   "fdcId": 170457,
+   "food": "tomatoes",
+   "form": "large",
+   "count_word": "",
+   "g_each": 182
+  },
+  {
+   "fdcId": 170457,
+   "food": "tomatoes",
+   "form": "medium",
+   "count_word": "",
+   "g_each": 123
+  },
+  {
+   "fdcId": 170457,
+   "food": "tomatoes",
+   "form": "medium",
+   "count_word": "slice",
+   "g_each": 20
+  },
+  {
+   "fdcId": 170457,
+   "food": "tomatoes",
+   "form": "small",
+   "count_word": "",
+   "g_each": 91
+  },
+  {
+   "fdcId": 170465,
+   "food": "turnips",
+   "form": "large",
+   "count_word": "",
+   "g_each": 183
+  },
+  {
+   "fdcId": 170465,
+   "food": "turnips",
+   "form": "medium",
+   "count_word": "",
+   "g_each": 122
+  },
+  {
+   "fdcId": 170465,
+   "food": "turnips",
+   "form": null,
+   "count_word": "slice",
+   "g_each": 15
+  },
+  {
+   "fdcId": 170465,
+   "food": "turnips",
+   "form": "small",
+   "count_word": "",
+   "g_each": 61
+  },
+  {
+   "fdcId": 170567,
+   "food": "almonds",
+   "form": null,
+   "count_word": "",
+   "g_each": 1.2
+  },
+  {
+   "fdcId": 170581,
+   "food": "hazelnuts",
+   "form": null,
+   "count_word": "nut",
+   "g_each": 1.4
+  },
+  {
+   "fdcId": 170591,
+   "food": "pine nuts",
+   "form": null,
+   "count_word": "",
+   "g_each": 0.17
+  },
+  {
+   "fdcId": 170845,
+   "food": "mozzarella cheese",
+   "form": null,
+   "count_word": "slice",
+   "g_each": 28.33
+  },
+  {
+   "fdcId": 171287,
+   "food": "eggs",
+   "form": "large",
+   "count_word": "",
+   "g_each": 50
+  },
+  {
+   "fdcId": 171287,
+   "food": "eggs",
+   "form": "extra large",
+   "count_word": "",
+   "g_each": 56
+  },
+  {
+   "fdcId": 171287,
+   "food": "eggs",
+   "form": "medium",
+   "count_word": "",
+   "g_each": 44
+  },
+  {
+   "fdcId": 171287,
+   "food": "eggs",
+   "form": "small",
+   "count_word": "",
+   "g_each": 38
+  },
+  {
+   "fdcId": 171688,
+   "food": "apples",
+   "form": "large",
+   "count_word": "",
+   "g_each": 223
+  },
+  {
+   "fdcId": 171688,
+   "food": "apples",
+   "form": "medium",
+   "count_word": "",
+   "g_each": 182
+  },
+  {
+   "fdcId": 171688,
+   "food": "apples",
+   "form": "small",
+   "count_word": "",
+   "g_each": 149
+  },
+  {
+   "fdcId": 171697,
+   "food": "apricots",
+   "form": null,
+   "count_word": "",
+   "g_each": 35
+  },
+  {
+   "fdcId": 171719,
+   "food": "sweet cherries",
+   "form": null,
+   "count_word": "",
+   "g_each": 8.2
+  },
+  {
+   "fdcId": 171726,
+   "food": "deglet noor dates",
+   "form": "pitted",
+   "count_word": "",
+   "g_each": 7.1
+  },
+  {
+   "fdcId": 172183,
+   "food": "egg whites",
+   "form": "large",
+   "count_word": "",
+   "g_each": 33
+  },
+  {
+   "fdcId": 172184,
+   "food": "egg yolks",
+   "form": "large",
+   "count_word": "",
+   "g_each": 17
+  },
+  {
+   "fdcId": 172232,
+   "food": "fresh basil",
+   "form": null,
+   "count_word": "leaf",
+   "g_each": 0.5
+  },
+  {
+   "fdcId": 172233,
+   "food": "fresh dill",
+   "form": null,
+   "count_word": "sprig",
+   "g_each": 0.2
+  },
+  {
+   "fdcId": 172346,
+   "food": "margarine",
+   "form": null,
+   "count_word": "stick",
+   "g_each": 113
+  },
+  {
+   "fdcId": 172373,
+   "food": "chicken drumsticks",
+   "form": null,
+   "count_word": "",
+   "g_each": 130
+  },
+  {
+   "fdcId": 172746,
+   "food": "saltine crackers",
+   "form": null,
+   "count_word": "",
+   "g_each": 2.98
+  },
+  {
+   "fdcId": 173021,
+   "food": "figs",
+   "form": "large",
+   "count_word": "",
+   "g_each": 64
+  },
+  {
+   "fdcId": 173021,
+   "food": "figs",
+   "form": "medium",
+   "count_word": "",
+   "g_each": 50
+  },
+  {
+   "fdcId": 173021,
+   "food": "figs",
+   "form": "small",
+   "count_word": "",
+   "g_each": 40
+  },
+  {
+   "fdcId": 173242,
+   "food": "flour tortillas",
+   "form": "medium",
+   "count_word": "",
+   "g_each": 32
+  },
+  {
+   "fdcId": 173430,
+   "food": "unsalted butter",
+   "form": null,
+   "count_word": "stick",
+   "g_each": 113
+  },
+  {
+   "fdcId": 173944,
+   "food": "bananas",
+   "form": "small",
+   "count_word": "",
+   "g_each": 101
+  },
+  {
+   "fdcId": 173944,
+   "food": "bananas",
+   "form": "medium",
+   "count_word": "",
+   "g_each": 118
+  },
+  {
+   "fdcId": 173944,
+   "food": "bananas",
+   "form": "large",
+   "count_word": "",
+   "g_each": 136
+  },
+  {
+   "fdcId": 173944,
+   "food": "bananas",
+   "form": "extra large",
+   "count_word": "",
+   "g_each": 152
+  },
+  {
+   "fdcId": 174183,
+   "food": "canned anchovies",
+   "form": null,
+   "count_word": "",
+   "g_each": 4
+  },
+  {
+   "fdcId": 175036,
+   "food": "corn tortillas",
+   "form": null,
+   "count_word": "",
+   "g_each": 24
+  }
+ ]
+}
