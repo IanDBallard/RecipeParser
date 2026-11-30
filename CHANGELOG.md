@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.52.5] — 2026-11-30
+
+The benchmark for Cayenne's measure facts, slice 1. No behaviour changes: REFINE's prompt and schema are byte-identical, and the new rules are reached only by `scripts/measure_benchmark.py`.
+
+### ✨ Added
+- `scripts/measure_benchmark.py` scores a prompt's grams per millilitre and grams per item against a frozen file of USDA FoodData Central portions (`tests/fixtures/measure_truth.json`, CC0 1.0), on a half of the foods held out. A run's file holds the rules, batch, packing and truth it was run with, and a run of another is not scored.
+- `recipeparser/core/measure_facts.py`: the checks on the AI's measure facts (ranges, the line's own words, the kind of line). Not yet called by an import.
+- `_MEASURE_RULES`, behind `build_refine_prompt(measures=True)`, and its recorded score. A change to the rules or to a fact field needs a new score (`config/architecture/measure_benchmark.json`): on the half held out, cups right 90% (today 48%), spoons 80% (22%).
+
 ## [9.52.4] — 2026-11-29
 
 The shopping list names what the recipe says (Cayenne batch 94, F-911 and F-912).
