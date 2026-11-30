@@ -200,8 +200,8 @@ _ALSO_BRACKET = (
 )
 _ALSO_BRACKET_RE = re.compile(_ALSO_BRACKET, re.IGNORECASE)
 _LEADING_ANY_CASE = re.compile(_LEADING.pattern, re.IGNORECASE)
-# "2 (5-pound) chickens", "two (14-ounce) cans", "1 dozen (60 g each) eggs".
-_COUNT_THEN_BRACKET = re.compile(rf"{_LEADING.pattern}(?:dozen\s*)?{_ALSO_BRACKET}", re.IGNORECASE)
+# "2 (5-pound) chickens", "two (14-ounce) cans".
+_COUNT_THEN_BRACKET = re.compile(rf"{_LEADING.pattern}{_ALSO_BRACKET}", re.IGNORECASE)
 # "2 x 400 g tins".
 _TIMES = re.compile(
     rf"^\s*(?:{_SIZE_NUM}|{_WORD_FIGURE})\s*[x×]\s*(?P<num>{_SIZE_NUM})\s*-?\s*(?P<unit>{_MEASURE_WORD})(?![^\W\d_])",
@@ -215,7 +215,8 @@ _EACH_OUTSIDE = re.compile(
 _RANGE_BEFORE = re.compile(r"[\d¼-¾⅐-⅞]\s*[a-z.]*\s*(?:-|–|—|\bto\b|\bor\b)\s*$", re.IGNORECASE)
 _RANGE_AFTER = re.compile(rf"\s*(?:-|–|—|\bto\b|\bor\b)\s*(?:$|{_ONE})", re.IGNORECASE)
 _WORD_LEADS = re.compile(rf"\s*({_WORD_FIGURE})", re.IGNORECASE)
-_DOZEN_LEADS = re.compile(r"\s*(?:a|\d{1,2}|[a-z-]+)\s+dozen\b", re.IGNORECASE)
+_DOZEN = re.compile(r"\bdoz(?:en)?s?\b", re.IGNORECASE)
+_DOZEN_LEADS = re.compile(r"\s*(a|\d{1,2}|[a-z-]+)\s+doz(?:en)?\b", re.IGNORECASE)
 
 
 def _unit_words(text: Optional[str]) -> list[str]:
@@ -224,8 +225,12 @@ def _unit_words(text: Optional[str]) -> list[str]:
     return [*words[:-1], singular(words[-1])] if words else []
 
 
-def _is_dozen(unit: Optional[str]) -> bool:
-    return _unit_words(unit) == ["dozen"]
+def _by_the_dozen(line: str, unit: Optional[str]) -> bool:
+    """
+    Whether the line or its unit names a dozen, a half one included. Its count is not a count of one, and
+    a size straight after it is not each item's ("1 dozen (700 g) eggs"): only its words say each or total.
+    """
+    return _DOZEN.search(f"{line} {unit or ''}") is not None
 
 
 def _close(value: Optional[float], amount: float) -> bool:
@@ -238,8 +243,8 @@ def _leading_figure(line: str, unit: Optional[str]) -> Optional[float]:
     ("About 1 cup"). None when it has none, or gives a range, which is not a figure.
     """
     dozen = _DOZEN_LEADS.match(line)
-    if dozen and not _is_dozen(unit):
-        count = count_value(dozen.group(0))
+    if dozen and not _DOZEN.search(unit or ""):
+        count = count_value(f"{dozen.group(1)} dozen")
         if count is not None:
             return float(count)
     word = _WORD_LEADS.match(line)
@@ -281,15 +286,17 @@ def _words_on_a_count(
     in "2 x 400 g tins" it is each item's. After that only a line with one such figure says which is
     meant: "150 g each", or one size in brackets, each item's when it says so or the count is one, and
     the total when it says that. A range is a figure only where the words settle it (today's rule).
+    A dozen's count settles nothing.
     """
     brackets = _size_brackets(line)
+    dozen = _by_the_dozen(line, unit)
     m = _COUNT_THEN_BRACKET.match(line)
-    if m and (size := _written_size(m)):
+    if m and not dozen and (size := _written_size(m)):
         if len(brackets) > 1 and not _close(lead, amount):
             return None  # "1 (14-ounce) can, plus 1 (8-ounce)": not each item's of them all
         return (*size, _said(m) or "each")
     m = _TIMES.match(line)
-    if m and (size := _written_size(m)):
+    if m and not dozen and (size := _written_size(m)):
         return (*size, "each")
     rest = _ALSO_BRACKET_RE.sub("()", line)
     outside = [m for m in _EACH_OUTSIDE.finditer(rest) if not _RANGE_BEFORE.search(rest[: m.start()])]
@@ -300,7 +307,7 @@ def _words_on_a_count(
         return (*size, "each") if size else None
     found = brackets[0]
     size = _written_size(found)
-    settled: Settled = _said(found) or ("each" if lead == 1 and not _is_dozen(unit) else None)
+    settled: Settled = _said(found) or ("each" if lead == 1 and not dozen else None)
     if size is None or (found.group("low") and settled != "each"):
         return None
     return (*size, settled)
@@ -334,7 +341,7 @@ def _from_the_pair(
     each_items = all(_EACH_RE.search(re.split(r"[),;]", a, maxsplit=1)[0]) for a in afters)
     if kind(unit) is not None:
         return None if each_items else (value, pair_unit.strip(), None)
-    one = lead == 1 and not _is_dozen(unit)
+    one = lead == 1 and not _by_the_dozen(line, unit)
     return (value, pair_unit.strip(), "each" if each_items or one else None)
 
 

@@ -118,9 +118,6 @@ def test_a_line_that_holds_no_second_measure(line: str, unit: Optional[str], amo
         ("1 1/2 (400g) tins tomatoes", "tins", 1.5, none, (400, "g", "each")),
         ("2 × 400g tins tomatoes", "tins", 2, none, (400, "g", "each")),
         ("1 dozen eggs (60 g each)", None, 12, none, (60, "g", "each")),
-        ("2 dozen (2-ounce) rolls", "dozen", 2, none, (2, "ounce", "each")),
-        ("1 dozen eggs (700 g)", "dozen", 1, none, (700, "g", None)),  # a dozen is not a count of one
-        ("1 dozen eggs (700 g)", None, 12, none, (700, "g", None)),
         ("3 chicken breasts (1 1/2 pounds total)", None, 3, none, (1.5, "pounds", "total")),
         ("2 onions (300 g in all)", None, 2, none, (300, "g", "total")),
         ("4 cloves garlic, minced (1 tablespoon)", "cloves", 4, none, (1, "tablespoon", None)),
@@ -143,6 +140,64 @@ def test_more_lines(
     line: str, unit: Optional[str], amount: float, pair: Pair, answer: Tuple[float, str, Optional[str]]
 ) -> None:
     assert also_measure(line, unit, amount, pair) == answer
+
+
+# A dozen is not a count of one: its figure is each item's, or the total, only when the words say so.
+@pytest.mark.parametrize(
+    ("line", "unit", "amount", "pair", "answer"),
+    [
+        ("1 dozen (60 g each) eggs", "dozen", 1, none, (60, "g", "each")),
+        ("1 dozen eggs (60 g each)", "dozen", 1, none, (60, "g", "each")),
+        ("1 dozen eggs, 60 g each", "dozen", 1, none, (60, "g", "each")),
+        ("1 doz. (60 g each) eggs", "doz.", 1, none, (60, "g", "each")),
+        ("1 dozen (700 g) eggs", "dozen", 1, none, (700, "g", None)),
+        ("1 dozen eggs (700 g)", "dozen", 1, none, (700, "g", None)),
+        ("1 doz (700 g) eggs", "doz", 1, none, (700, "g", None)),
+        ("1 (700 g) dozen eggs", "dozen", 1, none, (700, "g", None)),
+        ("2 dozen (1.4 kg) eggs", "dozen", 2, none, (1.4, "kg", None)),
+        ("2 dozen eggs (1.4 kg)", "dozen", 2, none, (1.4, "kg", None)),
+        ("2 dozen (2-ounce) rolls", "dozen", 2, none, (2, "ounce", None)),
+        ("1 dozen (700 g total) eggs", "dozen", 1, none, (700, "g", "total")),
+        ("1 dozen eggs (700 g in all)", "dozen", 1, none, (700, "g", "total")),
+        ("1 dozen eggs, 700 g", "dozen", 1, (700, "g", False), (700, "g", None)),
+        ("1 dozen (50-60 g) eggs", "dozen", 1, none, None),
+        # The same however the line's count is held: in figures, in words, or with the dozen multiplied out.
+        ("1 dozen eggs (700 g)", None, 12, none, (700, "g", None)),
+        ("1 dozen eggs (700 g)", None, 1, none, None),
+        ("1 doz eggs (700 g)", None, 12, none, (700, "g", None)),
+        ("A dozen eggs (700 g)", "dozen", 1, none, (700, "g", None)),
+        ("A dozen eggs (700 g)", None, 12, none, (700, "g", None)),
+        ("A dozen eggs (60 g each)", None, 12, none, (60, "g", "each")),
+        ("1 half dozen eggs (350 g)", "half dozen", 1, none, (350, "g", None)),
+        ("1 half-dozen eggs (350 g)", None, 6, none, None),
+        ("A half dozen eggs (350 g)", None, 6, none, None),
+        ("A half dozen eggs (60 g each)", None, 6, none, (60, "g", "each")),
+        ("One and a half dozen eggs (1 kg)", None, 18, none, None),
+        # A count of one still is: "1", "one", "a", "an".
+        ("1 chicken (3 lb)", None, 1, none, (3, "lb", "each")),
+        ("One chicken (3 lb)", None, 1, none, (3, "lb", "each")),
+        ("A chicken (3 lb)", None, 1, none, (3, "lb", "each")),
+        ("An eggplant (1 lb)", None, 1, none, (1, "lb", "each")),
+        ("An 8 oz eggplant", None, 1, (8, "oz", False), (8, "oz", "each")),
+        ("Two chickens (6 lb)", None, 2, none, (6, "lb", None)),
+    ],
+)
+def test_a_dozen_is_not_a_count_of_one(
+    line: str, unit: Optional[str], amount: float, pair: Pair, answer: Optional[Tuple[float, str, Optional[str]]]
+) -> None:
+    assert also_measure(line, unit, amount, pair) == answer
+
+
+@pytest.mark.parametrize("said", ["each", "total", "unknown"])
+@pytest.mark.parametrize("line", ["1 dozen (700 g) eggs", "1 dozen eggs (700 g)"])
+def test_an_answer_fills_what_a_dozens_words_do_not_settle(line: str, said: str) -> None:
+    assert facts_of(line, "dozen", 1, {"also_each": said}, none).also_each == said
+    assert facts_of(line, "dozen", 1, {}, none).also_each is None
+
+
+def test_an_answer_does_not_replace_what_a_dozens_words_say() -> None:
+    assert facts_of("1 dozen (60 g each) eggs", "dozen", 1, {"also_each": "total"}, none).also_each == "each"
+    assert facts_of("1 dozen (700 g total) eggs", "dozen", 1, {"also_each": "each"}, none).also_each == "total"
 
 
 OLD = json.loads((Path(__file__).resolve().parents[1] / "fixtures" / "old_pair_before.json").read_text("utf-8"))
