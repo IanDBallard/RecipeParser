@@ -284,6 +284,12 @@ def test_a_partial_run_has_no_answers_to_score(tmp_path: Path) -> None:
         answers(record, cases(TRUTH))
 
 
+def test_the_record_is_of_the_batch_it_was_scored_with() -> None:
+    path = measure_benchmark.ROOT / "config" / "architecture" / "measure_benchmark.json"
+    record = json.loads(path.read_text(encoding="utf-8"))
+    assert record["batch"] == measure_benchmark.BATCH
+
+
 def test_batches_spread_like_foods_apart_and_ask_each_case_once() -> None:
     asked = [_case(n, "cup", 1.0) for n in range(45)]
     found = batches(asked, 20)

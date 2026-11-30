@@ -38,11 +38,6 @@ def test_the_rules_hold_no_figure_of_the_benchmarks() -> None:
     assert "USDA FoodData Central" in gemini._MEASURE_RULES
 
 
-def test_the_rules_give_a_weight_line_the_figure_a_volume_line_has() -> None:
-    rules = " ".join(gemini._MEASURE_RULES.split())
-    assert "A line measured by weight has the figure a line measured by volume would have" in rules
-
-
 # ---------------------------------------------------------------------------
 # The schemas
 # ---------------------------------------------------------------------------

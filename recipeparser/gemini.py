@@ -1212,9 +1212,8 @@ _MEASURE_RULES = """\
      says "packed". Liquids too. Work it out from what you know of that food, not from a food like it:
      flours, sugars, nuts and cheeses differ from one another, and so do a food's forms. Give the figure USDA
      FoodData Central's household measures come to. Water's is 1, and a cut, leafy, flaky or powdered food has
-     air in it. It is always the grams in ONE millilitre, never the grams in a cup or a spoon. A line measured
-     by weight has the figure a line measured by volume would have: the food as it fills a measure, with
-     the air between its pieces, not the solid food. Null for a line that counts things.
+     air in it. It is always the grams in ONE millilitre, never the grams in a cup or a spoon. Null for a line
+     that counts things.
    - "g_each": for EVERY line that counts things and states how many, the grams of ONE of what it counts, in
      the form and size the line gives: one onion for "2 onions", one clove for "3 cloves garlic", one slice
      for "4 slices bread". The edible part as a recipe uses it. Give the weight USDA FoodData Central gives for
