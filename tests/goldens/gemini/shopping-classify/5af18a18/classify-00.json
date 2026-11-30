@@ -1,0 +1,16 @@
+{
+  "stage": "classify",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 20000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "9d729a68657ee406c94e3f18a1d6bc4900b0bb42971b17e639933151bcb8f766",
+  "response_text": "{\n  \"items\": [\n    {\n      \"key\": \"a\",\n      \"food\": \"scallion\",\n      \"aisle\": \"produce\",\n      \"pantry\": false,\n      \"count\": 3,\n      \"count_unit\": \"scallion\",\n      \"made\": false,\n      \"grams\": 45\n    }\n  ]\n}"
+}

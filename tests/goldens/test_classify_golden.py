@@ -80,11 +80,13 @@ def test_eggs_singular_and_counted(golden_client):
     assert items["b"].count is not None and 0.5 <= items["b"].count <= 1.5
 
 
-def test_a_known_food_is_reused_verbatim(golden_client):
+def test_a_synonym_is_the_known_food_or_the_lines_own_word(golden_client):
+    """Batch 94 (the owner, 2026-11-29): the second call is not offered a doubtful food, so the known
+    "spring onion" may come back as the line's word. Cayenne's FOOD_ALIASES joins the two."""
     items = by_key(classify_ingredients(golden_client(FIXTURE), [
         ing("a", "3 scallions, sliced", "scallions", 3.0),
     ], ["spring onion", "flour"]))
-    assert items["a"].food == "spring onion"
+    assert items["a"].food in ("spring onion", "scallion")
 
 
 def test_a_variety_that_changes_the_buy_stays(golden_client):

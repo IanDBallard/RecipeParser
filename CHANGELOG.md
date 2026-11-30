@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.52.4] — 2026-11-29
+
+The shopping list names what the recipe says (Cayenne batch 94, F-911 and F-912).
+
+### 🐛 Fixed
+- A classified food that shares no word with its line, or is an aisle key, is asked about again in one short call of its own, which is not offered the doubtful foods. The second answer stands when it shares a word or both calls agree; else the line takes its own words, without a count or a weight. A failed second call never fails the add, but for a cancel or a spent daily quota. This replaces 9.52.3's whole-call retry for an aisle key (F-911).
+- The `made` rule: an ingredient whose line sends the cook to another recipe for it is not made (F-912).
+
+### 🔧 Changed
+- Every classify golden is re-recorded. A synonym of a known food may come back in the recipe's own word ("3 scallions" as scallion); Cayenne joins the two.
+
 ## [9.52.3] — 2026-11-29
 
 Two rules for what the shopping list loses between a recipe and the shop (Cayenne batch 94, F-910 and F-911). No prompt changes.
