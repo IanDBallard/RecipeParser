@@ -478,3 +478,49 @@ def test_the_report_needs_todays_pairs(tmp_path: Path) -> None:
     _record(tmp_path, "today", 1)
     with pytest.raises(FileNotFoundError):
         report(tmp_path, cases(TRUTH))
+
+
+# ---------------------------------------------------------------------------
+# Mixed packing: REFINE's recipes mix cups, weights and counts
+# ---------------------------------------------------------------------------
+
+
+def test_mixed_packing_puts_the_weight_lines_in_the_batches_of_the_rest() -> None:
+    asked = cases(json.loads(measure_benchmark.TRUTH.read_text(encoding="utf-8")))
+    mixed = measure_benchmark.packed(asked, mixed=True)
+    assert mixed == batches(asked, measure_benchmark.BATCH)
+    assert sorted(c.index for b in mixed for c in b) == sorted(c.index for c in asked)
+    assert all(any(c.kind == "weight" for c in b) for b in mixed)
+    apart = measure_benchmark.packed(asked)
+    assert any(all(c.kind == "weight" for c in b) for b in apart)
+
+
+def test_a_stamp_holds_the_packing_it_is_given() -> None:
+    assert stamp("refine")["packing"] == measure_benchmark.PACKING
+    assert stamp("refine", "mixed")["packing"] == "mixed"
+
+
+def test_a_run_is_stamped_with_its_packing_and_asks_the_batches_of_it(tmp_path: Path) -> None:
+    asked = cases(TRUTH)
+    out = tmp_path / "r.json"
+    run("refine", _client(_rows(g_per_ml=0.4)), out, asked, packing="mixed")
+    record = json.loads(out.read_text(encoding="utf-8"))
+    assert record["packing"] == "mixed"
+    assert [b["cases"] for b in record["batches"]] == [
+        [c.index for c in b] for b in measure_benchmark.packed(asked, mixed=True)
+    ]
+
+
+def test_a_run_of_one_packing_is_not_scored_with_the_other(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _record(tmp_path, "refine", 1, packing="mixed")
+    assert _report(tmp_path, monkeypatch) == "refine-1.json is of another packing: not scored"
+    monkeypatch.setattr(measure_benchmark, "held_out", lambda asked: list(asked))
+    assert "refine-1.json" not in report(tmp_path, cases(TRUTH), packing="mixed")
+
+
+def test_the_report_of_mixed_runs_refuses_a_run_of_the_other_packing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _record(tmp_path, "refine", 1)  # apart
+    monkeypatch.setattr(measure_benchmark, "held_out", lambda asked: list(asked))
+    assert report(tmp_path, cases(TRUTH), packing="mixed") == "refine-1.json is of another packing: not scored"
