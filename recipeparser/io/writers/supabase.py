@@ -24,7 +24,7 @@ import httpx
 from dotenv import load_dotenv
 
 from recipeparser.config import live_writes_blocked
-from recipeparser.core.measure_facts import dump_lines
+from recipeparser.core.measure_facts import due, dump_lines
 from recipeparser.models import IngestResponse
 
 load_dotenv()
@@ -250,7 +250,13 @@ def write_recipe_categories(
 _UOM_SYSTEMS = frozenset({"US", "UK", "EU", "AU", "Imperial"})
 
 
-def _recipe_row(recipe: IngestResponse, user_id: str, rid: str, ingestion_job_id: Optional[str] = None) -> dict:
+def _recipe_row(
+    recipe: IngestResponse,
+    user_id: str,
+    rid: str,
+    ingestion_job_id: Optional[str] = None,
+    ai_processed: bool = True,
+) -> dict:
     """The ``recipes`` row for an IngestResponse (no HTTP, so a test can read it)."""
     return {
         "id": rid,
@@ -300,6 +306,9 @@ def _recipe_row(recipe: IngestResponse, user_id: str, rid: str, ingestion_job_id
         # parseArrayColumn parses twice). PostgREST takes a real list for jsonb,
         # exactly as it already does for the pgvector embedding below.
         "structured_ingredients": dump_lines(recipe.structured_ingredients),
+        # The facts queue (Cayenne migration measure_facts_queue): a restored recipe with a line nobody
+        # has answered for. One the model made has just been asked.
+        "facts_due": (not ai_processed) and due(recipe.structured_ingredients),
         "tokenized_directions": [d.model_dump() for d in recipe.tokenized_directions],
         # vector(1536) — PostgREST accepts a JSON array for pgvector columns
         "embedding": recipe.embedding,
@@ -332,6 +341,7 @@ def write_recipe_to_supabase(
     category_ids: Optional[Dict[str, str]] = None,
     on_link_refused: Optional[Callable[[RefusedLink], None]] = None,
     ingestion_job_id: Optional[str] = None,
+    ai_processed: bool = True,
 ) -> str:
     """
     Persist a completed IngestResponse to the Supabase `recipes` table,
@@ -355,6 +365,8 @@ def write_recipe_to_supabase(
                        The recipe row is written either way.
         ingestion_job_id: The ``ingestion_jobs`` row this recipe was written by, stored on
                        ``recipes.ingestion_job_id`` (Cayenne F-473). None outside a job.
+        ai_processed:  False for a restored recipe, which is queued for its facts (``facts_due``) when a
+                       line is due; True, and so for a caller that does not say, never queues it.
 
     Returns:
         The UUID string of the inserted recipe row.
@@ -374,7 +386,7 @@ def write_recipe_to_supabase(
     supabase_url, service_key = _get_creds()
     rid = recipe_id or str(uuid.uuid4())
 
-    row = _recipe_row(recipe, user_id, rid, ingestion_job_id)
+    row = _recipe_row(recipe, user_id, rid, ingestion_job_id, ai_processed)
 
     headers = {
         "Authorization": f"Bearer {service_key}",

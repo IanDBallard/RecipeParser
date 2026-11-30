@@ -104,6 +104,8 @@ def test_build_update_payload():
         "derived_error": None,
         "derived_attempts": 0,
         "claimed_at": None,
+        "facts_due": False,
+        "facts_claimed_at": None,
         "source_uom_system_detected": None,
         "source_uom_system_evidence": None,
         "pans": [ref.pans[0].model_dump()],

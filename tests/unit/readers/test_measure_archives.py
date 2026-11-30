@@ -1,0 +1,339 @@
+"""An archive's second measures and facts (Cayenne's measure facts design, "Old archives").
+
+A restore runs no REFINE, so the reader maps the old pair, reads the new shape as it is, and drops what
+no line may store.
+"""
+
+from __future__ import annotations
+
+import copy
+import gzip
+import json
+import logging
+import zipfile
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from recipeparser.adapters.job_sink import JobSink
+from recipeparser.core.fsm import PipelineController
+from recipeparser.core.measure_facts import drop_bad_facts, due, dump_lines, from_old_pair
+from recipeparser.core.models import Chunk
+from recipeparser.core.pipeline import RecipePipeline, chunk_calls_ai, chunk_stages
+from recipeparser.core.rate_limiter import GlobalRateLimiter
+from recipeparser.io.readers.paprika import PaprikaReader
+from recipeparser.models import MEASURE_FIELDS, StructuredIngredient
+
+NULLS: Dict[str, Any] = dict.fromkeys(MEASURE_FIELDS)
+VECTOR = [0.1] * 1536
+
+
+def _old(line: str, amount: Any = None, unit: Any = None, pair: Any = (None, None, False), **over: Any) -> Dict:
+    """A line as an archive from before the measure facts holds it."""
+    return {
+        "id": "ing_01", "kind": "ingredient", "amount": amount, "unit": unit, "name": "n", "fallback_string": line,
+        "converted_amount": pair[0], "converted_unit": pair[1], "is_ai_converted": pair[2], "state": None,
+        "line_index": 0, **over,
+    }
+
+
+def _new(line: str, amount: Any = None, unit: Any = None, pair: Any = (None, None, False), **over: Any) -> Dict:
+    """A line as an archive that holds the new keys has it; the pair beside them is the changeover's."""
+    return {**_old(line, amount, unit, pair), **NULLS, **over}
+
+
+def _read(tmp_path: Path, lines: Any, embedding: Optional[List[float]] = VECTOR) -> Chunk:
+    meta = {
+        "title": "Pie", "base_servings": 4, "categories": [], "grid_categories": {},
+        "structured_ingredients": lines, "tokenized_directions": [{"step": 1, "text": "Mix."}],
+    }
+    if embedding is not None:
+        meta["embedding"] = embedding
+    path = tmp_path / "old.paprikarecipes"
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("pie.paprikarecipe", gzip.compress(json.dumps({"name": "Pie", "_cayenne_meta": meta}).encode()))
+    (chunk,) = PaprikaReader().read(str(path))
+    return chunk
+
+
+def _restored(tmp_path: Path, lines: Any) -> List[Dict[str, Any]]:
+    chunk = _read(tmp_path, lines)
+    assert chunk.skip_reason is None
+    return dump_lines(chunk.pre_parsed.structured_ingredients)
+
+
+def _facts(line: Dict[str, Any]) -> Dict[str, Any]:
+    return {k: line[k] for k in MEASURE_FIELDS if line[k] is not None}
+
+
+# ---------------------------------------------------------------------------
+# from_old_pair
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("line", "also"),
+    [
+        # the writer's pair, or the line's own words
+        (_old("1 cup (240 g) flour", 1, "cup", (240, "g", False)), (240, "g", None)),
+        (_old("2 (5-pound) chickens", 2, None, (5, "pound", False)), (5, "pound", "each")),
+        (_old("2 limes (60 ml)", 2, None, (60, "ml", False)), (60, "ml", None)),  # the words do not settle it
+        (_old("1 (14-ounce/400 g) can", 1, "can", (400, "g", False)), (14, "ounce", "each")),  # the words win
+        (_old("2 (5-pound) chickens", "2", None, ("5", "pound", False)), (5, "pound", "each")),  # as the model reads
+        # the AI's pair is nothing, and so is a writer's the line does not write
+        (_old("1 cup flour", 1, "cup", (120, "g", True)), None),
+        (_old("1 cup flour", 1, "cup", (120, "g", False)), None),
+        (_old("CAKE (240 g)", 1, "cup", (240, "g", False), kind="heading"), None),
+        (_old("Flour (240 g)", None, None, (240, "g", False)), None),
+        (_old("2 limes", 2), None),
+    ],
+)
+def test_the_old_pair(line: Dict[str, Any], also: Optional[tuple]) -> None:
+    before = copy.deepcopy(line)
+    got = from_old_pair(line)
+    amount, unit, each = also or (None, None, None)
+    assert got == {**before, **NULLS, "also_amount": amount, "also_unit": unit, "also_each": each}
+    assert line == before
+
+
+def test_words_the_ai_answered_for_are_still_the_writers() -> None:
+    """The AI's pair becomes nothing; the size the line itself writes is the writer's all the same."""
+    got = from_old_pair(_old("2 (5-pound) chickens", 2, None, (2268, "g", True)))
+    assert (got["also_amount"], got["also_unit"], got["also_each"]) == (5, "pound", "each")
+
+
+def test_a_line_that_holds_the_new_keys_is_read_as_it_is() -> None:
+    changeover = _new("2 (5-pound) chickens", 2, None, (5, "pound", False), g_each=2268.0, measure_food="chickens")
+    assert from_old_pair(changeover) == changeover
+    # One key is enough, and null is an answer.
+    one = {**_old("2 (5-pound) chickens", 2, None, (5, "pound", False)), "also_amount": None}
+    assert from_old_pair(one) == one
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        {},
+        {k: v for k, v in _old("2 (5-pound) chickens", 2).items() if k != "kind"},
+        _old("2 (5-pound) chickens", "two"),
+        _old("2 (5-pound) chickens", 2, None, (5, "pound", None)),
+        _old("2 (5-pound) chickens", 2, 7, (5, "pound", False)),
+    ],
+)
+def test_a_line_the_model_refuses_is_left_as_it_is(line: Dict[str, Any]) -> None:
+    assert from_old_pair(line) == line
+
+
+@pytest.mark.parametrize(
+    "text", ["", "1/0 cup (1/0 g)", "2 (1/0 oz) cans", "9" * 400 + " (5 g) x", "— (5 g)", "2 x 1/0 g"]
+)
+@pytest.mark.parametrize("amount", [1, 0, -1, float("nan"), float("inf"), 1e-9])
+@pytest.mark.parametrize(
+    "pair", [(5, "g", False), (float("nan"), "g", False), (float("inf"), "", False), (1e-9, "g", False)]
+)
+def test_no_odd_figure_raises(text: str, amount: float, pair: tuple) -> None:
+    from_old_pair(_old(text, amount, "cup", pair))
+    read = from_old_pair(_old(text, amount, None, pair))
+    line = StructuredIngredient.model_validate(read)
+    drop_bad_facts(line, read)
+    dump_lines([line])
+
+
+# ---------------------------------------------------------------------------
+# drop_bad_facts
+# ---------------------------------------------------------------------------
+
+
+def _checked(line: Dict[str, Any]) -> Dict[str, Any]:
+    model = StructuredIngredient.model_validate(line)
+    drop_bad_facts(model, line)
+    return _facts(dump_lines([model])[0])
+
+
+@pytest.mark.parametrize(
+    "facts",
+    [
+        {"g_per_ml": 99}, {"g_per_ml": -1}, {"g_per_ml": 0}, {"g_each": 50}, {"also_amount": 60},
+        {"also_amount": 60, "also_unit": " "}, {"also_amount": -1, "also_unit": "g"}, {"also_unit": "g"},
+        {"also_each": "each"}, {"measure_food": 3}, {"measure_food": ""}, {"measure_food": "butter"},
+        {"measure_form": "melted"},
+    ],
+)
+def test_what_a_cup_line_may_not_hold_is_null(facts: Dict[str, Any]) -> None:
+    assert _checked(_new("1 cup flour", 1, "cup", **facts)) == {}
+
+
+def test_a_figure_that_is_not_finite_is_null_and_so_is_a_fact_on_a_line_with_no_amount() -> None:
+    line = StructuredIngredient.model_validate(_new("1 cup flour", 1, "cup"))
+    line.g_per_ml, line.also_amount, line.also_unit = float("nan"), float("inf"), "g"  # the model reads one as null
+    drop_bad_facts(line, {})
+    assert (line.g_per_ml, line.also_amount, line.also_unit) == (None, None, None)
+    assert _checked(_new("Cup of flour", None, "cup", g_per_ml=0.5)) == {}
+
+
+def test_a_heading_holds_nothing() -> None:
+    every = {"also_amount": 5, "also_unit": "g", "also_each": "each", "g_per_ml": 0.5, "g_each": 5,
+             "measure_food": "cake", "measure_form": "cake"}
+    assert _checked(_new("CAKE", None, None, kind="heading", **every)) == {}
+
+
+def test_also_each_is_a_count_lines_and_stands_beside_a_measure() -> None:
+    measure = {"also_amount": 60, "also_unit": "ml"}
+    assert _checked(_new("1 cup (60 ml) flour", 1, "cup", **measure, also_each="each")) == measure
+    assert _checked(_new("2 limes (60 ml)", 2, None, **measure, also_each="unknown")) == {
+        **measure, "also_each": "unknown"}
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        _new("2 cups sifted flour", 2, "cups", g_per_ml=0.4861, measure_food="flour", measure_form="sifted"),
+        _new("2 (5-pound) chickens", 2, None, also_amount=5, also_unit="pound", also_each="each", g_each=2268.0,
+             measure_food="chickens"),
+        _new("250gflour", 250, "g", measure_food="gflour"),  # the fallback's own words, not whole words of the line
+    ],
+)
+def test_good_facts_are_kept_and_nothing_is_logged(line: Dict[str, Any], caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.INFO, logger="recipeparser.core.measure_facts"):
+        assert _checked(line) == _facts(line)
+    assert not caplog.records
+
+
+def test_a_null_food_stays_null_so_the_line_stays_due() -> None:
+    line = StructuredIngredient.model_validate(_new("1 cup flour", 1, "cup", g_per_ml=0.5))
+    drop_bad_facts(line, {})
+    assert line.measure_food is None and line.g_per_ml == 0.5 and due([line])
+
+
+# ---------------------------------------------------------------------------
+# The reader
+# ---------------------------------------------------------------------------
+
+
+def test_an_old_archive_keeps_its_writers_measures(tmp_path: Path) -> None:
+    lines = [
+        _old("CHICKENS", kind="heading"),
+        _old("2 (5-pound) chickens", 2, None, (5, "pound", False)),
+        _old("1 cup flour", 1, "cup", (120, "g", True)),
+    ]
+    got = _restored(tmp_path, lines)
+    assert [_facts(x) for x in got] == [{}, {"also_amount": 5, "also_unit": "pound", "also_each": "each"}, {}]
+    assert [{k: x[k] for k in lines[0]} for x in got] == lines  # the old keys as read
+
+
+def test_a_changeover_archive_is_read_by_its_new_shape(tmp_path: Path) -> None:
+    (got,) = _restored(tmp_path, [_new("2 (5-pound) chickens", 2, None, (9, "pound", False),
+                                       also_amount=5, also_unit="pound", also_each="unknown")])
+    assert _facts(got) == {"also_amount": 5, "also_unit": "pound", "also_each": "unknown"}
+    assert (got["converted_amount"], got["converted_unit"]) == (9, "pound")
+
+
+def test_a_new_archive_is_read_as_it_is(tmp_path: Path) -> None:
+    line = _new("2 cups flour", 2, "cups", g_per_ml=0.5, measure_food="flour")
+    for name in ("converted_amount", "converted_unit", "is_ai_converted"):
+        del line[name]
+    (got,) = _restored(tmp_path, [line])
+    assert _facts(got) == {"g_per_ml": 0.5, "measure_food": "flour"}
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        "1 cup flour", {"a": 1}, 5, None, [5], ["1 cup flour"], [None], [[]], [{}],
+        [{k: v for k, v in _old("2 (5-pound) chickens", 2).items() if k != "kind"}],
+        [_old("1 cup flour", 1, "cup"), _old("1 cup flour", "one")],
+    ],
+)
+def test_lines_that_fail_today_fail_the_same(tmp_path: Path, lines: Any, caplog: pytest.LogCaptureFixture) -> None:
+    from pydantic import ValidationError
+
+    from recipeparser.models import CayenneRecipe
+
+    with pytest.raises(ValidationError) as today:
+        CayenneRecipe(title="Pie", base_servings=4, structured_ingredients=lines,
+                      tokenized_directions=[{"step": 1, "text": "Mix."}])
+    chunk = _read(tmp_path, lines)
+    assert chunk.pre_parsed is None
+    assert chunk.skip_reason == "Pie: the Cayenne data in this entry could not be read"
+    (record,) = [r for r in caplog.records if r.name == "recipeparser.io.readers.paprika" and r.levelname == "WARNING"]
+    assert str(today.value) in record.getMessage()
+
+
+# ---------------------------------------------------------------------------
+# The whole restore
+# ---------------------------------------------------------------------------
+
+
+class _NoAiClient:
+    def __getattr__(self, name: str) -> Any:
+        raise AssertionError(f"a restore must not call the AI client ({name})")
+
+
+@pytest.fixture()
+def live(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SUPABASE_URL", "https://x.supabase.co")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "svc")
+    monkeypatch.setenv("ALLOW_LIVE_WRITES_IN_TESTS", "1")
+
+
+def _import(chunk: Chunk) -> tuple:
+    """The chunk through the pipeline and the real writer: the sink, and the rows posted."""
+    sink = JobSink(job_id="j", user_id="u", category_ids={}, now=lambda: "t",
+                   consume=lambda _u: pytest.fail("a restore spends no allowance"))
+    GlobalRateLimiter().reset()
+    pipeline = RecipePipeline(
+        client=_NoAiClient(), controller=PipelineController(), category_source=MagicMock(), rpm=9999,
+    )
+    with patch("recipeparser.io.writers.supabase.httpx.post", return_value=MagicMock(status_code=201)) as post:
+        pipeline.run([chunk], on_result=sink.on_result, on_skip=sink.on_skip)
+    return sink, [c.kwargs["json"] for c in post.call_args_list]
+
+
+def test_a_damaged_archives_facts_are_dropped_and_the_recipe_is_inserted(
+    live: None, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="recipeparser.core.measure_facts")
+    chunk = _read(tmp_path, [
+        _new("1 cup flour", 1, "cup", g_per_ml=99, g_each=50, also_amount=240, measure_food=3, id="ing_09"),
+        _new("2 cups sugar", 2, "cups", g_per_ml=0.85, measure_food="sugar"),
+    ])
+    sink, (row,) = _import(chunk)
+    assert [_facts(x) for x in row["structured_ingredients"]] == [{}, {"g_per_ml": 0.85, "measure_food": "sugar"}]
+    assert row["facts_due"] is True
+    assert (sink.recipe_count, sink.skipped_count) == (1, 0)
+    logged = [r.getMessage() for r in caplog.records if r.name == "recipeparser.core.measure_facts"]
+    for name in ("g_per_ml", "g_each", "also_amount", "measure_food"):
+        assert any(name in m and "ing_09" in m for m in logged), name
+
+
+def test_a_restore_with_an_answer_for_every_line_is_not_queued(live: None, tmp_path: Path) -> None:
+    _, (row,) = _import(_read(tmp_path, [_new("1 cup flour", 1, "cup", measure_food="flour"), _new("Salt")]))
+    assert row["facts_due"] is False
+    assert "facts_claimed_at" not in row
+
+
+def test_an_old_archive_with_an_embedding_makes_no_ai_call(live: None, tmp_path: Path) -> None:
+    chunk = _read(tmp_path, [_old("2 (5-pound) chickens", 2, None, (5, "pound", False))])
+    assert chunk_stages(chunk) == ["ASSEMBLE"] and not chunk_calls_ai(chunk)
+    with patch("recipeparser.core.pipeline.embed") as embed, patch("recipeparser.core.pipeline.refine") as refine:
+        sink, (row,) = _import(chunk)
+    embed.assert_not_called()
+    refine.assert_not_called()
+    assert row["facts_due"] is True
+    payload = sink.finalize_payload(True)
+    assert payload == {"status": "done", "stage": "DONE", "recipe_count": 1, "skipped_count": 0, "skipped": [],
+                       "updated_at": "t", "progress_pct": 100}
+
+
+def test_an_old_archive_without_an_embedding_makes_that_call_alone(live: None, tmp_path: Path) -> None:
+    chunk = _read(tmp_path, [_old("2 (5-pound) chickens", 2, None, (5, "pound", False))], embedding=None)
+    assert chunk_stages(chunk) == ["EMBED", "ASSEMBLE"]
+    with patch("recipeparser.core.pipeline.embed", return_value=VECTOR) as embed, \
+         patch("recipeparser.core.pipeline.refine") as refine, patch("recipeparser.core.pipeline.extract") as extract:
+        _, (row,) = _import(chunk)
+    embed.assert_called_once()
+    refine.assert_not_called()
+    extract.assert_not_called()
+    assert row["embedding"] == VECTOR and row["facts_due"] is True

@@ -19,6 +19,8 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Any, Literal, Mapping, Optional, Sequence, Tuple, cast
 
+from pydantic import ValidationError
+
 from recipeparser import config
 from recipeparser.core.count_tokens import MEASURE_NUM, WORDS, count_value, measure_value
 from recipeparser.core.numbers import written_measures
@@ -526,6 +528,65 @@ def settle_measures(line: StructuredIngredient) -> None:
         return
     for name in lost:
         setattr(line, name, None)
+
+
+# ---------------------------------------------------------------------------
+# An archive's lines: a file format, and one anybody may have edited
+# ---------------------------------------------------------------------------
+
+
+def from_old_pair(line: Mapping[str, object]) -> dict[str, object]:
+    """
+    An archive's line with these fields, every other key as read. A line that holds any of them, null or
+    not, is read as it is; on one from before them the writer's pair becomes the second measure, with no
+    each-or-total where the words do not settle it, and the AI's pair becomes nothing. Nobody has answered
+    for such a line, so its food stays null. A line the model refuses is left for it to refuse.
+    """
+    out = dict(line)
+    if any(name in line for name in MEASURE_FIELDS):
+        return out
+    try:
+        read = StructuredIngredient.model_validate(out)
+    except ValidationError:
+        return out
+    also = None
+    if read.kind != "heading":
+        pair = (read.converted_amount, read.converted_unit, read.is_ai_converted)
+        also = also_measure(read.fallback_string, read.unit, read.amount, pair)
+    out.update(dict.fromkeys(MEASURE_FIELDS))
+    if also is not None:
+        out.update(also_amount=also[0], also_unit=also[1], also_each=also[2])
+    return out
+
+
+def drop_bad_facts(line: StructuredIngredient, read: Mapping[str, object]) -> None:
+    """
+    These fields of a line from an archive, in place: one the line cannot hold is null, so ``dump_lines``
+    does not refuse it, and is logged, as is one that ``read``, the line as the archive has it, lost when
+    it was parsed. A food is kept or null, never the line's own text in its place: a line nobody has
+    answered for stays due.
+    """
+    kept: dict[str, object] = dict.fromkeys(MEASURE_FIELDS)
+    if line.kind != "heading":
+        raw: dict[str, object] = {
+            "food": line.measure_food,
+            "form": line.measure_form,
+            "also_each": line.also_each,
+            "g_per_ml": line.g_per_ml,
+            "g_each": line.g_each,
+        }
+        facts = check_facts(line.fallback_string, line.unit, line.amount, raw)
+        kept.update(measure_form=facts.form, g_per_ml=facts.g_per_ml, g_each=facts.g_each)
+        # The check's answer is the food named, or the fallback for one that failed.
+        if line.measure_food and facts.food == normalise_food(line.measure_food):
+            kept["measure_food"] = facts.food or None
+        amount = line.also_amount
+        if amount is not None and amount > 0 and math.isfinite(amount) and (line.also_unit or "").strip():
+            kept.update(also_amount=amount, also_unit=line.also_unit, also_each=facts.also_each)
+    for name, value in kept.items():
+        if value is None and read.get(name) is not None:
+            log.info("measure_facts: dropped an archive's %s %.80r, ingredient '%s'.", name, read[name], line.id)
+        setattr(line, name, value)
 
 
 # ---------------------------------------------------------------------------

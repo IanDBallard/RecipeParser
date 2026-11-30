@@ -79,7 +79,25 @@ def test_the_rows_lines_are_the_serialisers(posted):
     assert posted["structured_ingredients"] == dump_lines(_recipe().structured_ingredients)
     line = posted["structured_ingredients"][0]
     assert {f: line[f] for f in MEASURE_FIELDS} == dict.fromkeys(MEASURE_FIELDS)
-    assert "facts_due" not in posted
+    assert posted["facts_due"] is False  # no flag given: a caller that does not say is not a restore
+    assert "facts_claimed_at" not in posted
+
+
+def _cup_row(**kw):
+    from recipeparser.io.writers.supabase import _recipe_row
+
+    recipe = _recipe()
+    recipe.structured_ingredients[0].amount, recipe.structured_ingredients[0].unit = 1, "cup"
+    return _recipe_row(recipe, "u1", "r1", **kw)
+
+
+def test_only_a_restored_recipe_with_a_line_still_due_is_queued_for_facts():
+    from recipeparser.io.writers.supabase import _recipe_row
+
+    assert _cup_row(ai_processed=False)["facts_due"] is True
+    assert _cup_row(ai_processed=True)["facts_due"] is False
+    assert _cup_row()["facts_due"] is False
+    assert _recipe_row(_recipe(), "u1", "r1", ai_processed=False)["facts_due"] is False  # no amount: nothing is due
 
 
 def test_a_refused_line_is_not_written(monkeypatch):

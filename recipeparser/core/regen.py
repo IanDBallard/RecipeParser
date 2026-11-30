@@ -204,6 +204,9 @@ def build_update(
         "derived_error": None,
         "derived_attempts": 0,
         "claimed_at": None,
+        # REFINE has just answered for these lines: they leave the facts queue, and a claim on it is void.
+        "facts_due": False,
+        "facts_claimed_at": None,
         "source_uom_system_detected": refinement.source_uom_system_detected,
         "source_uom_system_evidence": refinement.source_uom_system_evidence,
         "pans": pans,
