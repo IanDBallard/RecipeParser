@@ -9,8 +9,8 @@ converts a volume. Nothing is written to a database: this script has no write pa
     python scripts/measure_benchmark.py report DIR                 score the runs in DIR
 
 "today" is REFINE as it ships, "refine" is REFINE with the measure rules and "stored" is the ask of stored
-lines; "-100" asks for grams per 100 ml. A run's file is marked partial when the run stopped, and a partial
-run is never scored. ``run`` needs GOOGLE_API_KEY. ``report`` needs today's pairs, which Cayenne's
+lines. A run's file is marked partial when the run stopped, and a partial run is never scored. ``run``
+needs GOOGLE_API_KEY. ``report`` needs today's pairs, which Cayenne's
 scripts/measure-truth.mjs works out (``pairs today-*.json``).
 """
 
@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import hashlib
 import json
 import sys
 from dataclasses import dataclass
@@ -37,8 +38,8 @@ if TYPE_CHECKING:
 
 TRUTH = ROOT / "tests" / "fixtures" / "measure_truth.json"
 Kind = Literal["cup", "spoon", "item"]
-#: What a run asks: today's REFINE, or one of the two new asks in one of its two phrasings.
-RUN_KINDS = ("today", "refine", "refine-100", "stored", "stored-100")
+#: What a run asks: today's REFINE, or one of the two new asks.
+RUN_KINDS = ("today", "refine", "stored")
 #: Lines in one REFINE recipe, and in one ask of stored lines.
 REFINE_BATCH = 20
 STORED_BATCH = 50
@@ -171,18 +172,17 @@ def _size(kind: str) -> int:
 def _ask(kind: str, batch: Sequence[Case], client: Any) -> Any:
     """One call's answers: REFINE's ingredient rows, or the stored ask's by line; None when unreadable."""
     lines = [c.line for c in batch]
-    per_100_ml = kind.endswith("-100")
     try:
         if kind.startswith("stored"):
-            found = gemini.ask_measures(lines, client, per_100_ml=per_100_ml)
+            found = gemini.ask_measures(lines, client)
             return {str(n): facts for n, facts in found.items()}
         measures = kind != "today"
         recipe = RecipeExtraction(name="Pantry", ingredients=lines, directions=["Put everything away."])
-        schema = gemini.refine_measures_schema(per_100_ml=per_100_ml) if measures else gemini.refine_json_schema()
+        schema = gemini.refine_measures_schema() if measures else gemini.refine_json_schema()
         response: Any = gemini._call_with_retry(
             client,
             model=GEMINI_MODEL,
-            contents=gemini.build_refine_prompt(recipe, None, measures=measures, per_100_ml=per_100_ml),
+            contents=gemini.build_refine_prompt(recipe, None, measures=measures),
             config={"response_mime_type": "application/json", "response_json_schema": schema},
             what="Measure benchmark",
         )
@@ -220,7 +220,6 @@ def answers(record: Mapping[str, Any], asked: Sequence[Case]) -> Dict[int, float
     if record["partial"]:
         raise ValueError("a partial run is not scored")
     by_index = {c.index: c for c in asked}
-    per_100_ml = record["kind"].endswith("-100")
     found: Dict[int, float] = {}
     for batch in record["batches"]:
         reply = batch["reply"]
@@ -231,7 +230,7 @@ def answers(record: Mapping[str, Any], asked: Sequence[Case]) -> Dict[int, float
             for row in reply or []:
                 n = row.get("line_index") if isinstance(row, dict) else None
                 if isinstance(n, int) and not isinstance(n, bool):
-                    rows.setdefault(n, gemini.read_measures(row, per_100_ml=per_100_ml))
+                    rows.setdefault(n, gemini.read_measures(row))
         for n, raw in rows.items():
             if not 0 <= n < len(batch["cases"]):
                 continue
@@ -241,6 +240,14 @@ def answers(record: Mapping[str, Any], asked: Sequence[Case]) -> Dict[int, float
             if figure is not None:
                 found[case.index] = figure
     return found
+
+
+def held_out(asked: Sequence[Case]) -> List[Case]:
+    """
+    The half of the foods the pass mark is judged on: rules written after a run's misses were read
+    are fitted to those foods. A food's lines are all in one half, for good.
+    """
+    return [c for c in asked if hashlib.sha256(f"measure-facts:{c.food}".encode()).digest()[0] % 2 == 0]
 
 
 def flours(asked: Sequence[Case], runs: Sequence[Mapping[int, float]]) -> Dict[str, float]:
@@ -255,7 +262,7 @@ def flours(asked: Sequence[Case], runs: Sequence[Mapping[int, float]]) -> Dict[s
 
 
 def report(folder: Path, asked: Sequence[Case]) -> str:
-    """The scores of the runs in ``folder`` by kind, and why each new ask fails or that it passes."""
+    """The scores of the runs in ``folder``, and whether each new ask passes on the half held out."""
     lines: List[str] = []
     given: Dict[str, List[Dict[int, float]]] = {}
     for kind in RUN_KINDS:
@@ -268,16 +275,24 @@ def report(folder: Path, asked: Sequence[Case]) -> str:
                 given.setdefault(kind, []).append({int(n): figure for n, figure in pairs.items()})
             else:
                 given.setdefault(kind, []).append(answers(record, asked))
-    scores = {kind: [score(asked, a) for a in runs] for kind, runs in given.items()}
-    for kind, runs in scores.items():
-        for name in KINDS:
-            right, half = spread(runs, name)
-            counts = " ".join(f"{r[name].answered}/{r[name].asked}" for r in runs)
-            lines.append(f"{kind:<10} {name:<5} right {right:4.0%} +/- {half:.0%}  answered {counts}")
+    held = held_out(asked)
+    scores: Dict[str, List[Dict[str, Score]]] = {}
+    for title, half in (("all", asked), ("held out", held)):
+        scores = {kind: [score(half, a) for a in runs] for kind, runs in given.items()}
+        if scores:
+            lines.append(f"-- {title}")
+        for kind, runs in scores.items():
+            for name in KINDS:
+                if any(name not in r for r in runs):
+                    continue
+                right, spread_half = spread(runs, name)
+                counts = " ".join(f"{r[name].answered}/{r[name].asked}" for r in runs)
+                lines.append(f"{kind:<10} {name:<5} right {right:4.0%} +/- {spread_half:.0%}  answered {counts}")
     for kind, runs in scores.items():
         if kind != "today":
             reasons = passes(scores.get("today", []), runs, flours(asked, given[kind]))
-            lines.append(f"{kind} fails: {'; '.join(reasons)}" if reasons else f"{kind} passes")
+            verdict = f"fails: {'; '.join(reasons)}" if reasons else "passes"
+            lines.append(f"{kind} on the half held out: {verdict}")
     return "\n".join(lines)
 
 

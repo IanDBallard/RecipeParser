@@ -12,7 +12,20 @@ import pytest
 from recipeparser import gemini
 from recipeparser.exceptions import DailyQuotaExhaustedError
 from scripts import measure_benchmark
-from scripts.measure_benchmark import Case, Score, answers, batches, cases, flours, passes, report, run, score, spread
+from scripts.measure_benchmark import (
+    Case,
+    Score,
+    answers,
+    batches,
+    cases,
+    flours,
+    held_out,
+    passes,
+    report,
+    run,
+    score,
+    spread,
+)
 
 TRUTH: Dict[str, Any] = {
     "source": "test",
@@ -238,6 +251,21 @@ def test_batches_spread_like_foods_apart_and_ask_each_case_once() -> None:
     assert [c.index for c in found[0]][:2] == [0, 3]
 
 
+def test_a_foods_lines_are_all_in_one_half() -> None:
+    asked = [_case(0, "cup", 1.0), _case(1, "spoon", 1.0)]
+    assert len(held_out(asked)) in (0, 2)
+
+
+def test_the_halves_are_about_even_and_never_change() -> None:
+    truth = json.loads(measure_benchmark.TRUTH.read_text(encoding="utf-8"))
+    asked = cases(truth)
+    held = held_out(asked)
+    for kind in ("cup", "spoon", "item"):
+        share = sum(c.kind == kind for c in held) / sum(c.kind == kind for c in asked)
+        assert 0.35 <= share <= 0.65, kind
+    assert held_out(list(reversed(asked))) == list(reversed(held))
+
+
 # ---------------------------------------------------------------------------
 # The report
 # ---------------------------------------------------------------------------
@@ -255,7 +283,10 @@ def _record(folder: Path, kind: str, n: int, **more: Any) -> None:
     (folder / f"{kind}-{n}.json").write_text(json.dumps(record), encoding="utf-8")
 
 
-def test_the_report_scores_each_kind_and_says_why_a_new_one_fails(tmp_path: Path) -> None:
+def test_the_report_scores_each_kind_and_says_why_a_new_one_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(measure_benchmark, "held_out", lambda asked: list(asked))
     for n in (1, 2, 3):
         _record(tmp_path, "today", n, batches=[])
         (tmp_path / f"today-{n}.pairs.json").write_text('{"0": 0.4}', encoding="utf-8")
@@ -264,7 +295,20 @@ def test_the_report_scores_each_kind_and_says_why_a_new_one_fails(tmp_path: Path
     assert "today      cup   right 100% +/- 0%  answered 1/1 1/1 1/1" in text
     assert "today      spoon right   0% +/- 0%  answered 0/2 0/2 0/2" in text
     assert "stored     item  right 100% +/- 0%  answered 3/3 3/3 3/3" in text
-    assert "stored fails: cups are no better than today's beyond the spread; a flour has no figure" in text
+    reasons = "cups are no better than today's beyond the spread; a flour has no figure"
+    assert f"stored on the half held out: fails: {reasons}" in text
+
+
+def test_the_pass_mark_is_judged_on_the_half_held_out(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Right on every case, but the half held out is only the three items.
+    monkeypatch.setattr(measure_benchmark, "held_out", lambda asked: [c for c in asked if c.kind == "item"])
+    for n in (1, 2, 3):
+        _record(tmp_path, "today", n, batches=[])
+        (tmp_path / f"today-{n}.pairs.json").write_text("{}", encoding="utf-8")
+        _record(tmp_path, "stored", n)
+    text = report(tmp_path, cases(TRUTH))
+    assert "held out" in text and "all" in text
+    assert "stored on the half held out: " in text
 
 
 def test_the_report_says_a_partial_run_is_one(tmp_path: Path) -> None:

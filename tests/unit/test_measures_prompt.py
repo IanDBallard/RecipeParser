@@ -50,30 +50,20 @@ def test_the_measures_switch_adds_the_rules_and_changes_nothing_else() -> None:
 
 
 def test_the_rules_state_no_unit_size() -> None:
-    for rules in (gemini._MEASURE_RULES, gemini._MEASURE_RULES_PER_100_ML):
-        assert not re.search(r"\b(236|237|240|250|14\.8|15) ?ml\b", rules)
+    assert not re.search(r"\b(236|237|240|250|14\.8|15) ?ml\b", gemini._MEASURE_RULES)
 
 
-def test_the_two_phrasings_differ_only_in_the_density() -> None:
-    per_ml = gemini._MEASURE_RULES.splitlines()
-    per_100 = gemini._MEASURE_RULES_PER_100_ML.splitlines()
-    assert len(per_ml) == len(per_100)
-    changed = [(a, b) for a, b in zip(per_ml, per_100) if a != b]
-    assert changed
-    assert all("g_per_ml" in a and "g_per_100_ml" in b for a, b in changed)
-    assert "100" not in gemini._MEASURE_RULES
+def test_the_rules_hold_no_figure_of_the_benchmarks() -> None:
+    # Example words are the rules' own; a figure in them would be copied. Water's is the scale.
+    figures = re.findall(r"\d+(?:\.\d+)?", gemini._MEASURE_RULES)
+    assert figures == "1 2 1 2 5 2 300 1 2 3 4 5 10 1 1".split()
+    assert "USDA FoodData Central" in gemini._MEASURE_RULES
 
 
 def test_the_stored_lines_prompt_holds_the_rules_and_each_line_with_its_index() -> None:
     prompt = gemini.build_measures_prompt(["1 cup flour", "2 onions"])
     assert gemini._MEASURE_RULES in prompt
     assert "\n0: 1 cup flour\n1: 2 onions" in prompt
-
-
-def test_the_stored_lines_prompt_takes_the_other_phrasing() -> None:
-    prompt = gemini.build_measures_prompt(["1 cup flour"], per_100_ml=True)
-    assert gemini._MEASURE_RULES_PER_100_ML in prompt
-    assert gemini._MEASURE_RULES not in prompt
 
 
 # ---------------------------------------------------------------------------
@@ -91,12 +81,6 @@ def test_refines_schema_gains_the_fact_fields_and_changes_nothing_else() -> None
         line["properties"].pop(name)
         line["required"].remove(name)
     assert facts == plain
-
-
-def test_the_other_phrasing_names_its_own_field() -> None:
-    line = gemini.refine_measures_schema(per_100_ml=True)["$defs"]["StructuredIngredient"]
-    assert "g_per_100_ml" in line["properties"] and "g_per_ml" not in line["properties"]
-    assert "g_per_100_ml" in line["required"]
 
 
 # ---------------------------------------------------------------------------
@@ -134,14 +118,6 @@ def test_a_bad_figure_costs_its_field_and_keeps_the_rest() -> None:
 def test_an_answer_that_is_not_an_object_costs_that_answer() -> None:
     client = _reply(["flour", None, _answer(1, g_per_ml=1.0)])
     assert list(gemini.ask_measures(["1 cup flour", "1 cup milk"], client)) == [1]
-
-
-def test_grams_per_100_ml_come_back_as_grams_per_millilitre() -> None:
-    answer = _answer(0, measure_food="flour")
-    del answer["g_per_ml"]
-    client = _reply([{**answer, "g_per_100_ml": 53}])
-    assert gemini.ask_measures(["1 cup flour"], client, per_100_ml=True)[0]["g_per_ml"] == pytest.approx(0.53)
-    assert "g_per_100_ml" in json.dumps(client.sent["config"])
 
 
 @pytest.mark.parametrize("text", ["", "  ", "not json", "[]", "{}", '{"answers": null}'])
