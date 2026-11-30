@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "addcd931395429f6cac4711b03148b29c7a938e3844c4c8cdd428b24fabe72de",
-  "response_text": "{\n  \"items\": [\n    {\n      \"key\": \"a\",\n      \"food\": \"dried oregano\",\n      \"aisle\": \"spices\",\n      \"pantry\": true,\n      \"count\": null,\n      \"count_unit\": null,\n      \"made\": false,\n      \"grams\": 2.0\n    }\n  ]\n}"
+  "prompt_sha256": "6f016f54b666b8eb2861c11ca743e55952a0a2d4562f039d2ed7e5d0ab868f5d",
+  "response_text": "{\n  \"items\": [\n    {\n      \"key\": \"a\",\n      \"food\": \"dried oregano\",\n      \"aisle\": \"spices\",\n      \"pantry\": true,\n      \"count\": null,\n      \"count_unit\": null,\n      \"made\": false,\n      \"grams\": 2\n    }\n  ]\n}"
 }

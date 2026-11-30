@@ -7,19 +7,22 @@ the list are computed in code (D5), so the model never sums.
 
 The structural checks live here, with one retry: a reply that fails them is
 asked for once more, and the second failure raises ``ClassifyCheckError``,
-whose message the endpoint answers as a 502's detail.
+whose message the endpoint answers as a 502's detail. A food that shares no word
+with its line is then asked about again, in a call of its own (Cayenne F-911).
 """
 from __future__ import annotations
 
 import json
 import logging
 import math
-from typing import List, Literal, Optional, Sequence, get_args
+from typing import Dict, List, Literal, Optional, Sequence, get_args
 
 from pydantic import BaseModel
 
-from recipeparser.config import CLASSIFY_TIMEOUT_SECS, GEMINI_MODEL
-from recipeparser.gemini import _call_with_retry, _schema_for_gemini
+from recipeparser.config import CLASSIFY_REASK_TIMEOUT_SECS, CLASSIFY_TIMEOUT_SECS, GEMINI_MODEL
+from recipeparser.exceptions import ModelCallError
+from recipeparser.gemini import _call_with_retry, _schema_for_gemini, call_once
+from recipeparser.shopping_words import own_words, same_food, shares_a_word
 
 log = logging.getLogger(__name__)
 
@@ -100,8 +103,10 @@ leftover from another dish, or a component prepared in the recipe itself \
 ("leftover roast turkey", "chocolate ganache", "homemade pastry"). A made \
 ingredient still gets a "food" and an "aisle". An ingredient that is bought \
 and then cooked or prepared ("cooked rice", "melted butter", "toasted \
-almonds") is not made, and neither is one that may be shop-bought; when \
-unsure, "made" is false.
+almonds") is not made, and neither is one that may be shop-bought. An \
+ingredient whose line sends the cook to another recipe for it ("ragù \
+bolognese (choose either this version)", "1 recipe pie dough, see page 12") \
+is not made: this recipe does not prepare it. When unsure, "made" is false.
 - "count" is how many whole units a shopper buys for this ingredient (2.2 \
 onion, 0.3 head garlic, 1 tin). When "count" is set, "count_unit" names \
 what is counted: the food itself, singular ("onion", "egg"), or how it is \
@@ -143,12 +148,11 @@ def _is_aisle_key(food: str) -> bool:
     return food.strip().lower() in AISLES
 
 
-def _aisle_key_answers(
-    items: Sequence[ClassifiedItem], ingredients: Sequence[ClassifyIngredient]
-) -> List[ClassifiedItem]:
-    """The items whose food is an aisle key ("other") and not what the ingredient is called (Cayenne F-911)."""
-    names = {i.key: i.name.strip().lower() for i in ingredients}
-    return [i for i in items if _is_aisle_key(i.food) and names.get(i.key) != i.food.strip().lower()]
+def _is_doubtful(food: str, ingredient: ClassifyIngredient) -> bool:
+    """True when *food* shares no word with its line, or is an aisle key the ingredient is not called (F-911)."""
+    if _is_aisle_key(food):
+        return ingredient.name.strip().lower() != food.strip().lower()
+    return not shares_a_word(food, ingredient.text, ingredient.name)
 
 
 def build_classify_prompt(
@@ -196,21 +200,27 @@ def _check(items: List[ClassifiedItem], ingredients: Sequence[ClassifyIngredient
             )
 
 
-def _once(client, prompt: str) -> List[ClassifiedItem]:
-    response = _call_with_retry(
-        client,
-        model=GEMINI_MODEL,
-        contents=prompt,
-        config={
-            "response_mime_type": "application/json",
-            "response_json_schema": _schema_for_gemini(ClassifyReply),
-            "http_options": {"timeout": CLASSIFY_TIMEOUT_SECS * 1000},
-        },
-        what="Shopping classify",
-        # One retry, not the whole ladder: a person is waiting on Generate
-        # (/embed's precedent).
-        max_retries=1,
-    )
+def _once(client, prompt: str, *, reask: bool = False) -> List[ClassifiedItem]:
+    """One call, read into items. ``reask`` is the short one about doubtful lines: its own timeout, no retry."""
+    timeout_secs = CLASSIFY_REASK_TIMEOUT_SECS if reask else CLASSIFY_TIMEOUT_SECS
+    config = {
+        "response_mime_type": "application/json",
+        "response_json_schema": _schema_for_gemini(ClassifyReply),
+        "http_options": {"timeout": timeout_secs * 1000},
+    }
+    if reask:
+        response = call_once(client, GEMINI_MODEL, prompt, config, what="Shopping classify")
+    else:
+        response = _call_with_retry(
+            client,
+            model=GEMINI_MODEL,
+            contents=prompt,
+            config=config,
+            what="Shopping classify",
+            # One retry, not the whole ladder: a person is waiting on Generate
+            # (/embed's precedent).
+            max_retries=1,
+        )
     text = (getattr(response, "text", "") or "").strip()
     if not text:
         raise ValueError("the model returned an empty reply that cannot be read")
@@ -223,6 +233,64 @@ def _once(client, prompt: str) -> List[ClassifiedItem]:
         log.warning("Classify reply could not be read: %s", exc)
         raise ValueError("the model's reply could not be read as the classify schema") from exc
     return reply.items
+
+
+def _ask_again(
+    client, ingredients: Sequence[ClassifyIngredient], known_foods: Sequence[str]
+) -> Dict[str, ClassifiedItem]:
+    """The doubtful lines' second answers by key; empty when the call fails, which never fails the add.
+
+    A cancel or a spent daily quota is neither a doubtful food nor this call's to judge: both pass through.
+    """
+    try:
+        items = _once(client, build_classify_prompt(ingredients, known_foods), reask=True)
+        _check(items, ingredients)
+    except (ValueError, ModelCallError) as exc:
+        log.warning("Classify re-ask of %d line(s) failed: %s", len(ingredients), type(exc).__name__)
+        return {}
+    return {i.key: i for i in items}
+
+
+def _settle(
+    client,
+    items: List[ClassifiedItem],
+    ingredients: Sequence[ClassifyIngredient],
+    known_foods: Sequence[str],
+) -> List[ClassifiedItem]:
+    """Ask again about the foods that share no word with their lines, and keep what stands (F-911).
+
+    The second answer, when it shares a word with the line or the two calls agree; else the line's own
+    words, with no count or weight, which were worked out for another food. A long call with many known
+    foods grabs a nearby one; a short call about the same lines did not (Cayenne, 2026-11-29).
+    """
+    by_key = {i.key: i for i in ingredients}
+    doubtful = {i.key for i in items if _is_doubtful(i.food, by_key[i.key])}
+    if not doubtful:
+        return items
+    # Offered the same wrong neighbour twice, both calls can answer it, and agreeing then says nothing.
+    doubted = [i.food for i in items if i.key in doubtful]
+    offered = [k for k in known_foods if not any(same_food(k, d) for d in doubted)]
+    again = _ask_again(client, [i for i in ingredients if i.key in doubtful], offered)
+    own = 0
+    settled: List[ClassifiedItem] = []
+    for first in items:
+        ingredient = by_key[first.key]
+        second = again.get(first.key)
+        if first.key not in doubtful:
+            settled.append(first)
+        elif second is not None and (
+            not _is_doubtful(second.food, ingredient)
+            or (same_food(first.food, second.food) and not _is_aisle_key(second.food))
+        ):
+            settled.append(second)
+        else:
+            own += 1
+            settled.append((second or first).model_copy(update={
+                "food": own_words(ingredient.name) or first.food,
+                "count": None, "count_unit": None, "grams": None,
+            }))
+    log.warning("Classify asked again about %d of %d line(s); %d took their own words.", len(doubtful), len(items), own)
+    return settled
 
 
 def classify_ingredients(
@@ -241,17 +309,10 @@ def classify_ingredients(
         try:
             items = _once(client, prompt)
             _check(items, ingredients)
-            unnamed = _aisle_key_answers(items, ingredients)
-            if unnamed and attempt == 1:
-                raise ValueError(f"an aisle answered as the food for key {unnamed[0].key}")
-            # Asked twice: the ingredient's own name is a better line than "other", and no reason to
-            # fail the whole add.
-            names = {i.key: i.name.strip().lower() for i in ingredients}
-            for item in unnamed:
-                log.warning("Classify answered %r as the food for %s; its name is used.", item.food, item.key)
-                item.food = names[item.key] or item.food
-            return items
+            break
         except ValueError as exc:
             last = str(exc)
             log.warning("Classify check failed (attempt %d/2): %s", attempt, last)
-    raise ClassifyCheckError(last)
+    else:
+        raise ClassifyCheckError(last)
+    return _settle(client, items, ingredients, known_foods)

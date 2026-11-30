@@ -130,6 +130,14 @@ class UnsupportedGenerationParameterError(RecipeParserError):
     """
 
 
+class ModelCallError(RecipeParserError):
+    """A single model call that may fail did: refused, timed out or never connected (``gemini.call_once``).
+
+    For a caller with an answer of its own to fall back on. Its message is the cause's type only: an
+    API error's text can carry the request.
+    """
+
+
 class JobCancelledError(RecipeParserError):
     """Raised at a job checkpoint once its owner has cancelled it (Cayenne F-426).
 

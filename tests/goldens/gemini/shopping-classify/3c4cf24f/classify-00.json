@@ -1,0 +1,16 @@
+{
+  "stage": "classify",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 60000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "3d3a3be2423aa312d5dc7e3822e5d719cda6ed268137955e1dc8ef26ab7ef0d3",
+  "response_text": "{\n  \"items\": [\n    {\n      \"key\": \"a\",\n      \"food\": \"ragù bolognese\",\n      \"aisle\": \"tins_jars\",\n      \"pantry\": false,\n      \"count\": null,\n      \"count_unit\": null,\n      \"made\": false,\n      \"grams\": null\n    },\n    {\n      \"key\": \"b\",\n      \"food\": \"pie dough\",\n      \"aisle\": \"frozen\",\n      \"pantry\": false,\n      \"count\": null,\n      \"count_unit\": null,\n      \"made\": false,\n      \"grams\": null\n    },\n    {\n      \"key\": \"c\",\n      \"food\": \"tomato sauce\",\n      \"aisle\": \"tins_jars\",\n      \"pantry\": true,\n      \"count\": null,\n      \"count_unit\": null,\n      \"made\": false,\n      \"grams\": null\n    },\n    {\n      \"key\": \"d\",\n      \"food\": \"turkey\",\n      \"aisle\": \"meat_fish\",\n      \"pantry\": false,\n      \"count\": null,\n      \"count_unit\": null,\n      \"made\": true,\n      \"grams\": 450\n    },\n    {\n      \"key\": \"e\",\n      \"food\": \"pan drippings\",\n      \"aisle\": \"meat_fish\",\n      \"pantry\": false,\n      \"count\": null,\n      \"count_unit\": null,\n      \"made\": true,\n      \"grams\": null\n    },\n    {\n      \"key\": \"f\",\n      \"food\": \"chocolate ganache\",\n      \"aisle\": \"other\",\n      \"pantry\": false,\n      \"count\": null,\n      \"count_unit\": null,\n      \"made\": true,\n      \"grams\": null\n    }\n  ]\n}"
+}

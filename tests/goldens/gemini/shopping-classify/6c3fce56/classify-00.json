@@ -1,0 +1,16 @@
+{
+  "stage": "classify",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 60000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "292b70227d3a72174c32ebfe7b196b146163643e476370ebbc20210622432560",
+  "response_text": "{\n  \"items\": [\n    {\n      \"key\": \"a\",\n      \"food\": \"mayonnaise\",\n      \"aisle\": \"condiments\",\n      \"pantry\": true,\n      \"count\": null,\n      \"count_unit\": null,\n      \"made\": false,\n      \"grams\": 220\n    },\n    {\n      \"key\": \"b\",\n      \"food\": \"star anise\",\n      \"aisle\": \"spices\",\n      \"pantry\": true,\n      \"count\": 1,\n      \"count_unit\": \"star anise\",\n      \"made\": false,\n      \"grams\": 1\n    },\n    {\n      \"key\": \"c\",\n      \"food\": \"gochujang\",\n      \"aisle\": \"condiments\",\n      \"pantry\": true,\n      \"count\": null,\n      \"count_unit\": null,\n      \"made\": false,\n      \"grams\": 30\n    },\n    {\n      \"key\": \"d\",\n      \"food\": \"nori\",\n      \"aisle\": \"dry_goods\",\n      \"pantry\": true,\n      \"count\": 1,\n      \"count_unit\": \"sheet\",\n      \"made\": false,\n      \"grams\": 3\n    }\n  ]\n}"
+}

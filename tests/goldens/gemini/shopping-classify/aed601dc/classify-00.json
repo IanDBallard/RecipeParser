@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "f92c55540b58c307fb290032ccaa76e7c62ceb3c6da00192c22493423879600e",
+  "prompt_sha256": "b3038ca6028503c92d343b0a9e93a2e900a617dd03cdc10b58fd2e6ff7040755",
   "response_text": "{\n  \"items\": [\n    {\n      \"key\": \"a\",\n      \"food\": \"butter\",\n      \"aisle\": \"dairy_eggs\",\n      \"pantry\": false,\n      \"count\": null,\n      \"count_unit\": null,\n      \"made\": false,\n      \"grams\": 227\n    },\n    {\n      \"key\": \"b\",\n      \"food\": \"butter\",\n      \"aisle\": \"dairy_eggs\",\n      \"pantry\": false,\n      \"count\": null,\n      \"count_unit\": null,\n      \"made\": false,\n      \"grams\": 43\n    }\n  ]\n}"
 }
