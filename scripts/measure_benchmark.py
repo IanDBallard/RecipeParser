@@ -53,6 +53,7 @@ FLOURS = ("chickpea flour", "rice flour", "cornmeal")
 #: A figure this near the wheat flour's is the same one. Cornmeal's true figure is under 2% from it.
 SAME_FIGURE = 0.01
 _EPS = 1e-9
+SIZES = ("small", "medium", "large", "extra large")
 _PLURALS = {"leaf": "leaves", "half": "halves", "loaf": "loaves", "bunch": "bunches"}
 
 
@@ -89,7 +90,8 @@ def cases(truth: Mapping[str, Any]) -> List[Case]:
     for row in truth["items"]:
         word = row["count_word"]
         unit = _PLURALS.get(word, f"{word}s") if word else None
-        words = " ".join(w for w in (unit, row["form"], row["food"]) if w)
+        size_first = (row["form"], unit) if row["form"] in SIZES else (unit, row["form"])
+        words = " ".join(w for w in (*size_first, row["food"]) if w)
         found.append(Case(len(found), f"2 {words}", unit, 2, "item", row["food"], row["g_each"]))
     return found
 

@@ -40,6 +40,12 @@ def test_cases_write_a_line_for_each_truth() -> None:
     ]
 
 
+def test_a_sized_count_has_its_size_first() -> None:
+    items = [{"fdcId": 7, "food": "celery", "form": "medium", "count_word": "stalk", "g_each": 40}]
+    (only,) = cases({"densities": [], "items": items})
+    assert (only.line, only.unit) == ("2 medium stalks celery", "stalks")
+
+
 def _case(index: int, kind: Any, truth: float) -> Case:
     return Case(index, "line", None, 1, kind, "food", truth)
 
