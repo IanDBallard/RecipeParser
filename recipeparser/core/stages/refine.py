@@ -26,6 +26,7 @@ from recipeparser.core.numbers import written_measures
 from recipeparser.core.pans import apply_pan_checks, check_core_flags
 from recipeparser.core.rate_limiter import GlobalRateLimiter
 from recipeparser.core.temperatures import repair_tokens
+from recipeparser.core.unit_kinds import METRIC_UNITS, kind
 from recipeparser.core.yields import check_yield
 from recipeparser.gemini import refine_recipe_for_cayenne
 from recipeparser.models import SOURCE_SYSTEMS, CayenneRefinement, RecipeExtraction, StructuredIngredient
@@ -312,42 +313,7 @@ def _normalise_line_index(refinement: CayenneRefinement, raw: RecipeExtraction) 
         )
 
 
-# What an AI conversion may be written in (D3): grams and millilitres have one size everywhere.
-_METRIC_UNITS = {"g", "gram", "grams", "ml", "millilitre", "millilitres", "milliliter", "milliliters"}
 _QUOTES = "\"'“”‘’"
-
-
-# Which kind each unit word measures, so an AI conversion into the SAME kind can be refused (D3:
-# converted_* is the OTHER measure). The words are Cayenne's registry spellings (units.ts ids and
-# aliases); a unit not listed ("pinch", "st", "limes") has no kind, so it is a count and an AI
-# conversion on it is dropped (F-684).
-_VOLUME_WORDS = {
-    "tsps", "tbsps", "floz", "fl. oz", "fl.oz", "pts", "qts", "gals", "mls",
-    "centiliter", "centiliters", "centilitre", "centilitres", "deciliter", "deciliters", "decilitre",
-    "decilitres", "fluid drachm", "fluid drachms", "fl drams", "fl dr", "fl. dr", "dessertspoonful",
-    "dessertspoonfuls", "dessert spoon", "dessert spoons", "dssp", "dstspn", "teacupfuls", "tea cup",
-    "tea cups", "breakfast cupful", "breakfastcup", "breakfastcupful", "breakfastcupfuls",
-    "tsp", "teaspoon", "teaspoons", "tbsp", "tablespoon", "tablespoons", "tbs", "cup", "cups",
-    "fl oz", "fluid ounce", "fluid ounces", "pint", "pints", "pt", "quart", "quarts", "qt",
-    "gallon", "gallons", "gal", "ml", "millilitre", "millilitres", "milliliter", "milliliters",
-    "cl", "dl", "l", "litre", "litres", "liter", "liters", "gill", "gills", "teacup", "teacups",
-    "teacupful", "breakfast cup", "breakfast cups", "dessertspoon", "dessertspoons", "dsp",
-    "fl dram", "fluid dram", "fluid drams",
-}
-_WEIGHT_WORDS = {
-    "gm", "gms", "kilo", "kilos", "kgs", "ozs", "dr",
-    "g", "gram", "grams", "kg", "kilogram", "kilograms", "oz", "ounce", "ounces", "lb", "lbs",
-    "pound", "pounds", "stone", "stones", "dram", "drams", "drachm", "drachms",
-}
-
-
-def _kind(unit: Optional[str]) -> Optional[str]:
-    word = re.sub(r"\.$", "", re.sub(r"\s+", " ", (unit or "").strip().lower()))
-    if word in _VOLUME_WORDS:
-        return "volume"
-    if word in _WEIGHT_WORDS:
-        return "weight"
-    return None
 
 
 def _tolerance(value: float) -> float:
@@ -395,19 +361,19 @@ def _check_conversions(refinement: CayenneRefinement) -> None:
                 log.warning("refine(): %s's second measure %s %s is not in its line — treating it as the AI's.",
                             ing.id, ing.converted_amount, ing.converted_unit)
                 ing.is_ai_converted = True
-        if ing.is_ai_converted and (ing.converted_unit or "").strip().lower() not in _METRIC_UNITS:
+        if ing.is_ai_converted and (ing.converted_unit or "").strip().lower() not in METRIC_UNITS:
             log.warning("refine(): dropped %s's AI conversion in %r — only g or ml is admissible.",
                         ing.id, ing.converted_unit)
             ing.converted_amount = None
             ing.converted_unit = None
             ing.is_ai_converted = False
-        elif ing.is_ai_converted and _kind(ing.unit) is not None and _kind(ing.unit) == _kind(ing.converted_unit):
+        elif ing.is_ai_converted and kind(ing.unit) is not None and kind(ing.unit) == kind(ing.converted_unit):
             log.warning("refine(): dropped %s's AI conversion %s %s — the same kind as %r, not the other measure.",
                         ing.id, ing.converted_amount, ing.converted_unit, ing.unit)
             ing.converted_amount = None
             ing.converted_unit = None
             ing.is_ai_converted = False
-        elif ing.is_ai_converted and _kind(ing.unit) is None:
+        elif ing.is_ai_converted and kind(ing.unit) is None:
             log.warning("refine(): dropped %s's AI conversion %s %s — %r is a count, not a measure.",
                         ing.id, ing.converted_amount, ing.converted_unit, ing.unit)
             ing.converted_amount = None
@@ -475,7 +441,7 @@ def _restore_dropped_counts(refinement: CayenneRefinement) -> None:
             continue
         line = ing.fallback_string or ""
         m = _BRACKETED_SIZE_RE.match(line)
-        if not m or _kind(m.group(2)) is None:
+        if not m or kind(m.group(2)) is None:
             continue
         ing.amount = _size_value(_LEADING_COUNT_RE.match(line).group(1))
         log.warning("refine(): %s's amount was missing; %s restored from its line.", ing.id, ing.amount)
@@ -501,10 +467,10 @@ def fill_bracketed_size(ing: StructuredIngredient) -> bool:
     """
     if ing.kind == "heading" or ing.amount is None or ing.converted_amount is not None:
         return False
-    if _kind(ing.unit) is not None:
+    if kind(ing.unit) is not None:
         return False
     m = _bracketed_size(ing.fallback_string or "")
-    if not m or _kind(m.group(2)) is None:
+    if not m or kind(m.group(2)) is None:
         return False
     ing.converted_amount = _size_value(m.group(1))
     ing.converted_unit = m.group(2).strip()

@@ -16,8 +16,8 @@ from dataclasses import dataclass
 from typing import Literal, Mapping, Optional, cast
 
 from recipeparser import config
-from recipeparser.core.count_tokens import WORDS, _singular
-from recipeparser.core.stages.refine import _kind
+from recipeparser.core.count_tokens import WORDS
+from recipeparser.core.unit_kinds import IRREGULAR_PLURALS, kind, singular
 
 Each = Literal["each", "total", "unknown"]
 
@@ -46,12 +46,12 @@ def normalise_food(text: str) -> str:
 
 
 def line_kind(unit: Optional[str]) -> Optional[Literal["volume", "weight"]]:
-    """What a unit measures; None is a counted line. REFINE's own reading until slice 2 moves it."""
-    return cast(Optional[Literal["volume", "weight"]], _kind(unit))
+    """What a unit measures; None is a counted line."""
+    return kind(unit)
 
 
 def _words(text: str) -> list[str]:
-    return [_singular(w) for w in re.findall(r"\w+", text)]
+    return [singular(w) for w in re.findall(r"\w+", text)]
 
 
 def _of_the_line(raw: object, line: str) -> Optional[str]:
@@ -69,8 +69,10 @@ def _own_text(line: str, unit: Optional[str]) -> str:
     rest = _LEADING.sub("", whole, count=1)
     if unit:
         heads = normalise_food(unit).replace(".", "").split(" ")
-        heads[-1] = _singular(heads[-1])
-        name = r"\.?\s*".join(re.escape(h) for h in heads)
+        one = singular(heads.pop())
+        # A plural that is not the singular and an ending ("leaves") is spelt out.
+        last = "|".join(re.escape(w) for w in (one, *(p for p, s in IRREGULAR_PLURALS.items() if s == one)))
+        name = r"\.?\s*".join([*(re.escape(h) for h in heads), f"(?:{last})"])
         rest = re.sub(rf"^{name}(?:e?s)?\.?(?![^\W\d_])\s*(?:of\b\s*)?", "", rest, count=1)
     return rest.strip() or whole
 
@@ -84,13 +86,13 @@ def _figure(raw: object, bounds: tuple[float, float]) -> Optional[float]:
 
 def check_facts(line: str, unit: Optional[str], amount: Optional[float], raw: Mapping[str, object]) -> LineFacts:
     """``raw``, the AI's answer for ``line``, holding only what the line can carry."""
-    kind = line_kind(unit)
-    counted = kind is None and amount is not None and amount > 0
+    measures = line_kind(unit)
+    counted = measures is None and amount is not None and amount > 0
     each = raw.get("also_each")
     return LineFacts(
         food=_of_the_line(raw.get("food"), line) or _own_text(line, unit),
         form=_of_the_line(raw.get("form"), line),
-        g_per_ml=_figure(raw.get("g_per_ml"), config.MEASURE_G_PER_ML) if kind is not None else None,
+        g_per_ml=_figure(raw.get("g_per_ml"), config.MEASURE_G_PER_ML) if measures is not None else None,
         g_each=_figure(raw.get("g_each"), config.MEASURE_G_EACH) if counted else None,
         also_each=cast(Each, each) if counted and each in _EACH else None,
     )

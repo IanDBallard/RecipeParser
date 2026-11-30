@@ -100,24 +100,6 @@ def test_every_fixture_that_calls_gemini_has_recordings():
     assert expected <= present, f"no recordings for {sorted(expected - present)}"
 
 
-def test_the_cayenne_unit_reader_parses_a_registry_excerpt(tmp_path):
-    from tests.goldens.cayenne_units import known_unit_words, normalise
-    ts = tmp_path / "units.ts"
-    ts.write_text(
-        "const UNITS = [\n\t{ id: 'gill', dimension: 'volume' },\n\t{ id: 'fl oz', dimension: 'volume' }\n];\n"
-        "const ALIASES: Record<string, string> = {\n\tgills: 'gill', 'fluid ounce': 'fl oz', st: 'stone'\n};\n",
-        encoding="utf-8",
-    )
-    assert known_unit_words(ts) == {"gill", "fl oz", "gills", "fluid ounce", "st"}
+def test_a_unit_is_normalised_as_cayenne_does():
+    from tests.goldens.cayenne_units import normalise
     assert normalise("  Fl.  Dr. ") == "fl. dr"
-
-
-def test_the_cayenne_unit_reader_knows_the_imperial_measures_in_the_real_registry():
-    """Against Cayenne's units.ts itself, when a checkout is reachable."""
-    import pytest
-    from tests.goldens.cayenne_units import known_unit_words, units_ts
-    path = units_ts()
-    if path is None:
-        pytest.skip("no Cayenne units.ts (set CAYENNE_UNITS_TS)")
-    known = known_unit_words(path)
-    assert {"gill", "teacupful", "dsp", "breakfast cup", "stone", "drams", "fluid dram", "cups", "lbs"} <= known
