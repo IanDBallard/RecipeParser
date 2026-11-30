@@ -10,7 +10,8 @@ converts a volume. Nothing is written to a database: this script has no write pa
 
 "today" is REFINE as it ships and "refine" is REFINE with the measure rules. Stored lines are asked by
 that frame too (measure facts design, *The backfill*), so it is the only ask scored. ``run --only weight``
-asks the weight lines alone and writes KIND-weight-N.json, which ``report`` joins to KIND-N.json. A run's
+asks the weight lines alone and writes KIND-weight-N.json, which ``report`` joins to KIND-N.json;
+``--only rest`` asks the others. A run's
 file is marked partial when the run stopped, and a partial run is never scored. ``run`` needs
 GOOGLE_API_KEY. ``report`` needs today's pairs, which Cayenne's scripts/measure-truth.mjs works out
 (``pairs today-*.json``).
@@ -163,6 +164,11 @@ def passes(
 # ---------------------------------------------------------------------------
 # Asking
 # ---------------------------------------------------------------------------
+
+
+def chosen(asked: Sequence[Case], only: Optional[str]) -> List[Case]:
+    """All the cases, the weight lines alone, or the rest."""
+    return [c for c in asked if only is None or (c.kind == "weight") == (only == "weight")]
 
 
 def batches(asked: Sequence[Case], size: int) -> List[List[Case]]:
@@ -343,7 +349,7 @@ def main() -> int:
     ask.add_argument("kind", choices=RUN_KINDS)
     ask.add_argument("--out", type=Path, required=True)
     ask.add_argument("--runs", type=int, default=RUNS)
-    ask.add_argument("--only", choices=("weight",), help="the weight lines alone")
+    ask.add_argument("--only", choices=("weight", "rest"), help="the weight lines alone, or the rest")
     commands.add_parser("report").add_argument("folder", type=Path)
     args = parser.parse_args()
     asked = cases(json.loads(TRUTH.read_text(encoding="utf-8")))
@@ -363,10 +369,9 @@ def main() -> int:
     if gemini_client is None:
         raise SystemExit("GOOGLE_API_KEY must be set.")
     args.out.mkdir(parents=True, exist_ok=True)
-    if args.only:
-        asked = [c for c in asked if c.kind == args.only]
+    asked = chosen(asked, args.only)
     for n in range(1, args.runs + 1):
-        name = f"{args.kind}-{args.only}" if args.only else args.kind
+        name = f"{args.kind}-weight" if args.only == "weight" else args.kind
         out = args.out / f"{name}-{n}.json"
         run(args.kind, gemini_client, out, asked, limiter=GlobalRateLimiter())
         print(f"{out}: {len(asked)} lines asked")

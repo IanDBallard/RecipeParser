@@ -208,6 +208,13 @@ def test_a_run_is_recorded(tmp_path: Path) -> None:
     assert answers(record, asked) == {0: 0.4, 1: 0.4, 2: 0.4, 3: 150, 4: 150, 5: 150}
 
 
+def test_a_run_can_ask_the_weight_lines_alone_or_the_rest() -> None:
+    asked = cases(TRUTH)
+    assert {c.kind for c in measure_benchmark.chosen(asked, "weight")} == {"weight"}
+    assert {c.kind for c in measure_benchmark.chosen(asked, "rest")} == {"cup", "spoon", "item"}
+    assert measure_benchmark.chosen(asked, None) == asked
+
+
 def test_a_run_asks_refine_with_the_rules_and_reads_the_line_index(tmp_path: Path) -> None:
     sent: List[str] = []
 
