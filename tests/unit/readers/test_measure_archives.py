@@ -107,9 +107,28 @@ def test_words_the_ai_answered_for_are_still_the_writers() -> None:
 def test_a_line_that_holds_the_new_keys_is_read_as_it_is() -> None:
     changeover = _new("2 (5-pound) chickens", 2, None, (5, "pound", False), g_each=2268.0, measure_food="chickens")
     assert from_old_pair(changeover) == changeover
-    # One key is enough, and null is an answer.
-    one = {**_old("2 (5-pound) chickens", 2, None, (5, "pound", False)), "also_amount": None}
-    assert from_old_pair(one) == one
+
+
+@pytest.mark.parametrize(
+    "key",
+    [{"also_amount": 9}, {"also_unit": "lb"}, {"also_each": "unknown"}, {"g_per_ml": 0.5}, {"g_each": 2268.0},
+     {"measure_food": "chickens"}, {"measure_form": "large"}],
+)
+def test_any_new_key_that_is_not_null_is_the_new_shape(key: Dict[str, Any]) -> None:
+    line = _new("2 (5-pound) chickens", 2, None, (5, "pound", False), **key)
+    assert from_old_pair(line) == line
+    alone = {**_old("2 (5-pound) chickens", 2, None, (5, "pound", False)), **key}
+    assert from_old_pair(alone) == alone
+
+
+def test_new_keys_that_are_all_null_are_the_old_shape() -> None:
+    """A line written before REFINE was asked has the keys, null, beside its pair."""
+    writers = _new("1 cup (240 g) flour", 1, "cup", (240, "g", False))
+    assert from_old_pair(writers) == {**writers, "also_amount": 240, "also_unit": "g"}
+    ai = _new("1 cup flour", 1, "cup", (120, "g", True))
+    assert from_old_pair(ai) == ai
+    one = {**_old("1 cup (240 g) flour", 1, "cup", (240, "g", False)), "also_amount": None}
+    assert from_old_pair(one) == from_old_pair(writers)
 
 
 @pytest.mark.parametrize(
@@ -221,6 +240,13 @@ def test_an_old_archive_keeps_its_writers_measures(tmp_path: Path) -> None:
     got = _restored(tmp_path, lines)
     assert [_facts(x) for x in got] == [{}, {"also_amount": 5, "also_unit": "pound", "also_each": "each"}, {}]
     assert [{k: x[k] for k in lines[0]} for x in got] == lines  # the old keys as read
+
+
+def test_an_archive_from_before_the_questions_keeps_its_writers_measures(tmp_path: Path) -> None:
+    got = _restored(tmp_path, [
+        _new("1 cup (240 g) flour", 1, "cup", (240, "g", False)), _new("1 cup flour", 1, "cup", (120, "g", True)),
+    ])
+    assert [_facts(x) for x in got] == [{"also_amount": 240, "also_unit": "g"}, {}]
 
 
 def test_a_changeover_archive_is_read_by_its_new_shape(tmp_path: Path) -> None:

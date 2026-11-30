@@ -537,13 +537,14 @@ def settle_measures(line: StructuredIngredient) -> None:
 
 def from_old_pair(line: Mapping[str, object]) -> dict[str, object]:
     """
-    An archive's line with these fields, every other key as read. A line that holds any of them, null or
-    not, is read as it is; on one from before them the writer's pair becomes the second measure, with no
-    each-or-total where the words do not settle it, and the AI's pair becomes nothing. Nobody has answered
-    for such a line, so its food stays null. A line the model refuses is left for it to refuse.
+    An archive's line with these fields, every other key as read. A line that holds any of them is
+    read as it is. On one that holds none, from before them or before REFINE was asked and wrote them null,
+    the writer's pair becomes the second measure, with no each-or-total where the words do not settle it,
+    and the AI's pair becomes nothing. Nobody has answered for such a line, so its food stays null. A line
+    the model refuses is left for it to refuse.
     """
     out = dict(line)
-    if any(name in line for name in MEASURE_FIELDS):
+    if any(line.get(name) is not None for name in MEASURE_FIELDS):
         return out
     try:
         read = StructuredIngredient.model_validate(out)
