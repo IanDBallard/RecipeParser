@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Mapping, Optional, Set, Tuple
 
 from recipeparser.core.count_tokens import scalable_counts
 from recipeparser.core.fat_tokens import TOKEN_RE, is_pan_id, strip_fat_tokens
+from recipeparser.core.measure_facts import dump_lines
 from recipeparser.core.pans import check_pan_tokens
 from recipeparser.core.yields import check_yield
 from recipeparser.models import CayenneRefinement, RecipeExtraction, StructuredIngredient, TokenizedDirection
@@ -163,6 +164,9 @@ def build_update(
     Accepted race, not guarded, for the yield too: a yield edit the cook has made that has not synced
     when regen reads, or a failed read of the row's yield_spec, leaves `current_yield` without the
     cook's edit, and REFINE's yield overwrites it.
+
+    Raises:
+        MeasureFactsError: a line ``dump_lines`` refuses; the worker records it through ``regen_failed``.
     """
     edited = bool(current_pans) and any(isinstance(p, dict) and p.get("edited") is True for p in current_pans or [])
     directions = refinement.tokenized_directions
@@ -192,7 +196,7 @@ def build_update(
     # own yield, which the worker reads; without it (a failed read) only the ingredient counts.
     directions = scalable_counts(directions, refinement.structured_ingredients, yields or set())
     return {
-        "structured_ingredients": [i.model_dump() for i in refinement.structured_ingredients],
+        "structured_ingredients": dump_lines(refinement.structured_ingredients),
         "tokenized_directions": [d.model_dump() for d in directions],
         "embedding": list(embedding),
         "derived_rev": read_rev,

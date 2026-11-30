@@ -2,7 +2,9 @@
 import pytest
 
 from recipeparser.core.fat_tokens import strip_fat_tokens
+from recipeparser.core.measure_facts import dump_lines
 from recipeparser.core.regen import build_extraction, build_update, raw_lines_from_derived
+from recipeparser.exceptions import MeasureFactsError
 from recipeparser.models import CayenneRefinement, RecipePan, StructuredIngredient, TokenizedDirection
 
 
@@ -94,7 +96,7 @@ def test_build_update_payload():
     )
     payload = build_update(ref, [0.1] * 3, read_rev=7)
     assert payload == {
-        "structured_ingredients": [ref.structured_ingredients[0].model_dump()],
+        "structured_ingredients": dump_lines(ref.structured_ingredients),
         "tokenized_directions": [{"step": 1, "text": "Mix {{ing_01|flour}}."}],
         "embedding": [0.1] * 3,
         "derived_rev": 7,
@@ -112,6 +114,16 @@ def test_build_update_payload():
     # base_servings, grid_categories and title are user-owned after ingest (D3, 3.6)
     assert "base_servings" not in payload and "title" not in payload
     assert "servings_source" not in payload
+
+
+def test_build_update_refuses_a_line_the_serialiser_refuses():
+    ref = _two_tin_refinement()
+    ref.structured_ingredients = [
+        StructuredIngredient(id="ing_01", kind="ingredient", name="flour", amount=1, unit="cup",
+                             fallback_string="1 cup flour", line_index=0, g_each=100)
+    ]
+    with pytest.raises(MeasureFactsError, match="ing_01"):
+        build_update(ref, [0.1] * 3, read_rev=1)
 
 
 def test_strip_fat_tokens_drops_the_use_field():

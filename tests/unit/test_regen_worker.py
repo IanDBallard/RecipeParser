@@ -199,6 +199,18 @@ def test_exception_records_failure():
     assert _ops(fake, "recipes") == []                    # no write-back attempted
 
 
+def test_a_refused_line_is_recorded_not_written():
+    # build_update's refusal (MeasureFactsError) is a failure of this recipe, like any other.
+    bad = _refinement()
+    bad.structured_ingredients[0].g_per_ml = 0.5  # a density on a line with no unit
+    fake = FakeSupabase(rpc_responses={"claim_stale_recipes": [_row()]}, responses={"recipes": [{"id": "r1"}]})
+    assert _worker(fake, refine_fn=MagicMock(return_value=bad)).run_once() == 1
+    failures = [p for n, p in fake.rpcs if n == "regen_failed"]
+    assert len(failures) == 1
+    assert failures[0]["p_id"] == "r1" and "dump_lines()" in failures[0]["p_msg"]
+    assert _ops(fake, "recipes") == []
+
+
 def test_double_encoded_body_column_is_recorded_not_regenerated():
     # A double-encoded jsonb column comes back as a str. Iterating it fed REFINE
     # one "ingredient" per character; the result then wrote back cleanly under

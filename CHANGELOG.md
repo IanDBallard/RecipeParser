@@ -5,6 +5,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.52.6] — 2026-11-30
+
+The stored line gains the fields of Cayenne's measure facts, slice 2. Nothing asks for them yet: REFINE's prompt and schema are byte-identical, and an import or a regeneration writes each field as null.
+
+### ✨ Added
+- Seven fields on `StructuredIngredient`, read leniently one by one: `also_amount`, `also_unit`, `also_each`, `g_per_ml`, `g_each`, `measure_food`, `measure_form`. Every row and archive RecipeParser writes now carries the keys. A restore keeps the ones its archive holds.
+- `recipeparser/core/measure_facts.py`: the rules of a line's second measure and its facts, and `dump_lines`, the one serialiser of stored lines. The Supabase insert, the regeneration update and `CayenneZipWriter` call it. It refuses a fact a check should have dropped (`MeasureFactsError`): an import skips and lists that recipe, a regeneration counts a failure, and `CayenneZipWriter` raises before it opens its file.
+
+### 🔧 Changed
+- The unit words and the singular rule move to `recipeparser/core/unit_kinds.py`, and REFINE's written-measure and bracketed-size checks to `measure_facts.py`. The old pair comes out as before.
+- "leaves" and "bunches" are now read as "leaf" and "bunch" when the method's counts are matched to an ingredient counted by the piece.
+- The changeover, two stored shapes of a line's measure until release step 7, is a dated exception in the architecture doctrine (`config/architecture/ARCHITECTURE.md`, *No shims*).
+
+### 🧪 Tests
+- The export contract has a fourth recipe, "Floured Roast Chickens", whose lines hold the facts; the archive is Cayenne's, byte for byte.
+
 ## [9.52.5] — 2026-11-30
 
 The benchmark for Cayenne's measure facts, slice 1. No behaviour changes: REFINE's prompt and schema are byte-identical, and the new rules are reached only by `scripts/measure_benchmark.py`.
