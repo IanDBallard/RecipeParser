@@ -170,9 +170,9 @@ def test_more_lines(
         ("A dozen eggs (60 g each)", None, 12, none, (60, "g", "each")),
         ("1 half dozen eggs (350 g)", "half dozen", 1, none, (350, "g", None)),
         ("1 half-dozen eggs (350 g)", None, 6, none, None),
-        ("A half dozen eggs (350 g)", None, 6, none, None),
+        ("A half dozen eggs (350 g)", None, 6, none, (350, "g", None)),
         ("A half dozen eggs (60 g each)", None, 6, none, (60, "g", "each")),
-        ("One and a half dozen eggs (1 kg)", None, 18, none, None),
+        ("One and a half dozen eggs (1 kg)", None, 18, none, (1, "kg", None)),
         # A count of one still is: "1", "one", "a", "an".
         ("1 chicken (3 lb)", None, 1, none, (3, "lb", "each")),
         ("One chicken (3 lb)", None, 1, none, (3, "lb", "each")),
@@ -198,6 +198,47 @@ def test_an_answer_fills_what_a_dozens_words_do_not_settle(line: str, said: str)
 def test_an_answer_does_not_replace_what_a_dozens_words_say() -> None:
     assert facts_of("1 dozen (60 g each) eggs", "dozen", 1, {"also_each": "total"}, none).also_each == "each"
     assert facts_of("1 dozen (700 g total) eggs", "dozen", 1, {"also_each": "each"}, none).also_each == "total"
+
+
+# "a", "an" or "one" may open a longer number ("a couple"), so it is a count of one only when the amount is 1.
+@pytest.mark.parametrize(
+    ("line", "unit", "amount", "pair", "answer"),
+    [
+        ("A couple of chicken breasts (300 g)", None, 2, none, (300, "g", None)),
+        ("A couple of chicken breasts, 300 g", None, 2, (300, "g", False), (300, "g", None)),
+        ("A couple of chicken breasts (150 g each)", None, 2, none, (150, "g", "each")),
+        ("A couple of chicken breasts (300 g total)", None, 2, none, (300, "g", "total")),
+        ("A couple of chicken breasts (250-300 g)", None, 2, none, None),
+        ("A few carrots (200 g)", None, 3, none, (200, "g", None)),
+        ("A pair of kippers (300 g)", None, 2, none, (300, "g", None)),
+        ("A hundred clams (2 kg)", None, 100, none, (2, "kg", None)),
+        ("One hundred clams (2 kg)", None, 100, none, (2, "kg", None)),
+        ("One hundred grams butter (3.5 oz)", "grams", 100, none, None),
+        ("A half onion (75 g)", None, 0.5, none, (75, "g", None)),
+        ("A quarter onion (50 g)", None, 0.25, none, (50, "g", None)),
+        ("Half a cabbage (300 g)", None, 0.5, none, None),
+        ("One and a half onions (200 g)", None, 1.5, none, (200, "g", None)),
+        ("One (14-ounce) can tomatoes", "can", 2, none, (14, "ounce", None)),
+        ("A cup (240 g) flour", "cup", 2, none, None),  # a weight or volume line's total no longer matches
+        ("One onion (150 g)", None, 1, none, (150, "g", "each")),
+        ("A can (400 g) tomatoes", "can", 1, none, (400, "g", "each")),
+        ("An onion, 150 g", None, 1, (150, "g", False), (150, "g", "each")),
+        ("One (14-ounce) can tomatoes", "can", 1, none, (14, "ounce", "each")),
+        ("A pair (400 g) kippers", "pair", 1, none, (400, "g", "each")),
+        ("1 can (400 g), plus 1 extra", "can", 2, none, (400, "g", "each")),  # a figure is unaffected
+        ("One or two (5-pound) chickens", None, 2, none, (5, "pound", "each")),
+    ],
+)
+def test_a_word_is_a_count_of_one_only_when_the_amount_is(
+    line: str, unit: Optional[str], amount: float, pair: Pair, answer: Optional[Tuple[float, str, Optional[str]]]
+) -> None:
+    assert also_measure(line, unit, amount, pair) == answer
+
+
+def test_an_answer_fills_what_such_a_word_does_not_settle() -> None:
+    line = "A couple of chicken breasts (300 g)"
+    assert facts_of(line, None, 2, {"also_each": "total"}, none).also_each == "total"
+    assert facts_of(line, None, 2, {}, none).also_each is None
 
 
 OLD = json.loads((Path(__file__).resolve().parents[1] / "fixtures" / "old_pair_before.json").read_text("utf-8"))

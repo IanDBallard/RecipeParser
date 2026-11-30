@@ -258,6 +258,15 @@ def _leading_figure(line: str, unit: Optional[str]) -> Optional[float]:
     return None if _RANGE_AFTER.match(after) else value
 
 
+def _opens_a_longer_number(line: str, lead: Optional[float], amount: float) -> bool:
+    """
+    Whether the "a", "an" or "one" a line opens with is not its count: the amount is not 1, so it is part of
+    a longer number ("a couple", "a hundred", "a half") and settles nothing.
+    """
+    word = _WORD_LEADS.match(line)
+    return word is not None and word.group(1).lower() in ("a", "an", "one") and lead == 1 and not _close(1, amount)
+
+
 def _written_size(m: "re.Match[str]") -> Optional[Tuple[float, str]]:
     """A pattern's figure and unit, when it is a weight or volume above zero."""
     try:
@@ -279,24 +288,23 @@ def _size_brackets(line: str) -> "list[re.Match[str]]":
 
 
 def _words_on_a_count(
-    line: str, unit: Optional[str], lead: Optional[float], amount: float
+    line: str, lead: Optional[float], amount: float, count_settles: bool
 ) -> Optional[Tuple[float, str, Settled]]:
     """
     The second measure a count line's words give. Straight after the count ("2 (5-pound) chickens") or
     in "2 x 400 g tins" it is each item's. After that only a line with one such figure says which is
     meant: "150 g each", or one size in brackets, each item's when it says so or the count is one, and
     the total when it says that. A range is a figure only where the words settle it (today's rule).
-    A dozen's count settles nothing.
+    Where the count settles nothing, only its words do.
     """
     brackets = _size_brackets(line)
-    dozen = _by_the_dozen(line, unit)
     m = _COUNT_THEN_BRACKET.match(line)
-    if m and not dozen and (size := _written_size(m)):
+    if m and count_settles and (size := _written_size(m)):
         if len(brackets) > 1 and not _close(lead, amount):
             return None  # "1 (14-ounce) can, plus 1 (8-ounce)": not each item's of them all
         return (*size, _said(m) or "each")
     m = _TIMES.match(line)
-    if m and not dozen and (size := _written_size(m)):
+    if m and count_settles and (size := _written_size(m)):
         return (*size, "each")
     rest = _ALSO_BRACKET_RE.sub("()", line)
     outside = [m for m in _EACH_OUTSIDE.finditer(rest) if not _RANGE_BEFORE.search(rest[: m.start()])]
@@ -307,7 +315,7 @@ def _words_on_a_count(
         return (*size, "each") if size else None
     found = brackets[0]
     size = _written_size(found)
-    settled: Settled = _said(found) or ("each" if lead == 1 and not dozen else None)
+    settled: Settled = _said(found) or ("each" if lead == 1 and count_settles else None)
     if size is None or (found.group("low") and settled != "each"):
         return None
     return (*size, settled)
@@ -325,7 +333,7 @@ def _words_on_a_measure(line: str, unit: Optional[str]) -> Optional[Tuple[float,
 
 
 def _from_the_pair(
-    line: str, unit: Optional[str], amount: float, lead: Optional[float], pair: Pair
+    line: str, unit: Optional[str], amount: float, one: bool, pair: Pair
 ) -> Optional[Tuple[float, str, Settled]]:
     """The writer's pair, where the line writes that figure in that unit."""
     value, pair_unit, by_the_ai = pair
@@ -341,7 +349,6 @@ def _from_the_pair(
     each_items = all(_EACH_RE.search(re.split(r"[),;]", a, maxsplit=1)[0]) for a in afters)
     if kind(unit) is not None:
         return None if each_items else (value, pair_unit.strip(), None)
-    one = lead == 1 and not _by_the_dozen(line, unit)
     return (value, pair_unit.strip(), "each" if each_items or one else None)
 
 
@@ -357,9 +364,12 @@ def also_measure(
     if amount is None or not amount > 0:
         return None
     lead = _leading_figure(line, unit)
-    found = _words_on_a_count(line, unit, lead, amount) if kind(unit) is None else _words_on_a_measure(line, unit)
-    found = found or _from_the_pair(line, unit, amount, lead, pair)
-    if found is None or (found[2] != "each" and not _close(lead, amount)):
+    counted = kind(unit) is None
+    longer = counted and _opens_a_longer_number(line, lead, amount)
+    count_settles = not longer and not _by_the_dozen(line, unit)
+    found = _words_on_a_count(line, lead, amount, count_settles) if counted else _words_on_a_measure(line, unit)
+    found = found or _from_the_pair(line, unit, amount, lead == 1 and count_settles, pair)
+    if found is None or (found[2] != "each" and not longer and not _close(lead, amount)):
         return None
     return found
 
