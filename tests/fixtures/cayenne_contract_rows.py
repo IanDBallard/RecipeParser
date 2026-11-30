@@ -14,6 +14,8 @@ def _ing(id, kind, line_index, name, amount, unit, fallback, state=None):
         "id": id, "kind": kind, "amount": amount, "unit": unit, "name": name,
         "fallback_string": fallback, "converted_amount": None, "converted_unit": None,
         "is_ai_converted": False, "line_index": line_index, "state": state,
+        "also_amount": None, "also_unit": None, "also_each": None, "g_per_ml": None, "g_each": None,
+        "measure_food": None, "measure_form": None,
     }
 
 

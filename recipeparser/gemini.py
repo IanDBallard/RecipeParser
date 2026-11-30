@@ -47,6 +47,7 @@ from recipeparser.exceptions import (
     UnsupportedGenerationParameterError,
 )
 from recipeparser.models import (
+    MEASURE_FIELDS,
     CayenneRefinement,
     DirectionMention,
     DirectionMentions,
@@ -57,6 +58,9 @@ from recipeparser.models import (
     TemperatureMention,
     TemperatureMentions,
     YieldAnswer,
+    measure_each,
+    measure_number,
+    measure_text,
 )
 
 if TYPE_CHECKING:
@@ -1240,22 +1244,15 @@ class MeasureAnswer(BaseModel):
 
 
 def read_measures(answer: Dict[str, Any]) -> Dict[str, object]:
-    """One line's answer under the names core.measure_facts checks. Read by hand: a bad field costs that field."""
-
-    def number(name: str) -> Optional[float]:
-        raw = answer.get(name)
-        return None if isinstance(raw, bool) or not isinstance(raw, (int, float)) else raw
-
-    def text(name: str) -> Optional[str]:
-        raw = answer.get(name)
-        return raw if isinstance(raw, str) else None
-
+    """One line's answer under the names core.measure_facts checks, each read as the line's model reads it: a
+    bad field costs that field. "food" is there only when the answer names it, which marks a line as answered."""
+    food: Dict[str, object] = {"food": measure_text(answer["measure_food"])} if "measure_food" in answer else {}
     return {
-        "food": text("measure_food"),
-        "form": text("measure_form"),
-        "also_each": text("also_each"),
-        "g_per_ml": number("g_per_ml"),
-        "g_each": number("g_each"),
+        **food,
+        "form": measure_text(answer.get("measure_form")),
+        "also_each": measure_each(answer.get("also_each")),
+        "g_per_ml": measure_number(answer.get("g_per_ml")),
+        "g_each": measure_number(answer.get("g_each")),
     }
 
 
@@ -1397,6 +1394,9 @@ def refine_json_schema() -> dict:
     json_schema["properties"].pop("grid_categories", None)
     # Set by refine() from check_yield, never by the model.
     json_schema["properties"].pop("yield_checked", None)
+    # Asked only as refine_measures_schema appends them, which is what the benchmark scored.
+    for name in MEASURE_FIELDS:
+        del json_schema["$defs"]["StructuredIngredient"]["properties"][name]
     return schema_without_client_fields(json_schema)
 
 
