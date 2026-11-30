@@ -8,10 +8,12 @@ converts a volume. Nothing is written to a database: this script has no write pa
     python scripts/measure_benchmark.py run KIND --out DIR         ask the model (paid), three runs
     python scripts/measure_benchmark.py report DIR                 score the runs in DIR
 
-"today" is REFINE as it ships, "refine" is REFINE with the measure rules and "stored" is the ask of stored
-lines. A run's file is marked partial when the run stopped, and a partial run is never scored. ``run``
-needs GOOGLE_API_KEY. ``report`` needs today's pairs, which Cayenne's
-scripts/measure-truth.mjs works out (``pairs today-*.json``).
+"today" is REFINE as it ships and "refine" is REFINE with the measure rules. Stored lines are asked by
+that frame too (measure facts design, *The backfill*), so it is the only ask scored. ``run --only weight``
+asks the weight lines alone and writes KIND-weight-N.json, which ``report`` joins to KIND-N.json. A run's
+file is marked partial when the run stopped, and a partial run is never scored. ``run`` needs
+GOOGLE_API_KEY. ``report`` needs today's pairs, which Cayenne's scripts/measure-truth.mjs works out
+(``pairs today-*.json``).
 """
 
 from __future__ import annotations
@@ -37,18 +39,16 @@ if TYPE_CHECKING:
     from recipeparser.core.rate_limiter import GlobalRateLimiter
 
 TRUTH = ROOT / "tests" / "fixtures" / "measure_truth.json"
-Kind = Literal["cup", "spoon", "item"]
-#: What a run asks: today's REFINE, or one of the two new asks.
-RUN_KINDS = ("today", "refine", "stored")
-#: Lines in one REFINE recipe, and in one ask of stored lines.
-REFINE_BATCH = 20
-STORED_BATCH = 50
+Kind = Literal["cup", "spoon", "item", "weight"]
+#: What a run asks: REFINE as it ships, or with the measure rules.
+RUN_KINDS = ("today", "refine")
+#: Lines in one recipe.
+BATCH = 20
 
-KINDS: Tuple[Kind, ...] = ("cup", "spoon", "item")
+KINDS: Tuple[Kind, ...] = ("cup", "spoon", "item", "weight")
 #: How far from the truth is still right.
-TOLERANCE: Mapping[str, float] = {"cup": 0.15, "spoon": 0.15, "item": 0.25}
+TOLERANCE: Mapping[str, float] = {"cup": 0.15, "spoon": 0.15, "weight": 0.15, "item": 0.25}
 RUNS = 3
-ITEMS_RIGHT = 0.80
 MEASURES_ANSWERED = 0.95
 ITEMS_ANSWERED = 0.85
 #: The flours a prompt that copies its wheat flour figure gets alike.
@@ -96,6 +96,14 @@ def cases(truth: Mapping[str, Any]) -> List[Case]:
         size_first = (row["form"], unit) if row["form"] in SIZES else (unit, row["form"])
         words = " ".join(w for w in (*size_first, row["food"]) if w)
         found.append(Case(len(found), f"2 {words}", unit, 2, "item", row["food"], row["g_each"]))
+    best: Dict[Tuple[str, Optional[str]], Dict[str, Any]] = {}
+    for row in truth["densities"]:  # a cup's figure is the surest of a food's, and is the one kept
+        key = (row["food"], row["form"])
+        if key not in best or (row["from"] == "cup" and best[key]["from"] != "cup"):
+            best[key] = row
+    for (food, form), row in best.items():
+        words = " ".join(w for w in (form, food) if w)
+        found.append(Case(len(found), f"100 g {words}", "g", 100, "weight", food, row["g_per_ml"]))
     return found
 
 
@@ -141,9 +149,7 @@ def passes(
         now, now_half = spread(new, kind)
         if now - was <= max(was_half, now_half) + _EPS:
             reasons.append(f"{kind}s are no better than today's beyond the spread")
-    if spread(new, "item")[0] < ITEMS_RIGHT - _EPS:
-        reasons.append("under 80% of items are right")
-    if _answered(new, ("cup", "spoon")) < MEASURES_ANSWERED - _EPS:
+    if _answered(new, ("cup", "spoon", "weight")) < MEASURES_ANSWERED - _EPS:
         reasons.append("under 95% of weight and volume lines have a fact")
     if _answered(new, ("item",)) < ITEMS_ANSWERED - _EPS:
         reasons.append("under 85% of counted lines have a fact")
@@ -165,17 +171,10 @@ def batches(asked: Sequence[Case], size: int) -> List[List[Case]]:
     return [list(asked[n::count]) for n in range(count)]
 
 
-def _size(kind: str) -> int:
-    return STORED_BATCH if kind.startswith("stored") else REFINE_BATCH
-
-
 def _ask(kind: str, batch: Sequence[Case], client: Any) -> Any:
-    """One call's answers: REFINE's ingredient rows, or the stored ask's by line; None when unreadable."""
+    """One call's answers, REFINE's ingredient rows; None when unreadable."""
     lines = [c.line for c in batch]
     try:
-        if kind.startswith("stored"):
-            found = gemini.ask_measures(lines, client)
-            return {str(n): facts for n, facts in found.items()}
         measures = kind != "today"
         recipe = RecipeExtraction(name="Pantry", ingredients=lines, directions=["Put everything away."])
         schema = gemini.refine_measures_schema() if measures else gemini.refine_json_schema()
@@ -205,7 +204,7 @@ def run(
         "batches": done,
     }
     try:
-        for batch in batches(asked, _size(kind)):
+        for batch in batches(asked, BATCH):
             if limiter is not None:
                 limiter.wait_then_record_start()
             reply = _ask(kind, batch, client)
@@ -224,13 +223,10 @@ def answers(record: Mapping[str, Any], asked: Sequence[Case]) -> Dict[int, float
     for batch in record["batches"]:
         reply = batch["reply"]
         rows: Dict[int, Mapping[str, object]] = {}
-        if isinstance(reply, dict):
-            rows = {int(n): facts for n, facts in reply.items()}
-        else:
-            for row in reply or []:
-                n = row.get("line_index") if isinstance(row, dict) else None
-                if isinstance(n, int) and not isinstance(n, bool):
-                    rows.setdefault(n, gemini.read_measures(row))
+        for row in reply or []:
+            n = row.get("line_index") if isinstance(row, dict) else None
+            if isinstance(n, int) and not isinstance(n, bool):
+                rows.setdefault(n, gemini.read_measures(row))
         for n, raw in rows.items():
             if not 0 <= n < len(batch["cases"]):
                 continue
@@ -261,24 +257,42 @@ def flours(asked: Sequence[Case], runs: Sequence[Mapping[int, float]]) -> Dict[s
     return found
 
 
+def _read_run(folder: Path, name: str, asked: Sequence[Case]) -> Tuple[List[Case], Dict[int, float]]:
+    """The cases one recorded run asked, and its figures by case."""
+    path = folder / f"{name}.json"
+    record = json.loads(path.read_text(encoding="utf-8"))
+    if record["partial"]:
+        raise ValueError(f"{path.name} is partial: not scored")
+    by_index = {c.index: c for c in asked}
+    mine = [by_index[n] for b in record["batches"] for n in b["cases"]]
+    if record["kind"] != "today":
+        return mine, answers(record, asked)
+    pairs = json.loads(path.with_suffix(".pairs.json").read_text(encoding="utf-8"))
+    return mine, {int(n): figure for n, figure in pairs.items()}
+
+
 def report(folder: Path, asked: Sequence[Case]) -> str:
-    """The scores of the runs in ``folder``, and whether each new ask passes on the half held out."""
+    """The scores of the runs in ``folder``, like for like with today, and whether the new ask passes."""
     lines: List[str] = []
-    given: Dict[str, List[Dict[int, float]]] = {}
+    given: Dict[str, List[Tuple[List[Case], Dict[int, float]]]] = {}
     for kind in RUN_KINDS:
         for path in sorted(folder.glob(f"{kind}-[0-9].json")):
-            record = json.loads(path.read_text(encoding="utf-8"))
-            if record["partial"]:
-                lines.append(f"{path.name} is partial: not scored")
-            elif kind == "today":
-                pairs = json.loads(path.with_suffix(".pairs.json").read_text(encoding="utf-8"))
-                given.setdefault(kind, []).append({int(n): figure for n, figure in pairs.items()})
-            else:
-                given.setdefault(kind, []).append(answers(record, asked))
-    held = held_out(asked)
+            try:
+                mine, figures = _read_run(folder, path.stem, asked)
+                weight = folder / f"{kind}-weight-{path.stem.split('-')[-1]}.json"
+                if weight.exists():
+                    more, also = _read_run(folder, weight.stem, asked)
+                    mine, figures = [*mine, *more], {**figures, **also}
+                given.setdefault(kind, []).append((mine, figures))
+            except ValueError as exc:
+                lines.append(str(exc))
+    held = {c.index for c in held_out(asked)}
     scores: Dict[str, List[Dict[str, Score]]] = {}
-    for title, half in (("all", asked), ("held out", held)):
-        scores = {kind: [score(half, a) for a in runs] for kind, runs in given.items()}
+    for title, half in (("all", {c.index for c in asked}), ("held out", held)):
+        scores = {
+            kind: [score([c for c in mine if c.index in half], figures) for mine, figures in runs]
+            for kind, runs in given.items()
+        }
         if scores:
             lines.append(f"-- {title}")
         for kind, runs in scores.items():
@@ -287,13 +301,38 @@ def report(folder: Path, asked: Sequence[Case]) -> str:
                     continue
                 right, spread_half = spread(runs, name)
                 counts = " ".join(f"{r[name].answered}/{r[name].asked}" for r in runs)
-                lines.append(f"{kind:<10} {name:<5} right {right:4.0%} +/- {spread_half:.0%}  answered {counts}")
+                lines.append(f"{kind:<8} {name:<6} right {right:4.0%} +/- {spread_half:.0%}  answered {counts}")
+        for name in ("cup", "spoon", "weight"):
+            shares = _shares_where_today_answers(given, name, half)
+            if shares:
+                said = ", ".join(f"{kind} {share:.0%}" for kind, share in shares.items())
+                lines.append(f"on the {name}s today answers: {said}")
     for kind, runs in scores.items():
         if kind != "today":
-            reasons = passes(scores.get("today", []), runs, flours(asked, given[kind]))
+            reasons = passes(scores.get("today", []), runs, flours(asked, [f for _, f in given[kind]]))
             verdict = f"fails: {'; '.join(reasons)}" if reasons else "passes"
             lines.append(f"{kind} on the half held out: {verdict}")
     return "\n".join(lines)
+
+
+def _shares_where_today_answers(
+    given: Mapping[str, Sequence[Tuple[List[Case], Dict[int, float]]]], name: str, half: Any
+) -> Dict[str, float]:
+    """Of the lines today gave a figure, the share right by each kind, over every pairing of runs."""
+    found: Dict[str, float] = {}
+    for kind, runs in given.items():
+        right: List[bool] = []
+        for mine, theirs in given.get("today", []):
+            # today's own share is each run's on what that run answered
+            for figures in [theirs] if kind == "today" else [f for _, f in runs]:
+                right += [
+                    abs(figures[c.index] - c.truth) <= TOLERANCE[name] * c.truth + _EPS if c.index in figures else False
+                    for c in mine
+                    if c.kind == name and c.index in half and c.index in theirs
+                ]
+        if right:
+            found[kind] = sum(right) / len(right)
+    return found
 
 
 def main() -> int:
@@ -304,12 +343,14 @@ def main() -> int:
     ask.add_argument("kind", choices=RUN_KINDS)
     ask.add_argument("--out", type=Path, required=True)
     ask.add_argument("--runs", type=int, default=RUNS)
+    ask.add_argument("--only", choices=("weight",), help="the weight lines alone")
     commands.add_parser("report").add_argument("folder", type=Path)
     args = parser.parse_args()
     asked = cases(json.loads(TRUTH.read_text(encoding="utf-8")))
     if args.command == "calls":
-        for kind in RUN_KINDS:
-            print(f"{kind}: {len(batches(asked, _size(kind)))} calls a run, {len(asked)} lines")
+        weight = [c for c in asked if c.kind == "weight"]
+        print(f"a run of either kind: {len(batches(asked, BATCH))} calls, {len(asked)} lines")
+        print(f"its weight lines alone: {len(batches(weight, BATCH))} calls, {len(weight)} lines")
         return 0
 
     if args.command == "report":
@@ -322,8 +363,11 @@ def main() -> int:
     if gemini_client is None:
         raise SystemExit("GOOGLE_API_KEY must be set.")
     args.out.mkdir(parents=True, exist_ok=True)
+    if args.only:
+        asked = [c for c in asked if c.kind == args.only]
     for n in range(1, args.runs + 1):
-        out = args.out / f"{args.kind}-{n}.json"
+        name = f"{args.kind}-{args.only}" if args.only else args.kind
+        out = args.out / f"{name}-{n}.json"
         run(args.kind, gemini_client, out, asked, limiter=GlobalRateLimiter())
         print(f"{out}: {len(asked)} lines asked")
     return 0

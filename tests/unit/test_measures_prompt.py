@@ -1,39 +1,17 @@
-"""The measure rules and the ask of stored lines (Cayenne's measure facts design, slice 1)."""
+"""The measure rules, and REFINE's reading of them (Cayenne's measure facts design, slice 1)."""
 
 from __future__ import annotations
 
 import json
 import re
 from pathlib import Path
-from types import SimpleNamespace
-from typing import Any, Callable, Dict, List
+from typing import Any, Callable, Dict
 
 import pytest
 
 from recipeparser import gemini
 
 FACT_FIELDS = ["measure_food", "measure_form", "also_each", "g_per_ml", "g_each"]
-
-
-class _Client:
-    """A Gemini client that gives one reply and keeps what it was sent."""
-
-    def __init__(self, text: str) -> None:
-        self.sent: Dict[str, Any] = {}
-
-        def generate_content(**kwargs: Any) -> Any:
-            self.sent = kwargs
-            return SimpleNamespace(text=text, usage_metadata=None, candidates=[])
-
-        self.models = SimpleNamespace(generate_content=generate_content)
-
-
-def _reply(answers: List[Any]) -> _Client:
-    return _Client(json.dumps({"answers": answers}))
-
-
-def _answer(index: int, **fields: Any) -> Dict[str, Any]:
-    return {"index": index, **dict.fromkeys(FACT_FIELDS), **fields}
 
 
 # ---------------------------------------------------------------------------
@@ -60,12 +38,6 @@ def test_the_rules_hold_no_figure_of_the_benchmarks() -> None:
     assert "USDA FoodData Central" in gemini._MEASURE_RULES
 
 
-def test_the_stored_lines_prompt_holds_the_rules_and_each_line_with_its_index() -> None:
-    prompt = gemini.build_measures_prompt(["1 cup flour", "2 onions"])
-    assert gemini._MEASURE_RULES in prompt
-    assert "\n0: 1 cup flour\n1: 2 onions" in prompt
-
-
 # ---------------------------------------------------------------------------
 # The schemas
 # ---------------------------------------------------------------------------
@@ -84,46 +56,31 @@ def test_refines_schema_gains_the_fact_fields_and_changes_nothing_else() -> None
 
 
 # ---------------------------------------------------------------------------
-# The ask
+# Reading a line's answer
 # ---------------------------------------------------------------------------
 
 
-def test_the_answers_are_keyed_by_index() -> None:
-    client = _reply([_answer(1, measure_food="onions", g_each=110), _answer(0, measure_food="flour", g_per_ml=0.53)])
-    assert gemini.ask_measures(["1 cup flour", "2 onions"], client) == {
-        0: {"food": "flour", "form": None, "also_each": None, "g_per_ml": 0.53, "g_each": None},
-        1: {"food": "onions", "form": None, "also_each": None, "g_per_ml": None, "g_each": 110},
-    }
-    assert client.sent["contents"] == gemini.build_measures_prompt(["1 cup flour", "2 onions"])
-
-
-@pytest.mark.parametrize("index", [-1, 2, "0", 0.5, True, None])
-def test_an_index_that_is_not_a_lines_is_dropped(index: Any) -> None:
-    client = _reply([_answer(0, g_per_ml=0.5), _answer(index, g_per_ml=0.9)])
-    assert list(gemini.ask_measures(["1 cup flour", "1 cup milk"], client)) == [0]
-
-
-def test_the_first_of_two_answers_is_kept() -> None:
-    client = _reply([_answer(0, g_per_ml=0.5), _answer(0, g_per_ml=0.9)])
-    assert gemini.ask_measures(["1 cup flour"], client)[0]["g_per_ml"] == 0.5
-
-
-def test_a_bad_figure_costs_its_field_and_keeps_the_rest() -> None:
-    client = _reply([_answer(0, measure_food="flour", g_per_ml="heavy", g_each=3)])
-    assert gemini.ask_measures(["1 cup flour"], client) == {
-        0: {"food": "flour", "form": None, "also_each": None, "g_per_ml": None, "g_each": 3}
+def test_a_lines_answer_is_read_under_the_checks_names() -> None:
+    row = {"line_index": 0, "measure_food": "flour", "measure_form": "sifted", "also_each": None, "g_per_ml": 0.53}
+    assert gemini.read_measures(row) == {
+        "food": "flour",
+        "form": "sifted",
+        "also_each": None,
+        "g_per_ml": 0.53,
+        "g_each": None,
     }
 
 
-def test_an_answer_that_is_not_an_object_costs_that_answer() -> None:
-    client = _reply(["flour", None, _answer(1, g_per_ml=1.0)])
-    assert list(gemini.ask_measures(["1 cup flour", "1 cup milk"], client)) == [1]
-
-
-@pytest.mark.parametrize("text", ["", "  ", "not json", "[]", "{}", '{"answers": null}'])
-def test_a_reply_with_no_answers_raises(text: str) -> None:
-    with pytest.raises(ValueError):
-        gemini.ask_measures(["1 cup flour"], _Client(text))
+@pytest.mark.parametrize("bad", ["heavy", True, [1], {}])
+def test_a_bad_figure_costs_its_field_and_keeps_the_rest(bad: Any) -> None:
+    row = {"measure_food": "flour", "measure_form": 3, "g_per_ml": bad, "g_each": 3}
+    assert gemini.read_measures(row) == {
+        "food": "flour",
+        "form": None,
+        "also_each": None,
+        "g_per_ml": None,
+        "g_each": 3,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -161,20 +118,18 @@ def _redescribed(line: Dict[str, Any]) -> None:
 
 
 @pytest.mark.parametrize("change", [_renamed, _reordered, _redescribed])
-@pytest.mark.parametrize("name", ["StructuredIngredient", "MeasureAnswer"])
-def test_the_hash_changes_with_a_fact_field_in_either_schema(
-    monkeypatch: pytest.MonkeyPatch, name: str, change: Callable[[Dict[str, Any]], None]
+def test_the_hash_changes_with_a_fact_field(
+    monkeypatch: pytest.MonkeyPatch, change: Callable[[Dict[str, Any]], None]
 ) -> None:
     before = gemini.measure_hash()
-    builder = "refine_measures_schema" if name == "StructuredIngredient" else "_measures_schema"
-    real = getattr(gemini, builder)
+    real = gemini.refine_measures_schema
 
     def changed(**kwargs: Any) -> Dict[str, Any]:
         schema = json.loads(json.dumps(real(**kwargs)))
-        change(schema["$defs"][name])
+        change(schema["$defs"]["StructuredIngredient"])
         return schema
 
-    monkeypatch.setattr(gemini, builder, changed)
+    monkeypatch.setattr(gemini, "refine_measures_schema", changed)
     assert gemini.measure_hash() != before
 
 

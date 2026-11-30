@@ -1224,9 +1224,8 @@ _MEASURE_RULES = """\
    - An unsure figure is better than none: give your best estimate, and never answer null only because you
      are unsure."""  # noqa: E501 -- prompt text: wrapping it changes what the model reads
 class MeasureAnswer(BaseModel):
-    """The model's facts for one line. Each field is asked for, and null when the line has none."""
+    """The facts REFINE answers for one line beside its fields, each asked for and null when it has none."""
 
-    index: int = Field(description="The line's number in LINES.")
     measure_food: Optional[str] = Field(description="The food the line measures, in the line's own words.")
     measure_form: Optional[str] = Field(
         description="The line's own words for a cut, state, packing or size that changes the weight."
@@ -1238,67 +1237,8 @@ class MeasureAnswer(BaseModel):
     g_each: Optional[float] = Field(description="Grams of one of what the line counts.")
 
 
-class MeasureAnswers(BaseModel):
-    answers: List[MeasureAnswer] = Field(description="One answer for each line, in order.")
-
-
-def build_measures_prompt(lines: Sequence[str]) -> str:
-    """The prompt asking the measure facts of stored ingredient lines, numbered from 0."""
-    numbered = "\n".join(f"{n}: {line}" for n, line in enumerate(lines))
-    return (
-        "You are a culinary data refiner. Answer for each ingredient line below, each on its own; the lines "
-        'are not one recipe. Give one answer for every line, in order, with its number in "index".\n\n'
-        f"RULES:\n{_MEASURE_RULES}\n\nLINES:\n{numbered}\n"
-    )
-
-
-def _measures_schema() -> dict:
-    return _schema_for_gemini(MeasureAnswers)
-
-
-def ask_measures(
-    lines: Sequence[str],
-    client: Any,
-    *,
-    limiter: Optional["GlobalRateLimiter"] = None,
-) -> Dict[int, Dict[str, object]]:
-    """The model's facts for each of ``lines``, by its index, under the names core.measure_facts checks.
-
-    Read by hand, so one bad field costs that field and one bad answer that answer. A line with no
-    usable answer is absent; the first of two answers counts.
-
-    Raises:
-        Whatever ``_call_with_retry`` raises. ValueError: the reply is empty, is not JSON, or holds
-        no list of answers.
-    """
-    response: Any = _call_with_retry(
-        client,
-        model=GEMINI_MODEL,
-        contents=build_measures_prompt(lines),
-        config={
-            "response_mime_type": "application/json",
-            "response_json_schema": _measures_schema(),
-        },
-        what="Measures",
-        limiter=limiter,
-    )
-    if not response.text or not response.text.strip():
-        raise ValueError("Measures reply was empty")
-    reply = json.loads(response.text)  # JSONDecodeError is a ValueError
-    answers = reply.get("answers") if isinstance(reply, dict) else None
-    if not isinstance(answers, list):
-        raise ValueError("Measures reply held no list of answers")
-    found: Dict[int, Dict[str, object]] = {}
-    for answer in answers:
-        index = answer.get("index") if isinstance(answer, dict) else None
-        if isinstance(index, bool) or not isinstance(index, int) or not 0 <= index < len(lines):
-            continue
-        found.setdefault(index, read_measures(answer))
-    return found
-
-
 def read_measures(answer: Dict[str, Any]) -> Dict[str, object]:
-    """One line's answer, from either ask, under the names core.measure_facts checks."""
+    """One line's answer under the names core.measure_facts checks. Read by hand: a bad field costs that field."""
 
     def number(name: str) -> Optional[float]:
         raw = answer.get(name)
@@ -1464,24 +1404,23 @@ def refine_measures_schema() -> dict:
     facts = _schema_for_gemini(MeasureAnswer)
     line = json_schema["$defs"]["StructuredIngredient"]
     for name, field in facts["properties"].items():
-        if name != "index":
-            line["properties"][name] = field
-            line["required"].append(name)
+        line["properties"][name] = field
+        line["required"].append(name)
     return json_schema
 
 
 def measure_hash() -> str:
-    """What the model is sent about measures: the rules, and the fact fields of both asks' schemas, in
-    order. config/architecture/measure_benchmark.json holds the hash its scores are of."""
+    """What the model is sent about measures: the rules, and the schema's fact fields, in order.
+
+    config/architecture/measure_benchmark.json holds the hash its scores are of."""
 
     def facts(line: dict) -> list:
-        fields = MeasureAnswer.model_fields.keys() - {"index"}
+        fields = MeasureAnswer.model_fields.keys()
         return [[name, field, name in line["required"]] for name, field in line["properties"].items() if name in fields]
 
     sent = [
         _MEASURE_RULES,
         facts(refine_measures_schema()["$defs"]["StructuredIngredient"]),
-        facts(_measures_schema()["$defs"]["MeasureAnswer"]),
     ]
     return hashlib.sha256(json.dumps(sent, ensure_ascii=False).encode("utf-8")).hexdigest()
 

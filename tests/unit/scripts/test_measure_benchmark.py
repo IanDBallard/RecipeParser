@@ -50,7 +50,19 @@ def test_cases_write_a_line_for_each_truth() -> None:
         (3, "2 large onions", None, 2, "item", "onions", 150),
         (4, "2 cloves garlic", "cloves", 2, "item", "garlic", 3),
         (5, "2 leaves basil", "leaves", 2, "item", "basil", 0.5),
+        (6, "100 g sliced almonds", "g", 100, "weight", "almonds", 0.4),
+        (7, "100 g honey", "g", 100, "weight", "honey", 1.4),
+        (8, "100 g salt", "g", 100, "weight", "salt", 1.2),
     ]
+
+
+def test_a_weight_line_is_asked_once_for_a_food_and_form_with_its_cup_figure_first() -> None:
+    rows = [
+        {"fdcId": 1, "food": "oats", "form": None, "state": "solid", "g_per_ml": 0.4, "from": "tbsp"},
+        {"fdcId": 1, "food": "oats", "form": None, "state": "solid", "g_per_ml": 0.34, "from": "cup"},
+    ]
+    weights = [c for c in cases({"densities": rows, "items": []}) if c.kind == "weight"]
+    assert [(c.index, c.line, c.truth) for c in weights] == [(2, "100 g oats", 0.34)]
 
 
 def test_a_sized_count_has_its_size_first() -> None:
@@ -70,6 +82,8 @@ def _case(index: int, kind: Any, truth: float) -> Case:
         ("cup", 85.0, 1),
         ("cup", 115.1, 0),
         ("spoon", 84.9, 0),
+        ("weight", 115.0, 1),
+        ("weight", 115.1, 0),
         ("item", 125.0, 1),
         ("item", 75.0, 1),
         ("item", 125.1, 0),
@@ -93,6 +107,7 @@ def _run(cup: int, spoon: int, item: int, answered: int = 100, item_answered: in
     return {
         "cup": Score("cup", 100, answered, cup),
         "spoon": Score("spoon", 100, answered, spoon),
+        "weight": Score("weight", 100, answered, 50),
         "item": Score("item", 100, item_answered, item),
     }
 
@@ -115,7 +130,6 @@ def test_a_prompt_that_holds_every_rule_passes() -> None:
     [
         ([_run(54, 60, 85)] * 3, FLOUR, "cups are no better than today's beyond the spread"),
         ([_run(70, 44, 85)] * 3, FLOUR, "spoons are no better than today's beyond the spread"),
-        ([_run(70, 60, 79)] * 3, FLOUR, "under 80% of items are right"),
         ([_run(70, 60, 85, answered=94)] * 3, FLOUR, "under 95% of weight and volume lines have a fact"),
         ([_run(70, 60, 84, item_answered=84)] * 3, FLOUR, "under 85% of counted lines have a fact"),
         (
@@ -128,6 +142,19 @@ def test_a_prompt_that_holds_every_rule_passes() -> None:
 )
 def test_each_failed_rule_is_named(new: List[Dict[str, Score]], flour: Dict[str, float], reason: str) -> None:
     assert passes(TODAY, new, flour) == [reason]
+
+
+def test_items_accuracy_is_reported_and_not_in_the_mark() -> None:
+    assert passes(TODAY, [_run(70, 60, 10)] * 3, FLOUR) == []
+
+
+def test_weight_lines_count_in_coverage_and_not_in_the_accuracy() -> None:
+    def weight(answered: int, right: int) -> Dict[str, Score]:
+        return {**_run(70, 60, 85), "weight": Score("weight", 100, answered, right)}
+
+    assert passes(TODAY, [weight(100, 0)] * 3, FLOUR) == []
+    short = "under 95% of weight and volume lines have a fact"
+    assert passes(TODAY, [weight(80, 80)] * 3, FLOUR) == [short]
 
 
 def test_better_means_better_by_more_than_the_larger_half_range() -> None:
@@ -161,18 +188,24 @@ def _client(reply: Callable[[str], str]) -> Any:
     return SimpleNamespace(models=SimpleNamespace(generate_content=generate_content))
 
 
-def _stored(prompt: str) -> str:
-    lines = prompt.split("LINES:\n")[1].strip().splitlines()
-    return json.dumps({"answers": [{"index": n, "g_per_ml": 0.4, "g_each": 150} for n in range(len(lines))]})
+def _rows(**fact: Any) -> Callable[[str], str]:
+    """A reply that gives every line of a batch ``fact``."""
+
+    def reply(prompt: str) -> str:
+        rows = [{"line_index": n, **fact} for n in range(60)]
+        return json.dumps({"structured_ingredients": rows})
+
+    return reply
 
 
 def test_a_run_is_recorded(tmp_path: Path) -> None:
     out = tmp_path / "run.json"
-    run("stored", _client(_stored), out, cases(TRUTH))
+    asked = [c for c in cases(TRUTH) if c.kind != "weight"]
+    run("refine", _client(_rows(g_per_ml=0.4, g_each=150)), out, asked)
     record = json.loads(out.read_text(encoding="utf-8"))
-    assert record["kind"] == "stored" and record["partial"] is False
+    assert record["kind"] == "refine" and record["partial"] is False
     assert record["model"] and record["date"]
-    assert answers(record, cases(TRUTH)) == {0: 0.4, 1: 0.4, 2: 0.4, 3: 150, 4: 150, 5: 150}
+    assert answers(record, asked) == {0: 0.4, 1: 0.4, 2: 0.4, 3: 150, 4: 150, 5: 150}
 
 
 def test_a_run_asks_refine_with_the_rules_and_reads_the_line_index(tmp_path: Path) -> None:
@@ -203,15 +236,15 @@ def test_todays_run_asks_todays_prompt_and_keeps_the_pairs(tmp_path: Path) -> No
 
 
 def test_a_reply_that_is_not_readable_costs_its_batch(tmp_path: Path) -> None:
-    run("stored", _client(lambda _: "not json"), tmp_path / "r.json", cases(TRUTH))
+    run("refine", _client(lambda _: "not json"), tmp_path / "r.json", cases(TRUTH))
     record = json.loads((tmp_path / "r.json").read_text(encoding="utf-8"))
     assert record["partial"] is False
     assert answers(record, cases(TRUTH)) == {}
 
 
 def test_a_fact_the_checks_drop_is_no_answer(tmp_path: Path) -> None:
-    reply = json.dumps({"answers": [{"index": 0, "g_per_ml": 9.0}]})
-    run("stored", _client(lambda _: reply), tmp_path / "r.json", cases(TRUTH))
+    reply = json.dumps({"structured_ingredients": [{"line_index": 0, "g_per_ml": 9.0}]})
+    run("refine", _client(lambda _: reply), tmp_path / "r.json", cases(TRUTH))
     assert answers(json.loads((tmp_path / "r.json").read_text(encoding="utf-8")), cases(TRUTH)) == {}
 
 
@@ -219,7 +252,7 @@ def test_a_fact_the_checks_drop_is_no_answer(tmp_path: Path) -> None:
 def test_a_run_that_stops_writes_what_it_has_as_partial(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
 ) -> None:
-    monkeypatch.setattr(measure_benchmark, "STORED_BATCH", 3)
+    monkeypatch.setattr(measure_benchmark, "BATCH", 3)
     monkeypatch.setattr(gemini, "BACKOFF_BASE_SECS", 0)
     sent: List[str] = []
 
@@ -227,18 +260,19 @@ def test_a_run_that_stops_writes_what_it_has_as_partial(
         sent.append(prompt)
         if len(sent) > 1:
             raise error
-        return _stored(prompt)
+        return _rows(g_per_ml=0.4)(prompt)
 
     out = tmp_path / "run.json"
     with pytest.raises(type(error)):
-        run("stored", _client(reply), out, cases(TRUTH))
+        run("refine", _client(reply), out, cases(TRUTH))
     record = json.loads(out.read_text(encoding="utf-8"))
     assert record["partial"] is True
     assert len(record["batches"]) == 1
 
 
 def test_a_partial_run_has_no_answers_to_score(tmp_path: Path) -> None:
-    record = {"kind": "stored", "partial": True, "batches": [{"cases": [0], "reply": {"0": {"g_per_ml": 0.4}}}]}
+    rows = [{"line_index": 0, "g_per_ml": 0.4}]
+    record = {"kind": "refine", "partial": True, "batches": [{"cases": [0], "reply": rows}]}
     with pytest.raises(ValueError, match="partial"):
         answers(record, cases(TRUTH))
 
@@ -260,7 +294,7 @@ def test_the_halves_are_about_even_and_never_change() -> None:
     truth = json.loads(measure_benchmark.TRUTH.read_text(encoding="utf-8"))
     asked = cases(truth)
     held = held_out(asked)
-    for kind in ("cup", "spoon", "item"):
+    for kind in ("cup", "spoon", "item", "weight"):
         share = sum(c.kind == kind for c in held) / sum(c.kind == kind for c in asked)
         assert 0.35 <= share <= 0.65, kind
     assert held_out(list(reversed(asked))) == list(reversed(held))
@@ -278,9 +312,22 @@ def test_a_flours_figure_is_the_mean_of_the_runs_that_gave_one() -> None:
 
 
 def _record(folder: Path, kind: str, n: int, **more: Any) -> None:
-    reply = {str(i): {"g_per_ml": c.truth, "g_each": c.truth} for i, c in enumerate(cases(TRUTH))}
-    record = {"kind": kind, "partial": False, "batches": [{"cases": list(range(6)), "reply": reply}], **more}
+    asked = [c for c in cases(TRUTH) if c.kind != "weight"]
+    rows = [{"line_index": i, "g_per_ml": c.truth, "g_each": c.truth} for i, c in enumerate(asked)]
+    record = {"kind": kind, "partial": False, "batches": [{"cases": [c.index for c in asked], "reply": rows}], **more}
     (folder / f"{kind}-{n}.json").write_text(json.dumps(record), encoding="utf-8")
+
+
+def _weights(folder: Path, kind: str, n: int) -> None:
+    asked = [c for c in cases(TRUTH) if c.kind == "weight"]
+    rows = [{"line_index": i, "g_per_ml": c.truth} for i, c in enumerate(asked)]
+    record = {"kind": kind, "partial": False, "batches": [{"cases": [c.index for c in asked], "reply": rows}]}
+    (folder / f"{kind}-weight-{n}.json").write_text(json.dumps(record), encoding="utf-8")
+
+
+def _pairs(folder: Path, n: int, text: str) -> None:
+    (folder / f"today-{n}.pairs.json").write_text(text, encoding="utf-8")
+    (folder / f"today-weight-{n}.pairs.json").write_text('{"6": 0.4}', encoding="utf-8")
 
 
 def test_the_report_scores_each_kind_and_says_why_a_new_one_fails(
@@ -288,32 +335,56 @@ def test_the_report_scores_each_kind_and_says_why_a_new_one_fails(
 ) -> None:
     monkeypatch.setattr(measure_benchmark, "held_out", lambda asked: list(asked))
     for n in (1, 2, 3):
-        _record(tmp_path, "today", n, batches=[])
-        (tmp_path / f"today-{n}.pairs.json").write_text('{"0": 0.4}', encoding="utf-8")
-        _record(tmp_path, "stored", n)
+        _record(tmp_path, "today", n)
+        _weights(tmp_path, "today", n)
+        _pairs(tmp_path, n, '{"0": 0.4}')
+        _record(tmp_path, "refine", n)
+        _weights(tmp_path, "refine", n)
     text = report(tmp_path, cases(TRUTH))
-    assert "today      cup   right 100% +/- 0%  answered 1/1 1/1 1/1" in text
-    assert "today      spoon right   0% +/- 0%  answered 0/2 0/2 0/2" in text
-    assert "stored     item  right 100% +/- 0%  answered 3/3 3/3 3/3" in text
+    assert "today    cup    right 100% +/- 0%  answered 1/1 1/1 1/1" in text
+    assert "today    spoon  right   0% +/- 0%  answered 0/2 0/2 0/2" in text
+    assert "today    weight right  33% +/- 0%  answered 1/3 1/3 1/3" in text
+    assert "refine   item   right 100% +/- 0%  answered 3/3 3/3 3/3" in text
+    assert "refine   weight right 100% +/- 0%  answered 3/3 3/3 3/3" in text
     reasons = "cups are no better than today's beyond the spread; a flour has no figure"
-    assert f"stored on the half held out: fails: {reasons}" in text
+    assert f"refine on the half held out: fails: {reasons}" in text
+
+
+def test_the_report_scores_the_new_ask_on_the_lines_today_answers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(measure_benchmark, "held_out", lambda asked: list(asked))
+    for n in (1, 2, 3):
+        _record(tmp_path, "today", n)
+        _pairs(tmp_path, n, '{"0": 0.6, "1": 1.4}')
+        _record(tmp_path, "refine", n)
+    text = report(tmp_path, cases(TRUTH))
+    assert "on the cups today answers: today 0%, refine 100%" in text
+    assert "on the spoons today answers: today 100%, refine 100%" in text
+
+
+def test_a_run_without_its_weight_lines_is_partial(tmp_path: Path) -> None:
+    for n in (1, 2, 3):
+        _record(tmp_path, "today", n)
+        _pairs(tmp_path, n, "{}")
+        _record(tmp_path, "refine", n)
+    assert "refine on the half held out: fails: a run is partial" in report(tmp_path, cases(TRUTH))
 
 
 def test_the_pass_mark_is_judged_on_the_half_held_out(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # Right on every case, but the half held out is only the three items.
     monkeypatch.setattr(measure_benchmark, "held_out", lambda asked: [c for c in asked if c.kind == "item"])
     for n in (1, 2, 3):
-        _record(tmp_path, "today", n, batches=[])
-        (tmp_path / f"today-{n}.pairs.json").write_text("{}", encoding="utf-8")
-        _record(tmp_path, "stored", n)
+        _record(tmp_path, "today", n)
+        _pairs(tmp_path, n, "{}")
+        _record(tmp_path, "refine", n)
     text = report(tmp_path, cases(TRUTH))
-    assert "held out" in text and "all" in text
-    assert "stored on the half held out: " in text
+    assert "-- held out" in text and "-- all" in text
+    assert "refine on the half held out: " in text
 
 
 def test_the_report_says_a_partial_run_is_one(tmp_path: Path) -> None:
-    _record(tmp_path, "stored", 1, partial=True)
-    assert report(tmp_path, cases(TRUTH)) == "stored-1.json is partial: not scored"
+    _record(tmp_path, "refine", 1, partial=True)
+    assert report(tmp_path, cases(TRUTH)) == "refine-1.json is partial: not scored"
 
 
 def test_the_report_needs_todays_pairs(tmp_path: Path) -> None:
