@@ -267,7 +267,10 @@ def _settle(
     doubtful = {i.key for i in items if _is_doubtful(i.food, by_key[i.key])}
     if not doubtful:
         return items
-    again = _ask_again(client, [i for i in ingredients if i.key in doubtful], known_foods)
+    # Offered the same wrong neighbour twice, both calls can answer it, and agreeing then says nothing.
+    doubted = [i.food for i in items if i.key in doubtful]
+    offered = [k for k in known_foods if not any(same_food(k, d) for d in doubted)]
+    again = _ask_again(client, [i for i in ingredients if i.key in doubtful], offered)
     own = 0
     settled: List[ClassifiedItem] = []
     for first in items:

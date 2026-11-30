@@ -200,7 +200,25 @@ class TestCheckAndReAsk:
         asked = client.calls[1]["contents"]
         known, ingredients = asked[asked.index("KNOWN FOODS:"):].split("INGREDIENTS:")
         assert "20 to 30 cloves" in ingredients and "plain flour" not in ingredients
-        assert "red onion" in known and "allspice" in known
+        assert "red onion" in known
+
+    @pytest.mark.parametrize("known_as", ["allspice", "Allspice", "allspices"])
+    def test_the_re_ask_is_not_offered_the_doubtful_foods(self, known_as):
+        """Both calls were offered "orange" and both answered it: agreeing meant nothing (the owner, 2026-11-29)."""
+        client = ScriptedClient([reply([WRONG, FLOUR]), reply([item("c", food="clove", aisle="spices")])])
+        classify_ingredients(client, CLOVES, ["red onion", known_as, "flour"])
+        first, second = (c["contents"].split("KNOWN FOODS:")[1].split("INGREDIENTS:")[0] for c in client.calls)
+        assert known_as in first
+        assert "red onion" in second and "flour" in second and "allspice" not in second.lower()
+
+    def test_one_doubtful_food_is_hidden_from_every_doubtful_line(self):
+        lines = [CLOVES[0], ClassifyIngredient(key="m", text="1/2 tsp ground mace", name="ground mace")]
+        client = ScriptedClient([
+            reply([WRONG, item("m", food="nutmeg")]), reply([item("c", food="clove"), item("m", food="mace")]),
+        ])
+        classify_ingredients(client, lines, ["nutmeg", "allspice", "lime"])
+        known = client.calls[1]["contents"].split("KNOWN FOODS:")[1].split("INGREDIENTS:")[0]
+        assert known.strip() == '["lime"]'
 
     def test_the_re_ask_has_its_own_shorter_timeout(self):
         client = ScriptedClient([reply([WRONG, FLOUR]), reply([item("c", food="clove", aisle="spices")])])
