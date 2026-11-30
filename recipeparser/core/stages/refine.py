@@ -22,7 +22,13 @@ from recipeparser.core.fat_tokens import (
     unit_key,
 )
 from recipeparser.core.headings import heading_name
-from recipeparser.core.numbers import written_measures
+from recipeparser.core.measure_facts import (
+    _BRACKETED_SIZE_RE,
+    _LEADING_COUNT_RE,
+    _bracketed_size,
+    _size_value,
+    writes_measure,
+)
 from recipeparser.core.pans import apply_pan_checks, check_core_flags
 from recipeparser.core.rate_limiter import GlobalRateLimiter
 from recipeparser.core.temperatures import repair_tokens
@@ -316,28 +322,6 @@ def _normalise_line_index(refinement: CayenneRefinement, raw: RecipeExtraction) 
 _QUOTES = "\"'“”‘’"
 
 
-def _tolerance(value: float) -> float:
-    """Half the last decimal place ``value`` states: 0.333 matches 1/3, 0.3 matches 0.33."""
-    text = repr(float(value))
-    decimals = len(text.split(".", 1)[1]) if "." in text and "e" not in text else 0
-    return 0.5 * 10 ** -decimals
-
-
-def _writes_unit(text: str, unit: Optional[str]) -> bool:
-    """
-    True when ``text`` names ``unit`` as a word: in any case, singular or plural, a full stop after
-    each word or none ("oz." is "oz", "cup" is "cups", "fl oz" is "fl. oz."). Letters may not adjoin
-    it, digits may: "250g" writes "g", "grated" does not.
-    """
-    word = re.sub(r"\.$", "", re.sub(r"\s+", " ", (unit or "").strip().lower()))
-    if not word:
-        return False
-    if len(word) > 2 and word.endswith("s"):
-        word = word[:-1]
-    body = r"\.?\s*".join(re.escape(w) for w in word.split(" "))
-    return re.search(r"(?<![^\W\d_])" + body + r"s?(?![^\W\d_])", text.lower()) is not None
-
-
 def _check_conversions(refinement: CayenneRefinement) -> None:
     """
     D3, in place. A second measure marked as the writer's must be a number its own line writes, in
@@ -355,9 +339,7 @@ def _check_conversions(refinement: CayenneRefinement) -> None:
         if ing.converted_amount is None:
             continue
         if not ing.is_ai_converted:
-            tol = _tolerance(ing.converted_amount)
-            if not any(abs(v - ing.converted_amount) <= tol and _writes_unit(after, ing.converted_unit)
-                       for v, after in written_measures(ing.fallback_string)):
+            if not writes_measure(ing.fallback_string, ing.converted_amount, ing.converted_unit):
                 log.warning("refine(): %s's second measure %s %s is not in its line — treating it as the AI's.",
                             ing.id, ing.converted_amount, ing.converted_unit)
                 ing.is_ai_converted = True
@@ -379,53 +361,6 @@ def _check_conversions(refinement: CayenneRefinement) -> None:
             ing.converted_amount = None
             ing.converted_unit = None
             ing.is_ai_converted = False
-
-
-_SIZE_NUM = r"\d+\s+\d+/\d+|\d+/\d+|\d+(?:\.\d+)?"
-# A size in brackets: "(4- to 5-pound)", "(about 8 lb)", "(400g each)". Group 1 is the (larger)
-# figure, group 2 its unit.
-_SIZE_BRACKET = (
-    rf"\(\s*(?:about\s+)?(?:(?:{_SIZE_NUM})\s*-?\s*(?:to|-)\s*)?({_SIZE_NUM})\s*-?\s*"
-    r"([a-z][a-z. ]*?)(?:\s+each)?\s*\)"
-)
-_SIZE_BRACKET_RE = re.compile(_SIZE_BRACKET, re.IGNORECASE)
-# A count with its size in brackets: "1 (4- to 5-pound) brisket", "2 (14-ounce) cans", "1 (400g) tin".
-_BRACKETED_SIZE_RE = re.compile(rf"^\s*(?:{_SIZE_NUM})\s*{_SIZE_BRACKET}", re.IGNORECASE)
-# A count and then words: "1 standing rib roast (about 8 lb)" (F-858).
-_COUNT_THEN_WORD_RE = re.compile(rf"^\s*(?:{_SIZE_NUM})\s+[^\d\s(]")
-_LEADING_COUNT_RE = re.compile(rf"^\s*({_SIZE_NUM})")
-_EACH_RE = re.compile(r"\beach\b", re.IGNORECASE)
-
-
-def _bracketed_size(line: str) -> re.Match[str] | None:
-    """
-    The size in brackets on a counted line: straight after the count ("1 (4- to 5-pound) brisket"),
-    or after the food's name ("1 standing rib roast (about 8 lb)", F-858) when it is the line's only
-    bracketed size; two ("1 ham (about 7 lb) or 2 small (3 lb) hams") say nothing about which is meant.
-    After the name, the size is each item's only when the count is 1 or the bracket says "each":
-    otherwise it is the total ("9 large egg whites (about 280-300 gms)", Cayenne F-892).
-    """
-    m = _BRACKETED_SIZE_RE.match(line)
-    if m or not _COUNT_THEN_WORD_RE.match(line):
-        return m
-    sizes = list(_SIZE_BRACKET_RE.finditer(line))
-    if len(sizes) != 1:
-        return None
-    count = _size_value(_LEADING_COUNT_RE.match(line).group(1))
-    if count != 1 and not _EACH_RE.search(sizes[0].group(0)):
-        return None
-    return sizes[0]
-
-
-def _size_value(token: str) -> float:
-    total = 0.0
-    for part in token.split():
-        if "/" in part:
-            num, den = part.split("/", 1)
-            total += float(num) / float(den)
-        else:
-            total += float(part)
-    return total
 
 
 def _restore_dropped_counts(refinement: CayenneRefinement) -> None:
