@@ -21,6 +21,7 @@ from recipeparser.models import MEASURE_FIELDS
 
 CLAIM = "2026-12-01T10:00:00.123456+00:00"
 NEWER = "2026-12-01T10:06:00.654321+00:00"
+HELD = "a day ahead"
 REFUSED = "Failing row contains (1 cup secret sauce)"  # as Postgres words it
 
 
@@ -30,8 +31,8 @@ class _Result:
 
 
 class _Query:
-    def __init__(self, fake: "FakeSupabase", table: str) -> None:
-        self.fake, self.table = fake, table
+    def __init__(self, fake: "FakeSupabase", table: str, params: Optional[Dict[str, Any]] = None) -> None:
+        self.fake, self.table, self.params = fake, table, params or {}
         self.ops: List[Any] = []
 
     def __getattr__(self, name: str) -> Callable[..., "_Query"]:
@@ -47,7 +48,7 @@ class _Query:
             name = self.table[4:]
             if name in self.fake.broken:
                 raise RuntimeError(f"{name} is down")
-            return _Result(self.fake.claimed if name == "claim_due_facts" else None)
+            return _Result(getattr(self.fake, name)(**self.params))
         if self.table in self.fake.broken:
             raise RuntimeError(REFUSED)
         # A real row: an update matches only when every filter does.
@@ -73,7 +74,15 @@ class FakeSupabase:
 
     def rpc(self, name: str, params: Dict[str, Any]) -> _Query:
         self.rpcs.append((name, params))
-        return _Query(self, f"rpc:{name}")
+        return _Query(self, f"rpc:{name}", params)
+
+    def claim_due_facts(self, p_limit: int) -> Any:
+        return self.claimed
+
+    def facts_failed(self, p_id: str, p_claimed_at: Any) -> None:
+        for row in self.table_rows:
+            if row["id"] == p_id and row["facts_claimed_at"] == p_claimed_at:
+                row["facts_claimed_at"] = HELD
 
 
 def _line(text: str = "1 cup flour", amount: Any = 1.0, unit: Any = "cup", **over: Any) -> Dict[str, Any]:
@@ -122,7 +131,7 @@ GUARD = {"id": "r1", "body_rev": 4, "derived_rev": 4, "facts_due": True, "facts_
 def test_claims_asks_and_writes_behind_the_whole_guard() -> None:
     fake = FakeSupabase(_row())
     assert _worker(fake).run_once() is True
-    assert fake.rpcs == [("claim_due_facts", {"p_limit": 5})]
+    assert fake.rpcs == [("claim_due_facts", {"p_limit": 1})]  # no row waits in another's lease
     (ops,) = _updates(fake)
     filled = _line(measure_food="flour", g_per_ml=0.53)
     payload = {"structured_ingredients": [filled], "facts_due": False, "facts_claimed_at": None}
@@ -274,10 +283,25 @@ def test_a_claim_near_the_end_of_its_lease_is_lost_before_the_write(age: float, 
     fake = FakeSupabase(_row())
     assert _worker(fake, ask, clock=lambda: now[0]).run_once() is wrote
     assert len(_updates(fake)) == (1 if wrote else 0)
-    assert _failed(fake) == []
+    # Its calls were paid for: the row is held for a day, never asked again at the lease's end.
+    assert _failed(fake) == ([] if wrote else [{"p_id": "r1", "p_claimed_at": CLAIM}])
+    assert wrote or fake.table_rows[0]["facts_claimed_at"] == HELD
 
 
-def test_a_row_whose_claim_is_already_lost_is_not_asked() -> None:
+def test_a_slow_row_a_newer_worker_has_is_not_held() -> None:
+    now = [0.0]
+
+    def ask(lines: Any, client: Any) -> Any:
+        now[0] = 400.0
+        return _answers(lines, client)
+
+    fake = FakeSupabase(_row())
+    fake.table_rows[0]["facts_claimed_at"] = NEWER
+    assert _worker(fake, ask, clock=lambda: now[0]).run_once() is False
+    assert fake.table_rows[0]["facts_claimed_at"] == NEWER
+
+
+def test_a_row_whose_claim_is_already_old_is_released_and_not_asked() -> None:
     now = [0.0]
 
     def ask(lines: Any, client: Any) -> Any:
@@ -286,9 +310,12 @@ def test_a_row_whose_claim_is_already_lost_is_not_asked() -> None:
 
     spy = MagicMock(side_effect=ask)
     fake = FakeSupabase(_row(rid="a"), _row(rid="b"))
-    assert _worker(fake, spy, clock=lambda: now[0]).run_once() is False
+    assert _worker(fake, spy, batch=2, clock=lambda: now[0]).run_once() is False
     assert spy.call_count == 1
-    assert _updates(fake) == [] and _failed(fake) == []
+    assert _failed(fake) == [{"p_id": "a", "p_claimed_at": CLAIM}]
+    (ops,) = _updates(fake)
+    assert ops[0][1][0] == {"facts_claimed_at": None}
+    assert _filters(ops) == {"id": "b", "facts_claimed_at": CLAIM}
 
 
 def test_the_lease_is_measured_from_before_the_claim_is_asked_for() -> None:
@@ -366,17 +393,17 @@ def test_a_newer_claim_is_not_released() -> None:
     assert fake.table_rows[0]["facts_claimed_at"] == NEWER
 
 
-def test_a_claim_whose_lease_may_have_gone_is_left_to_it() -> None:
+def test_an_old_claim_is_released_only_while_it_is_still_the_rows() -> None:
     now = [0.0]
 
     def ask(lines: Any, client: Any) -> Any:
-        now[0] = 240.0
+        now[0] = 400.0
         raise DailyQuotaExhaustedError(3600)
 
     fake = FakeSupabase(_row())
     with pytest.raises(DailyQuotaExhaustedError):
         _worker(fake, ask, clock=lambda: now[0]).run_once()
-    assert _updates(fake) == []
+    assert fake.table_rows[0]["facts_claimed_at"] is None
 
 
 def test_a_failed_release_does_not_hide_the_quota() -> None:
@@ -470,3 +497,141 @@ def test_a_batch_with_no_row_is_asked_once_more_and_no_more() -> None:
     assert FactsWorker(fake, client).run_once() is True
     assert client.sent == [15] * 6
     assert fake.table_rows[0]["facts_due"] is True and fake.table_rows[0]["facts_claimed_at"] > CLAIM
+
+
+# ---------------------------------------------------------------------------
+# No paid question is asked again without the day's hold
+# ---------------------------------------------------------------------------
+
+HUNDRED = [f"{n} cups flour" for n in range(1, 101)]
+
+
+class _Asked:
+    """Answers each batch after its delay, or raises. Keeps how many lines each call had."""
+
+    def __init__(self, *steps: Any) -> None:
+        self.now, self.sizes, self._steps = 0.0, [], list(steps)  # type: ignore[var-annotated]
+
+    def __call__(self, lines: Any, client: Any) -> Any:
+        self.sizes.append(len(lines))
+        step = self._steps.pop(0)
+        if isinstance(step, Exception):
+            raise step
+        self.now += step
+        return _answers(lines, client)
+
+
+def _hundred(ask: _Asked) -> Tuple[FakeSupabase, FactsWorker]:
+    fake = FakeSupabase(_row(*[_line(text, float(n)) for n, text in enumerate(HUNDRED, 1)]))
+    return fake, _worker(fake, ask, clock=lambda: ask.now)
+
+
+def _filled(fake: FakeSupabase) -> int:
+    return sum(x["measure_food"] is not None for x in fake.table_rows[0]["structured_ingredients"])
+
+
+def test_a_hundred_lines_are_five_batches_and_one_lease() -> None:
+    ask = _Asked(*[10.0] * 5)
+    fake, worker = _hundred(ask)
+    assert worker.run_once() is True
+    assert ask.sizes == [20] * 5 and _filled(fake) == 100
+    assert fake.table_rows[0]["facts_due"] is False and fake.table_rows[0]["facts_claimed_at"] is None
+
+
+def test_each_batch_is_written_behind_the_guard_under_the_same_claim() -> None:
+    ask = _Asked(*[10.0] * 5)
+    fake, worker = _hundred(ask)
+    worker.run_once()
+    updates = _updates(fake)
+    assert [set(ops[0][1][0]) for ops in updates[:-1]] == [{"structured_ingredients"}] * 4
+    assert all(_filters(ops) == GUARD for ops in updates)
+
+
+def test_a_batch_that_may_not_fit_is_not_started_and_the_answers_are_kept() -> None:
+    ask = _Asked(90.0, 90.0)
+    fake, worker = _hundred(ask)
+    assert worker.run_once() is True
+    row = fake.table_rows[0]
+    assert ask.sizes == [20, 20] and _filled(fake) == 40
+    assert row["facts_due"] is True
+    assert datetime.datetime.fromisoformat(row["facts_claimed_at"]) > datetime.datetime.now(
+        datetime.timezone.utc) + datetime.timedelta(hours=23)
+    assert _failed(fake) == []
+
+
+def test_a_batch_that_turns_out_too_slow_costs_itself_and_holds_the_row() -> None:
+    ask = _Asked(10.0, 250.0)
+    fake, worker = _hundred(ask)
+    worker.run_once()
+    assert ask.sizes == [20, 20] and _filled(fake) == 20
+    assert fake.table_rows[0]["facts_claimed_at"] == HELD and fake.table_rows[0]["facts_due"] is True
+
+
+def test_a_failure_part_way_keeps_what_was_answered_and_holds_the_row() -> None:
+    ask = _Asked(10.0, 10.0, RuntimeError("boom"))
+    fake, worker = _hundred(ask)
+    worker.run_once()
+    assert _filled(fake) == 40 and fake.table_rows[0]["facts_claimed_at"] == HELD
+
+
+def test_a_quota_stop_part_way_keeps_what_was_answered_then_releases() -> None:
+    ask = _Asked(10.0, 10.0, DailyQuotaExhaustedError(3600))
+    fake, worker = _hundred(ask)
+    with pytest.raises(DailyQuotaExhaustedError):
+        worker.run_once()
+    row = fake.table_rows[0]
+    assert _filled(fake) == 40
+    assert row["facts_due"] is True and row["facts_claimed_at"] is None
+    assert _failed(fake) == []
+
+
+def test_a_guard_lost_part_way_stops_the_asking() -> None:
+    ask = _Asked(*[10.0] * 5)
+    fake, worker = _hundred(ask)
+    fake.table_rows[0]["body_rev"] = 5
+    assert worker.run_once() is False
+    assert ask.sizes == [20] and _filled(fake) == 0 and _failed(fake) == []
+
+
+class _Queue(FakeSupabase):
+    """The queue's SQL on a clock: a five-minute lease, and facts_failed's day."""
+
+    def __init__(self, *rows: Dict[str, Any], broken: Tuple[str, ...] = ()) -> None:
+        super().__init__(*rows, broken=broken)
+        self.now = 0.0
+        self.table_rows[0]["facts_claimed_at"] = None
+        self.lease = -1e9
+
+    def _stamp(self, seconds: float) -> None:
+        self.lease = seconds
+        self.table_rows[0]["facts_claimed_at"] = f"at {seconds}"
+
+    def claim_due_facts(self, p_limit: int) -> Any:
+        row = self.table_rows[0]
+        if not row["facts_due"] or (row["facts_claimed_at"] is not None and self.lease >= self.now - 300):
+            return []
+        self._stamp(self.now)
+        return [copy.deepcopy(row)]
+
+    def facts_failed(self, p_id: str, p_claimed_at: Any) -> None:
+        if self.table_rows[0]["facts_claimed_at"] == p_claimed_at:
+            self._stamp(self.now + 86400 - 300)
+
+
+@pytest.mark.parametrize("broken", [(), ("facts_failed",), ("recipes",), ("recipes", "facts_failed")])
+@pytest.mark.parametrize("takes", [250.0, 400.0])
+def test_a_recipe_always_too_slow_is_paid_for_at_most_once_a_day(takes: float, broken: Tuple[str, ...]) -> None:
+    fake = _Queue(_row(), broken=broken)
+    paid: List[float] = []
+
+    def ask(lines: Any, client: Any) -> Any:
+        paid.append(fake.now)
+        fake.now += takes
+        return _answers(lines, client)
+
+    worker = _worker(fake, ask, clock=lambda: fake.now)
+    while fake.now < 2.9 * 86400:
+        worker.run_once()
+        fake.now += 60
+    assert len(paid) == 3  # it is tried again, a day on
+    assert all(later - earlier >= 86400 for earlier, later in zip(paid, paid[1:]))

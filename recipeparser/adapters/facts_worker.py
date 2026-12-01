@@ -21,7 +21,7 @@ from typing import Any, Callable, Dict, Optional
 
 from recipeparser import usage
 from recipeparser.core.measure_facts import due_dicts, fill_dicts
-from recipeparser.core.stored_facts import StoredLine, ask_lines
+from recipeparser.core.stored_facts import BATCH, StoredLine, ask_lines, batches
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
 
 log = logging.getLogger(__name__)
@@ -32,6 +32,7 @@ CLAIM_LEASE_SECONDS = 300.0
 # How long before the lease runs out this worker stops treating a claim as its own: RegenWorker's margin,
 # which covers the write's or the release's own round trip.
 CLAIM_MARGIN_SECONDS = 60.0
+CLAIM_USABLE_SECONDS = CLAIM_LEASE_SECONDS - CLAIM_MARGIN_SECONDS
 # What facts_failed adds to now: a day, less the lease, so that the one lease rule frees the claim a day on.
 RETRY_HOLD = datetime.timedelta(days=1) - datetime.timedelta(seconds=CLAIM_LEASE_SECONDS)
 
@@ -46,7 +47,7 @@ class FactsWorker:
         gemini_client: Any,
         *,
         ask_fn: Callable[..., Dict[int, Dict[str, object]]] = ask_lines,
-        batch: int = 5,
+        batch: int = 1,  # no row waits in another's lease
         concurrency: int = 1,
         clock: Callable[[], float] = time.monotonic,
         ai_allowed: Callable[[str], bool] = lambda _u: True,
@@ -60,6 +61,8 @@ class FactsWorker:
         self._clock = clock
         self._ai_allowed = ai_allowed
         self._usage_client = usage_client
+        # Rows whose day's hold facts_failed could not write, and when each ends on this clock.
+        self._held: Dict[str, float] = {}
 
     def run_once(self) -> bool:
         """One poll; whether it wrote a row."""
@@ -79,6 +82,8 @@ class FactsWorker:
             # Paused (AI caps D5): leave the claim to lapse so the queue moves on to
             # other owners' rows; it is re-checked when the lease expires.
             return False
+        if self._clock() < self._held.get(rid, 0.0):
+            return False
         with usage.attributed(owner, "facts", get_client=self._usage_client):
             try:
                 return self._fill(row, claimed)
@@ -86,7 +91,7 @@ class FactsWorker:
                 # Not this row's failure: a used-up quota fails every row the same way, and facts_failed
                 # would hold each for a day. Release the claim and end the poll (run_workers logs the
                 # raise and sleeps).
-                self._release_claim(rid, claimed_at, claimed)
+                self._release_claim(rid, claimed_at)
                 raise
             except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: every failure is recorded, never fatal
                 # The type and where it was raised, never its message: that can hold a recipe's text.
@@ -96,21 +101,41 @@ class FactsWorker:
                 return False
 
     def _fill(self, row: Dict[str, Any], claimed: float) -> bool:
-        """Ask for a row's due lines and write the answers; whether the row was still this claim's to write."""
+        """
+        Ask for a row's due lines and write the answers; whether anything was written.
+
+        A batch's answers are written before the next is asked for, under the same claim, so a stop part way
+        (the quota, a failure, the lease) loses one batch at most. A batch that may not fit in what is left of
+        the lease is not started.
+        """
         lines = row["structured_ingredients"]
         if not isinstance(lines, list):
             raise TypeError(f"structured_ingredients must be a list, got {type(lines).__name__}")
+        rid = row["id"]
         due = due_dicts(lines)
+        if self._age(claimed) >= CLAIM_USABLE_SECONDS:  # nothing asked yet, so nothing is paid for twice
+            self._release_claim(rid, row["facts_claimed_at"])
+            return False
         if not due:  # the recipe changed while it was queued
             return self._write(row, claimed, {"facts_due": False, "facts_claimed_at": None})
-        if self._lapsing(row["id"], claimed):
-            return False
-        asked = [StoredLine(i, line.fallback_string, line.unit, line.amount) for i, line in due.items()]
-        answers = self._ask(asked, self._client)
-        filled = fill_dicts(lines, answers)
+        parts = batches([StoredLine(i, x.fallback_string, x.unit, x.amount) for i, x in due.items()], BATCH)
+        filled, answered, slowest, wrote = lines, 0, 0.0, False
+        for n, part in enumerate(parts):
+            started = self._age(claimed)
+            if n and started + slowest >= CLAIM_USABLE_SECONDS:
+                log.info("facts: %s: %d of %d batches asked — the rest may not fit the lease.", rid, n, len(parts))
+                break
+            answers = self._ask(part, self._client)
+            slowest = max(slowest, self._age(claimed) - started)
+            answered += len(answers)
+            filled = fill_dicts(filled, answers)
+            if answers and n + 1 < len(parts):
+                if not self._write(row, claimed, {"structured_ingredients": filled}):
+                    return wrote
+                wrote = True
         left = len(due_dicts(filled))
         held = datetime.datetime.now(datetime.timezone.utc) + RETRY_HOLD
-        wrote = self._write(
+        done = self._write(
             row,
             claimed,
             {
@@ -119,46 +144,42 @@ class FactsWorker:
                 "facts_claimed_at": held.isoformat() if left else None,
             },
         )
-        if wrote:
-            log.info("facts: %s: %d lines asked, %d answered, %d still due.",
-                     row["id"], len(asked), len(answers), left)
-        return wrote
+        if done:
+            log.info("facts: %s: %d lines due, %d answered, %d still due.", rid, len(due), answered, left)
+        return done or wrote
 
     def _write(self, row: Dict[str, Any], claimed: float, payload: Dict[str, Any]) -> bool:
-        """The guarded update. A row that is no longer this claim's is left alone: whoever moved it has it."""
-        rid, body_rev, derived_rev = row["id"], row["body_rev"], row["derived_rev"]
-        if self._lapsing(rid, claimed):
+        """
+        The guarded update. A claim past the margin writes nothing: its row is held for a day, as a failure is,
+        or its calls would be paid for again at every lease's end. A row that is no longer this claim's is left
+        alone: whoever moved it has it.
+        """
+        rid, age = row["id"], self._age(claimed)
+        if age >= CLAIM_USABLE_SECONDS:
+            log.warning("facts: %s took %.0f s, too long for its lease — held for a day.", rid, age)
+            self._record_failure(rid, row["facts_claimed_at"])
             return False
         res = (
             self._sb.table("recipes")
             .update(payload)
             .eq("id", rid)
-            .eq("body_rev", body_rev)
-            .eq("derived_rev", derived_rev)
+            .eq("body_rev", row["body_rev"])
+            .eq("derived_rev", row["derived_rev"])
             .eq("facts_due", True)
             .eq("facts_claimed_at", row["facts_claimed_at"])
             .execute()
         )
         if not res.data:
-            log.info("facts: %s changed during the run (rev %s) — result dropped.", rid, body_rev)
+            log.info("facts: %s changed during the run (rev %s) — result dropped.", rid, row["body_rev"])
         return bool(res.data)
 
-    def _lapsing(self, rid: str, claimed: float) -> bool:
-        """
-        Whether the lease may have gone, so the claim is no longer certainly ours. The age is read on this
-        process's monotonic clock from before the claim RPC was sent, so database clock skew cannot make it
-        look young. Such a row is left as it is: it is claimable again when the lease runs out.
-        """
-        age = self._clock() - claimed
-        if age < CLAIM_LEASE_SECONDS - CLAIM_MARGIN_SECONDS:
-            return False
-        log.info("facts: %s's claim is %.0f s old — left to its lease.", rid, age)
-        return True
+    def _age(self, claimed: float) -> float:
+        """The claim's age on this process's monotonic clock, from before the claim RPC was sent: database
+        clock skew cannot make it look young."""
+        return self._clock() - claimed
 
-    def _release_claim(self, rid: str, claimed_at: Optional[str], claimed: float) -> None:
+    def _release_claim(self, rid: str, claimed_at: Optional[str]) -> None:
         """Clear this run's own claim, never a newer one and never raising: a claim left waits out its lease."""
-        if self._lapsing(rid, claimed):
-            return
         try:
             (
                 self._sb.table("recipes")
@@ -177,4 +198,5 @@ class FactsWorker:
             self._sb.rpc("facts_failed", {"p_id": rid, "p_claimed_at": claimed_at}).execute()
         except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: recording is best-effort and logged  # fail-loud.quota-cancel-ok: a database call raises neither
             log.error("facts: could not record the failure for %s (facts_failed: %s) — the row "
-                      "keeps its claim until the lease expires.", rid, type(exc).__name__)
+                      "is held for a day by this process alone.", rid, type(exc).__name__)
+            self._held[rid] = self._clock() + CLAIM_LEASE_SECONDS + RETRY_HOLD.total_seconds()
