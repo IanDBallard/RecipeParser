@@ -293,6 +293,18 @@ def test_a_reply_that_is_not_readable_costs_its_batch(tmp_path: Path) -> None:
     assert answers(record, cases(TRUTH)) == {}
 
 
+def test_a_run_file_holds_the_replies_as_given(tmp_path: Path) -> None:
+    reply = {"structured_ingredients": [{"line_index": 9, "x": 1}, None, {"fallback_string": "1 cup sliced almonds"}]}
+    limits: List[int] = []
+    limiter: Any = SimpleNamespace(wait_then_record_start=lambda: limits.append(1))
+    run("refine", _client(lambda _: json.dumps(reply)), tmp_path / "r.json", cases(TRUTH), limiter=limiter)
+    record = json.loads((tmp_path / "r.json").read_text(encoding="utf-8"))
+    given = {**stamp("refine"), "date": record["date"], "partial": False}
+    given["batches"] = [{"cases": list(range(9)), "reply": reply["structured_ingredients"]}]
+    assert (tmp_path / "r.json").read_text(encoding="utf-8") == json.dumps(given, ensure_ascii=False, indent=1)
+    assert limits == [1]
+
+
 def test_a_fact_the_checks_drop_is_no_answer(tmp_path: Path) -> None:
     reply = json.dumps({"structured_ingredients": [{"line_index": 0, "g_per_ml": 9.0}]})
     run("refine", _client(lambda _: reply), tmp_path / "r.json", cases(TRUTH))

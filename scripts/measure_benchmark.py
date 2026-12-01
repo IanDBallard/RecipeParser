@@ -35,7 +35,7 @@ sys.path.insert(0, str(ROOT))
 from recipeparser import gemini  # noqa: E402
 from recipeparser.config import GEMINI_MODEL  # noqa: E402
 from recipeparser.core.measure_facts import check_facts  # noqa: E402
-from recipeparser.models import RecipeExtraction  # noqa: E402
+from recipeparser.core.stored_facts import BATCH, PACKING, ask_batch, batches  # noqa: E402
 
 if TYPE_CHECKING:
     from recipeparser.core.rate_limiter import GlobalRateLimiter
@@ -44,9 +44,7 @@ TRUTH = ROOT / "tests" / "fixtures" / "measure_truth.json"
 Kind = Literal["cup", "spoon", "item", "weight"]
 #: What a run asks: REFINE without the measure rules, or with them, as it ships.
 RUN_KINDS = ("today", "refine")
-#: Lines in one recipe, and which of them share one.
-BATCH = 20
-PACKING = "mixed"  # every kind in the same batches, as REFINE's recipes are: what the record is of
+#: Which lines share a recipe, beside ``PACKING``, which the record is of.
 APART = "weight lines apart"
 PACKINGS = {"mixed": PACKING, "apart": APART}
 
@@ -170,12 +168,6 @@ def passes(
 # ---------------------------------------------------------------------------
 
 
-def batches(asked: Sequence[Case], size: int) -> List[List[Case]]:
-    """``asked`` in groups of at most ``size``, neighbours (the same food in two forms) kept apart."""
-    count = -(-len(asked) // size)
-    return [list(asked[n::count]) for n in range(count)]
-
-
 def truth_hash() -> str:
     return hashlib.sha256(TRUTH.read_text(encoding="utf-8").encode("utf-8")).hexdigest()
 
@@ -201,27 +193,12 @@ def packed(asked: Sequence[Case], packing: str = PACKING) -> List[List[Case]]:
     return [*batches(rest, BATCH), *batches(weight, BATCH)]
 
 
-def _ask(kind: str, batch: Sequence[Case], client: Any) -> Any:
-    """One call's answers, REFINE's ingredient rows; None when unreadable."""
-    lines = [c.line for c in batch]
-    try:
-        measures = kind != "today"
-        recipe = RecipeExtraction(name="Pantry", ingredients=lines, directions=["Put everything away."])
-        schema = gemini.refine_measures_schema() if measures else gemini.refine_json_schema()
-        response: Any = gemini._call_with_retry(
-            client,
-            model=GEMINI_MODEL,
-            contents=gemini.build_refine_prompt(recipe, None, measures=measures),
-            config={"response_mime_type": "application/json", "response_json_schema": schema},
-            what="Measure benchmark",
-        )
-        rows = json.loads(response.text or "")["structured_ingredients"]
-        if not isinstance(rows, list):
-            raise TypeError("structured_ingredients is not a list")
-        return rows
-    except (ValueError, KeyError, TypeError) as exc:  # not JSON, or not the shape asked for
-        print(f"  unreadable reply: {exc}")
-        return None
+def _ask(kind: str, batch: Sequence[Case], client: Any, limiter: Optional["GlobalRateLimiter"] = None) -> Any:
+    """One call's answers, REFINE's ingredient rows, asked as stored lines are; None when unreadable."""
+    rows = ask_batch([c.line for c in batch], client, measures=kind != "today", limiter=limiter)
+    if rows is None:
+        print("  unreadable reply")
+    return rows
 
 
 def run(
@@ -245,9 +222,7 @@ def run(
     }
     try:
         for batch in packed(asked, packing):
-            if limiter is not None:
-                limiter.wait_then_record_start()
-            reply = _ask(kind, batch, client)
+            reply = _ask(kind, batch, client, limiter)
             done.append({"cases": [c.index for c in batch], "reply": reply})
         record["partial"] = False
     finally:
