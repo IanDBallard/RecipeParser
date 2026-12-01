@@ -32,7 +32,7 @@ The named exceptions, where they are:
   evidence of a recipe's measuring system and convert nothing.
 
 Nor what is not a unit's size: a tin's dimensions or capacity
-(`recipeparser/core/tin_servings.py`), a range a figure must lie in (`recipeparser/config.py`),
+(`recipeparser/core/tin_servings.py`, with `_RING_ML`, the millilitres of a ring tin to a serving), a range a figure must lie in (`recipeparser/config.py`),
 an oven temperature, a time, an image's pixels, or a docstring or comment.
 
 ## Output

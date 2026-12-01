@@ -85,6 +85,7 @@
   arch_anchor: "## Measure facts"
   params:
     fields: [also_amount, also_unit, also_each, g_per_ml, g_each, measure_food, measure_form]
+    lists: [MEASURE_FIELDS, MeasureAnswer]
     roots: [recipeparser]
     owners: [recipeparser/models.py, recipeparser/core/measure_facts.py, recipeparser/gemini.py]
 

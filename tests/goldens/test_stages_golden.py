@@ -87,14 +87,12 @@ def _no_retry_sleeps(monkeypatch):
     "ignore:This search incorrectly ignores the root element, "
     "and will be fixed in a future version.:FutureWarning"
 )
-# The refine prompt gained a phase-preservation rule (see
-# gemini.build_refine_prompt). Only phases-bakers.epub was re-recorded against
-# it — that is the fixture the rule exists for, and re-recording the other 517
-# refine replies would have cost 517 paid API calls to obtain replies whose
-# content the rule does not change. Those recordings therefore no longer match
-# their prompt's sha256. Replay is unaffected: recordings key off the prompt
-# BODY (the raw recipe), which the rule does not touch. Scoped to refine-NN by
-# filename so extract/table/vision drift still warns.
+# Most refine recordings no longer match their prompt's sha256: a change to the
+# rules re-records only the fixtures it is about (the measure rules',
+# MEASURED_FIXTURES below), since every other reply would be a paid call each.
+# Replay is unaffected: recordings key off the prompt BODY (the raw recipe),
+# which a rule does not touch. Scoped to refine-NN by filename so
+# extract/table/vision drift still warns.
 @pytest.mark.filterwarnings(
     r"ignore:prompt_sha256 mismatch for .*refine-\d+\.json:UserWarning"
 )
@@ -178,14 +176,7 @@ def test_the_bakers_table_is_normalised_before_extraction(golden_client):
     assert normalised != triggering[0].text
 
 
-# The refine prompt gained a phase-preservation rule (see
-# gemini.build_refine_prompt). Only phases-bakers.epub was re-recorded against
-# it — that is the fixture the rule exists for, and re-recording the other 517
-# refine replies would have cost 517 paid API calls to obtain replies whose
-# content the rule does not change. Those recordings therefore no longer match
-# their prompt's sha256. Replay is unaffected: recordings key off the prompt
-# BODY (the raw recipe), which the rule does not touch. Scoped to refine-NN by
-# filename so extract/table/vision drift still warns.
+# As above test_stage_golden: most refine recordings predate the prompt.
 @pytest.mark.filterwarnings(
     r"ignore:prompt_sha256 mismatch for .*refine-\d+\.json:UserWarning"
 )
@@ -394,7 +385,10 @@ def test_the_second_measure_is_the_writers_and_never_the_ais(fixture, golden_cli
 def test_a_bracketed_size_on_a_counted_line_is_each_items(golden_client, monkeypatch):
     """counted-sizes: the words settle the size, whatever the reply made of it. The recorded reply gives
     "2 (400 g) cans tomatoes" a pair of 800 g, and the lines with one measure an AI pair; neither is stored
-    as the second measure."""
+    as the second measure.
+
+    The recording also holds an error of the model's: it gives "1 (5-pound) brisket" the unit "cans", which
+    the line does not write. No check drops it, so the snapshot stores it; it is not the right answer."""
     fixture = "counted-sizes.paprikarecipes"
     [refined] = _refined(fixture, golden_client(fixture), monkeypatch)
     lines = {i.fallback_string: i for i in refined.structured_ingredients}

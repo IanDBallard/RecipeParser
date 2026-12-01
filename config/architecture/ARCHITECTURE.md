@@ -122,8 +122,8 @@ what RecipeParser is held to.
 
 - **One owner** (`measure.fact-owner`). The fields are named in `recipeparser/models.py`, which
   declares them, `recipeparser/core/measure_facts.py`, which holds every rule and check, and
-  `recipeparser/gemini.py`, which asks for them, and nowhere else under `recipeparser/`. Every other
-  module calls `measure_facts`.
+  `recipeparser/gemini.py`, which asks for them, and nowhere else under `recipeparser/`. Nor is a list of
+  them (`MEASURE_FIELDS`, `MeasureAnswer`). Every other module calls `measure_facts`.
   `config/architecture/detectors/measure_fact_owner.py` checks the lines a change adds, on pull
   requests and before every push, and a test holds the whole package at zero. It is a host detector,
   approved as *Quota and cancel propagate* says. No exemption is expected.
@@ -136,8 +136,10 @@ what RecipeParser is held to.
 - **The writer's is written** (`measure.writer-is-written`). The second measure an import, a
   regeneration or the facts worker stores is one the line writes; the AI's figure is never stored
   as it. Held by tests and goldens.
-- **The prompt has a score** (`measure.prompt-has-a-score`). REFINE's measure rules change only with a
-  new score in `config/architecture/measure_benchmark.json`; a test holds the hash.
+- **The prompt has a score** (`measure.prompt-has-a-score`). What REFINE sends about measures changes
+  only with a new score in `config/architecture/measure_benchmark.json`: the measure rules, the STATE,
+  DUAL MEASURES and CONVERSION rules, and the fact fields of the schema. A test holds their hash
+  (`measure_hash`).
 - **Two askers** (`measure.two-askers`). A model is asked what a food weighs by the measure rules
   (REFINE and the facts worker share them) and by the shopping classifier, and by no third call.
   Reviewed, not detected.
