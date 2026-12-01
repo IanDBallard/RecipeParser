@@ -7,7 +7,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [9.53.0] — 2026-11-30
 
-RecipeParser asks for each line's measure facts, in a call of their own once the recipe is stored (Cayenne's measure facts, slice 2). REFINE's prompt and schema are byte-identical to 9.52.6's. Cayenne's migration `20261130120000_measure_facts_queue.sql` must be live first: every insert writes `facts_due`, and every regeneration writes `facts_claimed_at` too.
+RecipeParser asks for each line's measure facts, in a call of their own once the recipe is stored (Cayenne's measure facts, slice 2). REFINE's prompt and schema are byte-identical to 9.52.6's. Cayenne's migration `20261201010000_measure_facts_queue.sql` must be live first: every insert writes `facts_due`, and every regeneration writes `facts_claimed_at` too.
 
 ### ✨ Added
 - The facts worker (`FactsWorker`, under `REGEN_WORKER_ENABLED`): asks for each line's food, form, grams per millilitre or grams of one, and whether a second measure is each item's, with the prompt the benchmark scored, at most twenty lines to a call, and fills only null facts. It adds no second measure: an answer says each or total only of a stored one that does not say it. Every answer is checked against its own line. It asks for every recipe with a line due: a new import, a restore, a regeneration, and a shared copy of a recipe still due (under the recipient). Each of those writers sets `facts_due` to whether a line is due; a regeneration also clears `facts_claimed_at`, so a claim on the old lines writes nothing.
