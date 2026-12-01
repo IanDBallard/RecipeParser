@@ -415,6 +415,9 @@ tests/
 
 recipeparser.spec       PyInstaller build spec
 installer.iss           Inno Setup installer script
+scripts/backfill_measure_facts.py   One-off: the stored library's measure facts. Its files hold
+                        household data and stay outside the repository. Deleted with
+                        scripts/backfill_f888.py at release step 5 of Cayenne's measure facts
 build_installer.ps1     One-click build pipeline (PowerShell)
 ```
 

@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.54.0] — 2026-12-02
+
+The measure facts of the stored library (Cayenne's measure facts, slice 3): the rules and a one-off script. No prompt, schema or import changes, and nothing runs by itself.
+
+### ✨ Added
+- `scripts/backfill_measure_facts.py`: plans, asks, scores and undoes the backfill of every stored line's measure facts. It writes SQL files and never the database. Its files hold household data and stay outside every repository. It is one-off, and is deleted with `scripts/backfill_f888.py` at release step 5.
+- `core/measure_facts.py`: the key a fact belongs to (a food, its form and what is counted), and the backfill's write. `core/stored_facts.py`: `ask_lines` takes a reader of the rows. The facts worker's calls do not change.
+
+### 🐛 Fixed
+- A line that opens with a figure over zero ("1/0 cup cream") and adds nothing in its own unit no longer raises in REFINE's summing of extra amounts. One that does add ("plus 1 cup"), and a size in brackets over zero, still raise (Cayenne Fix Roadmap F-937, open).
+
+### 📝 Corrected
+- 9.53.0's note that the facts call "about doubles a recipe's text calls" was an estimate. Measured on one 13-line import (2026-12-01): 16 calls, about 20,400 tokens in and 3,000 out; the facts call about 7,200 in and 2,000 out, so about 35% more in and 69% more out for an import, more for a regeneration.
+
 ## [9.53.3] — 2026-12-02
 
 ### 🐛 Fixed
