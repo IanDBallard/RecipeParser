@@ -33,7 +33,10 @@ log = logging.getLogger(__name__)
 _EACH = ("each", "total", "unknown")
 _FIGURE = r"(?:\d[\d.,/⁄]*(?:\s*[¼-¾⅐-⅞])?|[¼-¾⅐-⅞])"
 _WORD_FIGURE = rf"(?:(?:an?|{'|'.join(sorted(WORDS, key=len, reverse=True))})\b)"
-_ONE = rf"(?:{_FIGURE}(?:\s+{_FIGURE})*|{_WORD_FIGURE})"
+# Figures and the spaces between them. A fraction after a space is a figure here and never part of the one before
+# it, as ``_FIGURE`` reads it: read both ways, a run of "1 ½" matches 2 ** n ways.
+_RUN = r"(?:\d[\d.,/⁄]*[¼-¾⅐-⅞]?|[¼-¾⅐-⅞])"
+_ONE = rf"(?:{_RUN}(?:\s+{_RUN})*|{_WORD_FIGURE})"
 #: A stored line's food once it was asked about and no food was named: it is settled, and a reader has none.
 _NO_FOOD = ""
 #: The writer's second measure, kept or lost as one.
