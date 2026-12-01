@@ -20,6 +20,7 @@ from recipeparser.core.measure_facts import (
     dump_lines,
     fact_key,
     fill_dicts,
+    key_or_why,
     key_singular,
 )
 from recipeparser.core.unit_kinds import SIZE_WORDS, singular
@@ -278,6 +279,36 @@ def test_two_amounts_that_differ_are_of_two_things(amount: float, said: Any, key
     line = _line("2 eggs", amount, None)
     assert (fact_key(line, "eggs", None, None, said) is not None) is keyed
     assert fact_key(_line("1 cup flour", amount, "cup"), "flour", None, None, said) is not None  # a count's alone
+
+
+@pytest.mark.parametrize(
+    ("line", "amount", "unit", "food", "said", "reply", "why"),
+    [
+        ("12 eggs", 12, None, "eggs", "dozen", 1, "disagrees"),
+        ("12 eggs", 12, None, "eggs", "dozen", 12, "disagrees"),
+        ("1 bunch scallions (about 6)", 1, "bunch", "scallions", "bunch", 6, "disagrees"),
+        ("2 heads garlic", 2, "heads", "garlic", "cloves", 2, "disagrees"),
+        ("2 large garlic", 2, "large", "garlic", "cloves", 2, "disagrees"),
+        ("2 large onions", 2, "large", "onions", "small", 2, "disagrees"),
+        ("2 onions", 2, None, "onions", "grams", 2, "disagrees"),
+        ("2 onions", 2, None, "onions", None, 3, "disagrees"),
+        ("2 ripe onions", 2, None, "onions", None, 3, "disagrees"),  # both: the reply's count is the one that matters
+        ("12 eggs", 12, None, "", "dozen", 1, "disagrees"),
+        ("2 heads garlic", 2, "heads", " ", "cloves", 2, "disagrees"),
+        ("2 ripe onions", 2, None, "onions", None, 2, "shape"),
+        ("2 cloves garlic", 2, None, "garlic", None, None, "shape"),
+        ("2 onions", 2, None, "", None, 2, "shape"),
+        ("2 heads garlic", 2, "heads", "", None, 2, "shape"),
+        ("1 cup flour", 1, "cup", "", "dozen", 9, "shape"),
+        ("onions", 0, None, "onions", "dozen", 1, "shape"),
+        ("onions", None, None, "onions", "dozen", 1, "shape"),
+    ],
+)
+def test_why_a_line_has_no_key(
+    line: str, amount: Any, unit: Optional[str], food: str, said: Any, reply: Any, why: str
+) -> None:
+    assert key_or_why(_line(line, amount, unit), food, None, said, reply) == why
+    assert fact_key(_line(line, amount, unit), food, None, said, reply) is None
 
 
 def test_a_dozen_eggs_counted_as_one_and_as_twelve() -> None:

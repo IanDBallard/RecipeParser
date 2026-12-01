@@ -69,9 +69,9 @@ def _zabs(*figures: Any, food: str = "zab") -> Tuple[List[Dict[str, Any]], Dict[
 
 def _build(
     lines: Sequence[Dict[str, Any]], replies: Mapping[str, Any], truth: Mapping[str, Any] = NO_TRUTH,
-    written: Any = None,
+    previous: Sequence[SheetRow] = (),
 ) -> BuiltSheet:
-    return mod.build_sheet([_row(*lines)], replies, truth, written)
+    return mod.build_sheet([_row(*lines)], replies, truth, previous)
 
 
 def _only(built: BuiltSheet) -> SheetRow:
@@ -155,9 +155,16 @@ def test_a_line_whose_words_write_a_size_neither_votes_nor_is_counted(text: str)
 @pytest.mark.parametrize(
     ("unit", "said", "amount"), [("head", "cloves", 2), (None, "dozen", 2), (None, "grams", 2), ("head", "head", 9)]
 )
-def test_an_answer_that_may_be_of_something_else_does_not_vote(unit: Any, said: str, amount: float) -> None:
+def test_an_answer_that_counts_something_else_does_not_vote_and_is_counted(unit: Any, said: str, amount: float) -> None:
     replies = _by_text({"2 zab": _reply("zab", said, amount, g_each=3.0)})
-    built = _build([_line("2 zab", 2, unit)], replies)
+    line = _line("2 zab", 2, unit)
+    built = _build([line, {**line, "measure_food": "zab", "g_each": 4.0}], replies)
+    assert built.rows == [] and built.out == Counter({"its reply counts something else": 2})
+    assert "lines with no key: its reply counts something else: 2" in built.text()
+
+
+def test_a_line_whose_shape_gives_no_key_does_not_vote() -> None:
+    built = _build([_line("2 ripe zab", 2, None)], _by_text({"2 ripe zab": _reply("zab", None, 2, g_each=3.0)}))
     assert built.rows == [] and built.out == Counter({"it has no key": 1})
 
 
@@ -263,36 +270,89 @@ def test_the_replies_vote_as_they_did_once_their_lines_are_written() -> None:
     assert _planned([after], replies, mod.figures(first.rows)) == []
 
 
-def test_a_workers_line_votes_as_it_was_before_it_was_written() -> None:
+def test_a_key_of_the_previous_sheet_is_as_it_was_but_for_its_lines() -> None:
     lines, replies = _cups(0.5, 0.6)
-    row = _row(*lines, _worker("1 cup of glorp", 2.0), _worker("1 full cup glorp", None))
-    first = mod.build_sheet([row], replies, NO_TRUTH)
-    assert _only(first).median == 0.6
-    changes = _planned([row], replies, mod.figures(first.rows))
-    after = _after(row, changes)
-    without = mod.build_sheet([after], replies, NO_TRUTH)
-    assert without.rows != first.rows  # what was written votes, so the record is asked for
-    again = mod.build_sheet([after], replies, NO_TRUTH, mod.first_images([changes]))
-    assert again.rows == first.rows
-    assert _planned([after], replies, mod.figures(again.rows)) == []
+    was = _sheet_row(GLORP, median=2.0, low=1.0, high=3.0, lines=9, flags=["spread"], owner_value="none")
+    gone = _sheet_row(FactKey("item", "dorb", None, ""), fdc=50.0, source="fdc", lines=3)
+    new, more = _zabs(7.0)
+    built = _build([*lines, *new], {**replies, **more}, NO_TRUTH, [was, gone])
+    assert [row.key.food for row in built.rows] == ["glorp", "zab", "dorb"]
+    assert built.rows[0] == _sheet_row(GLORP, median=2.0, low=1.0, high=3.0, lines=2, flags=["spread"],
+                                       owner_value="none")
+    assert built.rows[1].median == 7.0
+    assert built.rows[2] == _sheet_row(gone.key, fdc=50.0, source="fdc", lines=0)
+    said = built.text()
+    assert "of them of the previous sheet: 2" in said and "of them of no line now: 1" in said
 
 
-def test_the_first_record_of_a_text_is_the_one_read_and_a_text_it_lacks_is_the_lines_own() -> None:
-    def change(*lines: Dict[str, Any]) -> mod.Change:
-        return mod.Change(ID % 1, mod.dump(list(lines)), "", "", 3, 3, False)
-
-    written = mod.first_images([[change(_worker("1 cup of glorp", 0.5))], [change(_worker("1 cup of glorp", 0.6))]])
-    built = _build([_worker("1 cup of glorp", 2.0), _worker("1 full cup glorp", 0.7)], {}, written=written)
-    assert (_only(built).low, _only(built).high) == (0.5, 0.7)
-    other = {(ID % 2, text): lines for (_, text), lines in written.items()}
-    built = _build([_worker("1 cup of glorp", 2.0), _worker("1 full cup glorp", 0.7)], {}, written=other)
-    assert (_only(built).low, _only(built).high) == (0.7, 2.0)
+def test_a_key_the_previous_sheet_had_no_figure_for_has_none_still() -> None:
+    lines, replies = _cups(0.5)
+    none = _sheet_row(GLORP, median=None, low=None, high=None, source="none")
+    assert mod.figures(_build(lines, replies, NO_TRUTH, [none]).rows) == {}
 
 
-def test_a_text_that_waited_before_it_was_written_is_not_the_workers() -> None:
-    before = mod.Change(ID % 1, mod.dump([_line("1 cup of glorp", 1, "cup", g_per_ml=0.8)]), "", "", 3, 3, False)
-    built = _build([_worker("1 cup of glorp", 2.0)], {}, written=mod.first_images([[before]]))
-    assert (_only(built).lines, _only(built).texts) == (1, 0)
+def test_only_the_keys_worked_out_are_scored() -> None:
+    lines, replies = _cups(1.0, food="glorp0x")
+    more, said = _cups(1.0, food="glorp1x")
+    was = _sheet_row(FactKey("density", "glorp0x", None, ""), median=1.0)
+    built = _build([*lines, *more], {**replies, **said}, _truth_cups(2), [was])
+    assert built.scores[0].rows == 1
+
+
+def test_a_new_key_is_flagged_beside_a_seeded_one_of_the_previous_sheet() -> None:
+    lines, replies = _zabs(60.0, food="blue zab")
+    built = _build(lines, replies, NO_TRUTH, [_sheet_row(fdc=50.0, source="fdc")])
+    assert [row.flags for row in built.rows] == [["like seeded: zab"], []]
+
+
+class Library:
+    """An invented library, the sheet of its last pass and the passes over it. A pass writes what it plans."""
+
+    def __init__(self, *recipes: Sequence[Dict[str, Any]]) -> None:
+        self.rows = {n: _row(*lines, n=n) for n, lines in enumerate(recipes, 1)}
+        self.sheet: List[SheetRow] = []
+
+    def put(self, n: int, *lines: Dict[str, Any], **over: Any) -> None:
+        self.rows[n] = _row(*lines, n=n, **over)
+
+    def lines(self, n: int) -> List[Dict[str, Any]]:
+        return json.loads(self.rows[n].text or "")
+
+    def run(self, replies: Mapping[str, Any], turned: bool = False) -> int:
+        rows = list(self.rows.values())[:: -1 if turned else 1]
+        self.sheet = mod.build_sheet(rows, replies, NO_TRUTH, self.sheet).rows
+        changes = _planned(rows, replies, mod.figures(self.sheet))
+        for change in changes:
+            n = int(change.id[-3:])
+            self.put(n, *json.loads(change.written), facts_due=change.facts_due)
+        return len(changes)
+
+
+@pytest.mark.parametrize("turned", [False, True])
+@pytest.mark.parametrize("worker", [0.55, 2.9])
+@pytest.mark.parametrize("new_key", [False, True])
+def test_later_passes_are_empty_once_the_workers_lines_have_their_keys_figure(
+    turned: bool, worker: float, new_key: bool
+) -> None:
+    lines, replies = _cups(0.5, 0.6, 0.9, 1.0)
+    food = "blen" if new_key else "glorp"
+    unread = _line(f"9 cups {food}", 9, "cups")
+    by_worker = [_worker("1 cup of glorp", 2.0), _worker("1 full cup glorp", 2.5)]
+    library = Library(lines[:2], [*lines[2:], unread], by_worker)
+    assert library.run(replies, turned) == 3
+    assert library.rows[2].facts_due  # queued at pass 2
+    figure = {line["g_per_ml"] for line in library.lines(3)}
+    assert len(figure) == 1
+    assert library.run(replies, turned) == 0
+    # The worker has answered it by pass 3, and another recipe beside it.
+    answered = {**unread, "measure_food": food, "g_per_ml": worker}
+    library.put(2, *library.lines(2)[:-1], answered)
+    library.put(4, {**answered, "fallback_string": f"8 cups {food}", "amount": 8, "g_per_ml": 1.5})
+    assert library.run(replies, turned) in (1, 2)
+    held = {line["g_per_ml"] for n in library.rows for line in library.lines(n) if line["measure_food"] == food}
+    assert len(held) == 1 and (new_key or held == figure)
+    for again in (turned, not turned):
+        assert library.run(replies, again) == 0
 
 
 # ---------------------------------------------------------------------------
@@ -590,7 +650,7 @@ def test_medians_over_five_points_under_their_own_answers_are_refused(
 # The file
 # ---------------------------------------------------------------------------
 
-MADE = {"snapshot": "a" * 64, "replies": "b" * 64, "truth": "c" * 64}
+MADE = {"snapshot": "a" * 64, "replies": "b" * 64, "truth": "c" * 64, "rules": "d" * 64, "model": "zz-1.5_x"}
 
 
 def _sheet_row(key: FactKey = ZAB, **over: Any) -> SheetRow:
@@ -618,15 +678,16 @@ def _save(path: Path, cells: Sequence[Sequence[str]], encoding: str = "utf-8-sig
     path.write_bytes(out.getvalue().encode(encoding))
 
 
-def test_the_columns_are_the_ones_asked_for_and_fdcs_figure_after_them(tmp_path: Path) -> None:
+def test_the_columns_are_the_ones_asked_for_and_fdcs_figure_and_a_check_after_them(tmp_path: Path) -> None:
     path = _written(tmp_path, _sheet_row(FactKey("density", "crème", "cold", ""), flags=["spread", "few texts"]))
     data = path.read_bytes()
     assert data.startswith(b"\xef\xbb\xbf# measure facts sheet snapshot=" + b"a" * 64)
     cells = _cells_of(path)
     assert cells[1] == ["kind", "food", "form", "count_word", "lines", "texts", "volume_texts", "weight_texts",
-                        "median", "low", "high", "source", "owner_value", "flag", "fdc"]
-    assert cells[2] == ["density", "crème", "cold", "", "4", "2", "0", "0", "1.5", "1", "2", "all", "",
-                        "spread; few texts", ""]
+                        "median", "low", "high", "source", "owner_value", "flag", "fdc", "check"]
+    assert cells[2][:-1] == ["density", "crème", "cold", "", "4", "2", "0", "0", "1.5", "1", "2", "all", "",
+                             "spread; few texts", ""]
+    assert re.fullmatch("r[0-9a-f]{12}", cells[2][-1])
     assert len(cells[0]) == 1
 
 
@@ -662,10 +723,10 @@ def test_a_sheet_is_never_written_over(tmp_path: Path) -> None:
 def test_what_the_owner_and_a_spreadsheet_may_change(tmp_path: Path) -> None:
     path = _written(tmp_path, _sheet_row(), _sheet_row(GLORP, flags=["spread"]))
     stamp, columns, one, two = _cells_of(path)
-    one[12], one[13], one[8] = " NONE ", "looked at", "1.50"
-    two[12], two[13] = "0.75", ""
-    # Sorted, the stamp's line padded, empty cells at a row's end left out, an empty line, and no mark.
-    _save(path, [stamp + [""] * 14, columns, two[:13], one, [""] * 15], encoding="utf-8")
+    one[12], one[8] = " NONE ", "1.50"
+    two[12] = "0.75"
+    # Sorted, the stamp's line padded, an empty line, and no mark.
+    _save(path, [stamp + [""] * 15, columns, two, one, [""] * 16], encoding="utf-8")
     _, rows = mod.read_sheet(path)
     assert [row.key for row in rows] == [GLORP, ZAB]
     assert mod.figures(rows) == {GLORP: 0.75, ZAB: None}
@@ -674,18 +735,31 @@ def test_what_the_owner_and_a_spreadsheet_may_change(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("column", "value"),
     [(1, "zob"), (2, "large"), (3, "tub"), (4, "5"), (5, "9"), (8, "1.6"), (9, "1.1"), (10, "2.1"), (11, "volume"),
-     (14, "3"), (0, "density"), (8, "")],
+     (14, "3"), (0, "density"), (8, ""), (6, "1"), (7, "1"), (13, "looked at"), (13, ""), (13, "few texts"),
+     (13, "spread; few texts; x"), (15, ""), (15, "r000000000000")],
 )
-def test_a_sheet_changed_anywhere_else_is_refused(tmp_path: Path, column: int, value: str) -> None:
+def test_a_sheet_changed_anywhere_else_is_refused_by_row(tmp_path: Path, column: int, value: str) -> None:
+    path = _written(tmp_path, _sheet_row(GLORP), _sheet_row(flags=["spread"]))
+    cells = _cells_of(path)
+    cells[3][column] = value
+    _save(path, cells)
+    with pytest.raises(RefusedError, match=r"row 4 \((item|density)\): a cell other than owner_value") as caught:
+        mod.read_sheet(path)
+    assert "looked" not in str(caught.value) and "zob" not in str(caught.value)
+
+
+@pytest.mark.parametrize("name", ["snapshot", "replies", "truth", "rules", "model"])
+def test_a_stamp_changed_by_hand_is_refused(tmp_path: Path, name: str) -> None:
     path = _written(tmp_path, _sheet_row())
     cells = _cells_of(path)
-    cells[2][column] = value
+    other = "other" if name == "model" else "e" * 64
+    cells[0] = [cells[0][0].replace(f"{name}={MADE[name]}", f"{name}={other}")]
     _save(path, cells)
-    with pytest.raises(RefusedError):
+    with pytest.raises(RefusedError, match="first line"):
         mod.read_sheet(path)
 
 
-@pytest.mark.parametrize("change", ["lost", "twice", "stamp", "no stamp", "columns", "semicolons", "cp1252", "wide"])
+@pytest.mark.parametrize("change", ["lost", "twice", "no stamp", "columns", "semicolons", "cp1252", "wide"])
 def test_a_sheet_that_is_not_whole_is_refused(tmp_path: Path, change: str) -> None:
     path = _written(tmp_path, _sheet_row(FactKey("item", "crème", None, "")), _sheet_row())
     cells = _cells_of(path)
@@ -694,8 +768,6 @@ def test_a_sheet_that_is_not_whole_is_refused(tmp_path: Path, change: str) -> No
         cells.pop()
     elif change == "twice":
         cells.append(cells[-1])
-    elif change == "stamp":
-        cells[0] = [cells[0][0].replace("a" * 64, "d" * 64)]
     elif change == "no stamp":
         cells = cells[1:]
     elif change == "columns":
@@ -864,9 +936,10 @@ class Files:
         ]
         self.replies.write_text("".join(json.dumps(r) + "\n" for r in records), "ascii", newline="\n")
 
-    def sheet(self, *more: str, out: Optional[Path] = None, truth: Path = measure_benchmark.TRUTH) -> int:
+    def sheet(self, *more: str, out: Optional[Path] = None, truth: Path = measure_benchmark.TRUTH,
+              which: Sequence[str] = ("--first",)) -> int:
         return mod.main(["sheet", "--snapshot", str(self.snapshot), "--replies", str(self.replies),
-                         "--truth", str(truth), "--out", str(out or self.out), *more])
+                         "--truth", str(truth), "--out", str(out or self.out), *which, *more])
 
     def plan(self, *more: str, classes: str = "1,2,5,6", of: bool = True) -> int:
         inputs = ["--replies", str(self.replies), "--sheet", str(self.out)] if of else []
@@ -896,10 +969,13 @@ def test_a_sheet_is_built_and_a_plan_is_made_of_it(files: Files, capsys: Out) ->
     made, [row] = mod.read_sheet(files.out)
     assert _tuple(row) == (3, 3, 3, 0, 0.6, 0.5, 0.9, "volume")
     assert made["snapshot"] == mod._sha(files.snapshot) and made["replies"] == mod._sha(files.replies)
-    assert made["truth"] == measure_benchmark.truth_hash()
+    stamp = measure_benchmark.stamp("refine")
+    assert {name: made[name] for name in ("truth", "rules", "model")} == {
+        name: stamp[name] for name in ("truth", "rules", "model")}
     said = capsys.readouterr().out
     for count in ("keys: 1 (1 densities, 0 items)", "of them with a figure: 1", "of them seeded: 0",
-                  "lines with a key: 3", "of the 300 commonest keys: 3", "keys flagged, spread: 1"):
+                  "texts unread: 0 of 3", "texts given up: 0 of 3", "lines with a key: 3",
+                  "of the 300 commonest keys: 3", "keys flagged, spread: 1"):
         assert count in said
     assert files.plan() == 0
     assert files.figures() == [0.6, 0.6, 0.6]
@@ -924,6 +1000,16 @@ def test_an_overrides_file_is_taken_by_both_commands(files: Files) -> None:
     files.out.unlink()
     files.sheet()
     assert files.plan("--overrides", str(checked)) == 0 and files.figures() == [0.7] * 3
+
+
+def test_the_sheet_prints_the_unread_and_the_given_up(files: Files, capsys: Out) -> None:
+    files.write_snapshot(_row(*files.lines, *(_line(f"{n} cups blen", n, "cups") for n in (7, 8, 9))))
+    with files.replies.open("a", encoding="ascii", newline="\n") as out:
+        out.write(json.dumps({"key": mod.text_key("7 cups blen"), "outcome": "given_up", "answer": {}, "unit": None,
+                              "amount": None, "state": None, "call": 1, "day": "2026-12-01"}) + "\n")
+    files.sheet()
+    said = capsys.readouterr().out
+    assert "texts unread: 2 of 6" in said and "texts given up: 1 of 6" in said
 
 
 def _refused(capsys: Out, run: Any) -> str:
@@ -975,8 +1061,48 @@ def test_a_sheet_of_another_truth_file_is_refused(files: Files, capsys: Out) -> 
     files.sheet()
     made, rows = mod.read_sheet(files.out)
     files.out.unlink()
-    mod.write_sheet(rows, {**{name: made[name] for name in MADE}, "truth": "c" * 64}, files.out)
-    assert "another truth" in _refused(capsys, files.plan)
+    for name in ("truth", "rules", "model"):
+        mod.write_sheet(rows, {**{name: made[name] for name in MADE}, name: "c" * 64}, files.out)
+        assert f"another {name}" in _refused(capsys, files.plan)
+        previous = ["--previous", str(files.out)]
+        out = files.folder / "other.csv"
+        assert f"another {name}" in _refused(capsys, lambda: files.sheet(which=previous, out=out))  # noqa: B023
+        assert not out.exists()
+        files.out.unlink()
+
+
+@pytest.mark.parametrize(
+    ("which", "why"),
+    [([], "one of the arguments --first --previous is required"),
+     (["--first", "--previous", "x"], "not allowed with argument"),
+     (["--previous", "x", "--overrides", "y"], "--overrides is for --first"),
+     (["--first", "--written", "x"], "unrecognized arguments")],
+)
+def test_a_sheet_is_the_first_or_has_one_before_it(files: Files, which: List[str], why: str, capsys: Out) -> None:
+    assert why in _refused(capsys, lambda: files.sheet(which=which))
+    assert not files.out.exists()
+
+
+def test_a_previous_sheet_that_was_changed_is_refused(files: Files, capsys: Out) -> None:
+    files.sheet()
+    files.edit("looked at", column=13)
+    out = files.folder / "other.csv"
+    which = ["--previous", str(files.out)]
+    assert "row 3 (density): a cell other" in _refused(capsys, lambda: files.sheet(which=which, out=out))
+    files.out.write_text("x")
+    assert "stamp" in _refused(capsys, lambda: files.sheet(which=which, out=out))
+
+
+def test_a_previous_sheet_of_another_snapshot_and_replies_keeps_its_figures(files: Files) -> None:
+    files.sheet()
+    files.edit("0.7")
+    first = files.out.rename(files.folder / "first.csv")
+    files.said = _cups(2.0, 2.1, 2.2)[1]
+    files.write_replies()
+    files.write_snapshot(_row(*files.lines, _line("1 heap glorp", 1, "heap")))
+    assert files.sheet(which=["--previous", str(first)]) == 0
+    [row] = mod.read_sheet(files.out)[1]
+    assert (row.median, row.owner_value, row.lines) == (0.6, "0.7", 3)
 
 
 def test_a_bad_owners_value_stops_the_plan_by_row(files: Files, capsys: Out) -> None:
@@ -1043,7 +1169,7 @@ def test_a_full_plan_needs_the_replies_and_the_sheet(files: Files, missing: str,
 
 @pytest.mark.parametrize(
     "more", [["--replies", "r"], ["--sheet", "s"], ["--overrides", "o"], ["--allow-unread", "0"],
-             ["--allow-queued", "0"]]
+             ["--allow-given-up", "0"], ["--allow-queued", "0"]]
 )
 def test_class_one_takes_none_of_the_full_plans_options(files: Files, more: List[str], capsys: Out) -> None:
     assert f"leave out {more[0]}" in _refused(capsys, lambda: files.plan(*more, classes="1", of=False))
@@ -1063,7 +1189,23 @@ def test_a_plan_with_too_much_unread_is_refused_unless_allowed(
     assert not files.record.exists() and not files.sql.exists()
 
 
-@pytest.mark.parametrize("option", ["--allow-unread", "--allow-queued"])
+@pytest.mark.parametrize(("allowed", "refused"), [("0", True), ("1", False)])
+def test_a_given_up_text_past_the_limit_is_allowed_by_its_own_option(
+    files: Files, allowed: str, refused: bool, capsys: Out
+) -> None:
+    files.write_snapshot(_row(*files.lines, _line("7 cups blen", 7, "cups")))
+    with files.replies.open("a", encoding="ascii", newline="\n") as out:
+        out.write(json.dumps({"key": mod.text_key("7 cups blen"), "outcome": "given_up", "answer": {}, "unit": None,
+                              "amount": None, "state": None, "call": 1, "day": "2026-12-01"}) + "\n")
+    files.sheet()
+    more = ["--allow-unread", "9", "--allow-given-up", allowed]
+    if refused:
+        assert "pass --allow-given-up 1" in _refused(capsys, lambda: files.plan(*more))
+    else:
+        assert files.plan(*more) == 0
+
+
+@pytest.mark.parametrize("option", ["--allow-unread", "--allow-given-up", "--allow-queued"])
 def test_an_allowance_below_nothing_is_refused(files: Files, option: str, capsys: Out) -> None:
     assert "not below 0" in _refused(capsys, lambda: files.plan(option, "-1"))
 
@@ -1074,12 +1216,12 @@ def test_the_second_pass_of_the_commands_is_empty(files: Files, capsys: Out) -> 
     files.plan()
     [change] = mod.read_record(files.record)
     files.write_snapshot(_after(_row(), [change]))
-    first = files.record.rename(files.folder / "first.jsonl")
+    files.record.unlink()
     for path in files.sql.iterdir():
         path.unlink()
     files.sql.rmdir()
-    files.out.unlink()
-    files.sheet("--written", str(first))
+    first = files.out.rename(files.folder / "first.csv")
+    files.sheet(which=["--previous", str(first)])
     capsys.readouterr()
     assert files.plan() == 0 and "recipes planned: 0" in capsys.readouterr().out
 

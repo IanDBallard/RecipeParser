@@ -810,13 +810,17 @@ def _counts_its_food(line: str, food: str, form: Optional[str]) -> bool:
     return seen
 
 
-def fact_key(
+#: Why a line has no key: its own shape gives none, or its reply is of something else than what it counts.
+NoKey = Literal["shape", "disagrees"]
+
+
+def key_or_why(
     line: StructuredIngredient,
     food: str,
     form: Optional[str],
     reply_unit: Optional[str],
     reply_amount: Optional[float] = None,
-) -> Optional[FactKey]:
+) -> Union[FactKey, NoKey]:
     """
     The key of the fact ``line`` holds, as ``food`` in ``form``. The food and the count word are normalised as a
     stored food is, a hyphen as a space, the last word of each singular (``key_singular``); the form is
@@ -824,33 +828,49 @@ def fact_key(
     text is its food, with its count word as the unit, or any measure for a density.
 
     A counted line's word is its stored unit's, or where that is null the unit its reply gave; a size word is no
-    count word but part of the form. A reply's unit that is no text, or amount that is no number, is null. None
-    for a heading, a line with no amount or one of no food, and for a counted line whose answer may not be of what
-    the line counts: its two units are different words or sizes, or either is a measure's, its two amounts differ,
-    its stored unit is null and the reply's is a dozen, a pair or a score, or it has no count word and its own words
-    may count something else (``_counts_its_food``).
+    count word but part of the form. A reply's unit that is no text, or amount that is no number, is null.
+
+    With no key, why. "disagrees" is a counted line whose reply counts something else, so that its figure is not this
+    line's, whatever its food: its two units are different words or sizes, or the reply's is a measure's, its two
+    amounts differ, or its stored unit is null and the reply's is a dozen, a pair or a score. "shape" is a heading, a
+    line with no amount or one of no food, and a counted line with no count word whose own words may count something
+    else (``_counts_its_food``).
     """
     name = _key_name(food)
-    if line.kind == "heading" or line.amount is None or not line.amount > 0 or not name:
-        return None
+    if line.kind == "heading" or line.amount is None or not line.amount > 0:
+        return "shape"
     if line_kind(line.unit) is not None:
-        return FactKey("density", name, _key_form(form, None), "")
+        return FactKey("density", name, _key_form(form, None), "") if name else "shape"
     amount = _as_number(reply_amount)
     if amount is not None and not math.isclose(amount, line.amount, rel_tol=_SAME_AMOUNT):
-        return None
+        return "disagrees"
     said = measure_text(reply_unit)
     if not (line.unit or "").strip() and _TALLIES.intersection(_words(_key_text(said or ""))):
-        return None
+        return "disagrees"
     units = [unit for unit in (line.unit, said) if unit and unit.strip()]
-    words ={_key_count_word(unit, food) for unit in units}
+    words = {_key_count_word(unit, food) for unit in units}
     sizes = {size for unit in units if (size := _key_size(unit)) is not None}
     if len(words) > 1 or len(sizes) > 1 or any(line_kind(unit) is not None for unit in units):
-        return None
+        return "disagrees"
+    if not name:
+        return "shape"
     how = _key_form(form, next(iter(sizes), None))
     word = next(iter(words), "")
     if not word and not _counts_its_food(line.fallback_string, food, form):
-        return None
+        return "shape"
     return FactKey("item", name, how, word)
+
+
+def fact_key(
+    line: StructuredIngredient,
+    food: str,
+    form: Optional[str],
+    reply_unit: Optional[str],
+    reply_amount: Optional[float] = None,
+) -> Optional[FactKey]:
+    """``key_or_why``'s key, None where there is none."""
+    key = key_or_why(line, food, form, reply_unit, reply_amount)
+    return key if isinstance(key, FactKey) else None
 
 
 def settle_measures(line: StructuredIngredient) -> None:

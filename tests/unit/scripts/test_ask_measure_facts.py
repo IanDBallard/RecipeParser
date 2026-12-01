@@ -230,7 +230,7 @@ def test_the_replies_read_back_as_the_plan_takes_them(run: Run) -> None:
     said = mod.read_replies(run.replies).said
     assert said[mod.text_key(texts[0])] == Reply(gemini.read_measures(_row(texts[0])), None, None)
     assert said[mod.text_key(texts[1])] == {} and len(said) == 3
-    changes = mod.plan(mod.load_rows(run.folder / "snapshot.jsonl"), said, {}, mod.CLASSES)
+    changes = mod.plan(mod.load_rows(run.folder / "snapshot.jsonl"), said, {}, mod.CLASSES, allow_given_up=1)
     foods = [line["measure_food"] for line in json.loads(changes[0].written)]
     assert foods == ["zzfood0", "", "zzfood2"]
 
@@ -687,19 +687,32 @@ def test_the_sizes_of_the_batches_of_texts_tried_before() -> None:
     assert [mod.batch_size(n) for n in (0, 1, 2, 3, 4, 5, 60)] == [20, 10, 5, 2, 1, 1, 1]
 
 
-def test_a_batch_is_in_the_file_as_tried_before_its_call(run: Run) -> None:
-    run.texts(20)
-    seen: List[int] = []
+@pytest.mark.parametrize(
+    "error", [TypeError("x"), ValueError("x"), KeyboardInterrupt(), genai_errors.APIError(400, {"error": {}})]
+)
+def test_a_batch_whose_call_was_made_is_in_the_file_as_tried_however_it_ends(run: Run, error: BaseException) -> None:
+    texts = run.texts(20)
+    try:
+        run(Model(lambda n, t: error))
+    except (TypeError, KeyboardInterrupt):
+        pass
+    assert mod.read_replies(run.replies).tried.keys() == _of(texts)
 
-    def behave(n: int, asked: List[str]) -> Any:
-        tried = mod.read_replies(run.replies).tried
-        seen.append(len(tried))
-        assert set(tried.values()) == {1}
-        return TypeError("x")
 
-    with pytest.raises(TypeError):
-        run(Model(behave))
-    assert seen == [20]
+@pytest.mark.parametrize("after", [0, 1])
+@pytest.mark.parametrize("kind", ["day", "minute", "cancel"])
+def test_a_batch_the_quota_or_a_cancel_stops_was_not_tried(run: Run, kind: str, after: int) -> None:
+    texts = run.texts(40)
+    order = mod.ask_order({mod.text_key(t): t for t in texts})
+    error = {"day": PER_DAY, "minute": PER_MINUTE, "cancel": JobCancelledError("x")}[kind]
+    assert run(Model(lambda n, t: error if n > after else _every(t))) == mod.QUOTA
+    assert mod.read_replies(run.replies).tried.keys() == _of(order[: 20 * after])
+
+
+def test_a_batch_whose_retries_spend_the_budget_was_tried(run: Run) -> None:
+    texts = run.texts(20)
+    assert run(Model(lambda n, t: genai_errors.APIError(503, {"error": {}})), max_calls=2) == mod.STOPPED
+    assert mod.read_replies(run.replies).tried.keys() == _of(texts)
 
 
 def test_the_calls_to_come_are_counted_by_the_batches_they_are(run: Run, capsys: pytest.CaptureFixture[str]) -> None:

@@ -74,9 +74,12 @@ SHEET = {FLOUR: 0.53, EGG: Decimal("50.0"), FactKey("item", "chicken", None, "")
 def _plan(
     rows: Sequence[Row], replies: Mapping[str, Any] = REPLIES, sheet: Mapping[FactKey, Any] = SHEET,
     classes: Sequence[int] = CLASSES, report: Optional[Report] = None, allow_unread: int = 10**6,
-    allow_queued: int = 10**6,
+    allow_queued: int = 10**6, allow_given_up: int = 10**6,
 ) -> List[Change]:
-    return mod.plan(rows, replies, sheet, classes, report, allow_unread=allow_unread, allow_queued=allow_queued)
+    return mod.plan(
+        rows, replies, sheet, classes, report, allow_unread=allow_unread, allow_given_up=allow_given_up,
+        allow_queued=allow_queued,
+    )
 
 
 def _lines(change: Change) -> List[Dict[str, Any]]:
@@ -286,6 +289,22 @@ def test_a_snapshot_is_written_once_and_read_back(tmp_path: Path) -> None:
         mod.write_lines(records, path)
 
 
+@pytest.mark.parametrize(
+    "content",
+    ['{"id": "x", "lines": []}\n', "[1]\n", "5\n", '{"id": "x"\n', '{"a": "cr\u00e8me"}\n', '[\n{"id": "x"}\n]\n',
+     "[" * 100000 + "\n"],
+)
+def test_a_file_that_is_no_snapshot_is_refused_and_the_command_is_named(tmp_path: Path, content: str) -> None:
+    path = tmp_path / "census.jsonl"
+    path.write_text(content, "utf-8")
+    with pytest.raises(mod.RefusedError, match="snapshot command"):
+        mod.load_rows(path)
+    with pytest.raises(SystemExit) as caught:
+        mod.main(["plan", "--snapshot", str(path), "--classes", "1", "--sql", str(tmp_path / "sql"),
+                  "--record", str(tmp_path / "r.jsonl")])
+    assert caught.value.code == 2 and not (tmp_path / "r.jsonl").exists()
+
+
 def test_a_row_read_twice_is_refused() -> None:
     with pytest.raises(ValueError, match="twice"):
         _plan([_row(*ROW), _row(*ROW)])
@@ -438,6 +457,40 @@ def test_a_full_plan_with_more_than_one_in_a_hundred_unread_is_refused(
     assert f"--allow-unread {unread}" in str(caught.value) and "flour" not in str(caught.value)
 
 
+@pytest.mark.parametrize(
+    ("read", "unread", "given_up", "allowed", "named"),
+    [
+        (198, 1, 1, (0, 0), []), (197, 1, 2, (0, 0), ["unread 1", "given-up 2"]), (197, 0, 3, (0, 0), ["given-up 3"]),
+        (197, 1, 2, (1, 0), ["given-up 2"]), (197, 1, 2, (0, 2), ["unread 1"]), (197, 1, 2, (1, 2), []),
+        (197, 1, 2, (3, 0), ["given-up 2"]), (197, 1, 2, (0, 3), ["unread 1"]), (197, 1, 2, (1, 1), ["given-up 2"]),
+        (97, 3, 0, (2, 9), ["unread 3"]),
+    ],
+)
+def test_the_unread_and_the_given_up_have_one_limit_and_each_its_allowance(
+    read: int, unread: int, given_up: int, allowed: tuple[int, int], named: List[str]
+) -> None:
+    rows, replies = _many(read, unread + given_up)
+    for n in range(read + 1, read + given_up + 1):
+        replies[mod.text_key(f"{n} cups flour")] = {}
+    replies[mod.text_key("a text of no line now")] = {}
+    report = Report()
+    if not named:
+        _plan(rows, replies, report=report, allow_unread=allowed[0], allow_given_up=allowed[1])
+    else:
+        with pytest.raises(mod.TooManyUnreadError) as caught:
+            _plan(rows, replies, report=report, allow_unread=allowed[0], allow_given_up=allowed[1])
+        said = str(caught.value)
+        assert re.findall(r"--allow-(\S+ \d+)", said) == named
+        assert f"{unread} of {read + unread + given_up} texts" in said and f"{given_up} were given up" in said
+    assert (report.unread, report.given_up) == (unread, given_up)
+    assert f"texts given up: {given_up} of {read + unread + given_up}" in report.text()
+
+
+def test_no_given_up_text_is_allowed_unless_said() -> None:
+    with pytest.raises(mod.TooManyUnreadError, match="--allow-given-up 1"):
+        mod.plan([_row(_line("2 cups flour", 2, "cups"))], _by_text({"2 cups flour": {}}), {}, CLASSES)
+
+
 def _sharing(count: int, queued: int) -> tuple[List[Row], Dict[str, Any]]:
     """Recipes of two hundred texts, the first ``queued`` of them with one more text, the same one, never read."""
     texts = {f"{n} cups flour": n for n in range(1, 201)}
@@ -554,13 +607,46 @@ def test_a_worded_unit_of_the_reply_is_in_the_key_on_this_plan_and_the_next() ->
     assert _one(_line("2 cloves garlic", 2, None), replies, sheet) == {"measure_food": "garlic", "g_each": 5.0}
 
 
-@pytest.mark.parametrize(
-    ("unit", "said", "amount"), [("heads", "cloves", 2), (None, "dozen", 2), (None, "ounces", 2), (None, None, 24)]
-)
-def test_a_line_with_no_key_keeps_its_own_answer(unit: Optional[str], said: Optional[str], amount: float) -> None:
-    replies = _by_text({"2 garlic": Reply(_answer("garlic", g_each=9.0), said, amount)})
-    sheet = {FactKey("item", "garlic", None, w): 5.0 for w in ("", "clove", "head", "dozen")}
-    assert _one(_line("2 garlic", 2, unit), replies, sheet) == {"measure_food": "garlic", "g_each": 9.0}
+GARLIC = {FactKey("item", "garlic", None, w): 5.0 for w in ("", "clove", "head", "dozen", "bunch")}
+
+
+def test_a_line_whose_shape_gives_no_key_keeps_its_own_answer() -> None:
+    replies = _by_text({"2 ripe garlic": Reply(_answer("garlic", g_each=9.0), None, 2)})
+    assert _one(_line("2 ripe garlic", 2, None), replies, GARLIC) == {"measure_food": "garlic", "g_each": 9.0}
+
+
+DISAGREE = [
+    ("12 eggs", 12, None, "eggs", "dozen", 1), ("1 bunch scallions (about 6)", 1, "bunch", "scallions", "bunch", 6),
+    ("2 heads garlic", 2, "heads", "garlic", "cloves", 2), ("2 garlic", 2, None, "garlic", "dozen", 2),
+    ("2 garlic", 2, None, "garlic", "ounces", 2), ("2 garlic", 2, None, "garlic", None, 24),
+    ("2 ripe garlic", 2, None, "garlic", None, 24),
+    ("12 eggs (about 600 g)", 12, None, "eggs", "dozen", 1),  # its words write a size too
+]
+
+
+@pytest.mark.parametrize(("text", "amount", "unit", "food", "said", "reply"), DISAGREE)
+def test_no_figure_is_written_from_a_reply_that_counts_something_else(
+    text: str, amount: float, unit: Optional[str], food: str, said: Optional[str], reply: float
+) -> None:
+    replies = _by_text({text: Reply(_answer(food, g_each=600.0), said, reply)})
+    sheet = {**GARLIC, EGG: 50.0, **{FactKey("item", f, None, w): 5.0 for f in ("egg", "scallion")
+                                     for w in ("dozen", "bunch")}}
+    report = Report()
+    _plan([_row(_line(text, amount, unit))], replies, sheet, report=report)
+    assert report.figures == Counter({"none, its reply counts something else": 1})
+    moved = _one(_line(text, amount, unit), replies, sheet)
+    assert moved["measure_food"] == food and "g_each" not in moved
+    # One that is stored is left, on a line that waits and on one the worker answered.
+    assert "g_each" not in _one(_line(text, amount, unit, g_each=45.0), replies, sheet)
+    stored = _line(text, amount, unit, measure_food=food, g_each=45.0)
+    assert not {"g_each", "measure_food"} & _one(stored, replies, sheet).keys()
+
+
+def test_a_reply_that_counts_something_else_gives_its_food_and_form_and_no_each_or_total() -> None:
+    line = _line("12 small eggs", 12, None, also_amount=600.0, also_unit="g")
+    said = _answer("eggs", form="small", also_each="each", g_each=600.0)
+    replies = _by_text({"12 small eggs": Reply(said, "dozen", 1)})
+    assert _one(line, replies, SHEET) == {"measure_food": "eggs", "measure_form": "small"}
 
 
 def test_a_line_with_no_key_keeps_a_figure_it_has() -> None:

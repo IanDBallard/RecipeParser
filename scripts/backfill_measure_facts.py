@@ -25,7 +25,7 @@ queued recipe between the read and the write wins. Numbers the script does not c
     # one figure for each key, scored against the truth file, for the owner's hand check
     python scripts/backfill_measure_facts.py sheet --snapshot <records>/snapshot.jsonl \
         --replies <records>/replies.jsonl --truth tests/fixtures/measure_truth.json --out <records>/sheet.csv \
-        [--overrides <records>/checked.csv] [--written <records>/record.jsonl]
+        --first [--overrides <records>/checked.csv]  # on a later pass: --previous <records>/sheet-1.csv
     # plan every class from the sheet
     python scripts/backfill_measure_facts.py plan --snapshot <records>/snapshot.jsonl --classes 1,2,5,6 \
         --replies <records>/replies.jsonl --sheet <records>/sheet.csv --sql <records>/sql --record <records>/full.jsonl
@@ -48,10 +48,10 @@ asked and some are unread; 1 anything else. Run again, the same command asks the
 and left unread, in smaller batches each time, so a text that can never be read holds up no other for long.
 
 ``sheet`` takes a key's figure from its different texts, one vote each: a reply's answer, or where a text has none the
-worker's on its lines. On a later pass give it ``--written``, or a line the worker answered votes with what the backfill
-wrote on it, and its key's figure may move with every pass. The owner writes ``owner_value`` and nothing else (a sort
-and the flags aside): a number, or "none", which gives the key no figure: none is written on its lines, and one
-stored is left as it is.
+worker's on its lines. On a later pass it is given the sheet before, whose keys keep their figures: a line written from
+that sheet would vote with what was written on it, and the figures would move with every pass. The owner writes
+``owner_value`` and nothing else (a sort aside): a number, or "none", which gives the key no figure: none is written on
+its lines, and one stored is left as it is.
 
 The SQL is pure ASCII, so it survives any shell or code page. A verification shortfall is rows that moved since the
 snapshot: they were left alone. Nothing here prints or logs a line's words.
@@ -106,6 +106,7 @@ from recipeparser.core.count_tokens import WORDS  # noqa: E402
 from recipeparser.core.measure_facts import (  # noqa: E402
     _LEADING,
     FactKey,
+    NoKey,
     _as_number,
     _close,
     _key_text,
@@ -115,6 +116,7 @@ from recipeparser.core.measure_facts import (  # noqa: E402
     due_dicts,
     fact_key,
     facts_of,
+    key_or_why,
     key_singular,
     line_kind,
     normalise_food,
@@ -268,7 +270,20 @@ def _read_lines(path: Path) -> List[Dict[str, Any]]:
 
 
 def load_rows(path: Path) -> List[Row]:
-    return [read_row(record) for record in _read_lines(path)]
+    """
+    A snapshot's rows.
+
+    Raises:
+        RefusedError: a line of it is not a snapshot's, as the census's are not.
+    """
+    wanted = {"id", "text", "body_rev", "derived_rev", "facts_due"}
+    try:
+        records = _read_lines(path)
+    except (ValueError, RecursionError):
+        records = [{}]
+    if not all(isinstance(record, dict) and wanted <= record.keys() for record in records):
+        raise RefusedError(f"{path} is not a snapshot: read one with this script's snapshot command")
+    return [read_row(record) for record in records]
 
 
 # ── the plan ───────────────────────────────────────────────────────────────────
@@ -300,13 +315,20 @@ class Report:
     still_due: int = 0
     needed: int = 0
     unread: int = 0
+    given_up: int = 0
     lines: "Counter[int]" = field(default_factory=Counter)
     skipped: "Counter[str]" = field(default_factory=Counter)
     figures: "Counter[str]" = field(default_factory=Counter)
 
+    def texts(self) -> List[str]:
+        return [
+            f"texts unread: {self.unread} of {self.needed} that need an answer",
+            f"texts given up: {self.given_up} of {self.needed} that need an answer",
+        ]
+
     def text(self) -> str:
         rows = [
-            f"texts unread: {self.unread} of {self.needed} that need an answer",
+            *self.texts(),
             f"recipes planned: {self.planned}",
             f"  of them for the flag alone: {self.flag_alone}",
             f"  of them queued for the worker: {self.still_due}",
@@ -373,17 +395,19 @@ def writes_size(line: Mapping[str, object], read: StructuredIngredient) -> bool:
     )
 
 
-def line_key(line: Mapping[str, object], read: StructuredIngredient, reply: Optional[Said]) -> Optional[FactKey]:
+def line_key(
+    line: Mapping[str, object], read: StructuredIngredient, reply: Optional[Said]
+) -> Union[FactKey, NoKey]:
     """
-    The key of a stored line's figure, as the food and form ``line`` holds once its answer is in it. Its text's reply
-    is read for the unit and amount even where the line already holds a food, so the key of a line this plan fills
-    is its key on the next plan too.
+    The key of a stored line's figure, or why it has none, as the food and form ``line`` holds once its answer is in
+    it. Its text's reply is read for the unit and amount even where the line already holds a food, so the key of a
+    line this plan fills is its key on the next plan too.
     """
     food, form = line.get("measure_food"), line.get("measure_form")
     if not isinstance(food, str):
-        return None
+        return "shape"
     unit, amount = (reply.unit, reply.amount) if isinstance(reply, Reply) else (None, None)
-    return fact_key(read, food, form if isinstance(form, str) else None, unit, amount)
+    return key_or_why(read, food, form if isinstance(form, str) else None, unit, amount)
 
 
 @dataclass(frozen=True)
@@ -401,11 +425,19 @@ class _Keyed:
     settled: bool
     key: Optional[FactKey]
     sized: bool
+    disagrees: bool
 
     @property
     def why_own(self) -> Optional[str]:
-        """Why a settled line has no key's figure, and no vote in one."""
+        """Why a settled line whose reply counts the same keeps its own figure: it takes no key's and has no vote."""
         return "its words write a size" if self.sized else "it has no key" if self.key is None else None
+
+    @property
+    def why_out(self) -> Optional[str]:
+        """Why a line asked about is in no key of the sheet."""
+        if not self.settled:
+            return "not answered"
+        return "its reply counts something else" if self.disagrees else self.why_own
 
 
 def _keyed(line: Mapping[str, Any], replies: Mapping[str, Said]) -> _Keyed:
@@ -418,19 +450,27 @@ def _keyed(line: Mapping[str, Any], replies: Mapping[str, Said]) -> _Keyed:
     answer = (reply.answer if isinstance(reply, Reply) else reply) if waiting else {}
     named = apply_facts(line, answer, figure=None, keep_own=False)
     settled = asked and answer is not None
-    key = line_key(named, read, reply) if settled else None
+    found = line_key(named, read, reply) if settled else None
+    key = found if isinstance(found, FactKey) else None
     sized = settled and writes_size(named, read)
-    return _Keyed(read, text, reply, waiting, answer, named, asked, settled, key, sized)
+    return _Keyed(read, text, reply, waiting, answer, named, asked, settled, key, sized, found == "disagrees")
 
 
 def _planned_line(
     line: Mapping[str, Any], replies: Mapping[str, Said], sheet: Sheet, report: Report
 ) -> Dict[str, Any]:
-    """A stored line as the full plan writes it."""
+    """
+    A stored line as the full plan writes it. Where its reply counts something else no figure is written and a stored
+    one is left; nor is the reply's each-or-total taken, which is of what it counts. Its food and form are.
+    """
     this = _keyed(line, replies)
     if not this.settled:
         report.figures["not answered"] += this.asked
         return this.named
+    if this.disagrees:
+        report.figures[f"none, {this.why_out}"] += 1
+        answer = {**this.answer, "also_each": None} if this.answer else this.answer
+        return apply_facts(line, answer, figure=None, keep_own=False)
     own = this.why_own
     figure = sheet.get(this.key) if own is None and this.key is not None else None
     report.figures[f"its own, {own}" if own else "its key has none" if figure is None else "its key's"] += 1
@@ -501,7 +541,7 @@ def _held_rows(rows: Sequence[Row], skipped: "Counter[str]") -> List[Row]:
 
 
 class TooManyUnreadError(ValueError):
-    """More was never read than a full plan may queue for the worker."""
+    """More was never read or given up than a full plan may leave, or would be queued for the worker."""
 
 
 def _needed(rows: Sequence[Row]) -> Dict[str, StructuredIngredient]:
@@ -520,14 +560,15 @@ def texts_to_ask(rows: Sequence[Row]) -> Dict[str, StructuredIngredient]:
 
 
 def _count_unread(rows: Sequence[Row], replies: Mapping[str, Said], report: Report) -> None:
-    """Of the rows to be planned, the texts that need an answer, and those unread."""
+    """Of the rows to be planned, the texts that need an answer, those unread and those given up."""
     texts = _needed(rows).keys()
     report.needed, report.unread = len(texts), len(texts - replies.keys())
+    report.given_up = sum(not isinstance(replies[text], Reply) for text in texts & replies.keys())
 
 
 def plan(
     rows: Sequence[Row], replies: Mapping[str, Said], sheet: Sheet, classes: Sequence[int],
-    report: Optional[Report] = None, *, allow_unread: int = 0, allow_queued: int = 0,
+    report: Optional[Report] = None, *, allow_unread: int = 0, allow_given_up: int = 0, allow_queued: int = 0,
 ) -> List[Change]:
     """
     Each recipe's write, of class 1 alone or of all four. ``replies`` are by ``text_key``, ``sheet`` by key.
@@ -535,9 +576,10 @@ def plan(
     worker, by its flag alone where nothing else of it moves.
 
     Raises:
-        TooManyUnreadError: more than one in a hundred of the texts that need an answer were never read, and more
-            than ``allow_unread`` of them; or more than two in a hundred of the recipes planned would be queued, and
-            more than ``allow_queued`` of them, as one common text could. The worker asks each, and that is paid for.
+        TooManyUnreadError: more than one in a hundred of the texts that need an answer were never read or were given
+            up, and more than ``allow_unread`` were never read or more than ``allow_given_up`` given up; or more than
+            two in a hundred of the recipes planned would be queued, and more than ``allow_queued`` of them, as one
+            common text could. The worker asks each, and that is paid for.
     """
     if tuple(classes) not in ((ALSO,), CLASSES):
         raise ValueError(f"a plan's classes are {(ALSO,)} or {CLASSES}")
@@ -563,16 +605,18 @@ def plan(
         for line, new in zip(row.lines, planned, strict=True):
             report.lines.update(_classes_moved(line, new))
     # Only a full plan counts either of them.
-    over = []
-    if report.unread * 100 > report.needed and report.unread > allow_unread:
+    over, texts_over = [], (report.unread + report.given_up) * 100 > report.needed
+    if texts_over and report.unread > allow_unread:
         over.append(f"--allow-unread {report.unread}")
+    if texts_over and report.given_up > allow_given_up:
+        over.append(f"--allow-given-up {report.given_up}")
     if report.still_due * 100 > 2 * report.planned and report.still_due > allow_queued:
         over.append(f"--allow-queued {report.still_due}")
     if over:
         raise TooManyUnreadError(
-            f"{report.unread} of {report.needed} texts that need an answer were never read (the limit is 1%), and "
-            f"{report.still_due} of {report.planned} recipes would be queued for the worker (2%): ask the texts, or "
-            f"pass {' '.join(over)}"
+            f"{report.unread} of {report.needed} texts that need an answer were never read and {report.given_up} were "
+            f"given up (the limit is 1% together), and {report.still_due} of {report.planned} recipes would be queued "
+            f"for the worker (2%): ask the texts, or pass {' '.join(over)}"
         )
     return changes
 
@@ -759,9 +803,9 @@ DAY = datetime.timedelta(hours=24)
 class Replies:
     """
     A replies file as read: its stamp, what was said of each text by ``text_key``, and the calls and tokens spent.
-    After the stamp a line is of a batch's texts about to be tried, of a call (both written before it is made, so one
-    that gives nothing is known too), of a call's tokens, or of a text's reply. ``tried`` is how many times each text
-    was, whether or not it was read.
+    After the stamp a line is of a call (written before it is made, so one that gives nothing is known too), of a
+    call's tokens, of a batch's texts that were tried, or of a text's reply. ``tried`` is how many times each text was,
+    whether or not it was read; a batch that the quota or a cancel stopped was not.
     """
 
     stamp: Mapping[str, Any]
@@ -1175,21 +1219,26 @@ def ask(
         why = client.why_no_room(CALLS_A_BATCH) or brakes.why()
         if why is not None:
             return end(why, STOPPED)
-        journal.append([{"tried": [key for key, _ in batch]}])
+        made, stopped = client.made, False
         lines = [StoredLine(n, x.fallback_string, x.unit, x.amount) for n, (_, x) in enumerate(batch)]
         found: Mapping[int, Union[_Kept, Mapping[str, object]]] = {}
         try:
             found = ask_lines(lines, client, limiter=limiter, read=kept)
         except (DailyQuotaExhaustedError, JobCancelledError) as exc:
+            stopped = True
             report.why = f"the quota or a cancel: {type(exc).__name__}"
             return QUOTA
         except CallsSpentError:
             return end("a batch's retries spent the calls allowed, so nothing of it is kept", STOPPED)
         except _FAILS as exc:
             if isinstance(exc, genai_errors.APIError) and exc.code == 429:
+                stopped = True
                 report.why = "the rate limit held through every retry"
                 return QUOTA
             report.failed[type(exc).__name__] += 1
+        finally:
+            if client.made > made and not stopped:
+                journal.append([{"tried": [key for key, _ in batch]}])
         records = [_text_record(key, found[n], replies.calls) for n, (key, _) in enumerate(batch) if n in found]
         report.asked += len(batch)
         answered = [record for record in records if record["outcome"] == "answered"]
@@ -1325,9 +1374,9 @@ def _checked_figure(read: StructuredIngredient, raw: Mapping[str, object], key: 
     return facts.g_per_ml if key.kind == "density" else facts.g_each
 
 
-def _reply_key(this: _Keyed) -> Optional[FactKey]:
+def _reply_key(this: _Keyed) -> Union[FactKey, NoKey, None]:
     """The key of the line's text's reply: the line's own where it is waiting, or the one it would have if it were, so
-    a line the backfill has written since votes as it did before."""
+    that a worker's food, unlike the reply's, is not given the reply's figure."""
     if not isinstance(this.reply, Reply):
         return None
     if this.waiting:
@@ -1336,24 +1385,7 @@ def _reply_key(this: _Keyed) -> Optional[FactKey]:
     return line_key({"measure_food": facts.food, "measure_form": facts.form}, this.read, this.reply)
 
 
-#: Lines as they were before the backfill wrote them, by recipe and ``text_key``.
-Images = Mapping[Tuple[str, str], Sequence[Mapping[str, Any]]]
-
-
-def first_images(records: Iterable[Sequence[Change]]) -> Images:
-    """The lines of the records' before-images; of two records with one recipe's text, the first's."""
-    found: Dict[Tuple[str, str], Sequence[Mapping[str, Any]]] = {}
-    for record in records:
-        for change in record:
-            mine: Dict[Tuple[str, str], List[Mapping[str, Any]]] = defaultdict(list)
-            for line in parse(change.before):
-                mine[(change.id, text_key(line["fallback_string"]))].append(line)
-            for key, lines in mine.items():
-                found.setdefault(key, lines)
-    return found
-
-
-def _take_votes(this: _Keyed, key: FactKey, stored: Sequence[Mapping[str, Any]], tally: _Tally) -> None:
+def _take_votes(this: _Keyed, key: FactKey, line: Mapping[str, Any], tally: _Tally) -> None:
     """A line's vote: its reply's answer, or its worker's where the reply is of another key or there is none. A reply
     of this key that gives no figure leaves the line none: what it stores is what was written from others' votes."""
     volume = line_kind(this.read.unit) == "volume"
@@ -1361,9 +1393,8 @@ def _take_votes(this: _Keyed, key: FactKey, stored: Sequence[Mapping[str, Any]],
         tally.vote(this.text, volume, _checked_figure(this.read, this.reply.answer, key))
         return
     name = "g_per_ml" if key.kind == "density" else "g_each"
-    for line in stored:
-        if line.get("measure_food") not in (None, ""):
-            tally.vote(this.text, volume, _checked_figure(this.read, {name: _as_number(line.get(name))}, key))
+    # A line that waits has a reply of its key, so this one has its food.
+    tally.vote(this.text, volume, _checked_figure(this.read, {name: _as_number(line.get(name))}, key))
 
 
 @dataclass
@@ -1512,6 +1543,8 @@ class BuiltSheet:
     scores: List[SheetScore]
     skipped: "Counter[str]"
     out: "Counter[str]"
+    asked: Report = field(default_factory=Report)
+    kept: int = 0
 
     def text(self) -> str:
         with_figure = [row for row in self.rows if row.figure is not None]
@@ -1520,7 +1553,10 @@ class BuiltSheet:
         flags = Counter(flag.split(":")[0] for row in self.rows for flag in row.flags)
         kinds = Counter(row.key.kind for row in self.rows)
         lines = [
+            *self.asked.texts(),
             f"keys: {len(self.rows)} ({kinds['density']} densities, {kinds['item']} items)",
+            f"  of them of the previous sheet: {self.kept}",
+            f"  of them of no line now: {sum(not row.lines for row in self.rows)}",
             f"  of them with a figure: {len(with_figure)}",
             f"  of them seeded: {len(seeded)}",
             f"  of them with an owner's value: {sum(bool(row.owner_value) for row in self.rows)}",
@@ -1538,19 +1574,25 @@ class BuiltSheet:
 
 
 def build_sheet(
-    rows: Sequence[Row], replies: Mapping[str, Said], truth: Mapping[str, Any], written: Optional[Images] = None
+    rows: Sequence[Row], replies: Mapping[str, Said], truth: Mapping[str, Any], previous: Sequence[SheetRow] = ()
 ) -> BuiltSheet:
     """
     One row for each key that the lines a full plan of ``rows`` would write hold, the commonest first. A line votes,
     and is counted, under the key its plan gives it (``_keyed``).
+
+    A key of ``previous``, the sheet a pass before was planned from, is as it is there but for its count of lines,
+    which is none where no line holds it now. What is stored by then may be that sheet's own figures, so its keys are
+    not worked out again, and only the other keys are, and are scored.
     """
     tallies: Dict[FactKey, _Tally] = defaultdict(_Tally)
     out: "Counter[str]" = Counter()
     skipped: "Counter[str]" = Counter()
-    for row in _held_rows(rows, skipped):
+    held, asked = _held_rows(rows, skipped), Report()
+    _count_unread(held, replies, asked)
+    for row in held:
         for line in row.lines:
             this = _keyed(line, replies)
-            why = this.why_own if this.settled else "not answered"
+            why = this.why_out
             if why is not None:
                 out.update([why] * this.asked)
                 continue
@@ -1560,24 +1602,29 @@ def build_sheet(
             tally.names.add(_key_text(this.named["measure_food"]))
             if this.read.state is not None:
                 tally.states.add(this.read.state)
-            _take_votes(this, key, (written or {}).get((row.id, this.text), [line]), tally)
+            _take_votes(this, key, line, tally)
     seeded = seeds(truth)
-    made = {key: _row_of(key, tally, seeded.get(key)) for key, tally in tallies.items()}
-    _flag_neighbours(made, _unmerged(tallies))
+    kept = [replace(row, lines=tallies[row.key].lines if row.key in tallies else 0) for row in previous]
+    before = {row.key for row in kept}
+    made = {key: _row_of(key, tally, seeded.get(key)) for key, tally in tallies.items() if key not in before}
+    _flag_neighbours([row for row, _ in made.values()], kept, _unmerged(tallies))
     scores = score_sheet(truth, {key: (row.median, votes) for key, (row, votes) in made.items()})
-    found = sorted((row for row, _ in made.values()), key=lambda row: (-row.lines, *_key_cells(row.key)))
-    return BuiltSheet(found, scores, skipped, out)
+    found = [*kept, *(row for row, _ in made.values())]
+    found.sort(key=lambda row: (-row.lines, *_key_cells(row.key)))
+    return BuiltSheet(found, scores, skipped, out, asked, len(kept))
 
 
 def _flag_neighbours(
-    made: Mapping[FactKey, Tuple[SheetRow, List[float]]], unmerged: Mapping[FactKey, Set[str]]
+    made: Sequence[SheetRow], kept: Sequence[SheetRow], unmerged: Mapping[FactKey, Set[str]]
 ) -> None:
-    """The flags that name another key: a plural not folded, and a food whose last word is a seeded key's."""
+    """The flags of ``made`` that name another key: a plural not folded, and a food whose last word is a seeded
+    key's."""
     last: Dict[str, Set[str]] = defaultdict(set)
-    for key, (row, _) in made.items():
+    for row in (*made, *kept):
         if row.source == "fdc":
-            last[key.food.split(" ")[-1]].add(key.food)
-    for key, (row, _) in made.items():
+            last[row.key.food.split(" ")[-1]].add(row.key.food)
+    for row in made:
+        key = row.key
         if unmerged.get(key):
             row.flags.append(f"plural: {', '.join(sorted(unmerged[key]))}")
         seeded = last.get(key.food.split(" ")[-1])
@@ -1590,14 +1637,18 @@ def _flag_neighbours(
 #: The sheet's columns. ``median`` is the answers' figure, and ``fdc`` the figure in its place where source is fdc.
 SHEET_COLUMNS = (
     "kind", "food", "form", "count_word", "lines", "texts", "volume_texts", "weight_texts", "median", "low", "high",
-    "source", "owner_value", "flag", "fdc",
+    "source", "owner_value", "flag", "fdc", "check",
 )
-#: The columns the owner may change.
-_OWNERS = ("owner_value", "flag")
+#: The column the owner may change, and the one that says whether another was.
+_OWNERS, _CHECK = "owner_value", "check"
 _SOURCES = ("volume", "all", "fdc", "none")
 _TITLE = "# measure facts sheet"
-_STAMPS = ("snapshot", "replies", "truth", "rows")
-_STAMP = re.compile(rf"{_TITLE}" + "".join(rf" {name}=(?P<{name}>[0-9a-f]{{64}})" for name in _STAMPS))
+_STAMPS = ("snapshot", "replies", "truth", "rules", "model", "rows")
+#: What a sheet and the one before it must both be of.
+_SAME = ("truth", "rules", "model")
+_STAMP = re.compile(rf"{_TITLE}" + "".join(
+    rf" {name}=(?P<{name}>{'[A-Za-z0-9._-]+' if name == 'model' else '[0-9a-f]{64}'})" for name in _STAMPS
+))
 _NUMBER = re.compile(r"\d{1,12}(?:\.\d{1,12})?", re.ASCII)
 _COUNT = re.compile(r"\d{1,9}", re.ASCII)
 #: What opens a cell that a spreadsheet may read as a formula, or that is the mark put before one.
@@ -1627,22 +1678,29 @@ def _key_cells(key: FactKey) -> Tuple[str, str, str, str]:
 
 
 def _cells(row: SheetRow) -> List[str]:
-    """A row's cells in the order of the columns, each as text."""
+    """A row's cells in the order of the columns, each as text: the last of them is ``_row_check``'s of the others."""
 
     def figure(number: Optional[float]) -> str:
         return "" if number is None else _plain(number)
 
     counts = [str(n) for n in (row.lines, row.texts, row.volume_texts, row.weight_texts)]
-    return [
+    cells = [
         *_key_cells(row.key), *counts, figure(row.median), figure(row.low), figure(row.high), row.source,
         row.owner_value, "; ".join(row.flags), figure(row.fdc),
     ]
+    return [*cells, _row_check(cells)]
+
+
+def _row_check(cells: Sequence[str]) -> str:
+    """A short hash of what the owner may not change in a row, so that it is named; a letter first, or a spreadsheet
+    may take it for a number."""
+    mine = [cell for name, cell in zip(SHEET_COLUMNS[:-1], cells, strict=True) if name != _OWNERS]
+    return "r" + hashlib.sha256(json.dumps(mine).encode("ascii")).hexdigest()[:12]
 
 
 def _rows_hash(made: Mapping[str, str], rows: Sequence[SheetRow]) -> str:
-    """A hash of a sheet but for its order and what the owner may change, so a row lost or moved by hand is noticed."""
-    mine = [n for n, name in enumerate(SHEET_COLUMNS) if name not in _OWNERS]
-    held = sorted([cells[n] for n in mine] for cells in map(_cells, rows))
+    """A hash of a sheet but for its order and what the owner may change, so a row lost is noticed."""
+    held = sorted([*_key_cells(row.key), _cells(row)[-1]] for row in rows)
     return hashlib.sha256(json.dumps([[made[name] for name in _STAMPS[:-1]], held]).encode("ascii")).hexdigest()
 
 
@@ -1705,6 +1763,8 @@ def _row_from(cells: Sequence[str]) -> SheetRow:
             _cell_figure(owner_value, key)
         except ValueError as exc:
             raise ValueError(f"owner_value is {exc}, and not none") from None
+    if _cells(row)[-1] != held[_CHECK]:
+        raise ValueError("a cell other than owner_value was changed")
     return row
 
 
@@ -1739,7 +1799,7 @@ def read_sheet(path: Path) -> Tuple[Dict[str, str], List[SheetRow]]:
         seen.add(row.key)
         rows.append(row)
     if _rows_hash(made, rows) != made["rows"]:
-        raise RefusedError(f"{path}: a row was added, lost or changed elsewhere than in owner_value and flag")
+        raise RefusedError(f"{path}: a row was added or lost, or its first line was changed")
     return made, rows
 
 
@@ -1936,12 +1996,24 @@ def _made_with(args: argparse.Namespace, truth: str) -> Tuple[Replies, Dict[str,
         raise RefusedError(str(exc)) from exc
     if replies.cut:
         print(f"1 cut line, of {replies.cut} bytes, at the end of the replies file is not read")
-    return replies, {"snapshot": _sha(args.snapshot), "replies": _sha(args.replies), "truth": truth}
+    same = {name: str(replies.stamp[name]) for name in _SAME}
+    return replies, {"snapshot": _sha(args.snapshot), "replies": _sha(args.replies), **same}
 
 
 def _with_overrides(rows: List[SheetRow], path: Optional[Path]) -> None:
     if path is not None:
         take_overrides(rows, read_sheet(path)[1])
+
+
+def _previous(path: Optional[Path], made: Mapping[str, str]) -> List[SheetRow]:
+    """The rows of the sheet before this one, which must be of the same model, rules and truth file."""
+    if path is None:
+        return []
+    held, rows = read_sheet(path)
+    for name in _SAME:
+        if held[name] != made[name]:
+            raise RefusedError(f"{path} was built with another {name}")
+    return rows
 
 
 def _sheet_command(args: argparse.Namespace) -> int:
@@ -1950,7 +2022,7 @@ def _sheet_command(args: argparse.Namespace) -> int:
         replies, made = _made_with(args, measure_benchmark.truth_hash(args.truth))
         rows = load_rows(args.snapshot)
     truth = json.loads(args.truth.read_text(encoding="utf-8"))
-    built = build_sheet(rows, replies.said, truth, first_images(map(read_record, args.written)))
+    built = build_sheet(rows, replies.said, truth, _previous(args.previous, made))
     _with_overrides(built.rows, args.overrides)
     print(built.text())
     check_scores(built.scores)
@@ -1973,9 +2045,11 @@ def _planned_sheet(args: argparse.Namespace) -> Tuple[Mapping[str, Said], Sheet]
 def _plan_command(args: argparse.Namespace) -> int:
     replies, sheet = ({}, {}) if args.classes == (ALSO,) else _planned_sheet(args)
     report = Report()
-    allowed = {"allow_unread": args.allow_unread or 0, "allow_queued": args.allow_queued or 0}
     try:
-        changes = plan(load_rows(args.snapshot), replies, sheet, args.classes, report, **allowed)
+        changes = plan(
+            load_rows(args.snapshot), replies, sheet, args.classes, report, allow_unread=args.allow_unread or 0,
+            allow_given_up=args.allow_given_up or 0, allow_queued=args.allow_queued or 0,
+        )
     except TooManyUnreadError as exc:
         raise RefusedError(str(exc)) from exc
     write_record(changes, args.record)  # before any SQL that could be run: it is the only way back
@@ -1992,7 +2066,7 @@ def _why_not_planned(args: argparse.Namespace) -> Optional[str]:
     if args.classes != (ALSO,):
         wanted = args.replies is None or args.sheet is None
         return "--classes 1,2,5,6 needs --replies and --sheet" if wanted else None
-    options = ("replies", "sheet", "overrides", "allow_unread", "allow_queued")
+    options = ("replies", "sheet", "overrides", "allow_unread", "allow_given_up", "allow_queued")
     extra = ["--" + name.replace("_", "-") for name in options if getattr(args, name) is not None]
     return f"--classes 1 reads no reply and no sheet: leave out {', '.join(extra)}" if extra else None
 
@@ -2014,22 +2088,29 @@ def main(argv: Optional[List[str]] = None) -> int:
         help="The sheet, built from this snapshot and these replies. Its owner_value wins over its figure; \"none\" "
         "there gives the key no figure: none is written on its lines, and one stored is left as it is.",
     )
-    make.add_argument("--allow-unread", type=_not_below_nothing, help="How many texts may be unread past 1%%.")
+    make.add_argument(
+        "--allow-unread", type=_not_below_nothing,
+        help="How many texts may be unread, where those and the ones given up are over 1%%.",
+    )
+    make.add_argument("--allow-given-up", type=_not_below_nothing, help="How many may have been given up, there.")
     make.add_argument("--allow-queued", type=_not_below_nothing, help="How many recipes may be queued past 2%%.")
     figure = subs.add_parser("sheet", help="One figure for each key, scored, for the hand check.", allow_abbrev=False)
     figure.add_argument("--snapshot", type=Path, required=True)
     figure.add_argument("--replies", type=Path, required=True, help="Of this model, prompt and truth file.")
     figure.add_argument("--truth", type=Path, required=True, help="The benchmark's truth file.")
     figure.add_argument("--out", type=Path, required=True, help="A new CSV, outside any repository.")
-    figure.add_argument(
-        "--written", type=Path, action="append", default=[],
-        help="The record of an earlier pass whose SQL was run; once for each, the oldest first. A line it wrote votes "
-        "as it was before.",
+    which = figure.add_mutually_exclusive_group(required=True)
+    which.add_argument("--first", action="store_true", help="Work out every key: no sheet has been written from.")
+    which.add_argument(
+        "--previous", type=Path,
+        help="The sheet the pass before was planned from. A key in it keeps its figure, source and owner_value, "
+        "and only the others are worked out.",
     )
     for sub in (make, figure):
         sub.add_argument(
             "--overrides", type=Path,
-            help="A sheet the owner has filled in: its owner_value of each key, a number or \"none\", is taken.",
+            help="A sheet the owner has filled in: its owner_value of each key, a number or \"none\", is taken. For "
+            "\"sheet\", with --first alone.",
         )
     put = subs.add_parser("ask", help="Ask the texts with no reply yet (paid, only with --live).", allow_abbrev=False)
     put.add_argument("--snapshot", type=Path, required=True)
@@ -2058,6 +2139,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         ap.error(why)
     if args.what in ("sheet", "plan"):
         why_not = _why_not_planned(args) if args.what == "plan" else None
+        if args.what == "sheet" and args.previous is not None and args.overrides is not None:
+            why_not = "--overrides is for --first: the previous sheet holds its own owner_value of each key"
         if why_not is None and args.replies is not None:
             why_not = _in_a_repository(args.replies)  # they are locked by a file beside them
         if why_not is not None:
