@@ -386,9 +386,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         if args.record_in is None or not args.sql:
             ap.error("restore needs a record and --sql")
         changes = invert(read_record(args.record_in))
+        if args.sql and any("structured_ingredients" in c.new for c in changes):
+            raise SystemExit("refused: this writes whole structured_ingredients arrays guarded on revs only, which after 9.53.0 erases the AI facts and leaves facts_due false.")
     else:
         if args.commit and not args.record:
             ap.error("--commit needs --record: the record is the only way back")
+        if args.what == "sizes" and (args.sql or args.record):
+            raise SystemExit("refused: this writes whole structured_ingredients arrays guarded on revs only, which after 9.53.0 erases the AI facts and leaves facts_due false.")
         columns, planner = CLASSES[args.what]
         rows = _read(_client(args.env_file), columns)
         if args.what == "totals":

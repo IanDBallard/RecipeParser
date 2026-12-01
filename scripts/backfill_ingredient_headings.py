@@ -247,6 +247,8 @@ def main() -> int:
     mode.add_argument("--verify", action="store_true", help="List rows with an entry lacking kind.")
     ap.add_argument("--live", action="store_true", help="With --apply: actually write. Omit for a dry run.")
     args = ap.parse_args()
+    if args.apply and args.live:
+        raise SystemExit("refused: this writes whole structured_ingredients arrays guarded on revs only, which after 9.53.0 erases the AI facts and leaves facts_due false.")
 
     from supabase import create_client
     sb = create_client(*_creds())

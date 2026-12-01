@@ -208,3 +208,11 @@ def test_an_unclaimed_line_is_not_inserted_when_a_mark_already_covers_the_headin
                [_ing("ing_10", "For the marinade", line_index=None), _ing("ing_11", "1/4 tsp salt", amount=0.25, line_index=1)])
     plan = plan_row(row)
     assert [(p.key, p.change) for p in plan.proposals] == [("ing_10", "mark")]
+
+
+def test_live_apply_is_refused_before_anything_is_read(tmp_path, monkeypatch):
+    import pytest
+    from scripts import backfill_ingredient_headings as mod
+    monkeypatch.setattr("sys.argv", ["x", "--apply", str(tmp_path / "r.md"), "--live"])
+    with pytest.raises(SystemExit, match="refused"):
+        mod.main()
