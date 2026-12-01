@@ -90,6 +90,7 @@ def test_what_is_not_a_use_is_not_reported(src: str) -> None:
 
 
 def test_a_bare_string_that_is_no_docstring_is_a_use() -> None:
+    assert found("'g_each'\n'g_each'\n") == [(2, "g_each")]
     assert found("x = 1\n'g_each'\n") == [(2, "g_each")]
 
 

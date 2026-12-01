@@ -106,6 +106,12 @@ def test_words_the_ai_answered_for_are_still_the_writers() -> None:
     assert (got["also_amount"], got["also_unit"], got["also_each"]) == (5, "pound", "each")
 
 
+@pytest.mark.parametrize(("by_the_ai", "also"), [(False, (200, "g", None)), (True, (None, None, None))])
+def test_the_ais_pair_is_not_the_writers_even_where_the_line_writes_its_figure(by_the_ai: bool, also: tuple) -> None:
+    read = from_old_pair(_old("1 cup/200 g flour", 1, "cup", (200, "g", by_the_ai)))
+    assert (read["also_amount"], read["also_unit"], read["also_each"]) == also
+
+
 def test_a_line_that_holds_the_new_keys_is_read_as_it_is() -> None:
     changeover = _new("2 (5-pound) chickens", 2, None, (5, "pound", False), g_each=2268.0, measure_food="chickens")
     assert from_old_pair(changeover) == changeover

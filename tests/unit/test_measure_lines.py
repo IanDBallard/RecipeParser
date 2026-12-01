@@ -559,6 +559,19 @@ def test_a_fact_the_serialiser_would_refuse_is_dropped_and_never_stored(monkeypa
     assert fill_dicts([bare], {0: ANSWERED}) == [{**bare, "measure_food": "flour"}]
 
 
+def test_a_second_measure_in_an_answer_is_never_stored() -> None:
+    answer = {**ANSWERED, "also_amount": 125, "also_unit": "g"}
+    stored = _stored("1 cup flour", 1, "cup")
+    assert fill_dicts([stored], {0: answer}) == [{**stored, "measure_food": "flour", "g_per_ml": 0.53}]
+
+
+@pytest.mark.parametrize(("by_the_ai", "also"), [(False, (200, "g")), (True, (None, None))])
+def test_a_pair_the_ai_worked_out_is_not_the_writers_whatever_the_line_holds(by_the_ai: bool, also: Any) -> None:
+    line = _line("1 cup/200 g flour", 1, "cup", converted_amount=200, converted_unit="g", is_ai_converted=by_the_ai)
+    measure_facts.work_out(line)
+    assert (line.also_amount, line.also_unit) == also
+
+
 def test_a_stored_fact_is_kept_as_read_whatever_it_is() -> None:
     stored = _stored("1 cup flour", 1, "cup", g_each=12)
     assert fill_dicts([stored], {0: ANSWERED}) == [{**stored, "measure_food": "flour", "g_per_ml": 0.53}]
