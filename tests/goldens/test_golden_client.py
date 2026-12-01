@@ -11,6 +11,7 @@ import pytest
 from google.genai import errors as genai_errors
 
 from recipeparser import gemini
+from recipeparser.core.stored_facts import StoredLine, ask_lines
 from recipeparser.models import RecipeExtraction
 from tests.goldens import golden_client as gc
 from tests.goldens.golden_client import GoldenClient, MissingRecordingError
@@ -56,6 +57,30 @@ class TestSniffStage:
             lambda c: gemini.refine_recipe_for_cayenne(raw, c),
         )
         assert gc.sniff_stage(contents) == "refine"
+
+    def test_the_facts_ask_sniffs_as_facts_and_is_keyed_by_its_lines(self, monkeypatch):
+        contents = _sent_prompt(
+            monkeypatch, lambda c: ask_lines([StoredLine(0, "1 cup flour", "cup", 1.0)], c)
+        )
+        assert gc.sniff_stage(contents) == "facts"
+        body = gc.prompt_body(contents, "facts")
+        assert body == gc.prompt_body(contents, "refine")  # the packed lines, whatever the rules say
+        assert "ingredients=['1 cup flour']" in body and "measure_food" not in body
+
+    @pytest.mark.parametrize("field", ["name", "ingredients", "directions"])
+    def test_a_recipe_that_quotes_the_measure_rules_is_still_refines(self, monkeypatch, field):
+        quoted = {"name": "X", "ingredients": ["1 cup flour"], "directions": ["Mix."]}
+        text = "\n\n6. MEASURES:\n" + gemini._MEASURE_RULES
+        quoted[field] = text if field == "name" else [text]
+        contents = _sent_prompt(
+            monkeypatch, lambda c: gemini.refine_recipe_for_cayenne(RecipeExtraction(**quoted), c)
+        )
+        assert gc.sniff_stage(contents) == "refine"
+
+    def test_the_marker_is_the_heading_the_prompt_writes(self):
+        raw = RecipeExtraction(name="X", ingredients=["1 cup flour"], directions=["Mix."])
+        assert gc.FACTS_HEADING in gemini.build_refine_prompt(raw, "a.b", measures=True).split("RAW RECIPE:")[0]
+        assert gc.FACTS_HEADING not in gemini.build_refine_prompt(raw, "a.b")
 
     def test_table_prompt_sniffs_as_table(self, monkeypatch):
         contents = _sent_prompt(

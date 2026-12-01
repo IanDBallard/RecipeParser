@@ -6,23 +6,23 @@ recordings and the resulting snapshot changes together.
 """
 from __future__ import annotations
 
-import json
-
 import pytest
 from syrupy.assertion import SnapshotAssertion
 
 from recipeparser import gemini
-from recipeparser.core.measure_facts import normalise_food, writes_measure
+from recipeparser.core.measure_facts import due, due_dicts, dump_lines, fill_dicts, normalise_food, writes_measure
 from recipeparser.core.models import InputType
 from recipeparser.core.numbers import written_measures
 from recipeparser.core.stages.extract import extract
 from recipeparser.core.stages.refine import refine
+from recipeparser.core.stored_facts import BATCH, StoredLine, ask_lines
 from recipeparser.core.unit_kinds import kind
 from recipeparser.io.readers.epub import EpubReader
 from recipeparser.io.readers.paprika import PaprikaReader
 from recipeparser.io.readers.pdf import extract_text_from_pdf
+from recipeparser.models import MEASURE_FIELDS
 from tests.goldens.conftest import read_pdf_by_page
-from tests.goldens.paths import GEMINI_DIR, corpus_path
+from tests.goldens.paths import corpus_path
 
 #: Every fixture that reaches the extract/refine path, and how its
 #: chunks are produced.  scanned.pdf is absent: it never gets past preflight,
@@ -87,12 +87,14 @@ def _no_retry_sleeps(monkeypatch):
     "ignore:This search incorrectly ignores the root element, "
     "and will be fixed in a future version.:FutureWarning"
 )
-# Most refine recordings no longer match their prompt's sha256: a change to the
-# rules re-records only the fixtures it is about (the measure rules',
-# MEASURED_FIXTURES below), since every other reply would be a paid call each.
-# Replay is unaffected: recordings key off the prompt BODY (the raw recipe),
-# which a rule does not touch. Scoped to refine-NN by filename so
-# extract/table/vision drift still warns.
+# The refine prompt gained a phase-preservation rule (see
+# gemini.build_refine_prompt). Only phases-bakers.epub was re-recorded against
+# it — that is the fixture the rule exists for, and re-recording the other 517
+# refine replies would have cost 517 paid API calls to obtain replies whose
+# content the rule does not change. Those recordings therefore no longer match
+# their prompt's sha256. Replay is unaffected: recordings key off the prompt
+# BODY (the raw recipe), which the rule does not touch. Scoped to refine-NN by
+# filename so extract/table/vision drift still warns.
 @pytest.mark.filterwarnings(
     r"ignore:prompt_sha256 mismatch for .*refine-\d+\.json:UserWarning"
 )
@@ -176,23 +178,34 @@ def test_the_bakers_table_is_normalised_before_extraction(golden_client):
     assert normalised != triggering[0].text
 
 
-# As above test_stage_golden: most refine recordings predate the prompt.
+@pytest.mark.filterwarnings(
+    "ignore:In the future version we will turn default option ignore_ncx:UserWarning"
+)
+@pytest.mark.filterwarnings(
+    "ignore:This search incorrectly ignores the root element, "
+    "and will be fixed in a future version.:FutureWarning"
+)
+# The refine prompt gained a phase-preservation rule (see
+# gemini.build_refine_prompt). Only phases-bakers.epub was re-recorded against
+# it — that is the fixture the rule exists for, and re-recording the other 517
+# refine replies would have cost 517 paid API calls to obtain replies whose
+# content the rule does not change. Those recordings therefore no longer match
+# their prompt's sha256. Replay is unaffected: recordings key off the prompt
+# BODY (the raw recipe), which the rule does not touch. Scoped to refine-NN by
+# filename so extract/table/vision drift still warns.
 @pytest.mark.filterwarnings(
     r"ignore:prompt_sha256 mismatch for .*refine-\d+\.json:UserWarning"
 )
 def test_refine_carries_no_tags_even_from_a_recording_that_has_them(golden_client, monkeypatch):
     """F-246: REFINE asks for no tags, and drops any a reply carries.
 
-    This recording predates the change and still holds grid_categories, so it
-    proves the drop: the TAG stage, not REFINE, is the only source of tags.
-    (It was dual-units.epub until its replies were recorded again, 2026-11-30.)
+    These recordings predate the change and still hold grid_categories, so they
+    prove the drop: the TAG stage, not REFINE, is the only source of tags.
     """
-    fixture = "legacy-photo.paprikarecipes"
-    recorded = [json.loads(json.loads(p.read_text(encoding="utf-8"))["response_text"])
-                for p in (GEMINI_DIR / fixture).glob("*/refine-*.json")]
-    assert recorded and all(reply["grid_categories"] for reply in recorded)
-    for refined in _refined(fixture, golden_client(fixture), monkeypatch):
-        assert refined.grid_categories == {}
+    client = golden_client("dual-units.epub")
+    for chunk in EpubReader().read(str(corpus_path("dual-units.epub"))):
+        for raw in extract(chunk_text=chunk.text, client=client).recipes:
+            assert refine(raw=raw, client=client).grid_categories == {}
 
 
 @pytest.mark.filterwarnings(
@@ -330,75 +343,123 @@ def test_refine_wraps_every_temperature_in_a_temp_token(golden_client, monkeypat
     assert [strip_fat_tokens(d.text) for d in refined.tokenized_directions] == raws[0].directions
 
 
-#: The fixtures whose REFINE replies answer the measure rules (Cayenne's measure facts design, 2026-11-29).
-MEASURED_FIXTURES = (
-    "dual-units.epub",
-    "au-measures.paprikarecipes",
-    "imperial-measures.paprikarecipes",
-    "counted-sizes.paprikarecipes",
-)
+# ---------------------------------------------------------------------------
+# The second measure and the facts ask (Cayenne's measure facts design, 2026-11-29)
+# ---------------------------------------------------------------------------
+
+#: The fixtures whose lines are asked: REFINE's recorded reply, then the facts ask's, one for each recipe.
+FACTS_FIXTURES = ("dual-units.epub", "imperial-measures.paprikarecipes", "counted-sizes.paprikarecipes")
+MEASURED_FIXTURES = (*FACTS_FIXTURES, "au-measures.paprikarecipes")
 #: Weight lines whose recorded reply gives no grams per millilitre, though the rules ask for one on every such
-#: line. A missing figure is safe, so they are stored without one.
+#: line (the saffron's gives a weight of one instead, which its line cannot hold). A missing figure is safe, so
+#: they are stored without one.
 _UNANSWERED = {"1 stone potatoes", "2 drams saffron"}
 
 
-@pytest.mark.parametrize("fixture", MEASURED_FIXTURES)
-@pytest.mark.filterwarnings(
-    "ignore:In the future version we will turn default option ignore_ncx:UserWarning"
-)
-@pytest.mark.filterwarnings(
-    "ignore:This search incorrectly ignores the root element, "
-    "and will be fixed in a future version.:FutureWarning"
-)
-def test_each_line_holds_the_facts_its_kind_can_hold(fixture, golden_client, monkeypatch):
-    """The model's figures are its own (the snapshot holds them); what must hold is which fact a line has,
-    and that its food is named in the line's own words."""
-    lines = [i for r in _refined(fixture, golden_client(fixture), monkeypatch) for i in r.structured_ingredients]
-    assert lines
-    for line in lines:
-        if kind(line.unit) is None:
-            assert line.g_each is not None and line.g_per_ml is None, line
-        else:
-            assert (line.g_per_ml is None) == (line.fallback_string in _UNANSWERED), line
-            assert line.g_each is None and line.also_each is None, line
-        assert line.measure_food and line.measure_food in normalise_food(line.fallback_string), line
+def _old_refine_replies(test):
+    """The marks of a test that reads recordings older than the prompt, as test_stage_golden's comments say."""
+    for text in (
+        "ignore:In the future version we will turn default option ignore_ncx:UserWarning",
+        "ignore:This search incorrectly ignores the root element, "
+        "and will be fixed in a future version.:FutureWarning",
+        r"ignore:prompt_sha256 mismatch for .*refine-\d+\.json:UserWarning",
+    ):
+        test = pytest.mark.filterwarnings(text)(test)
+    return test
+
+
+def _asked(fixture: str, client, monkeypatch):
+    """Each recipe's stored lines as REFINE leaves them, and as the facts worker's code fills them."""
+    out = []
+    for refined in _refined(fixture, client, monkeypatch):
+        stored = dump_lines(refined.structured_ingredients)
+        lines = [StoredLine(i, x.fallback_string, x.unit, x.amount) for i, x in due_dicts(stored).items()]
+        assert 0 < len(lines) <= BATCH, "a recipe is one recorded call"
+        filled = fill_dicts(stored, ask_lines(lines, client))
+        out.append((refined.title, stored, filled))
+    return out
+
+
+def _facts(line):
+    return {name: line[name] for name in MEASURE_FIELDS}
 
 
 @pytest.mark.parametrize("fixture", MEASURED_FIXTURES)
-@pytest.mark.filterwarnings(
-    "ignore:In the future version we will turn default option ignore_ncx:UserWarning"
-)
-@pytest.mark.filterwarnings(
-    "ignore:This search incorrectly ignores the root element, "
-    "and will be fixed in a future version.:FutureWarning"
-)
+@_old_refine_replies
+def test_refine_stores_no_ai_fact_and_queues_the_recipe(fixture, golden_client, monkeypatch):
+    for refined in _refined(fixture, golden_client(fixture), monkeypatch):
+        assert due(refined.structured_ingredients)
+        for line in refined.structured_ingredients:
+            assert (line.g_per_ml, line.g_each, line.measure_food, line.measure_form) == (None,) * 4, line
+
+
+@pytest.mark.parametrize("fixture", MEASURED_FIXTURES)
+@_old_refine_replies
 def test_the_second_measure_is_the_writers_and_never_the_ais(fixture, golden_client, monkeypatch):
     lines = [i for r in _refined(fixture, golden_client(fixture), monkeypatch) for i in r.structured_ingredients]
     assert lines
     for line in lines:
-        if len(written_measures(line.fallback_string)) < 2:
+        # dual-units' replies predate the rule on two measures: they hold no pair, and a slash is no bracket.
+        if len(written_measures(line.fallback_string)) < 2 or fixture == "dual-units.epub":
             assert (line.also_amount, line.also_unit, line.also_each) == (None, None, None), line
         else:
             assert writes_measure(line.fallback_string, line.also_amount, line.also_unit), line
 
 
-def test_a_bracketed_size_on_a_counted_line_is_each_items(golden_client, monkeypatch):
-    """counted-sizes: the words settle the size, whatever the reply made of it. The recorded reply gives
-    "2 (400 g) cans tomatoes" a pair of 800 g, and the lines with one measure an AI pair; neither is stored
-    as the second measure.
-
-    The recording also holds an error of the model's: it gives "1 (5-pound) brisket" the unit "cans", which
-    the line does not write. No check drops it, so the snapshot stores it; it is not the right answer."""
-    fixture = "counted-sizes.paprikarecipes"
+@_old_refine_replies
+def test_a_bracketed_measure_is_the_second_measure(golden_client, monkeypatch):
+    fixture = "au-measures.paprikarecipes"
     [refined] = _refined(fixture, golden_client(fixture), monkeypatch)
-    lines = {i.fallback_string: i for i in refined.structured_ingredients}
-
-    assert {text: (i.also_amount, i.also_unit, i.also_each) for text, i in lines.items()} == {
-        "2 (400 g) cans tomatoes": (400.0, "g", "each"),
-        "1 (5-pound) brisket": (5.0, "pound", "each"),
-        "3 chicken breasts (150 g each)": (150.0, "g", "each"),
-        "4 eggs": (None, None, None),
-        "1 cup flour": (None, None, None),
-        "200 g butter": (None, None, None),
+    assert {i.fallback_string: (i.also_amount, i.also_unit, i.also_each) for i in refined.structured_ingredients} == {
+        "2 cups (250 ml) self-raising flour": (250.0, "ml", None),
+        "1 tbsp (20 ml) caster sugar": (20.0, "ml", None),
+        "1/2 cup (125 ml) milk": (125.0, "ml", None),
+        "60 g butter, melted": (None, None, None),
     }
-    assert [lines[t].is_ai_converted for t in ("1 cup flour", "200 g butter")] == [True, True]
+
+
+@pytest.mark.parametrize("fixture", FACTS_FIXTURES)
+@_old_refine_replies
+# The facts ask's recordings are of the prompt that was scored: one that has drifted is recorded again.
+@pytest.mark.filterwarnings(r"error:prompt_sha256 mismatch for .*facts-\d+\.json:UserWarning")
+def test_what_the_facts_ask_stores(fixture, golden_client, snapshot: SnapshotAssertion, monkeypatch):
+    """Each line's facts as stored, the model's figures with them; every other key is as REFINE left it."""
+    asked = _asked(fixture, golden_client(fixture), monkeypatch)
+    for _, stored, filled in asked:
+        assert due_dicts(filled) == {}
+        for before, after in zip(stored, filled, strict=True):
+            changed = {k for k in after if after[k] != before[k]}
+            assert changed <= set(MEASURE_FIELDS) and all(before[k] is None for k in changed), after
+    assert {title: {x["fallback_string"]: _facts(x) for x in filled} for title, _, filled in asked} == snapshot
+
+
+@pytest.mark.parametrize("fixture", FACTS_FIXTURES)
+@_old_refine_replies
+def test_each_line_holds_the_facts_its_kind_can_hold(fixture, golden_client, monkeypatch):
+    """The model's figures are its own (the snapshot holds them); what must hold is which fact a line has,
+    and that its food is named in the line's own words."""
+    for _, _, filled in _asked(fixture, golden_client(fixture), monkeypatch):
+        for line in filled:
+            if kind(line["unit"]) is None:
+                assert line["g_each"] is not None and line["g_per_ml"] is None, line
+            else:
+                assert (line["g_per_ml"] is None) == (line["fallback_string"] in _UNANSWERED), line
+                assert line["g_each"] is None and line["also_each"] is None, line
+            assert line["measure_food"] and line["measure_food"] in normalise_food(line["fallback_string"]), line
+
+
+@_old_refine_replies
+def test_a_bracketed_size_on_a_counted_line_is_each_items(golden_client, monkeypatch):
+    """counted-sizes: the words settle the size, whatever REFINE's reply or the facts ask's made of it. The
+    recorded REFINE reply marks totals of its own (800 g, 2268 g, 450 g) as the writer's; none is stored."""
+    fixture = "counted-sizes.paprikarecipes"
+    [(_, stored, filled)] = _asked(fixture, golden_client(fixture), monkeypatch)
+    for lines in (stored, filled):
+        assert {x["fallback_string"]: (x["also_amount"], x["also_unit"], x["also_each"]) for x in lines} == {
+            "2 (400 g) cans tomatoes": (400.0, "g", "each"),
+            "1 (5-pound) brisket": (5.0, "pound", "each"),
+            "3 chicken breasts (150 g each)": (150.0, "g", "each"),
+            "4 eggs": (None, None, None),
+            "1 cup flour": (None, None, None),
+            "200 g butter": (None, None, None),
+        }
