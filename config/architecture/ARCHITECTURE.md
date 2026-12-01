@@ -101,19 +101,51 @@ recipe line's measure.** A line written by this repository holds the old pair (`
 `also_unit`, `also_each`, `g_per_ml`, `g_each`, `measure_food`, `measure_form`), from release
 step 2 of Cayenne's measure facts design
 (`cy:docs/superpowers/specs/2026-11-29-measure-facts-design.md`, *Release*), once this
-repository's half of that step is deployed; until then only the pair is stored. An import or a
-regeneration writes the facts as null until the questions come, in a later pull request of the
-same step. No app reads two shapes: one from before step 4 reads the pair, one after it reads
-the facts. The exception ends at step 7, the migration whose constraint refuses the old keys (D1),
+repository's half of that step is deployed; until then only the pair is stored. No app reads
+two shapes: one from before step 4 reads the pair, one after it reads the facts. The exception ends at step 7, the migration whose constraint refuses the old keys (D1),
 and step 7's pull requests remove this paragraph and its twin in Cayenne's doctrine. If the
 work stops after step 4, steps 5 to 7 remain owed: this repository drops the old fields, the
 cleanup removes the old keys from stored rows, and the constraint is added. It covers nothing
 else.
 
 The archive reader, which maps the writer's old pair in a Paprika export's `_cayenne_meta` to
-`also_*` (the AI's becomes no fact) once that half is deployed, is not part of the exception and
+`also_*` (the AI's becomes no fact), is not part of the exception and
 does not end with it. It is a permanent reader of a file format, because old files are permanent,
 and not code kept for an old shape of our own store.
+
+## Measure facts
+
+A recipe line's measure facts (`also_amount`, `also_unit`, `also_each`, `g_per_ml`, `g_each`,
+`measure_food`, `measure_form`) relate weight, volume and count for the line's food. The design is
+Cayenne's (`cy:docs/superpowers/specs/2026-11-29-measure-facts-design.md`); this section holds
+what RecipeParser is held to.
+
+- **One owner** (`measure.fact-owner`). The fields are named in `recipeparser/models.py`, which
+  declares them, `recipeparser/core/measure_facts.py`, which holds every rule and check, and
+  `recipeparser/gemini.py`, which asks for them, and nowhere else under `recipeparser/`. Every other
+  module calls `measure_facts`.
+  `config/architecture/detectors/measure_fact_owner.py` checks the lines a change adds, on pull
+  requests and before every push, and a test holds the whole package at zero. It is a host detector,
+  approved as *Quota and cancel propagate* says. No exemption is expected.
+- **No unit sizes** (`measure.no-unit-sizes`). RecipeParser holds no unit's size for converting an
+  amount: Cayenne's `units.ts` is the one table. Two exceptions: the sizes the prompts state, and
+  `_ML_SIZES` and `_FL_OZ_SIZES` (`recipeparser/core/stages/refine.py`), which are evidence of a
+  recipe's measuring system. Reviewed, not detected.
+- **Unit words** (`measure.unit-kinds-match`). `tests/fixtures/unit_kinds.json` holds the unit words
+  by kind, and `tests/unit/test_unit_kinds.py` keeps the code's words inside it.
+- **The writer's is written** (`measure.writer-is-written`). The second measure an import, a
+  regeneration or the facts worker stores is one the line writes; the AI's figure is never stored
+  as it. Held by tests and goldens.
+- **The prompt has a score** (`measure.prompt-has-a-score`). REFINE's measure rules change only with a
+  new score in `config/architecture/measure_benchmark.json`; a test holds the hash.
+- **Two askers** (`measure.two-askers`). A model is asked what a food weighs by the measure rules
+  (REFINE and the facts worker share them) and by the shopping classifier, and by no third call.
+  Reviewed, not detected.
+- **Food and form from the line** (`measure.food-form-from-the-line`). `measure_food` and
+  `measure_form` hold only words the line writes, put through one function (`normalise_food`). Held by
+  tests.
+
+Recount: `python -m pytest tests/unit/test_measure_fact_owner_detector.py` passes.
 
 ## POSIX paths
 

@@ -70,6 +70,24 @@
     ancestors: [RecipeParserError]
     roots: [recipeparser]
 
+# A line's measure facts have one home (Cayenne's measure facts design, P1). A host detector, approved and
+# trusted as quota_cancel.py is. Added lines only; tests/unit/test_measure_fact_owner_detector.py holds the
+# whole package at zero. The owners are the files named under "## Measure facts": keep the two lists the same.
+- id: measure.fact-owner
+  title: A line's measure facts are named only by measure_facts.py, their model and the prompt
+  severity: BLOCK
+  detection: ast
+  detector: config/architecture/detectors/measure_fact_owner.py:check
+  languages: python
+  call_sites: [ci, precommit]
+  exemption_tokens: [measure.fact-owner-ok]
+  status: enforced
+  arch_anchor: "## Measure facts"
+  params:
+    fields: [also_amount, also_unit, also_each, g_per_ml, g_each, measure_food, measure_form]
+    roots: [recipeparser]
+    owners: [recipeparser/models.py, recipeparser/core/measure_facts.py, recipeparser/gemini.py]
+
 # The whole-tree count of bare/broad except handlers, per file, may only fall. The
 # per-line row above stops new handlers; this one stops the old stock growing, and an
 # exempted handler still counts. Regenerate the baseline when a count falls (see the
@@ -160,3 +178,29 @@
   auditor: class-cohesion
   params:
     surface: ["recipeparser/**"]
+
+# P2 and P7 of the measure facts design: judged, not detected. A host-prompt row gets no settings in
+# acf 0.3.2, so each prompt names its scope.
+- id: measure.no-unit-sizes
+  title: RecipeParser holds no unit's size for converting an amount
+  severity: WARN
+  detection: manual
+  detector: config/architecture/ARCHITECTURE.md
+  languages: python
+  call_sites: [audit]
+  exemption_tokens: [measure.no-unit-sizes-ok]
+  status: partial
+  arch_anchor: "## Measure facts"
+  auditor: config/architecture/auditors/measure-unit-sizes.md
+
+- id: measure.two-askers
+  title: Only the measure rules and the shopping classifier ask a model what a food weighs
+  severity: WARN
+  detection: manual
+  detector: config/architecture/ARCHITECTURE.md
+  languages: python
+  call_sites: [audit]
+  exemption_tokens: [measure.two-askers-ok]
+  status: partial
+  arch_anchor: "## Measure facts"
+  auditor: config/architecture/auditors/measure-two-askers.md
