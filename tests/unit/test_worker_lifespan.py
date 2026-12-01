@@ -38,7 +38,9 @@ def test_lifespan_starts_and_stops_workers(monkeypatch):
             pass
     run.assert_awaited_once()
     workers, stop = run.await_args.args[0], run.await_args.args[1]
-    assert [type(w).__name__ for w in workers] == ["RegenWorker", "RecatWorker", "ShareWorker", "EmbedWorker"]
+    assert [type(w).__name__ for w in workers] == [
+        "RegenWorker", "RecatWorker", "ShareWorker", "EmbedWorker", "FactsWorker",
+    ]
     assert stop.is_set()
 
 

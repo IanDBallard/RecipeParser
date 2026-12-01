@@ -16,9 +16,11 @@ from recipeparser.core.measure_facts import (
     also_measure,
     check_facts,
     due,
+    due_dicts,
     dump_lines,
     facts_of,
     fill_dict,
+    fill_dicts,
     settle_measures,
 )
 from recipeparser.core.stages.refine import _normalise_headings, _sum_extra_amounts
@@ -516,4 +518,53 @@ def test_one_helper_does_both() -> None:
 def test_refine_names_none_of_the_fields() -> None:
     refine_py = Path(measure_facts.__file__).parent / "stages" / "refine.py"
     text = refine_py.read_text("utf-8")
+    assert not [f for f in MEASURE_FIELDS if f in text]
+
+
+# ---------------------------------------------------------------------------
+# Stored lines, as the facts worker reads and writes them
+# ---------------------------------------------------------------------------
+
+
+def _stored(line: str, amount: Optional[float], unit: Optional[str], **over: Any) -> Dict[str, Any]:
+    return {**_line(line, amount, unit).model_dump(), **over}
+
+
+ANSWERED: Dict[str, object] = {"food": "flour", "form": None, "also_each": None, "g_per_ml": 0.53, "g_each": 40.0}
+
+
+def test_due_dicts_is_due_for_lines_as_stored() -> None:
+    lines = [_stored("A", None, None, kind="heading"), _stored("Salt", None, None), _stored("1 cup flour", 1, "cup"),
+             _stored("1 cup flour", 1, "cup", measure_food="flour"), _stored("2 eggs", 2, None, odd=1)]
+    assert {i: line.fallback_string for i, line in due_dicts(lines).items()} == {2: "1 cup flour", 4: "2 eggs"}
+    assert due_dicts([]) == {}
+
+
+def test_fill_dicts_writes_the_answers_and_keeps_every_other_line_as_read() -> None:
+    lines = [_stored("2 cups flour", 2, "cup", measure_food="white flour", odd=1), _stored("1 cup flour", 1, "cup"),
+             _stored("3 cups flour", 3, "cup")]
+    before = json.loads(json.dumps(lines))
+    filled = fill_dicts(lines, {0: ANSWERED, 1: ANSWERED})
+    assert filled == [before[0], {**before[1], "measure_food": "flour", "g_per_ml": 0.53}, before[2]]
+    assert lines == before
+
+
+def test_a_fact_the_serialiser_would_refuse_is_dropped_and_never_stored(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The checks drop these first; this is the last one, so the checks are made to fail.
+    bad = LineFacts("flour", None, 99.0, 40.0, None, float("inf"), "g")
+    monkeypatch.setattr(measure_facts, "facts_of", lambda *a: bad)
+    stored = _stored("1 cup flour", 1, "cup")
+    bare = {k: v for k, v in stored.items() if k not in MEASURE_FIELDS}
+    assert fill_dicts([stored], {0: ANSWERED}) == [{**stored, "measure_food": "flour"}]
+    assert fill_dicts([bare], {0: ANSWERED}) == [{**bare, "measure_food": "flour"}]
+
+
+def test_a_stored_fact_is_kept_as_read_whatever_it_is() -> None:
+    stored = _stored("1 cup flour", 1, "cup", g_each=12)
+    assert fill_dicts([stored], {0: ANSWERED}) == [{**stored, "measure_food": "flour", "g_per_ml": 0.53}]
+
+
+def test_the_facts_worker_names_none_of_the_fields() -> None:
+    adapter = Path(measure_facts.__file__).parents[1] / "adapters" / "facts_worker.py"
+    text = adapter.read_text("utf-8")
     assert not [f for f in MEASURE_FIELDS if f in text]

@@ -17,7 +17,7 @@ import math
 import re
 import unicodedata
 from dataclasses import dataclass
-from typing import Any, Literal, Mapping, Optional, Sequence, Tuple, cast
+from typing import Any, Iterator, Literal, Mapping, Optional, Sequence, Tuple, cast
 
 from pydantic import ValidationError
 
@@ -34,6 +34,8 @@ _EACH = ("each", "total", "unknown")
 _FIGURE = r"(?:\d[\d.,/⁄]*(?:\s*[¼-¾⅐-⅞])?|[¼-¾⅐-⅞])"
 _WORD_FIGURE = rf"(?:(?:an?|{'|'.join(sorted(WORDS, key=len, reverse=True))})\b)"
 _ONE = rf"(?:{_FIGURE}(?:\s+{_FIGURE})*|{_WORD_FIGURE})"
+#: The writer's second measure, kept or lost as one.
+_ALSO = ("also_amount", "also_unit", "also_each")
 #: A line's leading amount: "2", "1 1/2", "2 to 3", "2–3", "two", "a".
 _LEADING = re.compile(rf"^\s*{_ONE}(?:\s*(?:-|–|—|\bto\b|\bor\b)\s*{_ONE})?\s*")
 
@@ -500,9 +502,22 @@ def work_out(line: StructuredIngredient) -> None:
     line.measure_food, line.measure_form = facts.food, facts.form
 
 
+def _is_due(line: StructuredIngredient) -> bool:
+    return line.kind == "ingredient" and line.amount is not None and line.measure_food is None
+
+
 def due(lines: Sequence[StructuredIngredient]) -> bool:
     """Whether a line still waits for an answer: an ingredient with an amount and no measure_food."""
-    return any(x.kind == "ingredient" and x.amount is not None and x.measure_food is None for x in lines)
+    return any(map(_is_due, lines))
+
+
+def due_dicts(lines: Sequence[Mapping[str, object]]) -> dict[int, StructuredIngredient]:
+    """
+    The stored lines that still wait for an answer, by their place in ``lines``. A stored line the model
+    refuses is a defect and raises its ``ValidationError``, whose message holds the line's text.
+    """
+    read = [StructuredIngredient.model_validate(line) for line in lines]
+    return {i: line for i, line in enumerate(read) if _is_due(line)}
 
 
 def fill_dict(line: Mapping[str, object], facts: LineFacts) -> dict[str, object]:
@@ -525,6 +540,31 @@ def fill_dict(line: Mapping[str, object], facts: LineFacts) -> dict[str, object]
     return out
 
 
+def fill_dicts(
+    lines: Sequence[Mapping[str, object]], answers: Mapping[int, Mapping[str, object]]
+) -> list[dict[str, object]]:
+    """
+    Stored lines with ``answers`` (by a line's place) in the null fields of the lines that are due; every
+    other line and key is as read. A fact ``dump_lines`` would refuse is dropped: its field is left as read.
+    """
+    out = [dict(line) for line in lines]
+    for i, line in due_dicts(lines).items():
+        if i not in answers:
+            continue
+        pair = (line.converted_amount, line.converted_unit, line.is_ai_converted)
+        facts = facts_of(line.fallback_string, line.unit, line.amount, answers[i], pair)
+        stored, filled = lines[i], fill_dict(lines[i], facts)
+        new = {name: filled[name] for name in MEASURE_FIELDS if filled.get(name) != stored.get(name)}
+        for names, _ in _refusals(line.model_copy(update=new)):
+            for name in names:
+                if name in stored:
+                    filled[name] = stored[name]
+                else:
+                    filled.pop(name, None)
+        out[i] = filled
+    return out
+
+
 def settle_measures(line: StructuredIngredient) -> None:
     """
     What a line keeps of these fields, in place, once REFINE has made it a heading or changed its amount:
@@ -533,7 +573,7 @@ def settle_measures(line: StructuredIngredient) -> None:
     if line.kind == "heading":
         lost: Tuple[str, ...] = MEASURE_FIELDS
     elif line.also_each != "each":
-        lost = ("also_amount", "also_unit", "also_each")
+        lost = _ALSO
     else:
         return
     for name in lost:
@@ -607,8 +647,8 @@ def drop_bad_facts(line: StructuredIngredient, read: Mapping[str, object]) -> No
 # ---------------------------------------------------------------------------
 
 
-def _refusal(line: StructuredIngredient) -> Optional[str]:
-    """Why a line may not be written, or None."""
+def _refusals(line: StructuredIngredient) -> Iterator[Tuple[Tuple[str, ...], str]]:
+    """Why a line may not be written: the fields that may not be, and the reason."""
     heading, measures = line.kind == "heading", line_kind(line.unit)
     for name, value, (low, high), wrong_kind in (
         ("g_per_ml", line.g_per_ml, config.MEASURE_G_PER_ML, heading or measures is None),
@@ -617,15 +657,14 @@ def _refusal(line: StructuredIngredient) -> Optional[str]:
         if value is None:
             continue
         if wrong_kind:
-            return f"{name} on a line of the wrong kind"
-        if not low <= value <= high:  # NaN and infinity too
-            return f"{name} out of range"
+            yield (name,), f"{name} on a line of the wrong kind"
+        elif not low <= value <= high:  # NaN and infinity too
+            yield (name,), f"{name} out of range"
     if line.also_amount is not None:
         if not math.isfinite(line.also_amount):
-            return "also_amount not finite"
-        if not (line.also_unit or "").strip():
-            return "also_amount with no also_unit"
-    return None
+            yield _ALSO, "also_amount not finite"
+        elif not (line.also_unit or "").strip():
+            yield _ALSO, "also_amount with no also_unit"
 
 
 def dump_lines(lines: Sequence[StructuredIngredient]) -> list[dict[str, Any]]:
@@ -638,7 +677,6 @@ def dump_lines(lines: Sequence[StructuredIngredient]) -> list[dict[str, Any]]:
             no also_unit.
     """
     for line in lines:
-        reason = _refusal(line)
-        if reason is not None:
+        for _, reason in _refusals(line):
             raise MeasureFactsError(f"dump_lines(): ingredient '{line.id}': {reason}.")
     return [line.model_dump() for line in lines]
