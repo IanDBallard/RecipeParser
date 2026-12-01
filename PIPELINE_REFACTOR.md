@@ -189,7 +189,7 @@ def refine(
 - Wraps existing `gem.refine_recipe_for_cayenne()` call
 - Validates Fat Token format: `/\{\{([^|]+)\|([^}]+)\}\}/g`
 - Sets `is_ai_converted = True` on ingredients where UOM conversion occurred
-- Since 9.53.0, asks for each line's measure facts in the same call, with a longer prompt, and checks them through `core/measure_facts.py` (`config/architecture/ARCHITECTURE.md`, *Measure facts*)
+- Since 9.53.0, works out each line's second measure through `core/measure_facts.py`. The prompt is unchanged and asks for no measure fact: the facts worker asks for them in a call of their own once the recipe is stored (`config/architecture/ARCHITECTURE.md`, *Measure facts*)
 
 ### 3.3 `categorize.py`
 

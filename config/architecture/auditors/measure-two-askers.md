@@ -21,14 +21,18 @@ Read *Measure facts* in `config/architecture/ARCHITECTURE.md`, then in full:
 A prompt, or a response schema sent with one, that asks a model for what a food weighs, for its
 density, or for a conversion between weight, volume and count, and is neither of the two:
 
-- the measure rules (`_MEASURE_RULES` and the rules beside it), asked by REFINE. The facts worker
-  and the benchmark ask them through `build_refine_prompt`, and state no rule of their own;
+- the measure rules (`_MEASURE_RULES` and the rules beside it), sent by the facts ask alone
+  (`ask_batch`, `recipeparser/core/stored_facts.py`), which the facts worker and the benchmark call.
+  They build it with `build_refine_prompt(measures=True)`, and state no rule of their own;
 - the shopping classifier (`build_classify_prompt`), for what a shopper buys.
 
-Flag a copy of either one's wording in another module too.
+Flag a copy of either one's wording in another module too, and any other sender of the measure rules or
+of their schema (`refine_measures_schema`): REFINE's own ask (`refine_recipe_for_cayenne`) sends neither.
 
 ## Do not flag
 
+- REFINE's CONVERSION rule (`_CONVERSION_RULE`), which asks for the old pair until the design's release
+  step 5.
 - A weight the recipe states, read from its text (a piece's weight in the yield rules, a
   baker's table).
 - A model asked whether two foods are the same, or to sort, tag or count them.

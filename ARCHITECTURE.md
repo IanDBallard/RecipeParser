@@ -24,7 +24,7 @@ recipeparser/
 │   ├── pipeline.py                # RecipePipeline — routes reader Chunks through the stages, in parallel, rate-limited
 │   ├── stages/                    # One module per stage
 │   │   ├── extract.py             # EXTRACT — raw recipes from text, held to the verbatim rule
-│   │   ├── refine.py              # REFINE — Fat Tokens, measure conversion and the measure facts
+│   │   ├── refine.py              # REFINE — Fat Tokens, measure conversion and the writer's second measure
 │   │   ├── tag.py                 # TAG — one axis per call, five recipes per call (F-246)
 │   │   ├── categorize.py          # The rules every tagging answer is held to, shared by TAG and recategorise
 │   │   ├── embed.py               # EMBED — the 1536-dimension vector
@@ -39,7 +39,7 @@ recipeparser/
 │   ├── fat_tokens.py              # The Fat Token grammar and the checks on REFINE's output
 │   ├── unit_kinds.py              # What a unit word measures, and a word's singular; a leaf
 │   ├── measure_facts.py           # A line's second measure and its facts: every rule and check, and the one serialiser
-│   ├── stored_facts.py            # Asks REFINE's measure rules of lines already stored
+│   ├── stored_facts.py            # The facts ask: the measure rules, in REFINE's frame, of lines already stored
 │   ├── taxonomy.py                # The one walk from a category to its axis
 │   ├── regen.py                   # Pure helpers for regenerating derived recipe data
 │   ├── picture_gen.py             # An AI picture of the finished dish: prompt, call, JPEG
@@ -75,7 +75,7 @@ recipeparser/
 │   ├── job_sink.py                # Per-job bookkeeping shared by both ingestion endpoints
 │   ├── ingest_liveness.py         # Keeps live ingest rows fresh; ends those whose process died
 │   ├── regen_worker.py            # The reprocess worker: stale rows → REFINE and EMBED
-│   ├── facts_worker.py            # The facts worker: restored recipes' lines → the measure rules
+│   ├── facts_worker.py            # The facts worker: a new, regenerated or restored recipe's lines → the facts ask
 │   ├── recat_worker.py            # The bulk recategorise worker
 │   ├── share_worker.py            # The recipe-sharing copy job and its sweep
 │   ├── shares_api.py              # The recipe-sharing endpoints
@@ -788,8 +788,8 @@ The client edits **raw** columns only (`title`, `ingredient_lines`, `direction_s
 | `core/regen.py` | Pure: REFINE input from a row, write-back payload, raw lines from derived data. |
 | `adapters/regen_worker.py` | `RegenWorker.run_once()`: `claim_stale_recipes` RPC → REFINE → EMBED → `update … where id = ? and body_rev = ?`. Failures via `regen_failed` RPC. `run_workers()` is the shared poll loop. |
 | `adapters/recat_worker.py` | `RecatWorker.run_once()`: one pending `ingestion_jobs` row with `kind = 'recategorize'` → batches of 10 recipes → `categorize_batch` (with `build_categorize_batch_prompt()`) → additive junction upserts. |
-| `core/stored_facts.py` | `ask_lines`: REFINE's frame asked of stored lines, at most twenty to a call, each answer matched to its line by the line's text. The facts worker and `scripts/measure_benchmark.py` share it. |
-| `adapters/facts_worker.py` | `FactsWorker.run_once()`: `claim_due_facts` RPC → `ask_lines` for the lines with an amount and no answer (never a blank line, nor one over 2,000 characters) → an update of their null fields alone, guarded by `body_rev`, `derived_rev`, `facts_due` and the claim. A batch's answers are written before the next batch is asked; a batch with none is not written on its own. A line that a batch's ask and its one re-ask both leave out of a reply that could be read is given up: its `measure_food` is stored empty, which a reader takes as none and is never due, as when an answer names no food. A call that fails, or a reply that cannot be read, settles nothing: the row is held for a day (the quota and a cancel release it), through the `facts_failed` RPC where the call raised. So the lines the model skips cost a recipe at most two calls for each batch of up to twenty due lines, once (45 lines are at most 6 calls), and a failing call is tried again once a day. A paused owner's row is passed over; no per-user import cap covers a restore or these calls (`adapters/ai_gate.py`). Its calls are recorded under the action `facts`. A restored recipe is queued, and so is a shared copy of a recipe still due: `copy_shared_item` carries `facts_due`, and the copy is asked, and paid for, under the recipient. An import and a regeneration get their facts from REFINE and are never queued. |
+| `core/stored_facts.py` | `ask_lines`: the one call that asks the AI's measure facts. REFINE's frame, with the measure rules REFINE's own ask leaves out, asked of stored lines, at most twenty to a call, each answer matched to its line by the line's text. The facts worker and `scripts/measure_benchmark.py` share it. |
+| `adapters/facts_worker.py` | `FactsWorker.run_once()`: `claim_due_facts` RPC → `ask_lines` for the lines with an amount and no answer (never a blank line, nor one over 2,000 characters) → an update of their null fields alone, guarded by `body_rev`, `derived_rev`, `facts_due` and the claim. A batch's answers are written before the next batch is asked; a batch with none is not written on its own. A line is left out of a reply that reads when no row repeats its text, so also when the reply has no rows. One that a batch's ask and its one re-ask both leave out is given up: settled with no AI facts (code still fills its `also_*`), its `measure_food` stored empty, which a reader takes as none and is never due, as when an answer names no food. A call that fails, or a reply that cannot be read, settles nothing: the row is held for a day (the quota and a cancel release it), through the `facts_failed` RPC where the call raised. So the lines the model skips cost a recipe at most two calls for each batch of up to twenty due lines, once (45 lines are at most 6 calls), and a batch whose call fails or whose reply cannot be read costs at most two calls a day while that lasts. A paused owner's row is passed over; the per-user import cap counts recipes imported, so it bounds an import's calls and covers no restore and no regeneration (`adapters/ai_gate.py`). Its calls are recorded under the action `facts`. Every recipe with a line due is queued by what writes its lines: `_recipe_row` for a new import and a restore alike, `build_update` for a regeneration, whose lines have no AI facts (it also clears `facts_claimed_at`, which voids a claim on the old lines), and `copy_shared_item`, which carries `facts_due` to a shared copy, asked, and paid for, under the recipient. One recipe is claimed at each poll, so about ten seconds each: a long import waits, with regenerations and embeddings in the same rounds. |
 
 Workers start from the FastAPI lifespan when `REGEN_WORKER_ENABLED=1` and the service-role Supabase client is configured. Poll every 10 s; regen concurrency 2.
 
@@ -797,7 +797,7 @@ Workers start from the FastAPI lifespan when `REGEN_WORKER_ENABLED=1` and the se
 
 REFINE's `base_servings` is the model's estimate and is used only when the yield text and the tins give nothing; at ingest `servings_source` records how the base was reached. Both are discarded on regen, being user-owned after ingest, and REFINE returns no tags since 9.8.0, so a regen leaves a recipe's categories as they are. `amount_overrides` is emptied on every successful regen because the new structured entries reflect the rewritten lines.
 
-Since 9.53.0 every REFINE call, at import and on a regen, also asks for each line's measure facts, so its prompt and its reply are longer. `core/measure_facts.py` checks every answer against its own line before it is stored. The rules are in `config/architecture/ARCHITECTURE.md`, *Measure facts*.
+Since 9.53.0 a line holds its measure facts. REFINE's prompt and schema did not change for them: asked in REFINE's own call, the rules cost REFINE its detected system (Cayenne's measure facts design, *Why REFINE does not ask*). `refine()` works out `also_*` from a line's words and the reply's pair and stores no AI fact, even one the reply carries; the facts worker asks for those once the recipe is stored. `core/measure_facts.py` checks every answer against its own line before it is stored. The rules are in `config/architecture/ARCHITECTURE.md`, *Measure facts*.
 
 ## 14. Recipe Sharing
 

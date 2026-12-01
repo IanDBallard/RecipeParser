@@ -8,9 +8,9 @@ converts a volume. Nothing is written to a database: this script has no write pa
     python scripts/measure_benchmark.py run KIND --out DIR         ask the model (paid), three runs
     python scripts/measure_benchmark.py report DIR                 score the runs in DIR
 
-"refine" is REFINE as it ships, with the measure rules, and "today" is REFINE without them, as it was when
-they were written. Stored lines are asked by that frame too (measure facts design, *The backfill*), so it is
-the only ask scored. Lines go 20 to a recipe with every kind in it, as REFINE's recipes are; ``--packing
+"refine" is REFINE's frame with the measure rules, which is the facts ask (core/stored_facts.py), and "today"
+is REFINE's own ask, without them. Every line's facts are asked by that frame (measure facts design, *One
+ask*), so it is the only ask scored. Lines go 20 to a recipe with every kind in it, as REFINE's recipes are; ``--packing
 apart`` puts the weight lines in recipes of their own, which was scored first. A run's file
 holds the rules, batch, packing and truth it was run with, and ``report`` refuses one of another. A run
 that stopped is marked partial and is never scored, and a run's file is never written over. ``run`` needs
@@ -42,7 +42,7 @@ if TYPE_CHECKING:
 
 TRUTH = ROOT / "tests" / "fixtures" / "measure_truth.json"
 Kind = Literal["cup", "spoon", "item", "weight"]
-#: What a run asks: REFINE without the measure rules, or with them, as it ships.
+#: What a run asks: REFINE's own prompt, or with the measure rules, as the facts ask sends it.
 RUN_KINDS = ("today", "refine")
 #: Which lines share a recipe, beside ``PACKING``, which the record is of.
 APART = "weight lines apart"

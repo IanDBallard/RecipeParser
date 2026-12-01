@@ -7,12 +7,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [9.53.0] — 2026-11-30
 
-RecipeParser asks for each line's measure facts (Cayenne's measure facts, slice 2). Cayenne's migration `20261130120000_measure_facts_queue.sql` must be live first: every insert writes `facts_due`, and every regeneration writes `facts_claimed_at` too.
+RecipeParser asks for each line's measure facts, in a call of their own once the recipe is stored (Cayenne's measure facts, slice 2). REFINE's prompt and schema are byte-identical to 9.52.6's. Cayenne's migration `20261130120000_measure_facts_queue.sql` must be live first: every insert writes `facts_due`, and every regeneration writes `facts_claimed_at` too.
 
 ### ✨ Added
-- REFINE asks for each line's food, form, grams per millilitre or grams of one, and whether a second measure is each item's, with a longer prompt: the one the benchmark scored. Every answer is checked against its own line. The writer's second measure is worked out from the line's words and the writer's pair, never from the AI's figure.
-- The facts worker (`FactsWorker`, under `REGEN_WORKER_ENABLED`): asks the same rules about the lines of restored recipes, and of shared copies of recipes still due (under the recipient), at most twenty to a call, and fills only their null facts. A line the model leaves out of both the ask and its one re-ask is given up: it is settled with no facts (its `measure_food` empty, as when an answer names no food), and only a regeneration, an edit or the later backfill fills it. So the lines the model skips cost a recipe at most two calls for each batch of twenty, once (45 lines are at most 6 calls), and a failing call is tried again once a day. The AI pause stops it; no per-user import cap covers a restore. A line that is blank or over 2,000 characters is never asked and keeps null facts. The calls are recorded under the action `facts`.
-- The archive reader: an old archive's line keeps the writer's second measure as the new fields, and the AI's becomes nothing. A fact its line cannot hold is dropped. A restored recipe with a line still due is queued for the facts worker.
+- The facts worker (`FactsWorker`, under `REGEN_WORKER_ENABLED`): asks for each line's food, form, grams per millilitre or grams of one, and whether a second measure is each item's, with the prompt the benchmark scored, at most twenty lines to a call, and fills only null facts. Every answer is checked against its own line. It asks for every recipe with a line due: a new import, a restore, a regeneration, and a shared copy of a recipe still due (under the recipient). Each of those writers sets `facts_due` to whether a line is due; a regeneration also clears `facts_claimed_at`, so a claim on the old lines writes nothing.
+- REFINE works out the writer's second measure from the line's words and the writer's pair, never from the AI's figure. It stores no AI fact, even one its reply carries: a longer REFINE prompt that asked for them lost the recipe's detected system.
+- What it costs: one more AI call for each recipe imported, restored or regenerated, and one for each further twenty lines. The import cap counts recipes, so it bounds an import's; a regeneration and a restore are under no cap. A line the model leaves out of both the ask and its one re-ask (no row repeats its text, a reply with no rows included) is given up: it is settled with no AI facts (its `measure_food` empty, as when an answer names no food; code still fills its second measure), and only a regeneration, an edit or the later backfill fills it. So the lines the model skips cost a recipe at most two calls for each batch of twenty, once (45 lines are at most 6 calls), and a batch whose call fails or whose reply cannot be read costs at most two calls a day while that lasts. The AI pause stops it. A line that is blank or over 2,000 characters is never asked and keeps null facts. The calls are recorded under the action `facts`.
+- How long it takes: one recipe a poll, so about ten seconds each; 500 recipes imported together wait about an hour and a half, and regenerations and embeddings share those rounds. Until then a recipe has its writer's second measures and no AI facts.
+- The archive reader: an old archive's line keeps the writer's second measure as the new fields, and the AI's becomes nothing. A fact its line cannot hold is dropped. The restore itself makes no AI call.
 - The `measure.fact-owner` gate (BLOCK): the facts are named only in `models.py`, `core/measure_facts.py` and `gemini.py`. Two reviewed rules beside it: no unit sizes, and only two callers that ask a model what a food weighs.
 
 ### 🔧 Changed
@@ -23,7 +25,7 @@ RecipeParser asks for each line's measure facts (Cayenne's measure facts, slice 
 - A RecipeParser older than 9.52.6 drops the new keys when it regenerates a recipe or restores an archive. 9.52.6 itself writes a regenerated recipe's facts as null, and nothing queues that recipe to be asked again. `backfill_f888.py`, its undo and `backfill_ingredient_headings.py` write the whole array from an earlier read and are not run after this release.
 
 ### 🧪 Tests
-- A new golden, counted lines with bracketed sizes, and four re-recorded REFINE replies.
+- A new golden, counted lines with bracketed sizes, and four recorded replies of the facts ask.
 
 ## [9.52.6] — 2026-11-30
 
