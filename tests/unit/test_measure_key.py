@@ -13,7 +13,15 @@ import pytest
 
 from recipeparser.config import MEASURE_LINE_CHARS
 from recipeparser.core import measure_facts
-from recipeparser.core.measure_facts import FactKey, apply_facts, dump_lines, fact_key, fill_dicts, key_singular
+from recipeparser.core.measure_facts import (
+    FactKey,
+    apply_facts,
+    due,
+    dump_lines,
+    fact_key,
+    fill_dicts,
+    key_singular,
+)
 from recipeparser.core.unit_kinds import SIZE_WORDS, singular
 from recipeparser.models import MEASURE_FIELDS, StructuredIngredient
 from scripts import measure_benchmark
@@ -28,7 +36,8 @@ def _key(
     amount: Optional[float], unit: Optional[str], food: str, form: Optional[str] = None, said: Optional[str] = None,
     **over: Any,
 ) -> Optional[FactKey]:
-    return fact_key(_line(f"{amount} {unit} {food}", amount, unit, **over), food, form, said)
+    words = " ".join(w for w in ("2", unit, food) if w)
+    return fact_key(_line(words, amount, unit, **over), food, form, said)
 
 
 # ---------------------------------------------------------------------------
@@ -52,6 +61,8 @@ def _key(
         ("berries", "berry"),
         ("potatoes", "potato"),
         ("cloves", "clove"),
+        ("pies", "pie"),
+        ("ties", "tie"),
         ("slices", "slice"),
         ("Boxes.", "box"),
         ("Halves.", "half"),
@@ -86,7 +97,21 @@ def test_a_key_is_frozen() -> None:
         (2, "large", "onions", "large", "large", FactKey("item", "onion", "large", "")),
         (2, "large", "onions", None, None, FactKey("item", "onion", "large", "")),  # the size is then the form
         (2, None, "onions", None, "Large", FactKey("item", "onion", "large", "")),
-        (2, "large", "onions", "diced", None, FactKey("item", "onion", "diced", "")),
+        (2, "large", "onions", "diced", None, FactKey("item", "onion", "large diced", "")),  # neither erases the other
+        (2, None, "onions", "Diced", "Large", FactKey("item", "onion", "large diced", "")),
+        (2, "large", "onions", "diced, large", None, FactKey("item", "onion", "large diced", "")),
+        (2, None, "onions", "diced large", None, FactKey("item", "onion", "large diced", "")),
+        (2, "large", "onions", "small, diced", None, FactKey("item", "onion", "large small diced", "")),
+        (2, "large", "onions", "extra-large", None, FactKey("item", "onion", "extra large", "")),
+        (2, "Extra-Large", "onions", "extra large", "extra large", FactKey("item", "onion", "extra large", "")),
+        (2, "extra\u2011large", "onions", "diced", None, FactKey("item", "onion", "extra large diced", "")),
+        (2, "large.", "onions", None, "large", FactKey("item", "onion", "large", "")),
+        (2, "Large. ", "onions", "diced", None, FactKey("item", "onion", "large diced", "")),
+        (2, "pies", "pie", None, None, FactKey("item", "pie", None, "")),
+        (1, "cup", "all-purpose flour", None, None, FactKey("density", "all purpose flour", None, "")),
+        (1, "cup", "all purpose  flour", None, None, FactKey("density", "all purpose flour", None, "")),
+        (1, "cup", "cheese", "finely-grated", None, FactKey("density", "cheese", "finely grated", "")),
+        (1, "cup", "onions", "diced, large", None, FactKey("density", "onion", "large diced", "")),
         (2, "large", "onions", " ", None, FactKey("item", "onion", "large", "")),
         (3, None, "bananas", None, None, FactKey("item", "banana", None, "")),
         (3, "bananas", "banana", None, None, FactKey("item", "banana", None, "")),
@@ -121,6 +146,9 @@ def test_the_key_of_a_line(
         (2, "large", "garlic", "cloves"),
         (2, "cloves", "garlic", "large"),
         (2, "bananas", "bananas", "bunches"),
+        (2, "large", "onions", "medium"),  # two sizes
+        (2, "large", "onions", "extra-large"),
+        (2, "cup", "-", None),
         (None, None, "salt", None),
         (None, "cup", "flour", None),
         (0, "cup", "flour", None),
@@ -160,11 +188,110 @@ def test_the_last_word_alone_is_folded() -> None:
 
 @pytest.mark.parametrize("size", sorted(SIZE_WORDS))
 def test_a_size_word_is_a_bare_count_and_the_form(size: str) -> None:
-    assert _key(2, size, "onions") == FactKey("item", "onion", size, "")
+    assert _key(2, size, "onions") == FactKey("item", "onion", size.replace("-", " "), "")
+
+
+# A bare count is of the food: after the amount, its sizes and its form, the line's next word is the food's.
+
+
+@pytest.mark.parametrize(
+    ("line", "unit", "food", "form", "said"),
+    [
+        ("2 cloves garlic", None, "garlic", None, None),
+        ("1 large head garlic", "large", "garlic", "large", "large"),
+        ("3 large cloves garlic", "large", "garlic", "large", "large"),
+        ("3 large cloves garlic", "large", "garlic", None, None),
+        ("3 large cloves garlic", None, "garlic", None, "garlic"),
+        ("2 garlic cloves", None, "garlic", None, None),  # the food, and then a noun nobody can place
+        ("2 large garlic cloves, minced", "large", "garlic", "minced", None),
+        ("2 garlic-cloves", None, "garlic", None, None),
+        ("2 medium ripe avocados", "medium", "avocados", None, None),  # "ripe" may be a noun, for all code knows
+        ("2 (ripe) heads garlic", None, "garlic", None, None),
+        ("2 onions finely chopped", None, "onions", None, None),
+        ("2 onions or shallots", None, "onions", None, None),
+        ("2 garlic and shallot cloves", None, "garlic", None, None),
+        ("2 garlic (large) cloves", None, "garlic", None, None),
+        ("2 garlic\u00ae cloves", None, "garlic", None, None),
+        ("2 fat_cloves garlic", None, "garlic", None, None),
+        ("2 large, fat cloves garlic", "large", "garlic", None, None),
+        ("2 garlic _cloves", None, "garlic", None, None),
+        ("About 3 onions", None, "onions", None, None),
+        ("1 dozen eggs", None, "eggs", None, None),
+        ("2", None, "onions", None, None),
+        ("2 (onions)", None, "onions", None, None),
+        ("", None, "onions", None, None),
+    ],
+)
+def test_a_bare_count_that_may_not_be_of_the_food_has_no_key(
+    line: str, unit: Optional[str], food: str, form: Optional[str], said: Optional[str]
+) -> None:
+    assert fact_key(_line(line, 2, unit), food, form, said) is None
+
+
+@pytest.mark.parametrize(
+    ("line", "unit", "food", "form", "key"),
+    [
+        ("3 large onions", "large", "onions", "large", ("onion", "large")),
+        ("3 large onions", None, "onions", "large", ("onion", "large")),
+        ("2\u20133 Onions, chopped", None, "onions", None, ("onion", None)),
+        ("2 large red onions (about 300 g), diced", "large", "red onions", "diced", ("red onion", "large diced")),
+        ("two extra-large eggs", "extra-large", "eggs", None, ("egg", "extra large")),
+        ("An onion", None, "onions", None, ("onion", None)),
+        ("2 garlic cloves", None, "garlic cloves", None, ("garlic clove", None)),
+        ("2 medium ripe avocados", "medium", "avocados", "ripe", ("avocado", "medium ripe")),  # the key says ripe
+        ("2 (5-pound) chickens", None, "chickens", None, ("chicken", None)),
+        ("2 boneless, skinless chicken breasts", None, "chicken breasts", "boneless, skinless",
+         ("chicken breast", "boneless skinless")),
+        ("2 onions diced small", None, "onions", "diced small", ("onion", "small diced")),
+        ("2 eggs plus 1 yolk", None, "eggs", None, ("egg", None)),
+        ("2 eggs for brushing", None, "eggs", None, ("egg", None)),
+        ("2 onions* ", None, "onions", None, ("onion", None)),
+        ("3 large onions", None, "onions", None, ("onion", None)),  # nobody said the size: its key has none
+        ("2 quiche", "quiches", "quiche", None, ("quiche", None)),  # bare by the live rule alone
+        ("2 'sweet' onions", None, "onions", "sweet", ("onion", "sweet")),
+        ("2 half-and-half", None, "half-and-half", None, ("half and half", None)),
+        ("2 cr\u00e8me-br\u00fbl\u00e9e tarts", None, "cre\u0300me br\u00fbl\u00e9e tarts", None,
+         ("cr\u00e8me br\u00fbl\u00e9e tart", None)),
+    ],
+)
+def test_a_bare_count_of_the_food_has_a_key(
+    line: str, unit: Optional[str], food: str, form: Optional[str], key: Any
+) -> None:
+    assert fact_key(_line(line, 2, unit), food, form, None) == FactKey("item", key[0], key[1], "")
+
+
+def test_a_counted_thing_and_a_density_are_keyed_whatever_the_line_says_first() -> None:
+    assert fact_key(_line("2 fat cloves garlic", 2, "cloves"), "garlic", None, None) is not None
+    assert fact_key(_line("1 heaped cup flour", 1, "cup"), "flour", None, None) is not None
+
+
+@pytest.mark.parametrize(
+    ("amount", "said", "keyed"),
+    [
+        (12, 1, False), (2, 2, True), (2, 2.0, True), (2, None, True), (1 / 3, 0.33, True), (0.5, 0.25, False),
+        (2, 0, False), (2, True, True), (2, "3", True), (2, float("nan"), True), (2, float("inf"), True),
+        (2, 10**400, True), (2, [], True), (2, Decimal("3"), False), (2, Decimal("2.0"), True),
+        (2, Decimal("sNaN"), True),
+    ],
+)
+def test_two_amounts_that_differ_are_of_two_things(amount: float, said: Any, keyed: bool) -> None:
+    line = _line("2 eggs", amount, None)
+    assert (fact_key(line, "eggs", None, None, said) is not None) is keyed
+    assert fact_key(_line("1 cup flour", amount, "cup"), "flour", None, None, said) is not None  # a count's alone
+
+
+def test_a_dozen_eggs_counted_as_one_and_as_twelve() -> None:
+    assert fact_key(_line("1 dozen eggs", 12, None), "eggs", None, "dozen", 1) is None
+    assert fact_key(_line("1 dozen eggs", 1, None), "eggs", None, "dozen", 1) == FactKey("item", "egg", None, "dozen")
+
+
+@pytest.mark.parametrize("unit", [5, True, [], {}, 1.5, "\ud800", "\x00", "clove\x00"])
+def test_a_reply_unit_that_is_no_text_is_null(unit: Any) -> None:
+    assert fact_key(_line("2 onions", 2, None), "onions", None, unit) == FactKey("item", "onion", None, "")
 
 
 def _truth_key(row: Dict[str, Any], unit: Optional[str]) -> Optional[FactKey]:
-    """A truth row's key, by building a line of it: one of its count word, or one measure of it."""
+    """A truth row's key, by building a line of its food's words: one of its count word, or one measure of it."""
     return fact_key(_line(row["food"], 1, unit), row["food"], row["form"], None)
 
 
@@ -265,6 +392,13 @@ def test_a_fact_a_line_cannot_hold_is_dropped(keep_own: bool) -> None:
     assert _applied(_stored("0 cups flour", 0, "cup"), ANSWER, 0.53, keep_own) == {"measure_food": "flour"}
 
 
+def test_a_figure_that_is_a_decimal_is_a_number() -> None:
+    written = apply_facts(_stored("1 cup flour", 1, "cup"), ANSWER, figure=Decimal("0.530719"), keep_own=False)
+    assert written["g_per_ml"] == 0.5307 and isinstance(written["g_per_ml"], float)
+    for bad in (Decimal("NaN"), Decimal("sNaN"), Decimal("Infinity"), Decimal("1e999"), Decimal("99")):
+        assert _applied(_stored("1 cup flour", 1, "cup"), ANSWER, bad) == {"measure_food": "flour"}  # type: ignore
+
+
 @pytest.mark.parametrize("figure", [0.0, -1.0, float("nan"), float("inf"), 10**400, True])
 def test_a_figure_out_of_range_is_dropped_and_the_stored_one_stays(figure: Any) -> None:
     stored = _stored("1 cup flour", 1, "cup", g_per_ml=0.7)
@@ -294,9 +428,39 @@ def test_a_workers_food_form_and_key_are_kept_and_its_figure_replaced() -> None:
                      g_per_ml=0.5)
     answer: Dict[str, object] = {"food": "blanched almonds", "form": "blanched", "g_per_ml": 0.4}
     assert _applied(stored, answer, 0.39) == {"g_per_ml": 0.39}
+    assert _applied(stored, {}, 0.39) == {"g_per_ml": 0.39}
     after = StructuredIngredient.model_validate(apply_facts(stored, answer, figure=0.39, keep_own=False))
     key = fact_key(after, after.measure_food or "", after.measure_form, None)
     assert key == FactKey("density", "almond", "sliced", "")
+
+
+@pytest.mark.parametrize("held", [None, ""])
+def test_a_form_is_taken_with_its_food_alone(held: Optional[str]) -> None:
+    answer: Dict[str, object] = {"food": "flour", "form": "sifted"}
+    line = "1 cup sifted plain flour"
+    kept = _stored(line, 1, "cup", measure_food="plain flour", measure_form=held)
+    assert _applied(kept, answer, 0.53) == {"g_per_ml": 0.53}
+    taken = _stored(line, 1, "cup", measure_food=held, measure_form=held)
+    assert _applied(taken, answer) == {"measure_food": "flour", "measure_form": "sifted"}
+    of_the_line = _stored(line, 1, "cup", measure_food=held, measure_form="plain")
+    assert _applied(of_the_line, answer) == {"measure_food": "flour"}
+    unnamed = apply_facts(_stored(line, 1, "cup", measure_food=held), {"form": "sifted"}, figure=None, keep_own=False)
+    assert (unnamed["measure_food"], unnamed["measure_form"]) == ("", None)
+
+
+@pytest.mark.parametrize("keep_own", [True, False])
+def test_a_line_not_answered_gains_its_second_measure_alone_and_stays_due(keep_own: bool) -> None:
+    for held in (None, ""):
+        stored = _stored(*CAN, measure_food=held)
+        written = apply_facts(stored, None, figure=400.0, keep_own=keep_own)
+        assert written == {**stored, "also_amount": 14.5, "also_unit": "oz", "also_each": "each"}
+        assert due([StructuredIngredient.model_validate(written)]) is (held is None)
+        assert apply_facts(written, None, figure=400.0, keep_own=keep_own) == written
+        assert apply_facts(written, TOMATOES, figure=400.0, keep_own=False)["measure_food"] == "tomatoes"
+    flour = _stored("1 cup flour", 1, "cup")
+    assert apply_facts(flour, None, figure=0.53, keep_own=keep_own) == flour
+    given_up = apply_facts(flour, {}, figure=None, keep_own=keep_own)
+    assert given_up == {**flour, "measure_food": ""} and not due([StructuredIngredient.model_validate(given_up)])
 
 
 @pytest.mark.parametrize("answer", [{}, {"form": None, "g_per_ml": 0.5}])
@@ -427,7 +591,7 @@ def test_numbers_read_as_decimals_are_read_and_an_equal_figure_is_left_as_read()
     for same in (Decimal("0.530"), Decimal("0.53000000000000003"), 0.53):
         flour = _stored("1 cup flour", Decimal("1.0"), "cup", measure_food="flour", g_per_ml=same)
         assert apply_facts(flour, ANSWER, figure=0.53, keep_own=False)["g_per_ml"] is same
-    for other in (Decimal("0.531"), True, "0.53", 1, 10**400, Decimal("NaN")):
+    for other in (Decimal("0.531"), True, "0.53", 1, 10**400, Decimal("NaN"), Decimal("sNaN")):
         flour = _stored("1 cup flour", 1, "cup", measure_food="flour", g_per_ml=other)
         assert apply_facts(flour, ANSWER, figure=0.53, keep_own=False)["g_per_ml"] == 0.53
 

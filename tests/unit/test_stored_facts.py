@@ -13,19 +13,19 @@ import pytest
 from recipeparser import gemini, usage
 from recipeparser.config import GEMINI_MODEL
 from recipeparser.core import stored_facts
-from recipeparser.core.stored_facts import BATCH, StoredLine, ask_lines, batches
+from recipeparser.core.stored_facts import BATCH, Reply, StoredLine, ask_lines, batches, read_reply
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
 from recipeparser.models import RecipeExtraction
 
 FLOUR, HONEY = "1 cup flour", "1 cup honey"
 Rows = List[Any]
-Reply = Union[Rows, str, None, Exception]
+Sent = Union[Rows, str, None, Exception]
 
 
 class _Client:
     """Answers each call with the next reply: a list of rows, or the reply's own text. Keeps what was sent."""
 
-    def __init__(self, *replies: Reply) -> None:
+    def __init__(self, *replies: Sent) -> None:
         self.sent: List[Dict[str, Any]] = []
         self._replies = list(replies)
         self.models = SimpleNamespace(generate_content=self._generate)
@@ -139,16 +139,12 @@ def test_the_answer_is_the_row_as_read_measures_reads_it() -> None:
     assert ask_lines(_lines("1 cup flour"), _Client([row])) == {100: gemini.read_measures(row)}
 
 
-def _whole(row: Dict[str, Any]) -> stored_facts.Reply:
-    return stored_facts.Reply(gemini.read_measures(row), row.get("unit"))
-
-
 def test_the_caller_says_what_is_kept_of_a_row() -> None:
-    row = {**_row(3.0, 0, "2 cloves garlic"), "measure_food": "garlic", "unit": "cloves"}
+    row = {**_row(3.0, 0, "2 cloves garlic"), "measure_food": "garlic", "unit": "cloves", "amount": 2}
     rows = [row, _row(9.0, 1, "reworded")]
     ours, default = _Client(rows), _Client(rows)
     asked = [StoredLine(7, "2 cloves garlic", None, 2.0)]
-    assert ask_lines(asked, ours, read=_whole) == {7: stored_facts.Reply(gemini.read_measures(row), "cloves")}
+    assert ask_lines(asked, ours, read=read_reply) == {7: Reply(gemini.read_measures(row), "cloves", 2.0)}
     ask_lines(asked, default)
     assert ours.sent == default.sent
 
@@ -157,15 +153,15 @@ def test_another_reader_changes_no_call_give_up_or_unread_line(caplog: pytest.Lo
     for replies in (([_row(0.5, 0, FLOUR)], []), ([_row(0.5, 0, FLOUR)], "not json"), ("not json", [])):
         ours, default = _Client(*replies), _Client(*replies)
         with caplog.at_level("INFO", logger="recipeparser.core.stored_facts"):
-            found = ask_lines(_lines(FLOUR, HONEY), ours, read=_whole)
+            found = ask_lines(_lines(FLOUR, HONEY), ours, read=read_reply)
             said = _said(caplog)
             caplog.clear()
             theirs = ask_lines(_lines(FLOUR, HONEY), default)
         assert said == _said(caplog)
         caplog.clear()
         assert ours.sent == default.sent
-        assert {i: x.answer if isinstance(x, stored_facts.Reply) else x for i, x in found.items()} == theirs
-        assert all(found[i] == {} for i in _given_up(theirs))  # given up is no row, so not read
+        assert {i: x.answer if isinstance(x, Reply) else x for i, x in found.items()} == theirs
+        assert all(found[i] == {} and not isinstance(found[i], Reply) for i in _given_up(theirs))  # no row, so not read
 
 
 def test_only_the_row_that_is_a_lines_is_read() -> None:
@@ -176,9 +172,44 @@ def test_only_the_row_that_is_a_lines_is_read() -> None:
 
 
 def test_a_reply_is_frozen() -> None:
-    reply = stored_facts.Reply({}, None)
+    reply = Reply({}, None, None)
     with pytest.raises(FrozenInstanceError):
         setattr(reply, "unit", "cup")
+
+
+@pytest.mark.parametrize(
+    ("unit", "kept"),
+    [("cloves", "cloves"), ("", ""), (None, None), (5, None), (True, None), ([], None), ({}, None), ("\ud800", None),
+     ("a\x00", None)],
+)
+def test_a_unit_that_is_no_text_is_null_in_a_row_and_in_a_reply(unit: Any, kept: Optional[str]) -> None:
+    assert read_reply({"unit": unit}).unit == kept
+    assert Reply({}, unit, None).unit == kept
+
+
+@pytest.mark.parametrize(
+    ("amount", "kept"),
+    [(2, 2.0), (0.5, 0.5), (0, 0.0), (None, None), (True, None), ("2", None), (float("nan"), None),
+     (float("inf"), None), (10**400, None), ([], None), ({}, None)],
+)
+def test_an_amount_that_is_no_number_is_null_in_a_row_and_in_a_reply(amount: Any, kept: Optional[float]) -> None:
+    for got in (read_reply({"amount": amount}).amount, Reply({}, None, amount).amount):
+        assert got == kept and (got is None or isinstance(got, float))
+
+
+def test_a_row_with_neither_is_read() -> None:
+    assert read_reply({}) == Reply(gemini.read_measures({}), None, None)
+
+
+def test_a_reader_that_raises_loses_its_calls_answers() -> None:
+    def read(row: Dict[str, Any]) -> float:
+        return float(row["unit"])
+
+    asked = _lines(*[f"{n} cups flour" for n in range(40)])
+    good = [{**_row(0.5, n, line.line), "unit": 1} for n, line in enumerate(asked[0::2])]
+    bad = [_row(0.5, n, line.line) for n, line in enumerate(asked[1::2])]
+    with pytest.raises(KeyError):
+        ask_lines(asked, _Client(good, bad), read=read)
 
 
 def _said(caplog: pytest.LogCaptureFixture) -> List[str]:
