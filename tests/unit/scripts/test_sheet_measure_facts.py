@@ -990,16 +990,16 @@ def test_the_owners_value_in_the_sheet_is_what_is_planned(files: Files, value: s
     assert files.plan() == 0 and files.figures() == figures
 
 
-def test_an_overrides_file_is_taken_by_both_commands(files: Files) -> None:
+def test_an_overrides_file_is_taken_by_the_first_sheet_alone(files: Files, capsys: Out) -> None:
     files.sheet()
     files.edit("0.7")
     checked = files.folder / "checked.csv"
     files.out.rename(checked)
     files.sheet("--overrides", str(checked))
     assert mod.read_sheet(files.out)[1][0].owner_value == "0.7"
-    files.out.unlink()
-    files.sheet()
-    assert files.plan("--overrides", str(checked)) == 0 and files.figures() == [0.7] * 3
+    assert "unrecognized arguments: --overrides" in _refused(capsys, lambda: files.plan("--overrides", str(checked)))
+    assert not files.record.exists() and not files.sql.exists()
+    assert files.plan() == 0 and files.figures() == [0.7] * 3
 
 
 def test_the_sheet_prints_the_unread_and_the_given_up(files: Files, capsys: Out) -> None:
@@ -1168,7 +1168,7 @@ def test_a_full_plan_needs_the_replies_and_the_sheet(files: Files, missing: str,
 
 
 @pytest.mark.parametrize(
-    "more", [["--replies", "r"], ["--sheet", "s"], ["--overrides", "o"], ["--allow-unread", "0"],
+    "more", [["--replies", "r"], ["--sheet", "s"], ["--allow-unread", "0"],
              ["--allow-given-up", "0"], ["--allow-queued", "0"]]
 )
 def test_class_one_takes_none_of_the_full_plans_options(files: Files, more: List[str], capsys: Out) -> None:
@@ -1210,10 +1210,17 @@ def test_an_allowance_below_nothing_is_refused(files: Files, option: str, capsys
     assert "not below 0" in _refused(capsys, lambda: files.plan(option, "-1"))
 
 
-def test_the_second_pass_of_the_commands_is_empty(files: Files, capsys: Out) -> None:
+@pytest.mark.parametrize(
+    ("value", "figures"), [("", [0.75] * 4), ("0.7", [0.7] * 4), ("none", [None, None, None, 2.0])]
+)
+def test_the_second_pass_from_the_checked_sheet_plans_nothing(
+    files: Files, value: str, figures: List[Any], capsys: Out
+) -> None:
     files.write_snapshot(_row(*files.lines, _worker("1 cup of glorp", 2.0)))
     files.sheet()
+    files.edit(value)
     files.plan()
+    assert files.figures() == figures
     [change] = mod.read_record(files.record)
     files.write_snapshot(_after(_row(), [change]))
     files.record.unlink()
@@ -1222,6 +1229,7 @@ def test_the_second_pass_of_the_commands_is_empty(files: Files, capsys: Out) -> 
     files.sql.rmdir()
     first = files.out.rename(files.folder / "first.csv")
     files.sheet(which=["--previous", str(first)])
+    assert mod.read_sheet(files.out)[1][0].owner_value == value
     capsys.readouterr()
     assert files.plan() == 0 and "recipes planned: 0" in capsys.readouterr().out
 

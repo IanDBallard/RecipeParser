@@ -51,7 +51,8 @@ and left unread, in smaller batches each time, so a text that can never be read 
 worker's on its lines. On a later pass it is given the sheet before, whose keys keep their figures: a line written from
 that sheet would vote with what was written on it, and the figures would move with every pass. The owner writes
 ``owner_value`` and nothing else (a sort aside): a number, or "none", which gives the key no figure: none is written on
-its lines, and one stored is left as it is.
+its lines, and one stored is left as it is. To remove a wrong figure already written, undo its chunk. The sheet's
+``owner_value`` is the only way a correction reaches a plan.
 
 The SQL is pure ASCII, so it survives any shell or code page. A verification shortfall is rows that moved since the
 snapshot: they were left alone. Nothing here prints or logs a line's words.
@@ -2000,11 +2001,6 @@ def _made_with(args: argparse.Namespace, truth: str) -> Tuple[Replies, Dict[str,
     return replies, {"snapshot": _sha(args.snapshot), "replies": _sha(args.replies), **same}
 
 
-def _with_overrides(rows: List[SheetRow], path: Optional[Path]) -> None:
-    if path is not None:
-        take_overrides(rows, read_sheet(path)[1])
-
-
 def _previous(path: Optional[Path], made: Mapping[str, str]) -> List[SheetRow]:
     """The rows of the sheet before this one, which must be of the same model, rules and truth file."""
     if path is None:
@@ -2023,7 +2019,8 @@ def _sheet_command(args: argparse.Namespace) -> int:
         rows = load_rows(args.snapshot)
     truth = json.loads(args.truth.read_text(encoding="utf-8"))
     built = build_sheet(rows, replies.said, truth, _previous(args.previous, made))
-    _with_overrides(built.rows, args.overrides)
+    if args.overrides is not None:
+        take_overrides(built.rows, read_sheet(args.overrides)[1])
     print(built.text())
     check_scores(built.scores)
     write_sheet(built.rows, made, args.out)
@@ -2038,7 +2035,6 @@ def _planned_sheet(args: argparse.Namespace) -> Tuple[Mapping[str, Said], Sheet]
     for name, value in made.items():
         if held[name] != value:
             raise RefusedError(f"{args.sheet} was built from another {name}")
-    _with_overrides(rows, args.overrides)
     return replies.said, figures(rows)
 
 
@@ -2066,7 +2062,7 @@ def _why_not_planned(args: argparse.Namespace) -> Optional[str]:
     if args.classes != (ALSO,):
         wanted = args.replies is None or args.sheet is None
         return "--classes 1,2,5,6 needs --replies and --sheet" if wanted else None
-    options = ("replies", "sheet", "overrides", "allow_unread", "allow_given_up", "allow_queued")
+    options = ("replies", "sheet", "allow_unread", "allow_given_up", "allow_queued")
     extra = ["--" + name.replace("_", "-") for name in options if getattr(args, name) is not None]
     return f"--classes 1 reads no reply and no sheet: leave out {', '.join(extra)}" if extra else None
 
@@ -2106,12 +2102,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         help="The sheet the pass before was planned from. A key in it keeps its figure, source and owner_value, "
         "and only the others are worked out.",
     )
-    for sub in (make, figure):
-        sub.add_argument(
-            "--overrides", type=Path,
-            help="A sheet the owner has filled in: its owner_value of each key, a number or \"none\", is taken. For "
-            "\"sheet\", with --first alone.",
-        )
+    figure.add_argument(
+        "--overrides", type=Path,
+        help="With --first alone: a sheet the owner has filled in, whose owner_value of each key, a number or "
+        "\"none\", is taken into this one.",
+    )
     put = subs.add_parser("ask", help="Ask the texts with no reply yet (paid, only with --live).", allow_abbrev=False)
     put.add_argument("--snapshot", type=Path, required=True)
     put.add_argument("--replies", type=Path, required=True, help="Outside any repository; gone on with if it exists.")

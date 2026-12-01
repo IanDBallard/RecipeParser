@@ -293,6 +293,7 @@ def test_a_snapshot_is_written_once_and_read_back(tmp_path: Path) -> None:
     "content",
     ['{"id": "x", "lines": []}\n', "[1]\n", "5\n", '{"id": "x"\n', '{"a": "cr\u00e8me"}\n', '[\n{"id": "x"}\n]\n',
      "[" * 100000 + "\n"],
+    ids=["other keys", "a list", "a number", "not JSON", "not ASCII", "an array over lines", "deep"],
 )
 def test_a_file_that_is_no_snapshot_is_refused_and_the_command_is_named(tmp_path: Path, content: str) -> None:
     path = tmp_path / "census.jsonl"
