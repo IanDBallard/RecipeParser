@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import FrozenInstanceError
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional, Sequence, Union
 
@@ -11,6 +12,7 @@ import pytest
 
 from recipeparser import gemini, usage
 from recipeparser.config import GEMINI_MODEL
+from recipeparser.core import stored_facts
 from recipeparser.core.stored_facts import BATCH, StoredLine, ask_lines, batches
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
 from recipeparser.models import RecipeExtraction
@@ -135,6 +137,48 @@ def test_a_retry_takes_a_slot_too(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_the_answer_is_the_row_as_read_measures_reads_it() -> None:
     row = {**_row(0.5, 0, FLOUR), "measure_food": "flour", "measure_form": 5, "amount": 1, "unit": "cup"}
     assert ask_lines(_lines("1 cup flour"), _Client([row])) == {100: gemini.read_measures(row)}
+
+
+def _whole(row: Dict[str, Any]) -> stored_facts.Reply:
+    return stored_facts.Reply(gemini.read_measures(row), row.get("unit"))
+
+
+def test_the_caller_says_what_is_kept_of_a_row() -> None:
+    row = {**_row(3.0, 0, "2 cloves garlic"), "measure_food": "garlic", "unit": "cloves"}
+    rows = [row, _row(9.0, 1, "reworded")]
+    ours, default = _Client(rows), _Client(rows)
+    asked = [StoredLine(7, "2 cloves garlic", None, 2.0)]
+    assert ask_lines(asked, ours, read=_whole) == {7: stored_facts.Reply(gemini.read_measures(row), "cloves")}
+    ask_lines(asked, default)
+    assert ours.sent == default.sent
+
+
+def test_another_reader_changes_no_call_give_up_or_unread_line(caplog: pytest.LogCaptureFixture) -> None:
+    for replies in (([_row(0.5, 0, FLOUR)], []), ([_row(0.5, 0, FLOUR)], "not json"), ("not json", [])):
+        ours, default = _Client(*replies), _Client(*replies)
+        with caplog.at_level("INFO", logger="recipeparser.core.stored_facts"):
+            found = ask_lines(_lines(FLOUR, HONEY), ours, read=_whole)
+            said = _said(caplog)
+            caplog.clear()
+            theirs = ask_lines(_lines(FLOUR, HONEY), default)
+        assert said == _said(caplog)
+        caplog.clear()
+        assert ours.sent == default.sent
+        assert {i: x.answer if isinstance(x, stored_facts.Reply) else x for i, x in found.items()} == theirs
+        assert all(found[i] == {} for i in _given_up(theirs))  # given up is no row, so not read
+
+
+def test_only_the_row_that_is_a_lines_is_read() -> None:
+    read: List[Any] = []
+    rows = [_row(0.5, 0, FLOUR), _row(0.9, 0, FLOUR), _row(0.7, 1, "reworded")]
+    ask_lines(_lines(FLOUR), _Client(rows), read=read.append)
+    assert read == rows[:1]
+
+
+def test_a_reply_is_frozen() -> None:
+    reply = stored_facts.Reply({}, None)
+    with pytest.raises(FrozenInstanceError):
+        setattr(reply, "unit", "cup")
 
 
 def _said(caplog: pytest.LogCaptureFixture) -> List[str]:
@@ -361,7 +405,6 @@ def test_a_call_that_fails_propagates(error: Exception, first: bool, monkeypatch
 
 
 def test_the_benchmark_asks_by_the_same_code() -> None:
-    from recipeparser.core import stored_facts
     from scripts import measure_benchmark
 
     assert measure_benchmark.batches is stored_facts.batches

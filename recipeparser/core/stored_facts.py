@@ -13,7 +13,7 @@ import json
 import logging
 import unicodedata
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, TypeVar
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Sequence, TypeVar
 
 from recipeparser import gemini
 from recipeparser.config import GEMINI_MODEL
@@ -40,6 +40,14 @@ class StoredLine:
     line: str
     unit: Optional[str]
     amount: Optional[float]
+
+
+@dataclass(frozen=True)
+class Reply:
+    """What one line's row said: its answer, as ``gemini.read_measures`` reads it, and the row's own unit."""
+
+    answer: Mapping[str, object]
+    unit: Optional[str]
 
 
 def batches(asked: Sequence[T], size: int) -> List[List[T]]:
@@ -88,8 +96,12 @@ def ask_lines(
     client: Any,
     *,
     limiter: Optional["GlobalRateLimiter"] = None,
-) -> Dict[int, Dict[str, object]]:
-    """Each line's answer by its ``index``, as ``gemini.read_measures`` reads it.
+    read: Callable[[Dict[str, Any]], Any] = gemini.read_measures,
+) -> Dict[int, Any]:
+    """Each line's answer by its ``index``, as ``read`` reads its row; an empty dict for a line given up.
+
+    ``read`` decides what is kept of a row and nothing else: which row is a line's, the re-ask and the
+    give-up do not depend on it.
 
     The lines of a call that come back with no row are asked once more, in one call of their own. A line that
     two replies could be read and both left out is given up: its answer is empty. It is left out when no row
@@ -99,7 +111,7 @@ def ask_lines(
     """
     if len({asked.index for asked in lines}) < len(lines):
         raise ValueError("two stored lines have the same index")
-    found: Dict[int, Dict[str, object]] = {}
+    found: Dict[int, Any] = {}
     for batch in batches(lines, BATCH):
         unanswered, dropped, readable = batch, 0, True
         for _ in range(2):
@@ -110,7 +122,7 @@ def ask_lines(
             matched = match_rows(texts, rows)
             dropped += len(rows) - len(matched)
             for place, row in matched.items():
-                found[unanswered[place].index] = gemini.read_measures(row)
+                found[unanswered[place].index] = read(row)
             unanswered = [asked for place, asked in enumerate(unanswered) if place not in matched]
             if not unanswered:
                 break

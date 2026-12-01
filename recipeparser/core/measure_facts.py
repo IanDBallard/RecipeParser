@@ -17,6 +17,7 @@ import math
 import re
 import unicodedata
 from dataclasses import dataclass, replace
+from decimal import Decimal
 from typing import Any, Iterator, Literal, Mapping, Optional, Sequence, Tuple, cast
 
 from pydantic import ValidationError
@@ -24,9 +25,17 @@ from pydantic import ValidationError
 from recipeparser import config
 from recipeparser.core.count_tokens import MEASURE_NUM, WORDS, count_value, measure_value
 from recipeparser.core.numbers import written_measures
-from recipeparser.core.unit_kinds import IRREGULAR_PLURALS, VOLUME_WORDS, WEIGHT_WORDS, kind, singular
+from recipeparser.core.unit_kinds import (
+    IRREGULAR_PLURALS,
+    SIZE_WORDS,
+    VOLUME_WORDS,
+    WEIGHT_WORDS,
+    count_word,
+    kind,
+    singular,
+)
 from recipeparser.exceptions import MeasureFactsError
-from recipeparser.models import MEASURE_FIELDS, EachOrTotal, StructuredIngredient, measure_text
+from recipeparser.models import MEASURE_FIELDS, EachOrTotal, StructuredIngredient, measure_number, measure_text
 
 log = logging.getLogger(__name__)
 
@@ -504,12 +513,16 @@ def work_out(line: StructuredIngredient) -> None:
         setattr(line, name, value)
 
 
-def _is_due(line: StructuredIngredient) -> bool:
-    if line.kind != "ingredient" or line.amount is None or line.measure_food is not None:
+def _askable(line: StructuredIngredient) -> bool:
+    if line.kind != "ingredient" or line.amount is None:
         return False
     # A line no answer can give a food (``check_facts``). Its spaces count here: the model is sent them.
     longest = max(len(line.fallback_string), len(line.unit or ""))
     return bool(line.fallback_string.strip()) and longest <= config.MEASURE_LINE_CHARS
+
+
+def _is_due(line: StructuredIngredient) -> bool:
+    return line.measure_food is None and _askable(line)
 
 
 def due(lines: Sequence[StructuredIngredient]) -> bool:
@@ -548,6 +561,17 @@ def fill_dict(line: Mapping[str, object], facts: LineFacts) -> dict[str, object]
     return out
 
 
+def _drop_refused(stored: Mapping[str, object], read: StructuredIngredient, filled: dict[str, object]) -> None:
+    """A fact of ``filled`` that ``dump_lines`` would refuse, in place: its field is left as ``stored`` has it."""
+    new = {name: filled[name] for name in MEASURE_FIELDS if filled.get(name) != stored.get(name)}
+    for names, _ in _refusals(read.model_copy(update=new)):
+        for name in names:
+            if name in stored:
+                filled[name] = stored[name]
+            else:
+                filled.pop(name, None)
+
+
 def fill_dicts(
     lines: Sequence[Mapping[str, object]], answers: Mapping[int, Mapping[str, object]]
 ) -> list[dict[str, object]]:
@@ -561,18 +585,128 @@ def fill_dicts(
         if i not in answers:
             continue
         facts = facts_of(line.fallback_string, line.unit, line.amount, answers[i])
-        stored, filled = lines[i], fill_dict(lines[i], facts)
-        new = {name: filled[name] for name in MEASURE_FIELDS if filled.get(name) != stored.get(name)}
-        for names, _ in _refusals(line.model_copy(update=new)):
-            for name in names:
-                if name in stored:
-                    filled[name] = stored[name]
-                else:
-                    filled.pop(name, None)
+        filled = fill_dict(lines[i], facts)
+        _drop_refused(lines[i], line, filled)
         if filled.get("measure_food") is None:
             filled["measure_food"] = _NO_FOOD
         out[i] = filled
     return out
+
+
+def _as_number(raw: object) -> Optional[float]:
+    """A stored number as the model reads it; one read from JSON as a ``Decimal`` is a number too."""
+    return measure_number(float(raw) if isinstance(raw, Decimal) else raw)
+
+
+def apply_facts(
+    line: Mapping[str, object], answer: Mapping[str, object], *, figure: Optional[float], keep_own: bool
+) -> dict[str, object]:
+    """
+    A stored line as the backfill writes it. It gains its writer's second measure where it has none, the food and
+    form of ``answer`` where it has none or an empty one, and the answer's each-or-total beside a second measure
+    that does not say it. ``figure``, its key's, replaces its own; none leaves it as read, and the answer's own
+    figure is not written. With ``keep_own``, for a line whose words write a size, the key's is not written and
+    the answer's own fills a null.
+
+    A fact the line cannot hold is dropped, as ``fill_dicts`` drops it, and a line that can be asked about and
+    ends with no food is settled with none. Every other key, and a figure that does not move, is the object read.
+    A heading, a line nobody can ask about (``due``) and one the model refuses gain no fact. Never raises.
+    """
+    out = dict(line)
+    try:
+        read = StructuredIngredient.model_validate(out)
+    except ValidationError:
+        return out
+    if all(line.get(name) is None for name in _ALSO):
+        out.update({name: value for name, value in _second_measure(read).items() if value is not None})
+    if not _askable(read):
+        return out
+    mine = "g_each" if line_kind(read.unit) is None else "g_per_ml"
+    said = answer if keep_own else {**answer, "g_per_ml": None, "g_each": None, mine: figure}
+    facts = facts_of(read.fallback_string, read.unit, read.amount, said)
+    words = {"measure_food": facts.food, "measure_form": facts.form}
+    out.update({name: word for name, word in words.items() if word is not None and out.get(name) == _NO_FOOD})
+    out = fill_dict(out, facts)
+    key_figure = None if keep_own else getattr(facts, mine)
+    if key_figure is not None and _as_number(line.get(mine)) != key_figure:
+        out[mine] = key_figure
+    _drop_refused(line, read, out)
+    if out.get("measure_food") is None:
+        out["measure_food"] = _NO_FOOD
+    return out
+
+
+# ---------------------------------------------------------------------------
+# What a fact belongs to
+# ---------------------------------------------------------------------------
+
+#: Plurals ``singular`` gets wrong that the key folds and live parsing, which reads ``singular``, does not.
+_KEY_PLURALS = {"halves": "half", "loaves": "loaf"}
+
+
+@dataclass(frozen=True)
+class FactKey:
+    """What a figure belongs to: a food and its form, and for a weight of one, the word of what is counted."""
+
+    kind: Literal["density", "item"]
+    food: str
+    form: Optional[str]
+    count_word: str
+
+
+def key_singular(word: str) -> str:
+    """
+    ``singular`` for a key alone, where two lines of one food must meet: "-ches", "-shes", "-xes" and "-sses"
+    lose their "es", so a word in "ss" is its own singular. A word it folds wrongly ("cookies" is not "cookie",
+    "quiches" not "quiche") makes two keys of one food, which the sheet's hand check finds.
+    """
+    w = word.lower().rstrip(".")
+    if w in _KEY_PLURALS:
+        return _KEY_PLURALS[w]
+    if w.endswith("ss"):
+        return w
+    return w[:-2] if w.endswith(("ches", "shes", "xes", "sses")) else singular(w)
+
+
+def _key_name(text: str) -> str:
+    """A food or a count word as a key holds it: ``normalise_food``'s text, its last word ``key_singular``'s."""
+    *head, last = normalise_food(text).split(" ")
+    return " ".join([*head, key_singular(last)]).strip()
+
+
+def _key_count_word(unit: Optional[str], food: str) -> str:
+    """``count_word``'s answer in the key's own singular, which makes "boxes" of a "box" a bare count too."""
+    if not count_word(unit, food):
+        return ""
+    word = _key_name(unit or "")
+    return "" if word == _key_name(food) else word
+
+
+def fact_key(
+    line: StructuredIngredient, food: str, form: Optional[str], reply_unit: Optional[str]
+) -> Optional[FactKey]:
+    """
+    The key of the fact ``line`` holds, as ``food`` in ``form``. The food and the count word are normalised as a
+    stored food is, the last word of each singular (``key_singular``); the form is normalised. A key of a truth
+    row is made by this function too, of a line with its count word as the unit, or any measure for a density.
+
+    A counted line's word is its stored unit's, or where that is null the unit its reply gave; a size word is no
+    count word but the form, where none is given. None for a heading, a line with no amount, one of no food, and
+    a counted line whose two units are different words, or either of them a measure's: its answer may not be of
+    what the line counts.
+    """
+    name, how = _key_name(food), normalise_food(form or "") or None
+    if line.kind == "heading" or line.amount is None or not line.amount > 0 or not name:
+        return None
+    if line_kind(line.unit) is not None:
+        return FactKey("density", name, how, "")
+    units = [unit for unit in (line.unit, reply_unit) if unit and unit.strip()]
+    words = {_key_count_word(unit, food) for unit in units}
+    if len(words) > 1 or any(line_kind(unit) is not None for unit in units):
+        return None
+    if how is None:
+        how = next((size for size in map(normalise_food, units) if size in SIZE_WORDS), None)
+    return FactKey("item", name, how, words.pop() if words else "")
 
 
 def settle_measures(line: StructuredIngredient) -> None:
