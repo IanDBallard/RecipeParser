@@ -5,6 +5,26 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.53.0] — 2026-11-30
+
+RecipeParser asks for each line's measure facts (Cayenne's measure facts, slice 2). Cayenne's migration `20261130120000_measure_facts_queue.sql` must be live first: every insert writes `facts_due`, and every regeneration writes `facts_claimed_at` too.
+
+### ✨ Added
+- REFINE asks for each line's food, form, grams per millilitre or grams of one, and whether a second measure is each item's, with a longer prompt: the one the benchmark scored. Every answer is checked against its own line. The writer's second measure is worked out from the line's words and the writer's pair, never from the AI's figure.
+- The facts worker (`FactsWorker`, under `REGEN_WORKER_ENABLED`): asks the same rules about restored recipes' lines, twenty to a call, and fills only their null facts. A line with no answer is asked again a day later, and the calls are recorded under the action `facts`.
+- The archive reader: an old archive's line keeps the writer's second measure as the new fields, and the AI's becomes nothing. A fact its line cannot hold is dropped. A restored recipe with a line still due is queued for the facts worker.
+- The `measure.fact-owner` gate (BLOCK): the facts are named only in `models.py`, `core/measure_facts.py` and `gemini.py`. Two reviewed rules beside it: no unit sizes, and only two callers that ask a model what a food weighs.
+
+### 🔧 Changed
+- `measure_hash` covers REFINE's ingredient rules (the state, dual measures and conversion paragraphs) as well as the measure rules.
+- A fact dropped from the model's answer is logged by its field's name, with no recipe text.
+
+### ⚠️ Rollback
+- A RecipeParser older than 9.52.6 drops the new keys when it regenerates a recipe or restores an archive. `backfill_f888.py`, its undo and `backfill_ingredient_headings.py` write the whole array from an earlier read and are not run after this release.
+
+### 🧪 Tests
+- A new golden, counted lines with bracketed sizes, and four re-recorded REFINE replies.
+
 ## [9.52.6] — 2026-11-30
 
 The stored line gains the fields of Cayenne's measure facts, slice 2. Nothing asks for them yet: REFINE's prompt and schema are byte-identical, and an import or a regeneration writes each field as null.

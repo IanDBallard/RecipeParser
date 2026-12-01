@@ -286,4 +286,5 @@ When implementing a new LLM provider, the prompts must produce output that confo
 3. **Fat Token format** — the `refine_recipe` prompt must instruct the model to produce `{{ing_id|fallback_string}}` tokens in direction text. Reference the existing `GeminiProvider` prompt as the canonical example.
 4. **Ingredient IDs** — must be sequential: `ing_01`, `ing_02`, ... The model must not invent IDs.
 5. **`is_ai_converted`** — must be `true` only when the model performed a Volume-to-Weight conversion using ingredient density knowledge. The model must not set this flag for unit normalization (e.g., `tbsp` → `ml`).
-6. **Fallback on parse failure** — if the model returns malformed JSON, log the error and return `None` (for `extract_recipes`/`refine_recipe`) or `["Uncategorized"]` (for `categorize`). Never raise an unhandled exception.
+6. **Measure facts** — since 9.53.0 the refine prompt also asks for each line's measure facts, by rules whose text is scored and must not be edited without a new score (`config/architecture/ARCHITECTURE.md`, *Measure facts*). A provider returns what the model said; `core/measure_facts.py` checks it.
+7. **Fallback on parse failure** — if the model returns malformed JSON, log the error and return `None` (for `extract_recipes`/`refine_recipe`) or `["Uncategorized"]` (for `categorize`). Never raise an unhandled exception.

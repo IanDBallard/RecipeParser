@@ -20,7 +20,7 @@ It uses Google's **Gemini 2.5 Flash** model to understand recipe structure, hand
 - **Parallel processing** — extraction and categorisation both run concurrently with a configurable concurrency cap, with automatic exponential back-off on rate limits
 - **Handles diverse EPUB and PDF structures** — prose recipes, ingredient lists, baker's percentage tables, multi-recipe chapters, and text-only historic cookbooks all work; PDFs are supported with pre-flight checks and page-based extraction
 - **TOC-based reconciliation** — extracts table of contents (EPUB nav/NCX or PDF outline) when present, compares it to extracted recipes, and logs any missed or extra recipes; extraction always uses page/document chunking for best results
-- **Recipe Refinement (Cayenne)** — converts raw recipes into structured JSON with normalized ingredients and "Fat Token" directions, including 1536-dimension vector embeddings using `gemini-embedding-001`
+- **Recipe Refinement (Cayenne)** — converts raw recipes into structured JSON with normalized ingredients, the facts that relate each line's weight, volume and count, and "Fat Token" directions, including 1536-dimension vector embeddings using `gemini-embedding-001`
 - **Safe and robust** — per-task timeouts, typed custom exceptions, graceful degradation (a failed segment is skipped, not fatal), and image-less recipes export cleanly without crashing Paprika
 
 ---
@@ -214,7 +214,9 @@ stops advancing is a stuck worker. Cayenne's deploy requires `"auth_mode":"verif
 > no feature flag. Against a pre-013 schema PostgREST rejects the insert with
 > `PGRST204` and **every ingest fails, for every user, on every path.** This is
 > not limited to the background workers — `REGEN_WORKER_ENABLED` does not gate
-> the writer, so leaving that flag unset does not protect you.
+> the writer, so leaving that flag unset does not protect you. The same holds for
+> Cayenne's `20261130120000_measure_facts_queue.sql`: every INSERT writes `facts_due`,
+> and every regeneration writes `facts_claimed_at` too.
 
 **Required environment variables:**
 
@@ -232,7 +234,7 @@ stops advancing is a stuck worker. Cayenne's deploy requires `"auth_mode":"verif
 | `AI_READER_DATABASE_URL` | unset | A Supavisor pooler DSN that logs in as Cayenne's `ai_reader` role, with its password: where the search agent's SQL runs. |
 | `AI_SEARCH_MODEL` | `claude-opus-5-5` | The model behind `POST /search/ask`. |
 | `BRAVE_SEARCH_API_KEY` | unset | Brave Search key for a look's plain links and for Add Recipe's search (`POST /search/find`). Without it a look shows no plain links and `POST /search/find` answers 503. |
-| `REGEN_WORKER_ENABLED` | `0` | Set to `1` to run the regen and bulk-recategorise workers inside the API process. Requires `SUPABASE_SERVICE_ROLE_KEY` and Cayenne migration 014 (`regen_rpcs`) on top of the mandatory 013 above — without 014 the `claim_stale_recipes` / `regen_failed` RPCs do not exist and every poll raises. This flag gates only the workers; migration 013 is required regardless of its value. |
+| `REGEN_WORKER_ENABLED` | `0` | Set to `1` to run the background workers inside the API process: regen, bulk recategorise, sharing, embedding, and the facts worker, which asks for the measure facts of restored recipes' lines. Requires `SUPABASE_SERVICE_ROLE_KEY` and Cayenne migration 014 (`regen_rpcs`) on top of the mandatory 013 above — without 014 the `claim_stale_recipes` / `regen_failed` RPCs do not exist and every poll raises. The facts worker's `claim_due_facts` / `facts_failed` RPCs come with `20261130120000_measure_facts_queue.sql`. This flag gates only the workers; migration 013 is required regardless of its value. |
 | `PAGE_FETCH_PROXY` | unset | HTTP proxy for recipe-page fetches only (`UrlReader`'s direct fetch and the page-meta GET), e.g. `http://100.70.123.60:8888`, the owner's Pi on the tailnet. Jina, Gemini and Supabase never use it; an unreachable proxy is skipped. See CHANGELOG 9.35.0. |
 
 ### Authentication

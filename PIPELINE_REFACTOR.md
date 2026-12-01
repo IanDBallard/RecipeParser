@@ -55,7 +55,7 @@ pluggable I/O modules, and an FSM-controlled orchestrator.
 3. **FSM-controlled routing** — the pipeline FSM determines which stages run based on input type.
 4. **Error boundaries** — each chunk is processed in an isolated try/except; one bad chunk never aborts the batch.
 5. **Global rate limiting** — a process-level singleton enforces Gemini RPM across all concurrent jobs.
-6. **$0 fast-path** — Cayenne-native Paprika imports skip all Gemini stages when `_cayenne_meta` is present.
+6. **$0 fast-path** — Cayenne-native Paprika imports skip all Gemini stages when `_cayenne_meta` is present. Since 9.53.0 the facts worker may ask about a restored recipe's lines afterwards (`ARCHITECTURE.md` §13).
 
 ### Design Checkpoints — §1
 - [x] All `core/` modules import only from `core/` or stdlib (no `io/`, no `adapters/`)
@@ -189,6 +189,7 @@ def refine(
 - Wraps existing `gem.refine_recipe_for_cayenne()` call
 - Validates Fat Token format: `/\{\{([^|]+)\|([^}]+)\}\}/g`
 - Sets `is_ai_converted = True` on ingredients where UOM conversion occurred
+- Since 9.53.0, asks for each line's measure facts in the same call, with a longer prompt, and checks them through `core/measure_facts.py` (`config/architecture/ARCHITECTURE.md`, *Measure facts*)
 
 ### 3.3 `categorize.py`
 
