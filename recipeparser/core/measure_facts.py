@@ -16,7 +16,7 @@ import logging
 import math
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Iterator, Literal, Mapping, Optional, Sequence, Tuple, cast
 
 from pydantic import ValidationError
@@ -51,8 +51,6 @@ class LineFacts:
     g_per_ml: Optional[float]
     g_each: Optional[float]
     also_each: Optional[EachOrTotal]
-    also_amount: Optional[float] = None
-    also_unit: Optional[str] = None
 
 
 def normalise_food(text: str) -> str:
@@ -452,31 +450,17 @@ def also_measure(
 # ---------------------------------------------------------------------------
 
 
-def facts_of(
-    line: str, unit: Optional[str], amount: Optional[float], raw: Mapping[str, object], pair: Pair
-) -> LineFacts:
+def facts_of(line: str, unit: Optional[str], amount: Optional[float], raw: Mapping[str, object]) -> LineFacts:
     """
-    ``check_facts`` with the second measure, for an answer about to be stored. A ``raw`` that does not
-    name the food leaves it null, which ``fill_dicts`` settles as none; the fallback to the line's own text is
-    for an answer that named one. The answer's each-or-total fills what the words do not settle.
+    ``check_facts`` for an answer about to be stored, with what it drops logged. A ``raw`` that does not name
+    the food leaves it null, which ``fill_dicts`` settles as none; the fallback to the line's own text is for an
+    answer that named one.
     """
     checked = check_facts(line, unit, amount, raw)
     for name in ("form", "g_per_ml", "g_each"):
         if raw.get(name) is not None and getattr(checked, name) is None:
             log.info("measure_facts: dropped %s, which its line cannot hold.", name)  # never its words
-    also = also_measure(line, unit, amount, pair)
-    each: Optional[EachOrTotal] = None
-    if also is not None and line_kind(unit) is None:
-        each = also[2] or checked.also_each
-    return LineFacts(
-        food=checked.food if "food" in raw else None,
-        form=checked.form,
-        g_per_ml=checked.g_per_ml,
-        g_each=checked.g_each,
-        also_each=each,
-        also_amount=also[0] if also else None,
-        also_unit=also[1] if also else None,
-    )
+    return checked if "food" in raw else replace(checked, food=None)
 
 
 def _second_measure(line: StructuredIngredient) -> dict[str, object]:
@@ -527,8 +511,9 @@ def due_dicts(lines: Sequence[Mapping[str, object]]) -> dict[int, StructuredIngr
 
 def fill_dict(line: Mapping[str, object], facts: LineFacts) -> dict[str, object]:
     """
-    A stored line with ``facts`` in its null fields; every other key is as read. The second measure is
-    one thing: its amount and unit are filled together, and its each-or-total only beside that measure.
+    A stored line with ``facts`` in its null fields; every other key is as read. No second measure is added:
+    code settled that before the line was stored. An answer says each or total only of a stored one, whole,
+    that does not say it.
     """
     out = dict(line)
     new: dict[str, object] = {
@@ -537,10 +522,8 @@ def fill_dict(line: Mapping[str, object], facts: LineFacts) -> dict[str, object]
         "g_per_ml": facts.g_per_ml,
         "g_each": facts.g_each,
     }
-    measure = {"also_amount": facts.also_amount, "also_unit": facts.also_unit}
-    stored = {name: line.get(name) for name in measure}
-    if stored == measure or not any(v is not None for v in stored.values()):
-        new |= {**measure, "also_each": facts.also_each}
+    if line.get("also_amount") is not None and line.get("also_unit") is not None:
+        new["also_each"] = facts.also_each
     out.update({name: value for name, value in new.items() if value is not None and line.get(name) is None})
     return out
 
@@ -557,8 +540,7 @@ def fill_dicts(
     for i, line in due_dicts(lines).items():
         if i not in answers:
             continue
-        pair = (line.converted_amount, line.converted_unit, line.is_ai_converted)
-        facts = facts_of(line.fallback_string, line.unit, line.amount, answers[i], pair)
+        facts = facts_of(line.fallback_string, line.unit, line.amount, answers[i])
         stored, filled = lines[i], fill_dict(lines[i], facts)
         new = {name: filled[name] for name in MEASURE_FIELDS if filled.get(name) != stored.get(name)}
         for names, _ in _refusals(line.model_copy(update=new)):

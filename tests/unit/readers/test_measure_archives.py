@@ -84,6 +84,7 @@ def _facts(line: Dict[str, Any]) -> Dict[str, Any]:
         (_old("2 limes (60 ml)", 2, None, (60, "ml", False)), (60, "ml", None)),  # the words do not settle it
         (_old("1 (14-ounce/400 g) can", 1, "can", (400, "g", False)), (14, "ounce", "each")),  # the words win
         (_old("2 (5-pound) chickens", "2", None, ("5", "pound", False)), (5, "pound", "each")),  # as the model reads
+        (_old("2 (5-pound) chickens", 2), (5, "pound", "each")),  # the words, with no pair at all
         # the AI's pair is nothing, and so is a writer's the line does not write
         (_old("1 cup flour", 1, "cup", (120, "g", True)), None),
         (_old("1 cup flour", 1, "cup", (120, "g", False)), None),

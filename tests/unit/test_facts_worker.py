@@ -182,21 +182,27 @@ def test_only_due_lines_are_asked_and_only_their_null_fields_written() -> None:
     assert written[4] == {**before[4], "measure_food": "flour", "g_per_ml": 0.53}
 
 
-def test_the_lines_own_words_give_the_second_measure() -> None:
-    fake = FakeSupabase(_row(_line("2 large flour sacks (500 g each)", 2.0, None)))
-    _worker(fake).run_once()
-    (line,) = fake.table_rows[0]["structured_ingredients"]
-    assert (line["also_amount"], line["also_unit"], line["also_each"]) == (500, "g", "each")
-    assert line["g_per_ml"] is None  # a density on a count line is dropped
-
-
-def test_the_writers_pair_gives_the_second_measure_and_the_ais_does_not() -> None:
-    pair = {"converted_amount": 200, "converted_unit": "g"}
-    fake = FakeSupabase(_row(_line("1 cup/200 g flour", **pair),
-                             _line("1 cup/200 g flour", **pair, is_ai_converted=True)))
-    _worker(fake).run_once()
+def test_no_second_measure_is_added_whatever_the_words_and_the_pair_give() -> None:
+    """Code settled it before the line was stored (REFINE, or the archive reader), and may have dropped it."""
+    fake = FakeSupabase(_row(
+        _line("2 large flour sacks (500 g each)", 2.0, None),
+        _line("1 onion, plus 1 extra (300 g)", 2.0, None),
+        _line("1 cup/200 g flour", converted_amount=200, converted_unit="g"),
+    ))
+    _worker(fake, lambda lines, client: {x.index: {**ANSWER, "also_each": "total"} for x in lines}).run_once()
     written = fake.table_rows[0]["structured_ingredients"]
-    assert [(x["also_amount"], x["also_unit"]) for x in written] == [(200, "g"), (None, None)]
+    assert [(x["also_amount"], x["also_unit"], x["also_each"]) for x in written] == [(None, None, None)] * 3
+    assert written[0]["g_per_ml"] is None  # a density on a count line is dropped
+
+
+def test_a_stored_second_measures_null_each_or_total_is_filled_and_a_stored_one_kept() -> None:
+    also = {"also_amount": 400, "also_unit": "g"}
+    fake = FakeSupabase(_row(_line("2 (400 g) cans tomatoes", 2.0, "cans", **also),
+                             _line("2 (400 g) cans tomatoes", 2.0, "cans", **also, also_each="total")))
+    _worker(fake, lambda lines, client: {x.index: {**ANSWER, "also_each": "each"} for x in lines}).run_once()
+    written = fake.table_rows[0]["structured_ingredients"]
+    assert [(x["also_amount"], x["also_unit"], x["also_each"]) for x in written] == [(400, "g", "each"),
+                                                                                  (400, "g", "total")]
 
 
 def test_a_row_with_a_line_still_due_is_held_for_a_day_by_the_same_write() -> None:
@@ -560,12 +566,11 @@ def test_the_log_holds_no_recipe_text(caplog: pytest.LogCaptureFixture) -> None:
     _worker(FakeSupabase(_row(_line("1 cup secret sauce"), rid="r8"), broken=("recipes",))).run_once()
     _worker(FakeSupabase(_row(structured_ingredients='["secret"]', title="secret")), MagicMock()).run_once()
     _worker(FakeSupabase(_row(_line("1 cup secret sauce"))), lambda lines, client: {}).run_once()
-    # A stored measure its line does not write, and an answer with a form and figures no line can hold.
-    pair = _line("1 cup flour", converted_amount=5, converted_unit="secret jar")
+    # An answer with a form and figures no line can hold.
     bad = {**ANSWER, "form": "secret form", "g_per_ml": "secret", "g_each": "secret"}
-    _worker(FakeSupabase(_row(pair)), lambda lines, client: {0: bad}).run_once()
+    _worker(FakeSupabase(_row()), lambda lines, client: {0: bad}).run_once()
     assert "r7" in caplog.text and "ValidationError" in caplog.text
-    for dropped in ("a second measure", "form", "g_per_ml", "g_each"):
+    for dropped in ("form", "g_per_ml", "g_each"):
         assert f"dropped {dropped}" in caplog.text
     assert "secret" not in caplog.text
 

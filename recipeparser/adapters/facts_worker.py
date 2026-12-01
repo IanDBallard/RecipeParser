@@ -11,13 +11,15 @@ facts_claimed_at, so an edit, a regeneration or a newer claim is never overwritt
 column, so nothing regenerates or re-embeds.
 
 A line is left out of a reply that reads when no row repeats its text, so by one with no rows too. A line two
-such replies leave out is given up: settled with no AI facts (code still fills its second measure), as a line
-whose answer names no food is, and not asked again. A line a reply that could not be read leaves without an
-answer holds the claim for a day, as a failure does through facts_failed. So the lines the model skips cost a
-recipe at most two calls for each batch of twenty, once, and a batch whose call fails or whose reply cannot
-be read costs at most two calls a day while that lasts. Only the AI pause stops the calls: the import cap
-counts recipes, and a restore or a regeneration is under none. run_workers drives run_once exactly as it
-drives RegenWorker.
+such replies leave out is given up: settled with no AI facts, as a line whose answer names no food is settled
+with none, and not asked again. A line a reply that could not be read leaves without an answer holds the claim
+for a day, as a failure does through facts_failed. No second measure is added: code settled it before the line
+was stored, and an answer says each or total only of a stored one that does not say it.
+
+So the lines the model skips cost a recipe at most two calls for each batch of twenty, once, and a batch whose
+call fails or whose reply cannot be read costs at most two calls a day while that lasts. Only the AI pause
+stops the calls: the import cap counts recipes, and a restore or a regeneration is under none. run_workers
+drives run_once exactly as it drives RegenWorker.
 """
 from __future__ import annotations
 

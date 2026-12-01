@@ -134,8 +134,8 @@ what RecipeParser is held to.
 - **Unit words** (`measure.unit-kinds-match`). `tests/fixtures/unit_kinds.json` holds the unit words
   by kind, and `tests/unit/test_unit_kinds.py` keeps the code's words inside it.
 - **The writer's is written** (`measure.writer-is-written`). The second measure an import, a
-  regeneration or the facts worker stores is one the line writes; the AI's figure is never stored
-  as it. Held by tests and goldens.
+  regeneration or a restore of an old archive's line stores is one the line writes; the AI's figure is never
+  stored as it, and the facts worker adds none. Held by tests and goldens.
 - **REFINE asks none.** The AI's facts are asked in a call of their own (`core/stored_facts.py`), through
   the facts queue, for every recipe. REFINE's prompt and schema hold no measure rule: there they cost it the
   detected system (the design, *Why REFINE does not ask*). `refine()` writes `also_*` from a line's words and
