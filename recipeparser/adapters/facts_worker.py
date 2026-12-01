@@ -1,18 +1,23 @@
 """
-recipeparser/adapters/facts_worker.py — fills the measure facts of restored recipes' lines
+recipeparser/adapters/facts_worker.py — asks the AI's measure facts of recipes' lines, new and restored
 (Cayenne's measure facts design, *A facts queue*).
 
-The queue is the recipes table: claim_due_facts hands back rows marked facts_due whose derived data is
-current, with their lines as stored. The lines that have an amount and no answer yet are asked through
+REFINE asks none, so every writer of a recipe's lines marks it facts_due when one has an amount and no
+answer. The queue is the recipes table: claim_due_facts hands back marked rows whose derived data is current,
+with their lines as stored. The lines that have an amount and no answer yet are asked through
 core.stored_facts, and what core.measure_facts keeps of the answers is written into the null fields of
 those lines alone. The write is guarded by body_rev, derived_rev, facts_due and the claim's own
 facts_claimed_at, so an edit, a regeneration or a newer claim is never overwritten. It touches no body
-column, so nothing regenerates or re-embeds. A line left without an answer by a reply that could not be read
-holds the claim for a day, as a failure does through facts_failed. A line two readable replies leave out is
-given up: settled with no food, as an answer that names none is, and not asked again. So the lines the model
-skips cost a recipe at most two calls for each batch of twenty, once, and a call that fails is tried again
-once a day. Only the AI pause stops the calls: no per-user import cap covers a restore. run_workers drives
-run_once exactly as it drives RegenWorker.
+column, so nothing regenerates or re-embeds.
+
+A line is left out of a reply that reads when no row repeats its text, so by one with no rows too. A line two
+such replies leave out is given up: settled with no AI facts (code still fills its second measure), as a line
+whose answer names no food is, and not asked again. A line a reply that could not be read leaves without an
+answer holds the claim for a day, as a failure does through facts_failed. So the lines the model skips cost a
+recipe at most two calls for each batch of twenty, once, and a batch whose call fails or whose reply cannot
+be read costs at most two calls a day while that lasts. Only the AI pause stops the calls: the import cap
+counts recipes, and a restore or a regeneration is under none. run_workers drives run_once exactly as it
+drives RegenWorker.
 """
 from __future__ import annotations
 

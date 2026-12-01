@@ -1,8 +1,9 @@
-"""The one way REFINE's frame is asked about stored ingredient lines (Cayenne's measure facts design, *One ask*).
+"""The one way the measure facts are asked, by a call of their own (Cayenne's measure facts design, *One ask*).
 
-Lines go as the ingredients of a recipe with one throwaway direction, with REFINE's own prompt and schema,
-and only the measure facts of the reply are read. ``scripts/measure_benchmark.py`` asks by the same code, so
-what is asked is what was scored. The facts pass through under the names ``gemini.read_measures`` gives them:
+REFINE itself asks none. Stored lines are asked in REFINE's frame: they go as the ingredients of a recipe with
+one throwaway direction, with REFINE's prompt and schema and the measure rules added, and only the measure facts
+of the reply are read. ``scripts/measure_benchmark.py`` asks by the same code, so what is asked is what was
+scored. The facts pass through under the names ``gemini.read_measures`` gives them:
 ``core.measure_facts`` checks them.
 """
 
@@ -56,7 +57,7 @@ def ask_batch(
 ) -> Optional[List[Any]]:
     """One call's rows as the model gave them, or None when the reply is unreadable.
 
-    ``measures=False`` is the benchmark's "today": REFINE without the measure rules. A call that fails raises
+    ``measures=False`` is the benchmark's "today": REFINE's own ask. A call that fails raises
     whatever ``gemini._call_with_retry`` raises.
     """
     recipe = RecipeExtraction(name="Pantry", ingredients=list(lines), directions=["Put everything away."])
@@ -91,9 +92,10 @@ def ask_lines(
     """Each line's answer by its ``index``, as ``gemini.read_measures`` reads it.
 
     The lines of a call that come back with no row are asked once more, in one call of their own. A line that
-    two replies could be read and both left out is given up: its answer is empty. One with no answer because a
-    reply could not be read is absent. A bad reply never raises; a call that fails does. Two lines of one
-    ``index`` are a ValueError before anything is asked.
+    two replies could be read and both left out is given up: its answer is empty. It is left out when no row
+    repeats its text, so also by a reply that reads and has no rows. One with no answer because a reply could
+    not be read is absent. A bad reply never raises; a call that fails does. Two lines of one ``index`` are a
+    ValueError before anything is asked.
     """
     if len({asked.index for asked in lines}) < len(lines):
         raise ValueError("two stored lines have the same index")

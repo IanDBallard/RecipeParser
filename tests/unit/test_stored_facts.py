@@ -69,7 +69,7 @@ def _row(g_per_ml: float, line_index: Any = None, text: Optional[Any] = None) ->
 # ---------------------------------------------------------------------------
 
 
-def test_a_batch_is_sent_as_refine_sends_a_recipe() -> None:
+def test_a_batch_is_sent_with_the_prompt_and_schema_that_were_scored() -> None:
     client = _Client([_row(0.5, 0, FLOUR), _row(1.4, 1, HONEY)])
     ask_lines(_lines("1 cup flour", "1 cup honey"), client)
     (call,) = client.sent
@@ -282,6 +282,13 @@ def test_a_line_is_not_given_up_where_one_reply_could_not_be_read(
         answers = ask_lines(_lines(FLOUR, HONEY), _Client(*replies))
     assert 101 not in answers and _given_up(answers) == []
     assert _said(caplog)[-1].endswith("of 2 lines have no answer")
+
+
+def test_a_batch_whose_two_replies_hold_no_rows_is_given_up_whole() -> None:
+    # A reply that reads and is empty is the model's answer for every line (the owner, 2026-11-30).
+    client = _Client([], [])
+    assert ask_lines(_lines(FLOUR, HONEY), client) == {100: {}, 101: {}}
+    assert len(client.sent) == 2
 
 
 def test_one_batch_is_given_up_and_another_is_not() -> None:
