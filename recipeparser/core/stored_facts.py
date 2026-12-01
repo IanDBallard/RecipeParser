@@ -114,12 +114,13 @@ def ask_lines(
 def match_rows(lines: Sequence[str], rows: Sequence[Any]) -> Tuple[Dict[int, Dict[str, Any]], int]:
     """The row of each line, by the line's place in ``lines``, and how many rows name one line and repeat another.
 
-    Rows whose ``line_index`` and ``fallback_string`` agree claim their line first. Then, in the reply's order, a
-    row that repeats a line's text exactly is that line's, whatever its index; any other is the line's its index
-    names. A row of a line already claimed is dropped, and a row's own place in the reply says nothing.
+    Rows whose ``line_index`` and ``fallback_string`` agree claim their line first; then the rows that repeat a
+    line's text exactly, whatever their index; then the rows whose text is no line's, by their index. The first
+    of two counts. A row of a line already claimed is dropped, and a row's own place in the reply says nothing.
     """
     claimed: Dict[int, Dict[str, Any]] = {}
-    rest: List[Tuple[List[int], Dict[str, Any]]] = []
+    by_text: List[Tuple[List[int], Dict[str, Any]]] = []
+    by_index: List[Tuple[List[int], Dict[str, Any]]] = []
     conflicts = 0
     for row in rows:
         if not isinstance(row, dict):
@@ -127,14 +128,14 @@ def match_rows(lines: Sequence[str], rows: Sequence[Any]) -> Tuple[Dict[int, Dic
         n, text = row.get("line_index"), row.get("fallback_string")
         named = n if isinstance(n, int) and not isinstance(n, bool) and 0 <= n < len(lines) else None
         repeated = [place for place, line in enumerate(lines) if line == text]
-        if named is None:
-            rest.append((repeated, row))
-        elif named in repeated:
+        if named is not None and named in repeated:
             claimed.setdefault(named, row)
-        else:
-            conflicts += bool(repeated)
-            rest.append((repeated or [named], row))
-    for places, row in rest:
+        elif repeated:
+            conflicts += named is not None
+            by_text.append((repeated, row))
+        elif named is not None:
+            by_index.append(([named], row))
+    for places, row in [*by_text, *by_index]:
         place = next((p for p in places if p not in claimed), None)
         if place is not None:
             claimed[place] = row

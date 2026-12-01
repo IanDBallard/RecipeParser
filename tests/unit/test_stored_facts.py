@@ -151,7 +151,8 @@ def test_a_row_with_no_index_and_other_text_is_no_line_s(text: Any) -> None:
 
 
 def test_the_text_is_matched_among_lines_not_yet_claimed() -> None:
-    client = _Client([_row(0.5, 0), _row(0.6, None, "1 cup flour"), _row(0.7, None, "1 cup flour")])
+    rows = [_row(0.5, 0, "1 cup flour"), _row(0.6, None, "1 cup flour"), _row(0.7, None, "1 cup flour")]
+    client = _Client(rows)
     assert _density(ask_lines(_lines("1 cup flour", "1 cup flour"), client)) == {100: 0.5, 101: 0.6}
 
 
@@ -197,6 +198,21 @@ def test_rows_that_agree_are_not_logged(caplog: pytest.LogCaptureFixture) -> Non
 def test_a_text_of_no_line_keeps_a_good_index() -> None:
     client = _Client([_row(1.4, 1, "honey, 1 cup"), _row(0.5, 0, ["1 cup flour"])])
     assert _density(ask_lines(_lines("1 cup flour", "1 cup honey"), client)) == {100: 0.5, 101: 1.4}
+
+
+@pytest.mark.parametrize("reworded", [0, 1, 2, 3])
+def test_a_reworded_row_of_a_1_based_reply_puts_its_fact_on_no_other_line(reworded: int) -> None:
+    rows = _of_four(1, 2, 3, 4)
+    rows[reworded]["fallback_string"] = "reworded"
+    client = _Client(rows, [])
+    of_the_rest = {index: density for index, density in OF_FOUR.items() if index != 100 + reworded}
+    assert _density(ask_lines(_lines(*FOUR), client)) == of_the_rest
+    assert client.sent[1]["contents"] == _prompt([FOUR[reworded]])
+
+
+def test_a_line_s_text_is_taken_before_an_earlier_row_s_index_alone() -> None:
+    client = _Client([_row(0.9, 0, "reworded"), _row(0.8, 0), _row(0.5, None, "1 cup flour")])
+    assert _density(ask_lines(_lines("1 cup flour"), client)) == {100: 0.5}
 
 
 def test_an_earlier_text_does_not_claim_a_line_a_later_row_names_by_both() -> None:
