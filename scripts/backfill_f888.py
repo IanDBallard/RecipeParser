@@ -355,6 +355,10 @@ def _read(sb, columns: str) -> List[Dict[str, Any]]:
 
 _TIMES = ("id,created_at,prep_time,cook_time,prep_min_minutes,prep_max_minutes,prep_note,"
           "cook_min_minutes,cook_max_minutes,cook_note")
+_REFUSED = ("refused: this writes whole structured_ingredients arrays guarded on revs only, "
+    "which after 9.53.0 erases the AI facts and leaves facts_due false.")
+
+
 CLASSES: Dict[str, tuple[str, Callable[..., List[RowChange]]]] = {
     "sources": ("id,source_title,source_url", plan_sources),
     "sizes": ("id,structured_ingredients", plan_sizes),
@@ -387,12 +391,12 @@ def main(argv: Optional[List[str]] = None) -> int:
             ap.error("restore needs a record and --sql")
         changes = invert(read_record(args.record_in))
         if args.sql and any("structured_ingredients" in c.new for c in changes):
-            raise SystemExit("refused: this writes whole structured_ingredients arrays guarded on revs only, which after 9.53.0 erases the AI facts and leaves facts_due false.")
+            raise SystemExit(_REFUSED)
     else:
         if args.commit and not args.record:
             ap.error("--commit needs --record: the record is the only way back")
         if args.what == "sizes" and (args.sql or args.record):
-            raise SystemExit("refused: this writes whole structured_ingredients arrays guarded on revs only, which after 9.53.0 erases the AI facts and leaves facts_due false.")
+            raise SystemExit(_REFUSED)
         columns, planner = CLASSES[args.what]
         rows = _read(_client(args.env_file), columns)
         if args.what == "totals":

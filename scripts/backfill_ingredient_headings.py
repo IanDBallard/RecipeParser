@@ -239,6 +239,10 @@ def _shopping_matches(sb: Any, plans: List[RowPlan]) -> Dict[str, List[str]]:
     return out
 
 
+_REFUSED = ("refused: this writes whole structured_ingredients arrays guarded on revs only, "
+    "which after 9.53.0 erases the AI facts and leaves facts_due false.")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Give every structured ingredient its kind (ingredient headings).")
     mode = ap.add_mutually_exclusive_group(required=True)
@@ -248,7 +252,7 @@ def main() -> int:
     ap.add_argument("--live", action="store_true", help="With --apply: actually write. Omit for a dry run.")
     args = ap.parse_args()
     if args.apply and args.live:
-        raise SystemExit("refused: this writes whole structured_ingredients arrays guarded on revs only, which after 9.53.0 erases the AI facts and leaves facts_due false.")
+        raise SystemExit(_REFUSED)
 
     from supabase import create_client
     sb = create_client(*_creds())

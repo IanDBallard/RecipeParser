@@ -358,6 +358,7 @@ def test_sizes_writing_is_refused_but_a_plain_run_reads(tmp_path, monkeypatch, c
 
 def test_restoring_a_structured_ingredients_record_is_refused(tmp_path):
     record = tmp_path / "r.json"
-    mod.write_record([mod.RowChange("r", {"structured_ingredients": []}, {"structured_ingredients": [{}]}, "x")], record)
+    mod.write_record([mod.RowChange("r", {"structured_ingredients": []},
+                                    {"structured_ingredients": [{}]}, "x")], record)
     with pytest.raises(SystemExit, match="refused"):
         mod.main(["restore", str(record), "--sql", str(tmp_path / "undo.sql")])
