@@ -15,6 +15,7 @@ from recipeparser.core.stored_facts import BATCH, StoredLine, ask_lines, batches
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
 from recipeparser.models import RecipeExtraction
 
+FLOUR, HONEY = "1 cup flour", "1 cup honey"
 Rows = List[Any]
 Reply = Union[Rows, str, None, Exception]
 
@@ -65,7 +66,7 @@ def _row(g_per_ml: float, line_index: Any = None, text: Optional[Any] = None) ->
 
 
 def test_a_batch_is_sent_as_refine_sends_a_recipe() -> None:
-    client = _Client([_row(0.5, 0), _row(1.4, 1)])
+    client = _Client([_row(0.5, 0, FLOUR), _row(1.4, 1, HONEY)])
     ask_lines(_lines("1 cup flour", "1 cup honey"), client)
     (call,) = client.sent
     assert call["model"] == GEMINI_MODEL
@@ -77,7 +78,7 @@ def test_a_batch_is_sent_as_refine_sends_a_recipe() -> None:
 def test_twenty_lines_go_to_a_call_in_strides() -> None:
     texts = [f"{n} cups flour" for n in range(45)]
     asked = _lines(*texts)
-    client = _Client(*[[_row(0.5, place) for place in range(15)]] * 3)
+    client = _Client(*[[_row(0.5, n, text) for n, text in enumerate(texts[k::3])] for k in range(3)])
     assert set(ask_lines(asked, client)) == {line.index for line in asked}
     assert BATCH == 20
     assert [c["contents"] for c in client.sent] == [_prompt(texts[n::3]) for n in range(3)]
@@ -93,13 +94,13 @@ def test_no_lines_make_no_call() -> None:
 def test_a_call_is_recorded_under_its_own_step() -> None:
     written = SimpleNamespace(table=lambda _: SimpleNamespace(insert=lambda _: SimpleNamespace(execute=lambda: None)))
     with usage.attributed("user", "regen", get_client=lambda: written) as context:
-        ask_lines(_lines("1 cup flour"), _Client([_row(0.5, 0)]))
+        ask_lines(_lines("1 cup flour"), _Client([_row(0.5, 0, FLOUR)]))
         assert [r["step"] for r in context.snapshot()] == ["Measures"]
 
 
 def test_each_call_takes_one_slot() -> None:
     order: List[str] = []
-    client = _Client([], [_row(0.5, 0)])
+    client = _Client([], [_row(0.5, 0, FLOUR)])
     answer = client.models.generate_content
 
     def generate(**kwargs: Any) -> Any:
@@ -117,7 +118,7 @@ def test_a_retry_takes_a_slot_too(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(gemini, "_is_rate_limit_error", lambda exc: str(exc) == "busy")
     slots: List[int] = []
     limiter: Any = SimpleNamespace(wait_then_record_start=lambda: slots.append(1))
-    client = _Client(RuntimeError("busy"), [_row(0.5, 0)])
+    client = _Client(RuntimeError("busy"), [_row(0.5, 0, FLOUR)])
     assert _density(ask_lines(_lines("1 cup flour"), client, limiter=limiter)) == {100: 0.5}
     assert len(slots) == 2
 
@@ -128,35 +129,15 @@ def test_a_retry_takes_a_slot_too(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_the_answer_is_the_row_as_read_measures_reads_it() -> None:
-    row = {"line_index": 0, "measure_food": "flour", "measure_form": 5, "g_per_ml": 0.5, "amount": 1, "unit": "cup"}
+    row = {**_row(0.5, 0, FLOUR), "measure_food": "flour", "measure_form": 5, "amount": 1, "unit": "cup"}
     assert ask_lines(_lines("1 cup flour"), _Client([row])) == {100: gemini.read_measures(row)}
 
 
-def test_a_row_is_matched_by_its_line_index_and_never_by_its_place() -> None:
-    client = _Client([_row(1.4, 1), _row(0.5, 0)])
-    assert _density(ask_lines(_lines("1 cup flour", "1 cup honey"), client)) == {100: 0.5, 101: 1.4}
+def _said(caplog: pytest.LogCaptureFixture) -> List[str]:
+    return [f"{r.levelname} {r.getMessage()}" for r in caplog.records if r.name == "recipeparser.core.stored_facts"]
 
 
-@pytest.mark.parametrize("line_index", [None, True, "0", 0.0, -1, 2])
-def test_a_row_with_no_line_index_of_the_batch_is_matched_by_its_exact_text(line_index: Any) -> None:
-    client = _Client([_row(1.4, line_index, "1 cup honey"), _row(0.5, line_index, "1 cup flour")])
-    assert _density(ask_lines(_lines("1 cup flour", "1 cup honey"), client)) == {100: 0.5, 101: 1.4}
-    assert len(client.sent) == 1
-
-
-@pytest.mark.parametrize("text", [None, "1 Cup flour", "1 cup flour ", "flour", ["1 cup flour"]])
-def test_a_row_with_no_index_and_other_text_is_no_line_s(text: Any) -> None:
-    client = _Client([_row(0.5, None, text)], [_row(0.5, None, text)])
-    assert ask_lines(_lines("1 cup flour"), client) == {}
-
-
-def test_the_text_is_matched_among_lines_not_yet_claimed() -> None:
-    rows = [_row(0.5, 0, "1 cup flour"), _row(0.6, None, "1 cup flour"), _row(0.7, None, "1 cup flour")]
-    client = _Client(rows)
-    assert _density(ask_lines(_lines("1 cup flour", "1 cup flour"), client)) == {100: 0.5, 101: 0.6}
-
-
-FOUR = ("1 cup flour", "1 cup honey", "1 cup salt", "1 cup oats")
+FOUR = (FLOUR, HONEY, "1 cup salt", "1 cup oats")
 OF_FOUR = {100: 0.5, 101: 1.4, 102: 1.2, 103: 0.4}
 
 
@@ -165,39 +146,59 @@ def _of_four(*line_index: Any) -> Rows:
     return [_row(OF_FOUR[100 + n], index, FOUR[n]) for n, index in enumerate(line_index)]
 
 
-def _said(caplog: pytest.LogCaptureFixture) -> List[str]:
-    return [f"{r.levelname} {r.getMessage()}" for r in caplog.records if r.name == "recipeparser.core.stored_facts"]
-
-
 @pytest.mark.parametrize(
-    ("indexes", "conflicts"),
-    [((1, 0, 3, 2), 4), ((1, 2, 3, 0), 4), ((1, 2, 3, 4), 3), ((0, 1, 3, 2), 2), ((0, 0, 0, 0), 3)],
+    "indexes", [(0, 1, 2, 3), (1, 0, 3, 2), (1, 2, 3, 0), (1, 2, 3, 4), (0, 0, 0, 0), (None, True, "2", -1)]
 )
-def test_the_text_wins_over_an_index_that_names_another_line(
-    indexes: Any, conflicts: int, caplog: pytest.LogCaptureFixture
+def test_a_row_is_its_text_s_line_whatever_its_index_and_place(
+    indexes: Any, caplog: pytest.LogCaptureFixture
 ) -> None:
-    client = _Client(_of_four(*indexes))
-    with caplog.at_level("INFO", logger="recipeparser.core.stored_facts"):
-        assert _density(ask_lines(_lines(*FOUR), client)) == OF_FOUR
-    assert _said(caplog) == [f"INFO Measures: {conflicts} rows of a batch of 4 name one line and repeat another"]
-
-
-def test_conflicts_are_logged_once_for_a_batch_s_two_calls(caplog: pytest.LogCaptureFixture) -> None:
-    client = _Client(_of_four(1, 0), [_row(0.4, 0, "1 cup oats"), _row(1.2, 1, "1 cup salt")])
-    with caplog.at_level("INFO", logger="recipeparser.core.stored_facts"):
-        assert _density(ask_lines(_lines(*FOUR), client)) == OF_FOUR
-    assert _said(caplog) == ["INFO Measures: 4 rows of a batch of 4 name one line and repeat another"]
-
-
-def test_rows_that_agree_are_not_logged(caplog: pytest.LogCaptureFixture) -> None:
-    with caplog.at_level("INFO", logger="recipeparser.core.stored_facts"):
-        ask_lines(_lines(*FOUR), _Client([*_of_four(0, 1, None), _row(0.4, 3, "oats, a cup")]))
+    for rows in (_of_four(*indexes), _of_four(*indexes)[::-1]):
+        client = _Client(rows)
+        with caplog.at_level("INFO", logger="recipeparser.core.stored_facts"):
+            assert _density(ask_lines(_lines(*FOUR), client)) == OF_FOUR
+        assert len(client.sent) == 1
     assert _said(caplog) == []
 
 
-def test_a_text_of_no_line_keeps_a_good_index() -> None:
-    client = _Client([_row(1.4, 1, "honey, 1 cup"), _row(0.5, 0, ["1 cup flour"])])
-    assert _density(ask_lines(_lines("1 cup flour", "1 cup honey"), client)) == {100: 0.5, 101: 1.4}
+def test_a_text_is_the_same_whatever_its_spaces_case_and_compatible_characters() -> None:
+    lines = ["1 cup  Flour", "2 tbsp oil", "100 g Wei\u00dfmehl", "3 eggs"]
+    rows = [
+        _row(0.5, 3, " 1 CUP\u00a0flour\n"),
+        _row(0.9, 2, "\uff12 tbsp oil"),  # a full-width 2
+        _row(0.6, 1, "100 g WEISSMEHL"),
+        _row(1.1, 0, "3\teggs"),
+    ]
+    assert _density(ask_lines(_lines(*lines), _Client(rows))) == {100: 0.5, 101: 0.9, 102: 0.6, 103: 1.1}
+
+
+@pytest.mark.parametrize("text", [None, "", 5, "flour", "1 cup flours", "1 cup flour, sifted", [FLOUR], "1cup flour"])
+def test_a_row_of_no_line_s_text_is_dropped_whatever_its_index(text: Any) -> None:
+    client = _Client([_row(0.5, 0, text)], [_row(0.5, 0, text)])
+    assert ask_lines(_lines(FLOUR), client) == {}
+    assert len(client.sent) == 2
+
+
+@pytest.mark.parametrize("fraction", ["1/2 cup flour", "1\u20442 cup flour"])
+def test_a_fraction_character_is_not_a_fraction_written_with_a_slash(fraction: str) -> None:
+    # NFKC writes the character with U+2044, the fraction slash, which is not "/"
+    same = fraction != "1/2 cup flour"
+    client = _Client([_row(0.5, 0, fraction)], [])
+    assert _density(ask_lines(_lines("\u00bd cup flour"), client)) == ({100: 0.5} if same else {})
+
+
+@pytest.mark.parametrize("offset", [1, -1])
+def test_a_reworded_reply_that_counts_wrong_gives_no_line_another_s_fact(
+    offset: int, caplog: pytest.LogCaptureFixture
+) -> None:
+    rows = [_row(OF_FOUR[100 + n], n + offset, f"{FOUR[n]}, reworded") for n in range(4)]
+    client = _Client(rows, rows)
+    with caplog.at_level("INFO", logger="recipeparser.core.stored_facts"):
+        assert ask_lines(_lines(*FOUR), client) == {}
+    assert [c["contents"] for c in client.sent] == [_prompt(FOUR), _prompt(FOUR)]
+    assert _said(caplog) == [
+        "WARNING Measures: 4 of 4 lines have no answer",
+        "INFO Measures: 8 rows dropped from a batch of 4 lines",
+    ]
 
 
 @pytest.mark.parametrize("reworded", [0, 1, 2, 3])
@@ -210,47 +211,39 @@ def test_a_reworded_row_of_a_1_based_reply_puts_its_fact_on_no_other_line(reword
     assert client.sent[1]["contents"] == _prompt([FOUR[reworded]])
 
 
-def test_a_line_s_text_is_taken_before_an_earlier_row_s_index_alone() -> None:
-    client = _Client([_row(0.9, 0, "reworded"), _row(0.8, 0), _row(0.5, None, "1 cup flour")])
-    assert _density(ask_lines(_lines("1 cup flour"), client)) == {100: 0.5}
-
-
-def test_an_earlier_text_does_not_claim_a_line_a_later_row_names_by_both() -> None:
-    client = _Client([_row(0.9, None, "1 cup flour"), _row(0.8, 1, "1 cup flour"), _row(0.5, 0, "1 cup flour")], [])
-    assert _density(ask_lines(_lines("1 cup flour", "1 cup honey"), client)) == {100: 0.5}
-
-
-def test_of_two_identical_lines_an_index_decides_and_else_the_first_unclaimed() -> None:
-    same = _lines("1 cup flour", "1 cup honey", "1 cup flour")
-    both = [_row(0.7, 2, "1 cup flour"), _row(1.4, 1, "1 cup honey"), _row(0.5, 0, "1 cup flour")]
+def test_of_two_lines_with_one_text_an_index_decides_and_else_the_first_unclaimed() -> None:
+    same = _lines(FLOUR, HONEY, "1 Cup  flour")
+    both = [_row(0.7, 2, FLOUR), _row(1.4, 1, HONEY), _row(0.5, 0, FLOUR)]
     assert _density(ask_lines(same, _Client(both))) == {100: 0.5, 101: 1.4, 102: 0.7}
-    one = [_row(0.5, None, "1 cup flour"), _row(0.7, 1, "1 cup flour"), _row(1.4, None, "1 cup honey")]
+    neither = [_row(0.5, None, FLOUR), _row(0.7, 1, FLOUR), _row(1.4, None, HONEY)]
+    assert _density(ask_lines(same, _Client(neither))) == {100: 0.5, 101: 1.4, 102: 0.7}
+    one = [_row(0.7, 2, FLOUR), _row(0.5, True, FLOUR), _row(1.4, 1, HONEY)]
     assert _density(ask_lines(same, _Client(one))) == {100: 0.5, 101: 1.4, 102: 0.7}
 
 
-@pytest.mark.parametrize(
-    "late",
-    [
-        _row(0.9, 0, "1 cup flour"),
-        _row(0.9, None, "1 cup flour"),
-        _row(0.9, 1, "1 cup flour"),  # its index is free, and its text is a line already answered
-        _row(0.9, 0, "something else"),
-        _row(0.9, 0),
-    ],
-)
-def test_a_row_of_a_line_already_claimed_is_dropped(late: Dict[str, Any]) -> None:
-    client = _Client([_row(0.5, 0, "1 cup flour"), late], [])
-    assert _density(ask_lines(_lines("1 cup flour", "1 cup honey"), client)) == {100: 0.5}
+@pytest.mark.parametrize("index", [0, None, 1])
+def test_the_first_of_two_rows_for_a_line_counts(index: Any, caplog: pytest.LogCaptureFixture) -> None:
+    client = _Client([_row(0.5, index, FLOUR), _row(0.9, 0, FLOUR), _row(0.8, None, FLOUR), _row(1.4, 1, HONEY)])
+    with caplog.at_level("INFO", logger="recipeparser.core.stored_facts"):
+        assert _density(ask_lines(_lines(FLOUR, HONEY), client)) == {100: 0.5, 101: 1.4}
+    assert _said(caplog) == ["INFO Measures: 2 rows dropped from a batch of 2 lines"]
 
 
-def test_a_second_agreeing_row_does_not_take_the_other_identical_line() -> None:
-    client = _Client([_row(0.5, 0, "1 cup flour"), _row(0.9, 0, "1 cup flour")], [])
-    assert _density(ask_lines(_lines("1 cup flour", "1 cup flour"), client)) == {100: 0.5}
+def test_a_second_row_that_names_a_line_does_not_take_another_of_its_text() -> None:
+    client = _Client([_row(0.5, 0, FLOUR), _row(0.9, 0, FLOUR)], [])
+    assert _density(ask_lines(_lines(FLOUR, FLOUR), client)) == {100: 0.5}
 
 
 def test_a_row_that_is_not_one_is_passed_over() -> None:
-    client = _Client([None, "row", 5, [], _row(0.5, 0)])
-    assert _density(ask_lines(_lines("1 cup flour"), client)) == {100: 0.5}
+    client = _Client([None, "row", 5, [], _row(0.5, 0, FLOUR)])
+    assert _density(ask_lines(_lines(FLOUR), client)) == {100: 0.5}
+
+
+def test_two_lines_of_one_index_are_refused_before_anything_is_asked() -> None:
+    client = _Client()
+    with pytest.raises(ValueError, match="index"):
+        ask_lines([*_lines(FLOUR, HONEY), StoredLine(100, "3 eggs", None, 3.0)], client)
+    assert client.sent == []
 
 
 # ---------------------------------------------------------------------------
@@ -260,21 +253,22 @@ def test_a_row_that_is_not_one_is_passed_over() -> None:
 
 def test_the_lines_with_no_row_are_asked_once_more_in_one_call_of_their_own() -> None:
     texts = ["1 cup flour", "1 cup honey", "1 cup salt"]
-    client = _Client([_row(1.4, 1)], [_row(1.2, 1), _row(0.5, 0)])
+    client = _Client([_row(1.4, 1, HONEY)], [_row(1.2, 1, "1 cup salt"), _row(0.5, 0, FLOUR)])
     assert _density(ask_lines(_lines(*texts), client)) == {100: 0.5, 101: 1.4, 102: 1.2}
     assert [c["contents"] for c in client.sent] == [_prompt(texts), _prompt(["1 cup flour", "1 cup salt"])]
 
 
 def test_a_line_with_no_row_twice_has_no_answer() -> None:
-    client = _Client([_row(0.5, 0)], [])
+    client = _Client([_row(0.5, 0, FLOUR)], [])
     assert _density(ask_lines(_lines("1 cup flour", "1 cup honey"), client)) == {100: 0.5}
     assert len(client.sent) == 2
 
 
 def test_the_second_call_is_of_its_batch_alone() -> None:
     asked = _lines(*[f"{n} cups flour" for n in range(40)])
-    whole = [_row(0.5, place) for place in range(20)]
-    client = _Client(whole[:19], [], whole[:18], [_row(0.6, 0), _row(0.7, 1)])
+    whole = [[_row(0.5, n, line.line) for n, line in enumerate(asked[k::2])] for k in range(2)]
+    again = [_row(0.6, 0, asked[37].line), _row(0.7, 1, asked[39].line)]
+    client = _Client(whole[0][:19], [], whole[1][:18], again)
     answers = ask_lines(asked, client)
     assert 138 not in answers
     assert [answers[index]["g_per_ml"] for index in (137, 139)] == [0.6, 0.7]
@@ -299,7 +293,7 @@ def test_the_second_call_is_of_its_batch_alone() -> None:
 )
 def test_an_unreadable_reply_costs_its_call(reply: Optional[str]) -> None:
     asked = _lines("1 cup flour")
-    client = _Client(reply, [_row(0.5, 0)])
+    client = _Client(reply, [_row(0.5, 0, FLOUR)])
     assert _density(ask_lines(asked, client)) == {100: 0.5}
     again = _Client(reply, reply)
     assert ask_lines(asked, again) == {}
@@ -307,7 +301,7 @@ def test_an_unreadable_reply_costs_its_call(reply: Optional[str]) -> None:
 
 
 def test_an_unreadable_second_reply_keeps_the_first_s_answers() -> None:
-    client = _Client([_row(0.5, 0)], "not json")
+    client = _Client([_row(0.5, 0, FLOUR)], "not json")
     assert _density(ask_lines(_lines("1 cup flour", "1 cup honey"), client)) == {100: 0.5}
 
 
@@ -341,7 +335,8 @@ def test_the_benchmark_asks_by_the_same_code() -> None:
     assert measure_benchmark.BATCH is stored_facts.BATCH
     assert measure_benchmark.PACKING is stored_facts.PACKING
     case = measure_benchmark.Case(0, "1 cup flour", "cup", 1, "cup", "flour", 0.5)
-    ours, theirs = _Client([_row(0.5, 0)]), _Client([_row(0.5, 0)])
+    rows = [_row(0.5, 0, FLOUR)]
+    ours, theirs = _Client(rows), _Client(rows)
     ask_lines(_lines("1 cup flour"), ours)
-    assert measure_benchmark._ask("refine", [case], theirs) == [_row(0.5, 0)]
+    assert measure_benchmark._ask("refine", [case], theirs) == rows
     assert ours.sent == theirs.sent

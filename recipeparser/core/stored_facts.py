@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import json
 import logging
+import unicodedata
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple, TypeVar
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, TypeVar
 
 from recipeparser import gemini
 from recipeparser.config import GEMINI_MODEL
@@ -90,15 +91,18 @@ def ask_lines(
     """Each line's answer by its ``index``, as ``gemini.read_measures`` reads it; a line with none is absent.
 
     The lines of a call that come back with no row are asked once more, in one call of their own. A bad reply
-    never raises; a call that fails does.
+    never raises; a call that fails does. Two lines of one ``index`` are a ValueError before anything is asked.
     """
+    if len({asked.index for asked in lines}) < len(lines):
+        raise ValueError("two stored lines have the same index")
     found: Dict[int, Dict[str, object]] = {}
     for batch in batches(lines, BATCH):
-        unanswered, conflicts = batch, 0
+        unanswered, dropped = batch, 0
         for _ in range(2):
             texts = [asked.line for asked in unanswered]
-            matched, differing = match_rows(texts, ask_batch(texts, client, limiter=limiter) or [])
-            conflicts += differing
+            rows = ask_batch(texts, client, limiter=limiter) or []
+            matched = match_rows(texts, rows)
+            dropped += len(rows) - len(matched)
             for place, row in matched.items():
                 found[unanswered[place].index] = gemini.read_measures(row)
             unanswered = [asked for place, asked in enumerate(unanswered) if place not in matched]
@@ -106,37 +110,36 @@ def ask_lines(
                 break
         else:
             log.warning("Measures: %d of %d lines have no answer", len(unanswered), len(batch))
-        if conflicts:
-            log.info("Measures: %d rows of a batch of %d name one line and repeat another", conflicts, len(batch))
+        if dropped:
+            log.info("Measures: %d rows dropped from a batch of %d lines", dropped, len(batch))
     return found
 
 
-def match_rows(lines: Sequence[str], rows: Sequence[Any]) -> Tuple[Dict[int, Dict[str, Any]], int]:
-    """The row of each line, by the line's place in ``lines``, and how many rows name one line and repeat another.
+def match_rows(lines: Sequence[str], rows: Sequence[Any]) -> Dict[int, Dict[str, Any]]:
+    """The first row of each line, by the line's place in ``lines``.
 
-    Rows whose ``line_index`` and ``fallback_string`` agree claim their line first; then the rows that repeat a
-    line's text exactly, whatever their index; then the rows whose text is no line's, by their index. The first
-    of two counts. A row of a line already claimed is dropped, and a row's own place in the reply says nothing.
+    A row is the line's whose text it repeats, and no line's where it repeats none: an index alone can count
+    wrong. ``line_index`` only chooses between lines of one text.
     """
+    places: Dict[str, List[int]] = {}
+    for place, line in enumerate(lines):
+        places.setdefault(_normalised(line), []).append(place)
     claimed: Dict[int, Dict[str, Any]] = {}
-    by_text: List[Tuple[List[int], Dict[str, Any]]] = []
-    by_index: List[Tuple[List[int], Dict[str, Any]]] = []
-    conflicts = 0
     for row in rows:
-        if not isinstance(row, dict):
+        text = row.get("fallback_string") if isinstance(row, dict) else None
+        if not isinstance(text, str):
             continue
-        n, text = row.get("line_index"), row.get("fallback_string")
-        named = n if isinstance(n, int) and not isinstance(n, bool) and 0 <= n < len(lines) else None
-        repeated = [place for place, line in enumerate(lines) if line == text]
-        if named is not None and named in repeated:
-            claimed.setdefault(named, row)
-        elif repeated:
-            conflicts += named is not None
-            by_text.append((repeated, row))
-        elif named is not None:
-            by_index.append(([named], row))
-    for places, row in [*by_text, *by_index]:
-        place = next((p for p in places if p not in claimed), None)
-        if place is not None:
-            claimed[place] = row
-    return claimed, conflicts
+        same = places.get(_normalised(text), [])
+        n = row.get("line_index")
+        if isinstance(n, int) and not isinstance(n, bool) and n in same:
+            claimed.setdefault(n, row)
+        else:
+            free = next((place for place in same if place not in claimed), None)
+            if free is not None:
+                claimed[free] = row
+    return claimed
+
+
+def _normalised(text: str) -> str:
+    """``text`` as it is compared: NFKC, one space for a run of them, trimmed, case-folded."""
+    return " ".join(unicodedata.normalize("NFKC", text).split()).casefold()
