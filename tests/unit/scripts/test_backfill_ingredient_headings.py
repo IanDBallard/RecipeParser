@@ -212,7 +212,9 @@ def test_an_unclaimed_line_is_not_inserted_when_a_mark_already_covers_the_headin
 
 def test_live_apply_is_refused_before_anything_is_read(tmp_path, monkeypatch):
     import pytest
+
     from scripts import backfill_ingredient_headings as mod
+
     monkeypatch.setattr("sys.argv", ["x", "--apply", str(tmp_path / "r.md"), "--live"])
     with pytest.raises(SystemExit, match="refused"):
         mod.main()
