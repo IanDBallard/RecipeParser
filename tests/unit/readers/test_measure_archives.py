@@ -335,15 +335,23 @@ def test_a_line_at_the_limit_is_read_and_one_over_it_is_not() -> None:
     assert also_measure(gap, None, 2, (None, None, False)) == (5, "pound", "each")
 
 
-@pytest.mark.parametrize("key", ["id", "converted_unit", "measure_food"])
+def test_an_old_archives_measure_its_line_does_not_write_is_logged_without_its_words(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="recipeparser.core.measure_facts")
+    _restored(tmp_path, [_old("2 limes", 2, None, (60, "secret jar", False))])
+    logged = [r.getMessage() for r in caplog.records if r.name == "recipeparser.core.measure_facts"]
+    assert logged == ["measure_facts: dropped a second measure, which its line does not write."]
+
+
+@pytest.mark.parametrize("key", ["id", "measure_food"])
 def test_an_archives_words_are_logged_escaped_and_short(
     tmp_path: Path, key: str, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.INFO, logger="recipeparser.core.measure_facts")
     words = "x\nINFO forged " + "y" * 1500
-    old = _old("2 limes", 2, None, (60, words if key == "converted_unit" else "ml", False))
     new = _new("2 limes", 2, None, **{"measure_food": words, "g_each": -1, **({"id": words} if key == "id" else {})})
-    _restored(tmp_path, [old if key == "converted_unit" else new])
+    _restored(tmp_path, [new])
     logged = [r.getMessage() for r in caplog.records if r.name == "recipeparser.core.measure_facts"]
     assert any("x\\nINFO forged" in m for m in logged)
     assert all("\n" not in m and len(m) < 300 for m in logged)

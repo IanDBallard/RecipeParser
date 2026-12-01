@@ -457,7 +457,13 @@ def test_the_log_holds_no_recipe_text(caplog: pytest.LogCaptureFixture) -> None:
     _worker(FakeSupabase(_row(_line("1 cup secret sauce"), rid="r8"), broken=("recipes",))).run_once()
     _worker(FakeSupabase(_row(structured_ingredients='["secret"]', title="secret")), MagicMock()).run_once()
     _worker(FakeSupabase(_row(_line("1 cup secret sauce"))), lambda lines, client: {}).run_once()
+    # A stored measure its line does not write, and an answer with a form and figures no line can hold.
+    pair = _line("1 cup flour", converted_amount=5, converted_unit="secret jar")
+    bad = {**ANSWER, "form": "secret form", "g_per_ml": "secret", "g_each": "secret"}
+    _worker(FakeSupabase(_row(pair)), lambda lines, client: {0: bad}).run_once()
     assert "r7" in caplog.text and "ValidationError" in caplog.text
+    for dropped in ("a second measure", "form", "g_per_ml", "g_each"):
+        assert f"dropped {dropped}" in caplog.text
     assert "secret" not in caplog.text
 
 
@@ -496,7 +502,10 @@ def test_a_batch_with_no_row_is_asked_once_more_and_no_more() -> None:
     fake, client = _long_recipe(), _model(None)
     assert FactsWorker(fake, client).run_once() is True
     assert client.sent == [15] * 6
-    assert fake.table_rows[0]["facts_due"] is True and fake.table_rows[0]["facts_claimed_at"] > CLAIM
+    row = fake.table_rows[0]
+    assert row["facts_due"] is True
+    assert datetime.datetime.fromisoformat(row["facts_claimed_at"]) > datetime.datetime.now(
+        datetime.timezone.utc) + datetime.timedelta(hours=23)
 
 
 # ---------------------------------------------------------------------------
@@ -591,6 +600,21 @@ def test_a_guard_lost_part_way_stops_the_asking() -> None:
     fake.table_rows[0]["body_rev"] = 5
     assert worker.run_once() is False
     assert ask.sizes == [20] and _filled(fake) == 0 and _failed(fake) == []
+
+
+def test_a_hold_of_this_process_alone_is_forgotten_once_it_has_ended() -> None:
+    now = [0.0]
+    ask = MagicMock(side_effect=[RuntimeError("boom"), {0: dict(ANSWER)}])
+    fake = FakeSupabase(_row(), broken=("facts_failed",))
+    worker = _worker(fake, ask, clock=lambda: now[0])
+    worker.run_once()
+    assert list(worker._held) == ["r1"]
+    now[0] = 86399.0
+    worker.run_once()
+    assert list(worker._held) == ["r1"] and ask.call_count == 1
+    now[0] = 86400.0
+    assert worker.run_once() is True
+    assert worker._held == {}
 
 
 class _Queue(FakeSupabase):

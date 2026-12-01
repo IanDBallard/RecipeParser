@@ -84,6 +84,7 @@ class FactsWorker:
             return False
         if self._clock() < self._held.get(rid, 0.0):
             return False
+        self._held.pop(rid, None)
         with usage.attributed(owner, "facts", get_client=self._usage_client):
             try:
                 return self._fill(row, claimed)
@@ -134,6 +135,7 @@ class FactsWorker:
                     return wrote
                 wrote = True
         left = len(due_dicts(filled))
+        # This machine's clock, where facts_failed uses the database's: a skew between them moves the hold.
         held = datetime.datetime.now(datetime.timezone.utc) + RETRY_HOLD
         done = self._write(
             row,
@@ -188,7 +190,7 @@ class FactsWorker:
                 .eq("facts_claimed_at", claimed_at)
                 .execute()
             )
-        except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: the raise that ends the poll must stand  # fail-loud.quota-cancel-ok: a database call raises neither
+        except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: a release is best-effort and logged  # fail-loud.quota-cancel-ok: a database call raises neither
             log.warning("facts: could not release the claim on %s (%s) — it waits out its lease.",
                         rid, type(exc).__name__)
 

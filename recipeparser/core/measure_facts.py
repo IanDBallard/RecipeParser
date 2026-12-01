@@ -401,8 +401,7 @@ def _from_the_pair(
     if _close(value, amount) and _unit_words(pair_unit) == _unit_words(unit):
         return None  # the line's own measure
     if not writes_measure(line, value, pair_unit):
-        log.info("measure_facts: dropped a second measure of %s %.80r, which its line does not write.",
-                 value, pair_unit)
+        log.info("measure_facts: dropped a second measure, which its line does not write.")  # never its words
         return None
     tol = _tolerance(value)
     written = written_measures(line)
@@ -461,7 +460,7 @@ def facts_of(
     checked = check_facts(line, unit, amount, raw)
     for name in ("form", "g_per_ml", "g_each"):
         if raw.get(name) is not None and getattr(checked, name) is None:
-            log.info("measure_facts: dropped %s %.80r, which its line cannot hold.", name, raw.get(name))
+            log.info("measure_facts: dropped %s, which its line cannot hold.", name)  # never its words
     also = also_measure(line, unit, amount, pair)
     each: Optional[EachOrTotal] = None
     if also is not None and line_kind(unit) is None:
