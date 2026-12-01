@@ -79,6 +79,7 @@ NOT_APPLICABLE = {
     "banana-bread.melarecipes": (
         "a Mela entry has no recorded model replies yet; its reader golden pins the picture"
     ),
+    "counted-sizes.paprikarecipes": "no picture and no recorded tags; it covers EXTRACT and REFINE only",
     "saved-page.html": "the URL path picks its image in the API adapter; see test_url_hero_image_golden",
 }
 

@@ -401,6 +401,42 @@ def build_oven_temperatures() -> None:
         )
 
 
+#: Counted lines beside a weighed and a measured one (Cayenne measure facts design, 2026-11-29): a size in
+#: brackets straight after the count, one on a count of one, one that says "each", and a count with none.
+COUNTED_SIZES_ENTRY = {
+    "name": "Counted Sizes",
+    "ingredients": "\n".join([
+        "2 (400 g) cans tomatoes",
+        "1 (5-pound) brisket",
+        "3 chicken breasts (150 g each)",
+        "4 eggs",
+        "1 cup flour",
+        "200 g butter",
+    ]),
+    "directions": "\n".join([
+        "Simmer the brisket and the chicken breasts in the tomatoes until tender.",
+        "Rub the butter into the flour, bind with the eggs, and poach spoonfuls on top.",
+    ]),
+    "servings": "",
+    "prep_time": "",
+    "cook_time": "",
+    "notes": "",
+    "categories": [],
+    "source": "",
+    "source_url": "",
+}
+
+
+def build_counted_sizes() -> None:
+    """One legacy Paprika entry (no _cayenne_meta, no photo): counted lines with their sizes in brackets."""
+    out = CORPUS / "counted-sizes.paprikarecipes"
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr(
+            "Counted Sizes.paprikarecipe",
+            gzip.compress(json.dumps(COUNTED_SIZES_ENTRY, ensure_ascii=False).encode("utf-8")),
+        )
+
+
 MELA_SAMPLE_URL = (
     "https://raw.githubusercontent.com/markmals/mela-decoder-js/"
     "edc6c5623d3a6bdd3158e7d9bb3a16ebab63c3cf/test/files/Banana%20Bread.melarecipe"
@@ -634,6 +670,7 @@ def main() -> int:
     build_au_measures()
     build_imperial_measures()
     build_oven_temperatures()
+    build_counted_sizes()
     build_mela_banana_bread()
     pages_file.unlink()
 

@@ -22,6 +22,7 @@ CORPUS_FIXTURES: tuple[str, ...] = (
     "au-measures.paprikarecipes",
     "imperial-measures.paprikarecipes",
     "oven-temperatures.paprikarecipes",
+    "counted-sizes.paprikarecipes",
     "banana-bread.melarecipes",
 )
 

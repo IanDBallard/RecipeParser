@@ -6,18 +6,23 @@ recordings and the resulting snapshot changes together.
 """
 from __future__ import annotations
 
+import json
+
 import pytest
 from syrupy.assertion import SnapshotAssertion
 
 from recipeparser import gemini
+from recipeparser.core.measure_facts import normalise_food, writes_measure
 from recipeparser.core.models import InputType
+from recipeparser.core.numbers import written_measures
 from recipeparser.core.stages.extract import extract
 from recipeparser.core.stages.refine import refine
+from recipeparser.core.unit_kinds import kind
 from recipeparser.io.readers.epub import EpubReader
 from recipeparser.io.readers.paprika import PaprikaReader
 from recipeparser.io.readers.pdf import extract_text_from_pdf
 from tests.goldens.conftest import read_pdf_by_page
-from tests.goldens.paths import corpus_path
+from tests.goldens.paths import GEMINI_DIR, corpus_path
 
 #: Every fixture that reaches the extract/refine path, and how its
 #: chunks are produced.  scanned.pdf is absent: it never gets past preflight,
@@ -30,6 +35,7 @@ STAGE_FIXTURES = (
     "legacy-photo.paprikarecipes",
     "au-measures.paprikarecipes",
     "imperial-measures.paprikarecipes",
+    "counted-sizes.paprikarecipes",
 )
 
 
@@ -41,6 +47,19 @@ def _chunks_for(fixture: str, monkeypatch):
     if fixture.endswith(".paprikarecipes"):
         return PaprikaReader().read(str(corpus_path(fixture)))
     raise AssertionError(f"no reader for {fixture}")
+
+
+def _refined(fixture: str, client, monkeypatch):
+    """Every recipe of a fixture that needs no table normalisation, through EXTRACT and REFINE."""
+    return [
+        refine(raw=raw, client=client)
+        for chunk in _chunks_for(fixture, monkeypatch)
+        for raw in extract(
+            chunk_text=chunk.text,
+            client=client,
+            plain_text_mode=chunk.input_type == InputType.PAPRIKA_LEGACY,
+        ).recipes
+    ]
 
 
 #: How many entries per fixture the stage snapshot records in full. Every
@@ -159,13 +178,6 @@ def test_the_bakers_table_is_normalised_before_extraction(golden_client):
     assert normalised != triggering[0].text
 
 
-@pytest.mark.filterwarnings(
-    "ignore:In the future version we will turn default option ignore_ncx:UserWarning"
-)
-@pytest.mark.filterwarnings(
-    "ignore:This search incorrectly ignores the root element, "
-    "and will be fixed in a future version.:FutureWarning"
-)
 # The refine prompt gained a phase-preservation rule (see
 # gemini.build_refine_prompt). Only phases-bakers.epub was re-recorded against
 # it — that is the fixture the rule exists for, and re-recording the other 517
@@ -180,13 +192,16 @@ def test_the_bakers_table_is_normalised_before_extraction(golden_client):
 def test_refine_carries_no_tags_even_from_a_recording_that_has_them(golden_client, monkeypatch):
     """F-246: REFINE asks for no tags, and drops any a reply carries.
 
-    These recordings predate the change and still hold grid_categories, so they
-    prove the drop: the TAG stage, not REFINE, is the only source of tags.
+    This recording predates the change and still holds grid_categories, so it
+    proves the drop: the TAG stage, not REFINE, is the only source of tags.
+    (It was dual-units.epub until its replies were recorded again, 2026-11-30.)
     """
-    client = golden_client("dual-units.epub")
-    for chunk in EpubReader().read(str(corpus_path("dual-units.epub"))):
-        for raw in extract(chunk_text=chunk.text, client=client).recipes:
-            assert refine(raw=raw, client=client).grid_categories == {}
+    fixture = "legacy-photo.paprikarecipes"
+    recorded = [json.loads(json.loads(p.read_text(encoding="utf-8"))["response_text"])
+                for p in (GEMINI_DIR / fixture).glob("*/refine-*.json")]
+    assert recorded and all(reply["grid_categories"] for reply in recorded)
+    for refined in _refined(fixture, golden_client(fixture), monkeypatch):
+        assert refined.grid_categories == {}
 
 
 @pytest.mark.filterwarnings(
@@ -322,3 +337,74 @@ def test_refine_wraps_every_temperature_in_a_temp_token(golden_client, monkeypat
     assert temps.get("moderate oven") == (("C", 180.0), None, True, False)
     assert temps["63°C"] == (("C", 63.0), None, False, False)
     assert [strip_fat_tokens(d.text) for d in refined.tokenized_directions] == raws[0].directions
+
+
+#: The fixtures whose REFINE replies answer the measure rules (Cayenne's measure facts design, 2026-11-29).
+MEASURED_FIXTURES = (
+    "dual-units.epub",
+    "au-measures.paprikarecipes",
+    "imperial-measures.paprikarecipes",
+    "counted-sizes.paprikarecipes",
+)
+#: Weight lines whose recorded reply gives no grams per millilitre, though the rules ask for one on every such
+#: line. A missing figure is safe, so they are stored without one.
+_UNANSWERED = {"1 stone potatoes", "2 drams saffron"}
+
+
+@pytest.mark.parametrize("fixture", MEASURED_FIXTURES)
+@pytest.mark.filterwarnings(
+    "ignore:In the future version we will turn default option ignore_ncx:UserWarning"
+)
+@pytest.mark.filterwarnings(
+    "ignore:This search incorrectly ignores the root element, "
+    "and will be fixed in a future version.:FutureWarning"
+)
+def test_each_line_holds_the_facts_its_kind_can_hold(fixture, golden_client, monkeypatch):
+    """The model's figures are its own (the snapshot holds them); what must hold is which fact a line has,
+    and that its food is named in the line's own words."""
+    lines = [i for r in _refined(fixture, golden_client(fixture), monkeypatch) for i in r.structured_ingredients]
+    assert lines
+    for line in lines:
+        if kind(line.unit) is None:
+            assert line.g_each is not None and line.g_per_ml is None, line
+        else:
+            assert (line.g_per_ml is None) == (line.fallback_string in _UNANSWERED), line
+            assert line.g_each is None and line.also_each is None, line
+        assert line.measure_food and line.measure_food in normalise_food(line.fallback_string), line
+
+
+@pytest.mark.parametrize("fixture", MEASURED_FIXTURES)
+@pytest.mark.filterwarnings(
+    "ignore:In the future version we will turn default option ignore_ncx:UserWarning"
+)
+@pytest.mark.filterwarnings(
+    "ignore:This search incorrectly ignores the root element, "
+    "and will be fixed in a future version.:FutureWarning"
+)
+def test_the_second_measure_is_the_writers_and_never_the_ais(fixture, golden_client, monkeypatch):
+    lines = [i for r in _refined(fixture, golden_client(fixture), monkeypatch) for i in r.structured_ingredients]
+    assert lines
+    for line in lines:
+        if len(written_measures(line.fallback_string)) < 2:
+            assert (line.also_amount, line.also_unit, line.also_each) == (None, None, None), line
+        else:
+            assert writes_measure(line.fallback_string, line.also_amount, line.also_unit), line
+
+
+def test_a_bracketed_size_on_a_counted_line_is_each_items(golden_client, monkeypatch):
+    """counted-sizes: the words settle the size, whatever the reply made of it. The recorded reply gives
+    "2 (400 g) cans tomatoes" a pair of 800 g, and the lines with one measure an AI pair; neither is stored
+    as the second measure."""
+    fixture = "counted-sizes.paprikarecipes"
+    [refined] = _refined(fixture, golden_client(fixture), monkeypatch)
+    lines = {i.fallback_string: i for i in refined.structured_ingredients}
+
+    assert {text: (i.also_amount, i.also_unit, i.also_each) for text, i in lines.items()} == {
+        "2 (400 g) cans tomatoes": (400.0, "g", "each"),
+        "1 (5-pound) brisket": (5.0, "pound", "each"),
+        "3 chicken breasts (150 g each)": (150.0, "g", "each"),
+        "4 eggs": (None, None, None),
+        "1 cup flour": (None, None, None),
+        "200 g butter": (None, None, None),
+    }
+    assert [lines[t].is_ai_converted for t in ("1 cup flour", "200 g butter")] == [True, True]
