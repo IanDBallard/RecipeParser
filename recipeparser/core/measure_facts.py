@@ -40,6 +40,12 @@ _NO_FOOD = ""
 _ALSO = ("also_amount", "also_unit", "also_each")
 #: A line's leading amount: "2", "1 1/2", "2 to 3", "2–3", "two", "a".
 _LEADING = re.compile(rf"^\s*{_ONE}(?:\s*(?:-|–|—|\bto\b|\bor\b)\s*{_ONE})?\s*")
+#: A figure at the end of what ``_LEADING`` took.
+_LAST_FIGURE = re.compile(rf"(?:{_FIGURE}|{_WORD_FIGURE})\s*$")
+#: What joins a figure to the word after it, so that it is not the line's amount: "10-ounce", "7-grain", "100%".
+_JOINS = re.compile(r"%|[-‐‑–—][^\W\d_]")
+#: "10-ounce ", a size when its word is a unit of measure.
+_JOINED_SIZE = re.compile(rf"{_ONE}[-‐‑–—](?P<unit>[^\W\d_]+)\.?\s+(?=\S)")
 
 
 @dataclass(frozen=True)
@@ -84,9 +90,20 @@ def _of_the_line(raw: object, line: str) -> Optional[str]:
 
 
 def _own_text(line: str, unit: Optional[str]) -> str:
-    """The line without its leading figures and unit, normalised; the whole line when that leaves nothing."""
+    """
+    The line without its leading figures, sizes and unit, normalised; the whole line when that leaves nothing.
+
+    A figure joined to the next word is not cut from it: "10-ounce" goes whole, as a size, and "7-grain" and
+    "100%" stay whole, as part of the name (Cayenne Fix Roadmap F-936).
+    """
     whole = normalise_food(line)
-    rest = _LEADING.sub("", whole, count=1)
+    rest = whole
+    if lead := _LEADING.match(whole):
+        rest = whole[lead.end():]
+        if _JOINS.match(rest) and (last := _LAST_FIGURE.search(lead[0])):
+            rest = whole[last.start():]
+    if (size := _JOINED_SIZE.match(rest)) and kind(size["unit"]):
+        rest = rest[size.end():]
     if unit:
         heads = normalise_food(unit).replace(".", "").split(" ")
         one = singular(heads.pop())

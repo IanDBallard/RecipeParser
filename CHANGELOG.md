@@ -5,6 +5,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.53.1] — 2026-12-01
+
+### 🐛 Fixed
+- A measure food taken from the line's own text no longer keeps the tail of a figure (Cayenne Fix Roadmap F-936): "10-ounce package spinach" gives "spinach", not "-ounce package spinach", and "100% cocoa powder" and "7-grain bread" stay whole. It is the fallback when the model's food is not in the line. No prompt changes, and no screen reads the food yet.
+
 ## [9.53.0] — 2026-11-30
 
 RecipeParser asks for each line's measure facts, in a call of their own once the recipe is stored (Cayenne's measure facts, slice 2). REFINE's prompt and schema are byte-identical to 9.52.6's. Cayenne's migration `20261201010000_measure_facts_queue.sql` must be live first: every insert writes `facts_due`, and every regeneration writes `facts_claimed_at` too.
