@@ -10,10 +10,11 @@ import hashlib
 import json
 import os
 import re
+import sqlite3
 from collections import Counter
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence
+from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 import pytest
 
@@ -563,12 +564,54 @@ def test_unread_texts_are_counted_once_and_of_the_rows_planned_alone() -> None:
         _row(_line("4 cups rye", 4, "cups"), n=4, derived_rev=2),
         _row(_line("5 cups rye", 5, "cups", measure_food="rye"), n=5),  # answered
         _row(_line("salt", None, None), {**_line("For it", 1, None), "kind": "heading"}, n=6),  # never asked
-        _row(_line("6 cups rye", 6, "cups", measure_food=""), n=7),  # given up before: it still needs an answer
+        _row(_line("6 cups rye", 6, "cups", measure_food=""), n=7),  # settled, and no reply gives it a food
         _row(_line("7 cups rye", 7, "cups"), n=8),
     ]
-    with pytest.raises(mod.TooManyUnreadError, match="2 of 3 texts"):
-        _plan(rows, _by_text({"7 cups rye": {}}), report=report, allow_unread=1)
-    assert (report.needed, report.unread) == (3, 2) and "unread: 2 of 3" in report.text()
+    with pytest.raises(mod.TooManyUnreadError, match="1 of 2 texts"):
+        _plan(rows, _by_text({"7 cups rye": {}}), report=report, allow_unread=0)
+    assert (report.needed, report.unread) == (2, 1) and "unread: 1 of 2" in report.text()
+
+
+RYE = "6 cups rye"
+
+
+@pytest.mark.parametrize(
+    ("line", "reply", "counts"),
+    [
+        ({"measure_food": ""}, None, (0, 0, 0)), ({"measure_food": ""}, {}, (0, 0, 0)),
+        ({"measure_food": ""}, Reply(_answer(), "cups", 6), (0, 0, 0)),
+        ({"measure_food": ""}, Reply(_answer("wheat"), "cups", 6), (1, 0, 0)),  # what is stored is of the line's words
+        ({"measure_food": ""}, Reply(_answer("rye"), "cups", 6), (1, 0, 0)),
+        ({"measure_food": "", "amount": None}, Reply(_answer("rye"), "cups", 6), (0, 0, 0)),
+        ({"measure_food": "", "kind": "heading"}, Reply(_answer("rye"), "cups", 6), (0, 0, 0)),
+        ({"measure_food": "rye"}, None, (0, 0, 0)),
+        ({}, None, (1, 1, 0)), ({}, {}, (1, 0, 1)), ({}, Reply(_answer(), "cups", 6), (1, 0, 0)),
+        ({}, Reply(_answer("rye"), "cups", 6), (1, 0, 0)),
+    ],
+    ids=str,
+)
+def test_only_a_text_the_plan_would_settle_or_queue_needs_an_answer(
+    line: Dict[str, Any], reply: Any, counts: Tuple[int, int, int]
+) -> None:
+    report = Report()
+    _plan([_row({**_line(RYE, 6, "cups"), **line})], {} if reply is None else _by_text({RYE: reply}), report=report)
+    assert (report.needed, report.unread, report.given_up) == counts
+
+
+def test_a_text_settled_on_one_line_and_not_on_another_needs_an_answer_once() -> None:
+    report = Report()
+    lines = [_line(RYE, 6, "cups", measure_food=""), _line(RYE, 6, "cups")]
+    _plan([_row(*lines), _row(*lines[::-1], n=2)], {}, report=report)
+    assert (report.needed, report.unread) == (1, 1)
+
+
+@pytest.mark.parametrize("counted", ["unread", "given_up", "still_due"])
+def test_a_plan_of_no_recipe_is_never_refused(counted: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(mod, "_count_unread", lambda rows, replies, report: setattr(report, counted, 9))
+    report = Report()
+    rows = [_row(_line(RYE, 6, "cups", measure_food=""))]
+    assert mod.plan(rows, {}, {}, CLASSES, report) == []
+    assert report.planned == 0 and report.skipped == Counter({"unchanged": 1})
 
 
 def test_a_line_given_up_is_settled_with_no_food() -> None:
@@ -890,7 +933,8 @@ def test_the_undo_is_guarded_by_what_was_written_and_restores_the_text() -> None
     assert sql.isascii()
     old = "U&'[{\"a\": \"cr\\00e8me it''s \\\\\\\\ 1.0\"}]'::jsonb"
     assert (
-        f"update public.recipes set structured_ingredients = {old}, facts_due = false where id = '{c.id}'::uuid "
+        f"update public.recipes set structured_ingredients = {old}, facts_due = false, facts_claimed_at = null "
+        f"where id = '{c.id}'::uuid "
         "and md5(structured_ingredients::text) = md5('[{\"a\": 1.0, \"b\": \"it''s\"}]'::jsonb::text) "
         "and body_rev = 7 and derived_rev = 8 and facts_due;"
     ) in _flat(sql)
@@ -912,7 +956,7 @@ def test_the_undo_is_of_the_flag_that_was_written(flag: Optional[bool], guard: s
 
 def test_the_undo_of_a_flag_alone_moves_the_flag_alone() -> None:
     c = _change(written='[{"a": 1.0}]', facts_due=True)
-    assert "update public.recipes set facts_due = false where" in _flat(mod.render_undo([c]))
+    assert "update public.recipes set facts_due = false, facts_claimed_at = null where" in _flat(mod.render_undo([c]))
 
 
 @pytest.mark.parametrize("render", [mod.render_sql, mod.render_undo])
@@ -922,9 +966,153 @@ def test_each_transaction_reads_its_literals_as_they_are_written(render: Any, mo
     assert len(re.findall(r"(?m)^begin;\nset local standard_conforming_strings = on;$", sql)) == 2
 
 
-def test_an_undo_says_in_what_order() -> None:
-    assert "-- the newest pass is undone first" in mod.render_undo([_change()]).lower()
+def test_only_the_undo_of_a_row_that_was_queued_takes_its_claim_off() -> None:
+    assert "facts_due = false, facts_claimed_at = null where" in _flat(mod.render_undo([_change(facts_due=True)]))
+    for flag in (False, None):
+        assert "facts_claimed_at" not in mod.render_undo([_change(facts_due=flag)])
+    assert "facts_claimed_at" not in mod.render_sql([_change(facts_due=True)], commit=True)
+
+
+def test_a_campaigns_undo_is_numbered_newest_first_and_each_file_says_so(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(mod, "CHUNK", 2)
+    records = [[_change(n) for n in (1, 2, 3)], [], [_change(n) for n in (4, 5, 6, 7, 8)]]
+    files = mod.undo_files(records)
+    assert [name for name, _ in files] == [f"undo-0{n}.sql" for n in range(1, 6)]
+    ids = [re.findall(r"where id = '([^']+)'::uuid", sql) for _, sql in files]
+    assert ids == [[ID % n for n in part] for part in ([8], [6, 7], [4, 5], [3], [1, 2])]
+    for (name, sql), of in zip(files, ["003.sql of pass 3", "002.sql of pass 3", "001.sql of pass 3",
+                                       "002.sql of pass 1", "001.sql of pass 1"], strict=True):
+        assert f"-- {name} of 5: takes back {of} of 3." in sql and sql.rstrip().endswith("rollback;")
+        assert "in the order of their numbers: the newest write is undone first" in sql
+    assert all(sql.rstrip().endswith("commit;") for _, sql in mod.undo_files(records, commit=True))
     assert "newest" not in mod.render_sql([_change()], commit=False)
+
+
+@pytest.mark.parametrize(("count", "first"), [(99, "undo-01.sql"), (100, "undo-001.sql")])
+def test_the_undo_files_names_sort_in_the_order_they_are_run(
+    count: int, first: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(mod, "CHUNK", 1)
+    names = [name for name, _ in mod.undo_files([[_change() for _ in range(count)]])]
+    assert names[0] == first and names == sorted(names)
+
+
+class Table:
+    """
+    A recipes table in memory that takes the rendered SQL as it is, its casts and its transaction test aside. Its
+    arrays are text, so it is no test of what Postgres makes of one.
+    """
+
+    def __init__(self, *rows: Row) -> None:
+        self._db = sqlite3.connect(":memory:", isolation_level=None)
+        self._db.create_function("md5", 1, lambda text: hashlib.md5(text.encode()).hexdigest(), deterministic=True)
+        self._db.execute("attach ':memory:' as public")
+        self._db.execute("create table public.recipes (id text primary key, structured_ingredients text, "
+                         "body_rev integer, derived_rev integer, facts_due integer, facts_claimed_at text)")
+        self._db.executemany("insert into public.recipes values (?, ?, ?, ?, ?, null)",
+                             [(r.id, r.text, r.body_rev, r.derived_rev, r.facts_due) for r in rows])
+
+    def run(self, sql: str) -> List[Any]:
+        """Runs a script and gives the ids of the recipes it moved."""
+        before = self.state()
+        sql = re.sub(r"::(?:uuid|jsonb|text)\b", "", sql).replace("r.xmin = pg_current_xact_id()::xid", "true")
+        self._db.executescript(sql.replace("set local standard_conforming_strings = on;", ""))
+        return [int(id_[-2:]) for id_, row in self.state().items() if row != before[id_]]
+
+    def set(self, n: int, what: str) -> None:
+        self._db.execute(f"update public.recipes set {what} where id = ?", (ID % n,))
+
+    def state(self) -> Dict[str, Any]:
+        return {row[0]: row[1:] for row in self._db.execute("select * from public.recipes order by id")}
+
+    def rows(self) -> List[Row]:
+        names = ("text", "body_rev", "derived_rev", "facts_due")
+        return [
+            mod.read_row({"id": id_, **dict(zip(names, (*row[:3], bool(row[3])), strict=True))})
+            for id_, row in self.state().items()
+        ]
+
+    def write(self, changes: Sequence[Change]) -> List[Any]:
+        return self.run(mod.render_sql(changes, commit=True))
+
+
+FLOUR_LINE, RYE_LINE = _line("2 cups flour", 2.0, "cups"), _line(RYE, 6, "cups")
+
+
+def _dumped(n: int, *lines: Dict[str, Any]) -> Row:
+    return _row(text=mod.dump(list(lines)), n=n)
+
+
+def test_a_dry_run_of_an_undo_moves_nothing() -> None:
+    table = Table(_dumped(1, FLOUR_LINE))
+    changes = _plan(table.rows())
+    assert table.write(changes) == [1]
+    [(_, sql)] = mod.undo_files([changes])
+    assert table.run(sql) == []
+
+
+def test_a_row_an_older_pass_never_wrote_is_taken_back_by_the_newer_alone() -> None:
+    table = Table(*(_dumped(n, FLOUR_LINE) for n in (1, 2)))
+    first = table.state()
+    one = _plan(table.rows())
+    table.set(2, "facts_due = true")  # queued before the write, so pass 1 leaves it
+    assert table.write(one) == [1]
+    table.set(2, "facts_due = false")
+    two = _plan(table.rows())
+    assert table.write(two) == [2]
+    # What pass 2 wrote of it is what pass 1 would have, so nothing but the order tells the two apart.
+    wrong = Table(*table.rows())
+    assert wrong.run(mod.render_undo(one, commit=True)) == [1, 2]
+    newest, oldest = [sql for _, sql in mod.undo_files([one, two], commit=True)]
+    assert table.run(newest) == [2] and table.run(oldest) == [1]
+    assert table.state() == first
+
+
+def test_a_campaign_undone_in_order_is_the_first_state(tmp_path: Path) -> None:
+    table = Table(
+        _dumped(1, FLOUR_LINE), _dumped(2, FLOUR_LINE), _dumped(3, FLOUR_LINE, RYE_LINE), _dumped(4, RYE_LINE),
+        _dumped(5, _line("3 eggs", 3, None)), _dumped(6, _line("3 eggs", 3, None, measure_food="eggs", g_each=50.0)),
+    )
+    first = table.state()
+    one = _plan(table.rows())
+    assert [c.facts_due for c in one] == [False, False, True, True, False] and not one[3].moves_lines
+    table.set(2, "facts_due = true, facts_claimed_at = '2026-12-01T12:00:00+00:00'")  # queued, and claimed
+    assert table.write(one) == [1, 3, 4, 5]
+    table.set(2, "facts_due = false, facts_claimed_at = null")
+    for n in (3, 4):  # queued by pass 1; the worker's ask failed, so it holds the claim
+        table.set(n, "facts_claimed_at = '2026-12-02T12:00:00+00:00'")
+    table.set(1, "facts_due = true")  # queued after pass 1 wrote it, and settled since with nothing to write
+    table.set(1, "facts_due = false")
+    two = _plan(table.rows(), sheet={**SHEET, EGG: 60.0})
+    assert [int(c.id[-2:]) for c in two] == [2, 5, 6] and table.write(two) == [2, 5, 6]
+    three = _plan(table.rows(), sheet={**SHEET, FLOUR: 0.6, EGG: 60.0})
+    assert table.write(three) == [1, 2]
+    assert _plan(table.rows(), sheet={**SHEET, FLOUR: 0.6, EGG: 60.0}) == []
+    paths = [tmp_path / f"{n}.jsonl" for n in (1, 2, 3)]
+    for path, record in zip(paths, (one, two, three), strict=True):
+        mod.write_record(record, path)
+    out = tmp_path / "undo"
+    assert mod.main(["undo", *map(str, paths), "--out", str(out), "--commit"]) == 0
+    moved = [table.run(path.read_text("ascii")) for path in sorted(out.iterdir())]
+    assert moved == [[1, 2], [2, 5, 6], [1, 3, 4, 5]]
+    assert table.state() == first
+    assert [table.run(path.read_text("ascii")) for path in sorted(out.iterdir())] == [[], [], []]
+
+
+def test_an_undo_leaves_what_the_worker_wrote_since() -> None:
+    table = Table(_dumped(1, FLOUR_LINE, RYE_LINE), _dumped(2, FLOUR_LINE))
+    first = table.state()
+    one = _plan(table.rows())
+    table.write(one)
+    answered = json.loads(table.rows()[0].text or "")
+    answered[1]["measure_food"] = "rye"
+    table.set(1, f"structured_ingredients = '{mod.dump(answered)}', facts_due = false, facts_claimed_at = null")
+    worker = table.state()[ID % 1]
+    two = _plan(table.rows(), sheet={FLOUR: 0.7})
+    assert table.write(two) == [1, 2]
+    for _, sql in mod.undo_files([one, two], commit=True):
+        table.run(sql)
+    assert table.state() == {ID % 1: worker, ID % 2: first[ID % 2]}
 
 
 def _unquoted(literal: str) -> str:
@@ -1053,11 +1241,121 @@ def test_plan_commits_only_when_told(tmp_path: Path) -> None:
     assert (tmp_path / "sql" / "001.sql").read_text("ascii").rstrip().endswith("commit;")
 
 
-def test_undo_writes_the_records_undo(tmp_path: Path) -> None:
+def test_undo_writes_the_records_undo(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     mod.main(_argv(tmp_path))
-    record = tmp_path / "r.jsonl"
-    assert mod.main(["undo", "--record", str(record), "--sql", str(tmp_path / "undo")]) == 0
-    assert (tmp_path / "undo" / "001.sql").read_text("ascii") == mod.render_undo(mod.read_record(record))
+    record, empty = tmp_path / "r.jsonl", tmp_path / "e.jsonl"
+    mod.write_record([], empty)
+    for n, more in enumerate(([], ["--commit"])):
+        out = tmp_path / f"undo-{n}"
+        assert mod.main(["undo", str(record), str(empty), "--out", str(out), *more]) == 0
+        [file] = out.iterdir()
+        assert (file.name, file.read_text("ascii")) == mod.undo_files([mod.read_record(record), []], bool(more))[0]
+        said = capsys.readouterr().out
+        assert "pass 1: 1 recipes to undo" in said and "pass 2: 0 recipes" in said and "the newest write first" in said
+
+
+def _records_of(tmp_path: Path, *records: Sequence[Change]) -> List[str]:
+    paths = [tmp_path / f"{n}.jsonl" for n, _ in enumerate(records)]
+    for path, record in zip(paths, records, strict=True):
+        path.unlink(missing_ok=True)
+        mod.write_record(record, path)
+    return [str(path) for path in paths]
+
+
+def _undo_refused(tmp_path: Path, paths: Sequence[str], capsys: pytest.CaptureFixture[str]) -> str:
+    with pytest.raises(SystemExit) as caught:
+        mod.main(["undo", *paths, "--out", str(tmp_path / "undo")])
+    assert caught.value.code == 2 and not (tmp_path / "undo").exists()
+    return " ".join(capsys.readouterr().err.split())
+
+
+@pytest.mark.parametrize(
+    "content", [None, "x", "[1]\n", "5\n", '{"id": "x"}\n', json.dumps(_records(1)[0]) + "\n", '{"a": "cr\u00e8me"}\n'],
+    ids=["missing", "no JSON", "a list", "a number", "other keys", "a snapshot", "not ASCII"],
+)
+def test_an_undo_refuses_what_is_no_record(
+    tmp_path: Path, content: Optional[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    [good] = _records_of(tmp_path, [_change()])
+    bad = tmp_path / "bad.jsonl"
+    if content is not None:
+        bad.write_text(content, "utf-8")
+    assert "bad.jsonl is not a whole record of a plan" in _undo_refused(tmp_path, [good, str(bad)], capsys)
+
+
+def test_an_undo_refuses_a_record_that_is_there_twice(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    paths = _records_of(tmp_path, [_change()], [_change()], [], [])
+    for twice in ([paths[0]] * 2, paths[:2], [paths[2]] * 2, [paths[2], str(tmp_path / "x" / ".." / "2.jsonl")]):
+        (tmp_path / "x").mkdir(exist_ok=True)
+        assert "give each once" in _undo_refused(tmp_path, twice, capsys)
+    # Two passes that wrote nothing are two.
+    assert mod.main(["undo", paths[0], *paths[2:], "--out", str(tmp_path / "undo")]) == 0
+
+
+def _wrote(before: str, written: str, rev: int = 3, n: int = 1, **over: Any) -> Change:
+    """Of arrays named by a letter; what is stored has its keys in Postgres's order, and what is written has not."""
+    was = json.dumps([{"a": before, "bb": 1.0}])
+    return _change(n, before=was, md5=hashlib.md5(was.encode()).hexdigest(),
+                   written=json.dumps([{"bb": 1.0, "a": written}]), body_rev=rev, derived_rev=rev, **over)
+
+
+@pytest.mark.parametrize(
+    ("older", "newer", "refused"),
+    [
+        (_wrote("A", "B"), _wrote("B", "C"), False),
+        (_wrote("B", "C"), _wrote("A", "B"), True),
+        (_wrote("A", "B"), _wrote("A", "B"), False),  # its guard left it, and the next pass wrote it
+        (_wrote("A", "B"), _wrote("A", "A", facts_due=True), False),  # or queued it by its flag alone
+        (_wrote("A", "B"), _wrote("B", "A"), False),  # written and written back
+        (_wrote("A", "B"), _wrote("X", "Y"), False),  # the worker's between
+        (_wrote("A", "B", 3), _wrote("X", "A", 4), False),  # an edit between
+        (_wrote("A", "B", 4), _wrote("A", "B", 3), True),
+        (_wrote("A", "B", 4), _wrote("B", "C", 3), True),
+        (_wrote("X", "Y", 4), _wrote("A", "B", 3), True),
+    ],
+)
+def test_records_that_show_another_order_are_refused(
+    tmp_path: Path, older: Change, newer: Change, refused: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    other = _change(2)
+    paths = _records_of(tmp_path, [older], [other], [newer, _change(3)])
+    if not refused:
+        assert mod.main(["undo", *paths, "--out", str(tmp_path / "undo")]) == 0
+        return
+    said = _undo_refused(tmp_path, paths, capsys)
+    assert f"2.jsonl was written before {paths[0]}, as recipe {ID % 1} shows: give the records oldest first" in said
+
+
+def test_a_row_written_back_two_passes_on_is_compared_with_the_pass_before_it(tmp_path: Path) -> None:
+    paths = _records_of(tmp_path, [_wrote("A", "B")], [_wrote("B", "C")], [_wrote("C", "A")])
+    assert mod.main(["undo", *paths, "--out", str(tmp_path / "undo")]) == 0
+
+
+def test_the_undos_help_says_to_give_every_record(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        mod.main(["undo", "--help"])
+    said = " ".join(capsys.readouterr().out.split())
+    assert "The record of every pass of the campaign, oldest first" in said and "Give them all" in said
+
+
+@pytest.mark.parametrize("what", ["--sql", "--record"])
+def test_plan_refuses_a_folder_that_is_not_there(
+    tmp_path: Path, what: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = _argv(tmp_path)
+    argv[argv.index(what) + 1] = str(tmp_path / "recrods" / "x")
+    with pytest.raises(SystemExit) as caught:
+        mod.main(argv)
+    assert caught.value.code == 2 and "recrods does not exist" in capsys.readouterr().err
+    assert not (tmp_path / "recrods").exists() and not (tmp_path / "r.jsonl").exists()
+
+
+def test_plan_refuses_a_snapshot_that_is_not_there(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    argv = _argv(tmp_path)
+    (tmp_path / "snapshot.jsonl").unlink()
+    with pytest.raises(SystemExit) as caught:
+        mod.main(argv)
+    assert caught.value.code == 2 and "snapshot.jsonl does not exist" in capsys.readouterr().err
 
 
 def test_no_file_is_written_over(tmp_path: Path) -> None:
@@ -1112,19 +1410,71 @@ def test_a_snapshot_is_never_written_inside_a_repository_or_over_a_file(
     def no_client(*_a: Any) -> Any:
         raise AssertionError("connected")
 
-    monkeypatch.setattr(mod, "_client", no_client)
+    monkeypatch.setattr(mod, "_database", no_client)
     (tmp_path / "repo").mkdir()
     (tmp_path / "repo" / ".git").write_text("gitdir: x")  # a worktree's
     (tmp_path / "held").write_text("x")
-    for out in (tmp_path / "repo" / "s", tmp_path / "held"):
-        with pytest.raises(SystemExit):
-            mod.main(["snapshot", "--out", str(out)])
+    for out in (tmp_path / "repo" / "s", tmp_path / "held", tmp_path / "recrods" / "s"):
+        with pytest.raises(SystemExit) as caught:
+            mod.main(["snapshot", "--out", str(out), "--env-file", str(_env(tmp_path))])
+        assert caught.value.code == 2
+    assert not (tmp_path / "recrods").exists()
 
 
-def test_a_snapshot_is_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(mod, "_client", lambda env: _Client(_records(3)))
-    assert mod.main(["snapshot", "--out", str(tmp_path / "s.jsonl")]) == 0
+def _env(tmp_path: Path, **over: Optional[str]) -> Path:
+    path = tmp_path / "db.env"
+    held = {"SUPABASE_URL": "https://zzref.example.co", "SUPABASE_SERVICE_ROLE_KEY": "zzservicekey", **over}
+    path.write_text("".join(f"{k}={v}\n" for k, v in held.items() if v is not None), "ascii")
+    return path
+
+
+@pytest.fixture(name="connected")
+def connected_fixture(monkeypatch: pytest.MonkeyPatch) -> List[Any]:
+    """What was connected to. The process has keys of its own, which are nobody's."""
+    made: List[Any] = []
+    monkeypatch.setattr(mod, "_database", lambda *keys: made.append(keys) or _Client(_records(3)))
+    for name in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"):
+        monkeypatch.setenv(name, "https://zzprocess.example.co")
+    return made
+
+
+def test_a_snapshot_is_of_the_env_files_project_and_says_which(
+    tmp_path: Path, connected: List[Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = ["snapshot", "--out", str(tmp_path / "s.jsonl"), "--env-file", str(_env(tmp_path))]
+    assert mod.main(argv) == 0
     assert len(mod.load_rows(tmp_path / "s.jsonl")) == 3
+    assert connected == [("https://zzref.example.co", "zzservicekey")]
+    said = capsys.readouterr().out
+    assert "project: zzref\n" in said and "3 recipes read" in said and "zzservicekey" not in said
+
+
+def test_a_snapshot_needs_an_env_file(
+    tmp_path: Path, connected: List[Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as caught:
+        mod.main(["snapshot", "--out", str(tmp_path / "s.jsonl")])
+    assert caught.value.code == 2 and "--env-file" in capsys.readouterr().err and connected == []
+
+
+@pytest.mark.parametrize("name", ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"])
+@pytest.mark.parametrize("instead", [None, "", "' '"])
+def test_a_snapshots_env_file_that_lacks_a_name_is_refused(
+    tmp_path: Path, connected: List[Any], name: str, instead: Optional[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    env = _env(tmp_path, **{name: instead})
+    with pytest.raises(SystemExit) as caught:
+        mod.main(["snapshot", "--out", str(tmp_path / "s.jsonl"), "--env-file", str(env)])
+    assert caught.value.code == 2 and f"db.env has no {name}" in capsys.readouterr().err
+    assert connected == [] and not (tmp_path / "s.jsonl").exists()
+
+
+def test_a_snapshots_env_file_that_is_not_there_is_refused(
+    tmp_path: Path, connected: List[Any], capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as caught:
+        mod.main(["snapshot", "--out", str(tmp_path / "s.jsonl"), "--env-file", str(tmp_path / "gone.env")])
+    assert caught.value.code == 2 and "gone.env does not exist" in capsys.readouterr().err and connected == []
 
 
 # ---------------------------------------------------------------------------
@@ -1154,7 +1504,8 @@ def pg_fixture() -> Iterator[Any]:
     with psycopg.connect(dsn, autocommit=True) as conn:
         conn.execute(
             "create table public.recipes (id uuid primary key, structured_ingredients jsonb, "
-            "body_rev integer not null, derived_rev integer not null, facts_due boolean not null default false)"
+            "body_rev integer not null, derived_rev integer not null, facts_due boolean not null default false, "
+            "facts_claimed_at timestamptz)"
         )  # raises where there is one
         try:
             yield conn
@@ -1329,6 +1680,24 @@ def test_postgres_undo_of_a_partial_commit_counts_what_was_written(
     assert _pg_run(pg, mod.render_sql([changes[0], changes[2]], commit=True)) == [(1, 2)]
     assert _pg_undo(pg, changes, tmp_path) == [(1, 3)]
     assert _pg_rows(pg) == {**first, ID % 1: moved}
+
+
+def test_postgres_takes_a_campaign_back_in_the_order_of_the_files(pg: Any) -> None:
+    for n in (1, 2):
+        _pg_insert(pg, n)
+    pg.execute("insert into public.recipes values (%s, %s::jsonb, 3, 3, false)", (ID % 3, json.dumps([RYE_LINE])))
+    first = _pg_rows(pg)
+    one = _plan(list(first.values()))
+    pg.execute(f"update public.recipes set facts_due = true where id = '{ID % 2}'")
+    assert _pg_run(pg, mod.render_sql(one, commit=True)) == [(2, 3)]
+    pg.execute(f"update public.recipes set facts_due = false where id = '{ID % 2}'")
+    pg.execute(f"update public.recipes set facts_claimed_at = now() + interval '1 day' where id = '{ID % 3}'")
+    two = _plan(list(_pg_rows(pg).values()), sheet={FLOUR: 0.6})
+    assert _pg_run(pg, mod.render_sql(two, commit=True)) == [(2, 2)]
+    assert not mod._out_of_order(one[0], two[0]) and mod._out_of_order(two[0], one[0])
+    assert [_pg_run(pg, sql) for _, sql in mod.undo_files([one, two], commit=True)] == [[(2, 2)], [(2, 3)]]
+    assert _pg_rows(pg) == first
+    assert pg.execute("select count(facts_claimed_at) from public.recipes").fetchone() == (0,)
 
 
 HOSTILE = [

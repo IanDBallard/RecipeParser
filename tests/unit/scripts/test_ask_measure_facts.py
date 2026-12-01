@@ -84,7 +84,7 @@ class Query:
         self._base, self._said = base, [table]
 
     def __getattr__(self, name: str) -> Callable[..., "Query"]:
-        if name not in ("select", "eq", "in_", "limit"):
+        if name not in ("select", "eq", "in_", "limit", "order", "gt"):
             raise AssertionError(f"the brakes only read: {name}")
 
         def add(*args: Any, **kwargs: Any) -> "Query":
@@ -107,15 +107,22 @@ class Query:
         if self._said[0] == "ai_settings":
             rows = [{"paused": self._base.paused}] if self._base.settings is None else self._base.settings
             return SimpleNamespace(data=rows, count=None)
-        return SimpleNamespace(data=[], count={"recipes": self._base.queued, "ingestion_jobs": self._base.jobs}[
-            self._said[0]])
+        if self._said[0] == "recipes":
+            after = next((x[2] for x in self._said if x[0] == "gt"), "")
+            due = self._base.due
+            # The database hands over no more rows than its own limit, whatever is asked for.
+            page = [row for row in due if row["id"] > after][: self._base.cap] if isinstance(due, list) else due
+            return SimpleNamespace(data=page, count=None)
+        return SimpleNamespace(data=[], count=self._base.jobs)
 
 
 class Base:
     """The database as the brakes read it."""
 
     def __init__(self) -> None:
-        self.paused, self.queued, self.jobs = False, 0, 0
+        self.paused, self.jobs = False, 0
+        self.due: Any = []  # the recipes due in the facts queue
+        self.cap = 2
         self.read: List[List[Any]] = []
         self.error: Any = None
         self.settings: Any = None  # the rows of ai_settings, when not the one
@@ -673,6 +680,45 @@ def test_a_text_never_tried_is_asked_before_one_that_was(run: Run) -> None:
     assert model.asked == [order[60:80], order[80:100], order[100:], *[order[n : n + 10] for n in range(0, 60, 10)]]
 
 
+def test_a_text_that_stays_unread_by_itself_is_said_with_how_to_finish(
+    run: Run, capsys: pytest.CaptureFixture[str]
+) -> None:
+    texts = run.texts(22)
+    order = mod.ask_order({mod.text_key(t): t for t in texts})
+    said = []
+    for _ in range(7):
+        assert run(Model(lambda n, t: "not json" if {order[0], order[21]} & set(t) else _every(t))) == mod.UNREAD
+        said.append(capsys.readouterr().out)
+    how = "2 texts were asked by themselves and are unread still"
+    # Batches of 20, 10, 5, 2 and 1 of the first; the fifth run is the first that asks it by itself.
+    assert ["by themselves" in out for out in said] == [False] * 4 + [True] * 3 and how in said[4]
+    assert "pass --allow-unread 2" in said[-1] and "--allow-queued" in said[-1] and "zzfood" not in said[-1]
+    run(Model(), live=False)
+    assert how in capsys.readouterr().out
+    assert run(Model()) == mod.DONE and "by themselves" not in capsys.readouterr().out
+
+
+def test_a_text_read_after_it_was_by_itself_and_one_of_no_line_now_are_not_said(
+    run: Run, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run.texts(2)
+    for _ in range(5):
+        run(Model(lambda n, t: "not json"))
+    assert "2 texts were asked by themselves" in capsys.readouterr().out
+    run.texts(1)
+    run(Model(), live=False)
+    assert "1 texts were asked by themselves" in capsys.readouterr().out
+
+
+def test_how_to_finish_is_said_where_the_run_stops_for_failures_too(
+    run: Run, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run.texts(3)
+    for code in [mod.UNREAD] * 4 + [mod.FAILED]:
+        assert run(Model(lambda n, t: "not json")) == code
+    assert "3 texts were asked by themselves" in capsys.readouterr().out
+
+
 def test_a_text_is_asked_in_smaller_batches_each_time_it_is_left_unread(run: Run) -> None:
     run.texts(20)
     sizes = []
@@ -805,11 +851,15 @@ def test_answers_with_no_food_are_kept_once_a_later_batch_names_one(run: Run) ->
 # ---------------------------------------------------------------------------
 
 
+def _due(n: int = 1, claimed: Any = None, **over: Any) -> Dict[str, Any]:
+    return {"id": ID % n, "body_rev": 3, "derived_rev": 3, "facts_claimed_at": claimed, **over}
+
+
 def _set(base: Base, name: str) -> None:
-    setattr(base, name, {"paused": True, "queued": 3, "jobs": 2}[name])
+    setattr(base, name, {"paused": True, "due": [_due(n) for n in range(3)], "jobs": 2}[name])
 
 
-BRAKES = [("paused", "paused"), ("queued", "3 recipes"), ("jobs", "2 import")]
+BRAKES = [("paused", "paused"), ("due", "3 recipes"), ("jobs", "2 import")]
 
 
 @pytest.mark.parametrize(("brake", "why"), BRAKES)
@@ -853,7 +903,8 @@ def test_the_brakes_read_and_never_write(run: Run) -> None:
     run(Model())
     paused, queue, jobs = run.base.read
     assert paused == ["ai_settings", ("select", "paused"), ("eq", "id", True), ("limit", 1)]
-    assert queue == ["recipes", ("select", "id", ("count", "exact")), ("eq", "facts_due", True), ("limit", 1)]
+    assert queue == ["recipes", ("select", "id,body_rev,derived_rev,facts_claimed_at"), ("eq", "facts_due", True),
+                     ("order", "id"), ("limit", mod.PAGE)]
     assert jobs == ["ingestion_jobs", ("select", "id", ("count", "exact")), ("eq", "kind", "ingest"),
                     ("in_", "status", ["pending", "running"]), ("limit", 1)]
 
@@ -892,12 +943,88 @@ def test_a_refused_query_is_a_brake_that_is_on(run: Run) -> None:
     assert run(model) == mod.STOPPED and model.asked == []
 
 
-@pytest.mark.parametrize("name", ["queued", "jobs"])
 @pytest.mark.parametrize("count", [None, "0", False, -1])
-def test_a_count_that_is_none_is_a_brake_that_is_on(run: Run, name: str, count: Any) -> None:
-    setattr(run.base, name, count)
+def test_a_count_that_is_none_is_a_brake_that_is_on(run: Run, count: Any) -> None:
+    run.base.jobs = count
     model = Model()
     assert run(model) == mod.STOPPED and model.asked == []
+
+
+SECOND = datetime.timedelta(seconds=1)
+
+
+@pytest.mark.parametrize(
+    ("over", "which"),
+    [
+        ({}, "waiting"), ({"claimed": AT}, "waiting"),
+        ({"claimed": (NOON - SECOND).isoformat()}, "waiting"),  # a worker has it now
+        ({"claimed": (NOON - 24 * HOUR).isoformat()}, "waiting"),
+        ({"claimed": "2026-12-01T11:59:59.5+00:00"}, "waiting"), ({"claimed": "2026-12-01T12:30:00+01:00"}, "waiting"),
+        ({"claimed": (NOON + SECOND).isoformat()}, "held"), ({"claimed": "2026-12-01T12:00:00.5+00:00"}, "held"),
+        ({"claimed": (NOON + 24 * HOUR - 300 * SECOND).isoformat()}, "held"),  # its ask failed
+        ({"claimed": "2026-12-01T11:30:00-01:00"}, "held"),
+        ({"derived_rev": 2}, "stale"), ({"derived_rev": 4}, "stale"),
+        ({"derived_rev": 2, "claimed": (NOON + HOUR).isoformat()}, "stale"),
+    ],
+)
+def test_only_a_row_a_worker_can_claim_is_a_brake(
+    run: Run, over: Any, which: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run.base.due = [_due(**over)]
+    model = Model()
+    assert run(model) == (mod.STOPPED if which == "waiting" else mod.DONE)
+    out = capsys.readouterr().out
+    assert ("1 recipes wait in the facts queue" in out) is (which == "waiting") is (model.asked == [])
+    counts = {"waiting": "0 (0 held, 0 stale)", "held": "1 (1 held, 0 stale)", "stale": "1 (0 held, 1 stale)"}
+    assert f"recipes due that no worker can claim now: {counts[which]}\n" in out
+
+
+def test_every_page_of_the_queue_is_read(run: Run, capsys: pytest.CaptureFixture[str]) -> None:
+    later = (NOON + HOUR).isoformat()
+    run.base.due = [_due(n, later if n < 4 else None, derived_rev=2 if n == 2 else 3) for n in range(1, 8)]
+    assert run(Model()) == mod.STOPPED
+    out = capsys.readouterr().out
+    assert "4 recipes wait in the facts queue" in out and "can claim now: 3 (2 held, 1 stale)" in out
+
+
+def test_the_time_a_claim_is_held_to_is_compared_with_is_read_at_each_reading(run: Run) -> None:
+    run.texts(60)
+    run.base.due = [_due(claimed=(NOON + HOUR).isoformat())]
+
+    def behave(n: int, texts: List[str]) -> Any:
+        run.now += 2 * HOUR if n == 2 else 0 * HOUR
+        return _every(texts)
+
+    model = Model(behave)
+    assert run(model) == mod.STOPPED and len(model.asked) == 2
+
+
+def test_a_queue_that_was_not_read_is_not_counted(run: Run, capsys: pytest.CaptureFixture[str]) -> None:
+    run.base.paused = True
+    run(Model())
+    assert "no worker can claim" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "due",
+    [None, {}, 5, (), [5], [None], [{}], [_due(body_rev="3")], [_due(derived_rev=None)], [_due(body_rev=True)],
+     [_due(claimed=5)], [_due(claimed="x")], [_due(claimed="")], [_due(claimed="2026-12-01T12:00:00")],
+     [_due(claimed="infinity")], [_due(claimed=False)], [{k: v for k, v in _due().items() if k != "facts_claimed_at"}]],
+    ids=str,
+)
+def test_a_queue_not_as_it_should_be_is_a_brake_that_is_on(
+    run: Run, due: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    if isinstance(due, list):
+        for row in due:
+            if isinstance(row, dict):
+                row.setdefault("id", ID % 1)
+        run.base.due = due if all(isinstance(row, dict) for row in due) else SimpleNamespace(rows=due)
+    else:
+        run.base.due = due
+    model = Model()
+    assert run(model) == mod.STOPPED and model.asked == []
+    assert "a brake could not be read" in capsys.readouterr().out
 
 
 # ---------------------------------------------------------------------------
@@ -1058,7 +1185,7 @@ DRIVER = """
             return add
         def execute(self):
             if self.ids: return SimpleNamespace(data=[{"id": self.ids[0]}], count=None)
-            return SimpleNamespace(data=[{"paused": False}], count=0)
+            return SimpleNamespace(data=[] if self.table == "recipes" else [{"paused": False}], count=0)
 
     def generate_content(**kwargs):
         (folder / "calling").write_text("x")
@@ -1429,6 +1556,40 @@ def test_a_file_with_no_whole_first_line_is_refused_and_not_touched(run: Run, da
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("live", [True, False])
+@pytest.mark.parametrize("which", ["read", "given up", "settled", "none"])
+def test_nothing_to_ask_is_said_and_is_the_end(
+    run: Run, live: bool, which: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    texts = run.texts(2)
+    run(Model(lambda n, t: _every(texts[:1] if which == "given up" else texts)))
+    if which == "settled":
+        run.snapshot(_line(texts[0], measure_food="zzfood0"))
+    elif which == "none":
+        run.records([])
+    built = run.built
+    capsys.readouterr()
+    run.base.paused = True  # nothing is read, so no brake is either
+    assert run(Model(), live=live) == mod.DONE and run.built == built
+    out = capsys.readouterr().out
+    assert "nothing to ask" in out and "--live" not in out and "calls" not in out
+
+
+@pytest.mark.parametrize("live", [True, False])
+def test_a_folder_or_a_snapshot_that_is_not_there_is_refused(
+    run: Run, live: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    made = run.replies
+    run.replies = run.folder / "recrods" / "replies.jsonl"
+    for why in ("recrods does not exist", "snapshot.jsonl does not exist"):
+        with pytest.raises(SystemExit) as caught:
+            run(Model(), live=live)
+        assert caught.value.code == 2 and why in capsys.readouterr().err
+        run.replies = made
+        (run.folder / "snapshot.jsonl").unlink(missing_ok=True)
+    assert not (run.folder / "recrods").exists() and run.connected == []
+
+
 def test_without_live_nothing_is_built_called_or_written(run: Run, capsys: pytest.CaptureFixture[str]) -> None:
     run.texts(45)
     model = Model()
@@ -1500,7 +1661,7 @@ def test_a_call_takes_a_slot_of_the_limiter(run: Run, monkeypatch: pytest.Monkey
 def test_no_option_is_taken_by_its_first_letters(
     what: str, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(mod, "_client", lambda env: pytest.fail("connected"))
+    monkeypatch.setattr(mod, "_database", lambda *keys: pytest.fail("connected"))
     for option in ("--sna", "--ou", "--env", "--rec", "--rep", "--max", "--dai", "--com", "--li", "--cl", "--sq"):
         with pytest.raises(SystemExit):
             mod.main([what, option, "1"])

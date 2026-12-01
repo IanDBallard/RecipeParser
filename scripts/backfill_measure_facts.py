@@ -14,45 +14,72 @@ UPDATE per recipe, a verification SELECT, and ROLLBACK -- or COMMIT with --commi
 as the database writes it, body_rev, derived_rev and not facts_due, so an edit, a regeneration, a facts write or a
 queued recipe between the read and the write wins. Numbers the script does not change are written back as read.
 
-    # read; the files hold owner data: keep them out of every repository
-    python scripts/backfill_measure_facts.py snapshot --out <records>/snapshot.jsonl --env-file <file>
-    # plan; guards-NNN.sql counts, read-only, the rows NNN.sql would change
-    python scripts/backfill_measure_facts.py plan --snapshot <records>/snapshot.jsonl --classes 1 \
-        --sql <records>/sql --record <records>/record.jsonl
-    # ask each text the snapshot's lines need an answer for; paid for, and only with --live
-    python scripts/backfill_measure_facts.py ask --snapshot <records>/snapshot.jsonl --replies <records>/replies.jsonl \
-        --max-calls 20 [--daily-ceiling 500] --env-file <file> --live
-    # one figure for each key, scored against the truth file, for the owner's hand check
-    python scripts/backfill_measure_facts.py sheet --snapshot <records>/snapshot.jsonl \
-        --replies <records>/replies.jsonl --truth tests/fixtures/measure_truth.json --out <records>/sheet.csv \
-        --first [--overrides <records>/checked.csv]  # on a later pass: --previous <records>/sheet-1.csv
-    # plan every class from the sheet
-    python scripts/backfill_measure_facts.py plan --snapshot <records>/snapshot.jsonl --classes 1,2,5,6 \
-        --replies <records>/replies.jsonl --sheet <records>/sheet.csv --sql <records>/sql --record <records>/full.jsonl
-    # undo, guarded by what was written
-    python scripts/backfill_measure_facts.py undo --record <records>/record.jsonl --sql <records>/undo
+A campaign, in order. <r> is the records folder: made by hand, outside every repository, as its files hold owner data.
+Each file is new at every pass (here -1 is pass 1's) but replies.jsonl, which the whole campaign goes on with.
 
-Where a recipe was written by more than one pass, undo the newest pass first: the undo of an older one leaves a row
-that a newer one wrote.
+    # 1. read; <env> holds SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY, and for --live GOOGLE_API_KEY
+    python scripts/backfill_measure_facts.py snapshot --out <r>/snapshot-1.jsonl --env-file <env>
+    # 2. ask each text the snapshot's lines need an answer for; paid for, and only with --live
+    python scripts/backfill_measure_facts.py ask --snapshot <r>/snapshot-1.jsonl --replies <r>/replies.jsonl \
+        --max-calls 20 [--daily-ceiling 500] --env-file <env> --live
+    # 3. where 2 took long: a snapshot again, and the texts it adds asked. A sheet is of one snapshot and of the replies
+    #    as they are, so neither is touched between 4 and 6
+    # 4. one figure for each key, scored against the truth file
+    python scripts/backfill_measure_facts.py sheet --snapshot <r>/snapshot-1.jsonl --replies <r>/replies.jsonl \
+        --truth tests/fixtures/measure_truth.json --out <r>/sheet-1.csv --first
+    # 5. the owner edits owner_value in <r>/sheet-1.csv, and saves it as a CSV in UTF-8
+    # 6. plan every class from the sheet: to look at (each NNN.sql ends in ROLLBACK), and the same to write
+    python scripts/backfill_measure_facts.py plan --snapshot <r>/snapshot-1.jsonl --classes 1,2,5,6 \
+        --replies <r>/replies.jsonl --sheet <r>/sheet-1.csv --sql <r>/dry-1 --record <r>/dry-1.jsonl
+    python scripts/backfill_measure_facts.py plan --snapshot <r>/snapshot-1.jsonl --classes 1,2,5,6 \
+        --replies <r>/replies.jsonl --sheet <r>/sheet-1.csv --sql <r>/sql-1 --record <r>/record-1.jsonl --commit
+    # 7. the way back, BEFORE anything is committed: the record of every pass so far, oldest first
+    python scripts/backfill_measure_facts.py undo <r>/record-1.jsonl --out <r>/undo-1 --commit
+    # 8. guards-001.sql (read-only: how many rows 001.sql would change), then dry-1/001.sql, then sql-1/001.sql, its
+    #    verification read, then the rest, one file at a time
+    psql -v ON_ERROR_STOP=1 -f <r>/sql-1/001.sql
+    # 9. once the facts queue is drained, again from 1, with the sheet of the pass before and every record so far
+    python scripts/backfill_measure_facts.py sheet ... --out <r>/sheet-2.csv --previous <r>/sheet-1.csv
+    python scripts/backfill_measure_facts.py undo <r>/record-1.jsonl <r>/record-2.jsonl --out <r>/undo-2 --commit
+
+The campaign ends when a plan has no recipe: ``plan`` then exits 0, whatever is given up or unread.
+
+Without ON_ERROR_STOP psql goes on after a failed statement. No savepoint and no ON_ERROR_ROLLBACK: a chunk is one
+transaction, and the verification asks which rows this one wrote. A chunk that fails, or is a deadlock's victim, has
+written nothing: run the same file again. A row that a file run twice has written is left, by its guard.
+
+To go back, run undo-01.sql, undo-02.sql and so on of the last folder, in that order: the newest write is undone first.
+To go back over the newest pass alone, run its files (each names its pass and its chunk) and stop. Two passes that
+planned one write of a row cannot be told apart by it, so an older pass's file run first can take back a row that its
+own pass never wrote. ``undo`` cannot tell that a record was left out. It refuses one that is there twice, and records
+that show another order: a row's revision goes down, or at the same revisions the later wrote what the earlier read,
+and did not read what the earlier wrote. Records with no row in common show none.
+
+To delete when the undo window has passed, all in <r>: snapshot-*.jsonl, replies.jsonl and replies.jsonl.lock,
+sheet-*.csv and every copy a spreadsheet made, dry-* and sql-* (folders and records), undo-*, and record-*.jsonl, the
+before-images, last.
 
 ``ask`` goes on where its replies file ends, and refuses one made with another model, prompt, batch or truth file, one
 another run holds, a model that was not scored, and a database that holds none of the snapshot's recipes. The model's
-and the database's keys are the --env-file's and nothing else's. It stops before a batch when AI is paused, a recipe
-waits in the facts queue, an import runs, one of these cannot be read, or fewer than two calls are left of --max-calls
-(this run's) or --daily-ceiling (any 24 hours', every run's on that file, so Google's Pacific day's too). Each call is
-counted before it is made, re-asks and retries too, so neither is passed: a batch whose retries would pass one is
-dropped. A text left out of two replies is given up only where the model has shown it is well (``ask``). Its exit
-codes: 0 every text has its reply, or none was to be asked (no --live); 2 refused before any call; 3 stopped by a brake
-or the budget; 4 by a quota or a cancel; 5 by three batches in a row with no answer that names a food; 6 every text was
-asked and some are unread; 1 anything else. Run again, the same command asks the texts never tried, then those tried
-and left unread, in smaller batches each time, so a text that can never be read holds up no other for long.
+and the database's keys are the --env-file's and nothing else's. It stops before a batch when AI is paused, a recipe in
+the facts queue can be claimed or is being worked on (one whose claim is held, or whose derived data is stale, is
+counted and printed, and is no brake), an import runs, one of these cannot be read, or fewer than two calls are left of
+--max-calls (this run's) or --daily-ceiling (any 24 hours', every run's on that file, so Google's Pacific day's too).
+Each call is counted before it is made, re-asks and retries too, so neither is passed: a batch whose retries would pass
+one is dropped. A text left out of two replies is given up only where the model has shown it is well (``ask``). Its
+exit codes: 0 every text has its reply, or none was to be asked (no --live); 2 refused before any call; 3 stopped by a
+brake or the budget; 4 by a quota or a cancel; 5 by three batches in a row with no answer that names a food; 6 every
+text was asked and some are unread; 1 anything else. Run again, the same command asks the texts never tried, then those
+tried and left unread, in smaller batches each time, so a text that can never be read holds up no other for long. One
+that was asked by itself and is unread still is said: go on without it, by ``plan --allow-unread``.
 
 ``sheet`` takes a key's figure from its different texts, one vote each: a reply's answer, or where a text has none the
-worker's on its lines. On a later pass it is given the sheet before, whose keys keep their figures: a line written from
-that sheet would vote with what was written on it, and the figures would move with every pass. The owner writes
-``owner_value`` and nothing else (a sort aside): a number, or "none", which gives the key no figure: none is written on
-its lines, and one stored is left as it is. To remove a wrong figure already written, undo its chunk. The sheet's
-``owner_value`` is the only way a correction reaches a plan.
+worker's on its lines. On a later pass it is given the sheet before (a first one is refused where the library looks
+written), whose keys keep their figures: a line written from that sheet would vote with what was written on it, and the
+figures would move with every pass. The owner writes ``owner_value`` and nothing else (a sort aside): a number, or
+"none", which gives the key no figure: none is written on its lines, and one stored is left as it is. To remove a wrong
+figure already written, undo its chunk, and first every newer one. The sheet's ``owner_value`` is the only way a
+correction reaches a plan.
 
 The SQL is pure ASCII, so it survives any shell or code page. A verification shortfall is rows that moved since the
 snapshot: they were left alone. Nothing here prints or logs a line's words.
@@ -98,7 +125,7 @@ from urllib.parse import urlsplit
 
 import httpx
 from google.genai import errors as genai_errors
-from pydantic import ValidationError
+from pydantic import AwareDatetime, TypeAdapter, ValidationError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -561,8 +588,18 @@ def texts_to_ask(rows: Sequence[Row]) -> Dict[str, StructuredIngredient]:
 
 
 def _count_unread(rows: Sequence[Row], replies: Mapping[str, Said], report: Report) -> None:
-    """Of the rows to be planned, the texts that need an answer, those unread and those given up."""
-    texts = _needed(rows).keys()
+    """
+    Of the rows to be planned, the texts that a full plan would settle or queue, those unread and those given up. One
+    whose every line is settled with no food is not among them, unless its reply gives a line of it a food.
+    """
+    texts: Set[str] = set()
+    for row in rows:
+        texts.update(text_key(line.fallback_string) for line in due_dicts(row.lines).values())
+        for line in row.lines:
+            if line.get("measure_food") == "":
+                this = _keyed(line, replies)
+                if this.named["measure_food"]:
+                    texts.add(this.text)
     report.needed, report.unread = len(texts), len(texts - replies.keys())
     report.given_up = sum(not isinstance(replies[text], Reply) for text in texts & replies.keys())
 
@@ -580,7 +617,7 @@ def plan(
         TooManyUnreadError: more than one in a hundred of the texts that need an answer were never read or were given
             up, and more than ``allow_unread`` were never read or more than ``allow_given_up`` given up; or more than
             two in a hundred of the recipes planned would be queued, and more than ``allow_queued`` of them, as one
-            common text could. The worker asks each, and that is paid for.
+            common text could. The worker asks each, and that is paid for. A plan of no recipe is never refused.
     """
     if tuple(classes) not in ((ALSO,), CLASSES):
         raise ValueError(f"a plan's classes are {(ALSO,)} or {CLASSES}")
@@ -613,7 +650,7 @@ def plan(
         over.append(f"--allow-given-up {report.given_up}")
     if report.still_due * 100 > 2 * report.planned and report.still_due > allow_queued:
         over.append(f"--allow-queued {report.still_due}")
-    if over:
+    if over and changes:
         raise TooManyUnreadError(
             f"{report.unread} of {report.needed} texts that need an answer were never read and {report.given_up} were "
             f"given up (the limit is 1% together), and {report.still_due} of {report.planned} recipes would be queued "
@@ -683,11 +720,14 @@ def _transaction(statements: Sequence[str], matches: Sequence[str], commit: bool
     )
 
 
-def _update(c: Change, text: str, due: Optional[bool], where: str) -> str:
-    """``text`` as the array where the change moves it, and ``due`` as the flag where it writes that."""
+def _update(c: Change, text: str, due: Optional[bool], where: str, unclaim: bool = False) -> str:
+    """``text`` as the array where the change moves it, and ``due`` as the flag where it writes that. ``unclaim`` takes
+    the worker's claim off: a row with one that is held waits it out when it is queued again."""
     sets = [f"structured_ingredients = {_jsonb(text)}"] if c.moves_lines else []
     if due is not None:
         sets.append(f"facts_due = {'true' if due else 'false'}")
+    if unclaim:
+        sets.append("facts_claimed_at = null")
     return f"update public.recipes set {', '.join(sets)}\n where {where};"
 
 
@@ -724,21 +764,42 @@ def guards_sql(changes: Sequence[Change]) -> str:
     return _count([_as_read(c, "r.") for c in changes], "pass")
 
 
-def render_undo(record: Sequence[Change], commit: bool = False) -> str:
+def render_undo(record: Sequence[Change], commit: bool = False, note: str = "") -> str:
     """
     The way back: each row still as its write left it gets its first text, and is not queued where the write said
-    whether it was. Undo the newest of several passes first: a row a newer one wrote is left.
+    whether it was, nor claimed where the write queued it. ``note`` is each transaction's comment.
     """
-    note = "-- The newest pass is undone first: this leaves a row that a newer one wrote.\n"
     return "\n".join(
         _transaction(
-            [_update(c, c.before, None if c.facts_due is None else False, _as_written(c)) for c in part],
+            [
+                _update(c, c.before, None if c.facts_due is None else False, _as_written(c), unclaim=bool(c.facts_due))
+                for c in part
+            ],
             [_as_read(c, "r.") for c in part],
             commit,
             note,
         )
         for part in chunks(record)
     )
+
+
+def undo_files(records: Sequence[Sequence[Change]], commit: bool = False) -> List[Tuple[str, str]]:
+    """
+    The way back over a campaign's ``records``, oldest first: a file for each chunk that was planned, the last chunk of
+    the newest pass first, named in the order they are run in.
+    """
+    parts = [(p, n, part) for p, record in enumerate(records, 1) for n, part in enumerate(chunks(record), 1)][::-1]
+    width = max(2, len(str(len(parts))))
+    files = []
+    for at, (p, n, part) in enumerate(parts, 1):
+        name = f"undo-{at:0{width}}.sql"
+        note = (
+            f"-- {name} of {len(parts)}: takes back {n:03}.sql of pass {p} of {len(records)}.\n"
+            "-- Run these files in the order of their numbers: the newest write is undone first. An older one run\n"
+            "-- before a newer one can take back rows that its own pass never wrote.\n"
+        )
+        files.append((name, render_undo(part, commit, note)))
+    return files
 
 
 # ── the record ─────────────────────────────────────────────────────────────────
@@ -755,6 +816,50 @@ def read_record(path: Path) -> List[Change]:
         if _md5(c.before) != c.md5:
             raise ValueError(f"recipe {c.id}: the record's text is not its hash's")
     return record
+
+
+def _out_of_order(older: Change, newer: Change) -> bool:
+    """
+    Whether two writes of a row, one given as after the other, cannot be: a revision went down, or at the same ones
+    the newer wrote what the older read and did not read what the older wrote. Anything else can be true of two
+    passes in their order (a write that its guard left, a worker's between), so it is not refused.
+    """
+    was, now = (older.body_rev, older.derived_rev), (newer.body_rev, newer.derived_rev)
+    if was != now or older.md5 == newer.md5:
+        return now < was
+    # As values, not as text: Postgres orders an object's keys, and a plan adds its own at the end.
+    return bool(parse(older.before) == parse(newer.written) and parse(newer.before) != parse(older.written))
+
+
+def read_campaign(paths: Sequence[Path]) -> List[List[Change]]:
+    """
+    The records of every pass, oldest first.
+
+    Raises:
+        RefusedError: one is missing, is no record or is there twice, or two are not in the order they were written.
+    """
+    records: List[List[Change]] = []
+    seen: Dict[str, Path] = {}
+    last: Dict[str, Tuple[Path, Change]] = {}
+    for path in paths:
+        try:
+            record = read_record(path)
+        except (OSError, ValueError, TypeError, AttributeError, RecursionError) as exc:
+            raise RefusedError(f"{path} is not a whole record of a plan: {type(exc).__name__}") from exc
+        # Two empty ones are alike, and each is of a pass that found nothing to write.
+        which = _sha(path) if record else str(path.resolve())
+        if which in seen:
+            raise RefusedError(f"{path} is the same record as {seen[which]}: give each once")
+        seen[which] = path
+        for change in record:
+            if change.id in last and _out_of_order(last[change.id][1], change):
+                raise RefusedError(
+                    f"{path} was written before {last[change.id][0]}, as recipe {change.id} shows: give the records "
+                    "oldest first"
+                )
+            last[change.id] = (path, change)
+        records.append(record)
+    return records
 
 
 # ── the replies file ───────────────────────────────────────────────────────────
@@ -1047,19 +1152,38 @@ class CountedClient:
 
 
 @dataclass(frozen=True)
+class Queue:
+    """
+    The recipes due in the facts queue: those that a worker can claim now or has claimed, and those that none can, as
+    the claim is of a time to come (a failed one's, held for a day) or the derived data is stale.
+    """
+
+    waiting: int = 0
+    held: int = 0
+    stale: int = 0
+
+    def text(self) -> str:
+        stuck = self.held + self.stale
+        return f"recipes due that no worker can claim now: {stuck} ({self.held} held, {self.stale} stale)"
+
+
+@dataclass(frozen=True)
 class Brakes:
     """What stops a run before a batch. Each is read anew, and one that cannot be read is on."""
 
     paused: Callable[[], bool]
-    queued: Callable[[], int]
+    queue: Callable[[], Queue]
     importing: Callable[[], int]
+    #: The queue as it was last read.
+    last: List[Queue] = field(default_factory=list)
 
     def why(self) -> Optional[str]:
         try:
             if self.paused():
                 return "AI is paused"
-            if queued := self.queued():
-                return f"{queued} recipes wait in the facts queue"
+            self.last[:] = [self.queue()]
+            if waiting := self.last[0].waiting:
+                return f"{waiting} recipes wait in the facts queue"
             if jobs := self.importing():
                 return f"{jobs} import jobs are running"
         except BrakeUnreadError as exc:
@@ -1067,14 +1191,44 @@ class Brakes:
         return None
 
 
-def _read(query: Callable[[], Any]) -> Any:
-    """A query's result. Whatever keeps it from being read is a ``BrakeUnreadError``."""
+def _read(query: Callable[[], T]) -> T:
+    """What ``query`` gives. Whatever keeps it from being read is a ``BrakeUnreadError``."""
     from supabase import PostgrestAPIError  # noqa: PLC0415
 
     try:
-        return query().limit(1).execute()
+        return query()
     except (httpx.HTTPError, OSError, ValueError, TypeError, LookupError, PostgrestAPIError) as exc:
         raise BrakeUnreadError(type(exc).__name__) from exc
+
+
+_TIME: TypeAdapter[datetime.datetime] = TypeAdapter(AwareDatetime)
+
+
+def _claimable(row: Mapping[str, Any], now: datetime.datetime) -> str:
+    """Which of a ``Queue``'s a row due is. One that is not as the database's are raises."""
+    for name in ("body_rev", "derived_rev"):
+        if type(row[name]) is not int:
+            raise TypeError(f"{name} must be an integer")
+    claimed = row["facts_claimed_at"]
+    if claimed is not None and not isinstance(claimed, str):
+        raise TypeError("facts_claimed_at must be a time")
+    held = claimed is not None and _TIME.validate_python(claimed) > now
+    return "stale" if row["derived_rev"] != row["body_rev"] else "held" if held else "waiting"
+
+
+def _read_queue(sb: Any) -> Queue:
+    """Every recipe due, read a page at a time, by id."""
+    now, after = _now(), ""
+    found: "Counter[str]" = Counter()
+    while True:
+        query = sb.table("recipes").select("id,body_rev,derived_rev,facts_claimed_at").eq("facts_due", True)
+        page = (query.gt("id", after) if after else query).order("id").limit(PAGE).execute().data
+        if not isinstance(page, list):
+            raise TypeError("no rows")
+        if not page:
+            return Queue(**found)
+        found.update(_claimable(row, now) for row in page)
+        after = page[-1]["id"]
 
 
 def read_brakes(sb: Any) -> Brakes:
@@ -1082,26 +1236,22 @@ def read_brakes(sb: Any) -> Brakes:
 
     def paused() -> bool:
         # As AiGate.paused asks it, which reads a missing row as not paused.
-        rows = _read(lambda: sb.table("ai_settings").select("paused").eq("id", True)).data
+        rows: Any = _read(lambda: sb.table("ai_settings").select("paused").eq("id", True).limit(1).execute().data)
         values = [row.get("paused") for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
         if len(values) != 1 or not isinstance(values[0], bool):
             raise BrakeUnreadError("ai_settings has no one row that says")
         return values[0]
 
-    def count(query: Callable[[], Any]) -> int:
-        found = _read(query).count
+    def importing() -> int:
+        found: Any = _read(
+            lambda: sb.table("ingestion_jobs").select("id", count="exact")
+            .eq("kind", "ingest").in_("status", ["pending", "running"]).limit(1).execute().count
+        )
         if type(found) is not int:
             raise BrakeUnreadError("no count")
         return found
 
-    return Brakes(
-        paused=paused,
-        queued=lambda: count(lambda: sb.table("recipes").select("id", count="exact").eq("facts_due", True)),
-        importing=lambda: count(
-            lambda: sb.table("ingestion_jobs").select("id", count="exact")
-            .eq("kind", "ingest").in_("status", ["pending", "running"])
-        ),
-    )
+    return Brakes(paused=paused, queue=lambda: _read(lambda: _read_queue(sb)), importing=importing)
 
 
 #: How many of the snapshot's recipes are looked for in the database whose brakes are to be read.
@@ -1111,7 +1261,8 @@ PROBE = 50
 def check_database(sb: Any, rows: Sequence[Row]) -> None:
     """Refuses a database that holds none of the snapshot's recipes: its brakes would be another's."""
     try:
-        found = _read(lambda: sb.table("recipes").select("id").in_("id", [row.id for row in rows[:PROBE]])).data
+        ids = [row.id for row in rows[:PROBE]]
+        found: Any = _read(lambda: sb.table("recipes").select("id").in_("id", ids).limit(1).execute().data)
     except BrakeUnreadError as exc:
         raise RefusedError(f"whether the database is the snapshot's could not be read: {exc}") from exc
     if not found:
@@ -1804,24 +1955,28 @@ def read_sheet(path: Path) -> Tuple[Dict[str, str], List[SheetRow]]:
     return made, rows
 
 
-def take_overrides(rows: Sequence[SheetRow], overrides: Sequence[SheetRow]) -> None:
+def take_overrides(rows: List[SheetRow], overrides: Sequence[SheetRow]) -> List[str]:
     """
-    Each owner's value of ``overrides``, an earlier sheet's rows, on the row of its key, in place.
+    Each owner's value of ``overrides``, an earlier sheet's rows, on the row of its key, in place. One of a key that
+    is not in ``rows`` is added to them, as a row of no line; what is returned names it by its place in the overrides.
 
     Raises:
-        RefusedError: a key that is not in ``rows``, or one whose row has another owner's value. It is named by its
-            place in the overrides.
+        RefusedError: a key whose row has another owner's value, by its place.
     """
+    warnings: List[str] = []
     by_key = {row.key: row for row in rows}
     for number, override in enumerate(overrides, _ROW_ONE):
         if not override.owner_value:
             continue
         where, row = f"the overrides' row {number} ({override.key.kind})", by_key.get(override.key)
         if row is None:
-            raise RefusedError(f"{where}: its key is not in the sheet")
+            warnings.append(f"{where}: no line has its key now; it is kept, with its owner_value")
+            rows.append(replace(override, lines=0))
+            continue
         if row.owner_value and row.owner_value.casefold() != override.owner_value.casefold():
             raise RefusedError(f"{where}: the sheet has another owner_value for its key")
         row.owner_value = override.owner_value
+    return warnings
 
 
 def figures(rows: Sequence[SheetRow]) -> Dict[FactKey, Optional[float]]:
@@ -1852,35 +2007,31 @@ def _gemini_client(key: str) -> Any:
     return genai.Client(api_key=key, vertexai=False)
 
 
-def _client(env_file: Optional[Path]) -> Any:
-    env: Dict[str, str] = dict(os.environ)
-    if env_file is not None:
-        from dotenv import dotenv_values  # noqa: PLC0415
-
-        env.update({k: v for k, v in dotenv_values(env_file).items() if v is not None})
-    return _database(env["SUPABASE_URL"], env["SUPABASE_SERVICE_ROLE_KEY"])
+_DATABASE_KEYS = ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY")
 
 
 @dataclass(frozen=True)
 class LiveKeys:
-    """Whose database and whose account a paid run is of."""
+    """Whose database a run reads, and whose account a paid one is of."""
 
     url: str
     database: str = field(repr=False)
-    model: str = field(repr=False)
+    model: str = field(repr=False, default="")
 
     @property
     def project(self) -> str:
         return (urlsplit(self.url).hostname or "").split(".")[0]
 
 
-def live_keys(env_file: Path) -> LiveKeys:
+def live_keys(env_file: Path, names: Sequence[str] = (*_DATABASE_KEYS, "GOOGLE_API_KEY")) -> LiveKeys:
     """The keys as ``env_file`` has them, none taken from the environment. Raises ``RefusedError`` for one missing."""
     from dotenv import dotenv_values  # noqa: PLC0415
 
+    if not env_file.is_file():
+        raise RefusedError(f"{env_file} does not exist")
     held = dotenv_values(env_file, interpolate=False)
     values = []
-    for name in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "GOOGLE_API_KEY"):
+    for name in names:
         value = (held.get(name) or "").strip()
         if not value:
             raise RefusedError(f"{env_file} has no {name}")
@@ -1897,13 +2048,29 @@ def _in_a_repository(path: Path) -> Optional[str]:
     return f"{path} is inside a repository" if inside else None
 
 
+def _no_folder(path: Path) -> Optional[str]:
+    """Why a file may not go there: its folder is made by hand, so that a name mistyped starts no other."""
+    folder = path.resolve().parent
+    return None if folder.is_dir() else f"the folder {folder} does not exist: make it first"
+
+
 def _refused(path: Path) -> Optional[str]:
-    """Why a new file of owner data may not go there."""
-    return _in_a_repository(path) or (f"{path} exists, and is never written over" if path.exists() else None)
+    """Why a new file, or a new folder, of owner data may not go there."""
+    exists = f"{path} exists, and is never written over" if path.exists() else None
+    return _in_a_repository(path) or exists or _no_folder(path)
+
+
+def _not_there(args: argparse.Namespace) -> Optional[str]:
+    """Which file a command reads is missing. ``ask`` starts its replies file where there is none."""
+    reads = ["snapshot", "sheet", "truth", "previous", "overrides", *([] if args.what == "ask" else ["replies"])]
+    for path in (getattr(args, name, None) for name in reads):
+        if path is not None and not path.is_file():
+            return f"{path} does not exist"
+    return None
 
 
 def _write_sql(files: Sequence[Tuple[str, str]], folder: Path) -> None:
-    folder.mkdir(parents=True)
+    folder.mkdir()
     for name, sql in files:
         with (folder / name).open("x", encoding="ascii", newline="\n") as out:
             out.write(sql)
@@ -1958,16 +2125,37 @@ def _to_ask(args: argparse.Namespace) -> Tuple[Replies, List[Row], Dict[str, Str
         print(f"1 cut line, of {replies.cut} bytes, is dropped from the end of the replies file")
     texts = texts_to_ask(rows)
     left, calls = len(texts.keys() - replies.said.keys()), len(batches_to_ask(texts, replies))
-    print(f"{left} texts to ask of {len(texts)}: {calls} calls, and up to as many again for re-asks")
+    if left:
+        print(f"{left} texts to ask of {len(texts)}: {calls} calls, and up to as many again for re-asks")
+    else:
+        print(f"nothing to ask: {len(texts)} texts, and each has its reply")
     return replies, rows, texts, calls
+
+
+def asked_alone(tried: int) -> bool:
+    """Whether a text tried so many times has been in a call by itself."""
+    return tried > 0 and batch_size(tried - 1) == 1
+
+
+def _say_stuck(texts: Mapping[str, StructuredIngredient], replies: Replies) -> None:
+    """Prints how to finish without the texts that were asked by themselves and are unread still."""
+    stuck = sum(asked_alone(replies.tried[key]) for key in texts.keys() - replies.said.keys())
+    if stuck:
+        print(
+            f"{stuck} texts were asked by themselves and are unread still. To finish without them go on to sheet and "
+            f"plan: their recipes are queued for the worker. Where plan refuses, pass --allow-unread {stuck}, or the "
+            "count it names, and --allow-queued where it names that"
+        )
 
 
 def _ask(args: argparse.Namespace) -> int:
     """The ``ask`` command. Raises ``RefusedError`` before any call, and before the replies file is touched."""
     _check_scored()
     if not args.live:
-        if _to_ask(args)[-1]:
+        replies, _, texts, calls = _to_ask(args)
+        if calls:
             print("nothing was called: pass --live to ask them")
+        _say_stuck(texts, replies)
         return DONE
     keys = live_keys(args.env_file)
     with lock(args.replies):
@@ -1980,10 +2168,14 @@ def _ask(args: argparse.Namespace) -> int:
         model, report = _gemini_client(keys.model), Asked()
         journal = Journal(args.replies, replies)
         client = CountedClient(model, journal, replies, max_calls=args.max_calls, ceiling=args.daily_ceiling)
+        brakes = read_brakes(database)
         try:
-            return ask(texts, client, journal, replies, read_brakes(database), report, GlobalRateLimiter())
+            return ask(texts, client, journal, replies, brakes, report, GlobalRateLimiter())
         finally:
+            for queue in brakes.last:
+                print(queue.text())
             print(report.text(client.made, replies))
+            _say_stuck(texts, replies)
             journal.close()
 
 
@@ -2012,15 +2204,34 @@ def _previous(path: Optional[Path], made: Mapping[str, str]) -> List[SheetRow]:
     return rows
 
 
+#: A first sheet is refused where more lines than this of the snapshot hold a food.
+WRITTEN = 1000
+
+
+def _check_first(rows: Sequence[Row]) -> None:
+    """Refuses a first sheet of a library that looks written: its figures would be worked out again from what a pass
+    wrote, and the owner's values lost."""
+    held = [line for row in rows if isinstance(row.lines, list) for line in row.lines if isinstance(line, dict)]
+    foods = sum(isinstance(line.get("measure_food"), str) and line["measure_food"] != "" for line in held)
+    if foods > WRITTEN:
+        raise RefusedError(
+            f"{foods} lines of the snapshot have a food, so a pass looks to have been written: pass --previous and the "
+            "sheet it was planned from, or --first --really-first if none was"
+        )
+
+
 def _sheet_command(args: argparse.Namespace) -> int:
     """The ``sheet`` command. The scores and counts are printed before a refusal, which writes nothing."""
     with lock(args.replies):
         replies, made = _made_with(args, measure_benchmark.truth_hash(args.truth))
         rows = load_rows(args.snapshot)
+    if args.first and not args.really_first:
+        _check_first(rows)
     truth = json.loads(args.truth.read_text(encoding="utf-8"))
     built = build_sheet(rows, replies.said, truth, _previous(args.previous, made))
     if args.overrides is not None:
-        take_overrides(built.rows, read_sheet(args.overrides)[1])
+        for warning in take_overrides(built.rows, read_sheet(args.overrides)[1]):
+            print(warning)
     print(built.text())
     check_scores(built.scores)
     write_sheet(built.rows, made, args.out)
@@ -2067,6 +2278,52 @@ def _why_not_planned(args: argparse.Namespace) -> Optional[str]:
     return f"--classes 1 reads no reply and no sheet: leave out {', '.join(extra)}" if extra else None
 
 
+def _why_not_sheet(args: argparse.Namespace) -> Optional[str]:
+    """Why ``sheet``'s options do not go together."""
+    if args.previous is not None and args.overrides is not None:
+        return "--overrides is for --first: the previous sheet holds its own owner_value of each key"
+    if args.previous is not None and args.really_first:
+        return "--really-first is for --first"
+    return None
+
+
+def _why_not(args: argparse.Namespace) -> Optional[str]:
+    """Why a command may not start."""
+    if args.what == "ask":
+        if args.live and args.env_file is None:
+            return "--live needs --env-file: whose database and whose account is never taken from the environment"
+        # The replies file is gone on with, so it may be there.
+        return _in_a_repository(args.replies) or _no_folder(args.replies) or _not_there(args)
+    outputs = {"snapshot": ["out"], "sheet": ["out"], "plan": ["sql", "record"], "undo": ["out"]}[args.what]
+    for why in filter(None, (_refused(getattr(args, name)) for name in outputs)):
+        return why
+    together = {"plan": _why_not_planned, "sheet": _why_not_sheet}.get(args.what)
+    if together is not None and (why_not := together(args)):
+        return why_not
+    replies: Optional[Path] = getattr(args, "replies", None)
+    # They are locked by a file beside them.
+    return (_in_a_repository(replies) if replies is not None else None) or _not_there(args)
+
+
+def _snapshot_command(args: argparse.Namespace) -> int:
+    keys = live_keys(args.env_file, _DATABASE_KEYS)
+    print(f"project: {keys.project}")
+    records = snapshot(_database(keys.url, keys.database))
+    write_lines(records, args.out)
+    print(f"{len(records)} recipes read")
+    return 0
+
+
+def _undo_command(args: argparse.Namespace) -> int:
+    records = read_campaign(args.records)
+    files = undo_files(records, args.commit)
+    _write_sql(files, args.out)
+    for n, record in enumerate(records, 1):
+        print(f"pass {n}: {len(record)} recipes to undo")
+    print(f"{len(files)} files: run them in the order of their numbers, the newest write first")
+    return 0
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(
         description="Cayenne's measure facts: the backfill's plan, SQL and undo.", allow_abbrev=False
@@ -2074,7 +2331,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     subs = ap.add_subparsers(dest="what", required=True)
     read = subs.add_parser("snapshot", help="Read every recipe's array, as text, into a new file.", allow_abbrev=False)
     read.add_argument("--out", type=Path, required=True)
-    read.add_argument("--env-file", type=Path, help="Read SUPABASE_URL and the service key from this file.")
+    read.add_argument(
+        "--env-file", type=Path, required=True,
+        help="Holds SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY, which are never taken from the environment.",
+    )
     make = subs.add_parser("plan", help="Write the guarded SQL and its record.", allow_abbrev=False)
     make.add_argument("--snapshot", type=Path, required=True)
     make.add_argument("--classes", type=_classes, required=True, help="1, or 1,2,5,6 with --replies and --sheet.")
@@ -2105,7 +2365,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     figure.add_argument(
         "--overrides", type=Path,
         help="With --first alone: a sheet the owner has filled in, whose owner_value of each key, a number or "
-        "\"none\", is taken into this one.",
+        "\"none\", is taken into this one. One of a key that no line has now is kept, and named by its row.",
+    )
+    figure.add_argument(
+        "--really-first", action="store_true",
+        help=f"With --first: no pass was written, though more than {WRITTEN} lines of the snapshot hold a food.",
     )
     put = subs.add_parser("ask", help="Ask the texts with no reply yet (paid, only with --live).", allow_abbrev=False)
     put.add_argument("--snapshot", type=Path, required=True)
@@ -2114,46 +2378,29 @@ def main(argv: Optional[List[str]] = None) -> int:
     put.add_argument("--daily-ceiling", type=_above_nothing, help="The calls of any 24 hours, every run's on the file.")
     put.add_argument("--env-file", type=Path, help="Holds GOOGLE_API_KEY, SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.")
     put.add_argument("--live", action="store_true", help="Make the calls.")
-    back = subs.add_parser("undo", help="Write the SQL that takes a record's writes back.", allow_abbrev=False)
+    make.add_argument("--sql", type=Path, required=True, help="A new folder, outside any repository.")
+    make.add_argument("--record", type=Path, required=True, help="A new file, outside any repository.")
+    back = subs.add_parser("undo", help="Write the SQL that takes a campaign's writes back.", allow_abbrev=False)
+    back.add_argument(
+        "records", type=Path, nargs="+", metavar="RECORD",
+        help="The record of every pass of the campaign, oldest first, one about to be committed too. Give them all: "
+        "that one was left out cannot be told, and an older pass undone before a newer one can take back rows that "
+        "it never wrote.",
+    )
+    back.add_argument("--out", type=Path, required=True, help="A new folder, outside any repository.")
     for sub in (make, back):
-        sub.add_argument("--sql", type=Path, required=True, help="A new folder, outside any repository.")
-        sub.add_argument("--record", type=Path, required=True)
         sub.add_argument("--commit", action="store_true", help="End each transaction in COMMIT, not ROLLBACK.")
     args = ap.parse_args(argv)
-    if args.what == "ask":
-        if why := _in_a_repository(args.replies):
-            ap.error(why)
-        if args.live and args.env_file is None:
-            ap.error("--live needs --env-file: whose database and whose account is never taken from the environment")
-        try:
-            return _ask(args)
-        except RefusedError as exc:
-            ap.error(str(exc))
-    outputs = {"snapshot": ["out"], "sheet": ["out"], "plan": ["sql", "record"], "undo": ["sql"]}[args.what]
-    for why in filter(None, (_refused(getattr(args, name)) for name in outputs)):
+    if why := _why_not(args):
         ap.error(why)
-    if args.what in ("sheet", "plan"):
-        why_not = _why_not_planned(args) if args.what == "plan" else None
-        if args.what == "sheet" and args.previous is not None and args.overrides is not None:
-            why_not = "--overrides is for --first: the previous sheet holds its own owner_value of each key"
-        if why_not is None and args.replies is not None:
-            why_not = _in_a_repository(args.replies)  # they are locked by a file beside them
-        if why_not is not None:
-            ap.error(why_not)
-        try:
-            return _sheet_command(args) if args.what == "sheet" else _plan_command(args)
-        except RefusedError as exc:
-            ap.error(str(exc))
-    if args.what == "snapshot":
-        records = snapshot(_client(args.env_file))
-        write_lines(records, args.out)
-        print(f"{len(records)} recipes read")
-        return 0
-    record = read_record(args.record)
-    undos = [(f"{n:03}.sql", render_undo(part, args.commit)) for n, part in enumerate(chunks(record), 1)]
-    _write_sql(undos, args.sql)
-    print(f"{len(record)} recipes to undo")
-    return 0
+    commands = {
+        "snapshot": _snapshot_command, "ask": _ask, "sheet": _sheet_command, "plan": _plan_command,
+        "undo": _undo_command,
+    }
+    try:
+        return commands[args.what](args)
+    except RefusedError as exc:
+        ap.error(str(exc))
 
 
 if __name__ == "__main__":

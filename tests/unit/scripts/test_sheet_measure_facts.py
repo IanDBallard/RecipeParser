@@ -835,16 +835,24 @@ def test_an_owners_value_that_is_no_figure_is_refused_by_row_and_kind(
 
 def test_an_override_fills_the_row_of_its_key() -> None:
     rows = [_sheet_row(), _sheet_row(GLORP, owner_value="0.5")]
-    mod.take_overrides(rows, [_sheet_row(GLORP), _sheet_row(owner_value="None", lines=9)])
+    assert mod.take_overrides(rows, [_sheet_row(GLORP), _sheet_row(owner_value="None", lines=9)]) == []
     assert [row.owner_value for row in rows] == ["None", "0.5"]
     mod.take_overrides(rows, [_sheet_row(owner_value="none")])
 
 
 @pytest.mark.parametrize("other", [GLORP, FactKey("item", "zab", "large", ""), FactKey("item", "zab", None, "tub")])
-def test_an_override_of_a_key_the_sheet_lacks_is_refused(other: FactKey) -> None:
-    with pytest.raises(RefusedError, match=rf"row 4 \({other.kind}\): its key is not in the sheet") as caught:
-        mod.take_overrides([_sheet_row()], [_sheet_row(), _sheet_row(other, owner_value="0.5")])
-    assert other.food not in str(caught.value)
+def test_an_override_of_a_key_no_line_has_now_is_kept_and_named_by_its_row(other: FactKey) -> None:
+    rows = [_sheet_row()]
+    overrides = [_sheet_row(), _sheet_row(other, owner_value="0.5", lines=7), _sheet_row(owner_value="2")]
+    [warning] = mod.take_overrides(rows, overrides)
+    assert f"row 4 ({other.kind}): no line has its key now; it is kept" in warning and other.food not in warning
+    assert rows == [_sheet_row(owner_value="2"), _sheet_row(other, owner_value="0.5", lines=0)]
+    assert mod.figures(rows) == {ZAB: 2.0, other: 0.5}
+
+
+def test_an_override_with_no_owners_value_is_not_kept() -> None:
+    rows = [_sheet_row()]
+    assert mod.take_overrides(rows, [_sheet_row(GLORP)]) == [] and rows == [_sheet_row()]
 
 
 def test_an_override_that_differs_from_the_sheets_own_is_refused() -> None:
@@ -1002,6 +1010,127 @@ def test_an_overrides_file_is_taken_by_the_first_sheet_alone(files: Files, capsy
     assert files.plan() == 0 and files.figures() == [0.7] * 3
 
 
+def test_an_override_of_a_key_that_has_gone_is_warned_of_and_a_malformed_row_refuses(files: Files, capsys: Out) -> None:
+    files.write_snapshot(_row(*files.lines, {**_worker("1 cup blen", 0.4), "measure_food": "blen"}))
+    files.sheet()
+    files.edit("0.7", row=3)
+    checked = files.out.rename(files.folder / "checked.csv")
+    files.write_snapshot()
+    capsys.readouterr()
+    assert files.sheet("--overrides", str(checked)) == 0
+    said = capsys.readouterr().out
+    assert "the overrides' row 4 (density): no line has its key now; it is kept" in said and "blen" not in said
+    assert "of them of no line now: 1" in said
+    _, rows = mod.read_sheet(files.out)
+    assert [(row.key.food, row.lines, row.owner_value) for row in rows] == [("glorp", 3, ""), ("blen", 0, "0.7")]
+    assert files.plan() == 0
+    checked.write_bytes(checked.read_bytes().replace(b"0.7", b"lots"))
+    files.out.unlink()
+    assert "row 4 (density): owner_value" in _refused(capsys, lambda: files.sheet("--overrides", str(checked)))
+    assert not files.out.exists()
+
+
+def _foods(count: int, food: Any = "glorp", **over: Any) -> Row:
+    return _row(*[_line("1 cup glorp", 1, "cup", measure_food=food)] * count, n=2, **over)
+
+
+@pytest.mark.parametrize(
+    ("rows", "refused"),
+    [([_foods(1001)], True), ([_foods(1000)], False), ([_foods(1001, "")], False), ([_foods(1001, None)], False),
+     ([_foods(1001, 5)], False), ([_foods(600), _row(*_foods(401).lines, n=3)], True),
+     ([_foods(1001, facts_due=True)], True), ([_row(5, n=4), _row(n=5, text=None), _foods(1000)], False)],
+    ids=["1001", "1000", "empty", "null", "no text", "two recipes", "queued", "odd recipes"],
+)
+def test_a_first_sheet_of_a_library_that_looks_written_is_refused(
+    files: Files, rows: List[Row], refused: bool, capsys: Out
+) -> None:
+    files.write_snapshot(*rows)
+    if not refused:
+        assert files.sheet() == 0
+        return
+    said = _refused(capsys, files.sheet)
+    assert "1001 lines of the snapshot have a food" in said and "pass --previous" in said
+    assert not files.out.exists()
+    assert files.sheet("--really-first") == 0
+
+
+def test_a_later_sheet_is_made_of_a_library_that_was_written(files: Files, capsys: Out) -> None:
+    files.sheet()
+    files.edit("0.7")
+    first = files.out.rename(files.folder / "first.csv")
+    files.write_snapshot(_row(*files.lines), _foods(1001))
+    assert "pass --previous" in _refused(capsys, files.sheet)
+    assert files.sheet(which=["--previous", str(first)]) == 0
+    [row] = mod.read_sheet(files.out)[1]
+    assert (row.owner_value, row.lines) == ("0.7", 1004)
+
+
+def _give_up(files: Files, text: str) -> None:
+    with files.replies.open("a", encoding="ascii", newline="\n") as out:
+        out.write(json.dumps({"key": mod.text_key(text), "outcome": "given_up", "answer": {}, "unit": None,
+                              "amount": None, "state": None, "call": 1, "day": "2026-12-01"}) + "\n")
+
+
+def test_the_passes_end_by_an_empty_plan_where_a_text_is_given_up_for_good(files: Files, capsys: Out) -> None:
+    files.write_snapshot(_row(*files.lines, _line("7 cups blen", 7, "cups")))
+    _give_up(files, "7 cups blen")
+    which, planned = ["--first"], []
+    for n in (1, 2, 3):
+        files.out, files.sql, files.record = (files.folder / f"{name}-{n}" for name in ("sheet", "sql", "record"))
+        assert files.sheet(which=which) == 0
+        if n == 1:
+            assert "pass --allow-given-up 1" in _refused(capsys, files.plan)
+        capsys.readouterr()
+        assert files.plan(*(["--allow-given-up", "1"] if n == 1 else [])) == 0
+        planned.append("recipes planned: 0" in capsys.readouterr().out)
+        changes = mod.read_record(files.record)
+        if changes:
+            files.write_snapshot(_after(_row(), changes))
+        which = ["--previous", str(files.out)]
+    assert planned == [False, True, True]
+
+
+def test_the_passes_end_by_an_empty_plan_where_the_worker_settled_a_text_never_read(files: Files, capsys: Out) -> None:
+    files.write_snapshot(_row(*files.lines, _line("7 cups blen", 7, "cups")))
+    files.sheet()
+    assert files.plan("--allow-unread", "1", "--allow-queued", "1") == 0
+    [change] = mod.read_record(files.record)
+    lines = json.loads(change.written)
+    files.write_snapshot(_row(*lines[:3], {**lines[3], "measure_food": ""}))  # the worker gave it up
+    first = files.out.rename(files.folder / "first.csv")
+    files.sql, files.record = files.folder / "sql-2", files.folder / "record-2"
+    capsys.readouterr()
+    assert files.sheet(which=["--previous", str(first)]) == 0 and files.plan() == 0
+    assert "texts unread: 0 of 0" in (said := capsys.readouterr().out) and "recipes planned: 0" in said
+
+
+@pytest.mark.parametrize("name", ["snapshot", "replies", "sheet", "truth", "previous", "overrides"])
+def test_a_file_that_is_not_there_is_refused_by_name(files: Files, name: str, capsys: Out) -> None:
+    files.sheet()
+    gone = files.folder / "gone"
+    made = files.out
+    files.out = files.folder / "other.csv"
+    if name in ("snapshot", "replies"):
+        setattr(files, name, gone)
+        run = files.sheet
+    elif name == "sheet":
+        files.out = gone
+        run = files.plan
+    elif name == "truth":
+        def run() -> int:
+            return files.sheet(truth=gone)
+    else:
+        def run() -> int:
+            which = ["--first", "--overrides"] if name == "overrides" else ["--previous"]
+            return files.sheet(which=[*which, str(gone)])
+    assert "gone does not exist" in _refused(capsys, run) and made.exists()
+
+
+def test_a_sheet_whose_folder_is_not_there_is_refused(files: Files, capsys: Out) -> None:
+    files.out = files.folder / "recrods" / "sheet.csv"
+    assert "recrods does not exist" in _refused(capsys, files.sheet) and not files.out.parent.exists()
+
+
 def test_the_sheet_prints_the_unread_and_the_given_up(files: Files, capsys: Out) -> None:
     files.write_snapshot(_row(*files.lines, *(_line(f"{n} cups blen", n, "cups") for n in (7, 8, 9))))
     with files.replies.open("a", encoding="ascii", newline="\n") as out:
@@ -1076,6 +1205,7 @@ def test_a_sheet_of_another_truth_file_is_refused(files: Files, capsys: Out) -> 
     [([], "one of the arguments --first --previous is required"),
      (["--first", "--previous", "x"], "not allowed with argument"),
      (["--previous", "x", "--overrides", "y"], "--overrides is for --first"),
+     (["--previous", "x", "--really-first"], "--really-first is for --first"),
      (["--first", "--written", "x"], "unrecognized arguments")],
 )
 def test_a_sheet_is_the_first_or_has_one_before_it(files: Files, which: List[str], why: str, capsys: Out) -> None:
