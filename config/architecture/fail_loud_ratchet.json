@@ -7,6 +7,7 @@
     "recipeparser/adapters/api.py": 18,
     "recipeparser/adapters/cli.py": 2,
     "recipeparser/adapters/embed_worker.py": 3,
+    "recipeparser/adapters/facts_worker.py": 3,
     "recipeparser/adapters/gui.py": 3,
     "recipeparser/adapters/household_api.py": 1,
     "recipeparser/adapters/ingest_liveness.py": 1,

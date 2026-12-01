@@ -346,3 +346,19 @@ def test_the_sql_is_pure_ascii_so_any_shell_carries_it():
     assert sql.isascii()
     assert mod.sql_literal("Délia's \\ 𝄞", "text") == r"U&'D\00e9lia''s \\ \+01D11E'"
     assert mod.sql_literal("plain", "text") == "'plain'"
+
+
+def test_sizes_writing_is_refused_but_a_plain_run_reads(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(mod, "_client", lambda *_a, **_k: object())
+    monkeypatch.setattr(mod, "_read", lambda *_a, **_k: [])
+    with pytest.raises(SystemExit, match="refused"):
+        mod.main(["sizes", "--sql", str(tmp_path / "x.sql")])
+    assert mod.main(["sizes"]) == 0
+
+
+def test_restoring_a_structured_ingredients_record_is_refused(tmp_path):
+    record = tmp_path / "r.json"
+    mod.write_record([mod.RowChange("r", {"structured_ingredients": []},
+                                    {"structured_ingredients": [{}]}, "x")], record)
+    with pytest.raises(SystemExit, match="refused"):
+        mod.main(["restore", str(record), "--sql", str(tmp_path / "undo.sql")])

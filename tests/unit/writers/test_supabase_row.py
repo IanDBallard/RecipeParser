@@ -79,7 +79,52 @@ def test_the_rows_lines_are_the_serialisers(posted):
     assert posted["structured_ingredients"] == dump_lines(_recipe().structured_ingredients)
     line = posted["structured_ingredients"][0]
     assert {f: line[f] for f in MEASURE_FIELDS} == dict.fromkeys(MEASURE_FIELDS)
-    assert "facts_due" not in posted
+    assert posted["facts_due"] is False  # its one line has no amount
+    assert "facts_claimed_at" not in posted
+
+
+def _line(text="1 cup flour", amount=1, unit="cup", **over):
+    fields = {"id": "ing_01", "kind": "ingredient", "name": "n", "fallback_string": text, "amount": amount,
+              "unit": unit, "line_index": 0}
+    return StructuredIngredient(**{**fields, **over})
+
+
+HEADING = _line("Day 2", 2, None, kind="heading")
+NO_AMOUNT = _line("Salt, to taste", None, None)
+ASKED = _line(measure_food="flour")
+
+
+@pytest.mark.parametrize(
+    ("lines", "queued"),
+    [
+        ([_line()], True),
+        ([HEADING, NO_AMOUNT, ASKED, _line("2 eggs", 2, None)], True),
+        ([HEADING, _line("For the cake", None, None, kind="heading")], False),
+        ([NO_AMOUNT], False),
+        ([HEADING, NO_AMOUNT, ASKED], False),
+        ([_line(measure_food="")], False),  # asked, and no answer named a food
+        ([], False),
+    ],
+    ids=["a line", "one of several", "headings", "no amount", "nothing due", "given up", "no lines"],
+)
+def test_a_recipe_with_a_line_still_due_is_queued_for_facts(lines, queued):
+    """An import's lines and a restore's alike: the writer is not told which a recipe is."""
+    from recipeparser.io.writers.supabase import _recipe_row
+
+    recipe = _recipe()
+    recipe.structured_ingredients = list(lines)
+    row = _recipe_row(recipe, "u1", "r1")
+    assert row["facts_due"] is queued
+    assert "facts_claimed_at" not in row
+
+
+def test_the_writers_take_no_word_of_how_a_recipe_was_made():
+    import inspect
+
+    from recipeparser.io.writers.supabase import _recipe_row
+
+    for fn in (_recipe_row, write_recipe_to_supabase):
+        assert "ai_processed" not in inspect.signature(fn).parameters
 
 
 def test_a_refused_line_is_not_written(monkeypatch):

@@ -26,9 +26,9 @@ def test_corpus_path_joins_onto_the_corpus_dir():
     assert paths.corpus_path("dual-units.epub") == paths.CORPUS_DIR / "dual-units.epub"
 
 
-def test_eleven_fixtures_are_declared():
-    assert len(paths.CORPUS_FIXTURES) == 11
-    assert len(set(paths.CORPUS_FIXTURES)) == 11
+def test_twelve_fixtures_are_declared():
+    assert len(paths.CORPUS_FIXTURES) == 12
+    assert len(set(paths.CORPUS_FIXTURES)) == 12
 
 
 def test_fixed_axes_are_the_two_axes_the_spec_names():
@@ -95,9 +95,20 @@ def test_every_fixture_that_calls_gemini_has_recordings():
         "text-pages.pdf", "scanned.pdf", "legacy-photo.paprikarecipes",
         "au-measures.paprikarecipes",
         "imperial-measures.paprikarecipes",
+        "counted-sizes.paprikarecipes",
     }
     present = {d.name for d in paths.GEMINI_DIR.iterdir() if d.is_dir()}
     assert expected <= present, f"no recordings for {sorted(expected - present)}"
+
+
+def test_the_facts_asks_recordings_are_the_four_there_should_be():
+    """One for each recipe whose lines are asked, and none a replay does not read."""
+    from tests.goldens.test_stages_golden import FACTS_FIXTURES
+
+    found = {d.name: len(list(d.glob("*/facts-*.json"))) for d in paths.GEMINI_DIR.iterdir() if d.is_dir()}
+    recipes = {"dual-units.epub": 2, "imperial-measures.paprikarecipes": 1, "counted-sizes.paprikarecipes": 1}
+    assert set(recipes) == set(FACTS_FIXTURES)
+    assert {name: n for name, n in found.items() if n} == recipes
 
 
 def test_a_unit_is_normalised_as_cayenne_does():

@@ -487,6 +487,16 @@ def test_each_recipe_is_written_with_the_job_id_by_keyword():
     assert seen == ["job-42", "job-42"]
 
 
+def test_the_writer_is_not_told_whether_the_model_made_the_recipe():
+    """recipes.facts_due comes from the lines alone; ai_processed is the job's, for its cap."""
+    seen: List[Any] = []
+    sink = JobSink(job_id="j", user_id="u", category_ids={}, now=lambda: "t",
+                   write=lambda recipe, user_id, **kw: seen.append(set(kw)))
+    sink.on_result(_Recipe("A"))
+    sink.on_result(_Recipe("B"), ai_processed=False)
+    assert seen == [{"category_ids", "on_link_refused", "ingestion_job_id"}] * 2
+
+
 def test_a_recipe_with_a_refused_line_is_skipped_and_listed(monkeypatch):
     """The real writer's refusal (MeasureFactsError): it costs that recipe, says which line, and posts nothing."""
     monkeypatch.setenv("SUPABASE_URL", "https://x.supabase.co")
@@ -503,7 +513,8 @@ def test_a_recipe_with_a_refused_line_is_skipped_and_listed(monkeypatch):
         sink.on_result(_recipe("Bad", g_each=100))
         sink.on_result(_recipe("Good"))
 
-    assert [c.kwargs["json"]["title"] for c in post.call_args_list] == ["Good"]
+    (row,) = [c.kwargs["json"] for c in post.call_args_list]
+    assert row["title"] == "Good" and row["facts_due"] is True  # a new import waits for its facts
     assert (sink.recipe_count, sink.skipped_count) == (1, 1)
     (skip,) = sink.finalize_payload(True)["skipped"]
     assert (skip["label"], skip["index"]) == ("Bad", -1)

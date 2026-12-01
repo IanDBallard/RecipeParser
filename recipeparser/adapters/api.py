@@ -281,6 +281,7 @@ async def _lifespan(_app: FastAPI):
         # Imported here so the worker modules are not a hard dependency of the API import.
         from recipeparser.adapters import regen_worker as _rw  # noqa: PLC0415
         from recipeparser.adapters.embed_worker import EmbedWorker  # noqa: PLC0415
+        from recipeparser.adapters.facts_worker import FactsWorker  # noqa: PLC0415
         from recipeparser.adapters.recat_worker import RecatWorker  # noqa: PLC0415
         from recipeparser.adapters.share_worker import ShareWorker  # noqa: PLC0415
         workers: list[_rw.Worker] = [
@@ -296,6 +297,11 @@ async def _lifespan(_app: FastAPI):
             ),
             ShareWorker(supabase, SupabaseImageStore()),
             EmbedWorker(
+                supabase, _get_client(),
+                ai_allowed=_ai_gate.ai_allowed,
+                usage_client=lambda: _get_supabase_service_client(),
+            ),
+            FactsWorker(
                 supabase, _get_client(),
                 ai_allowed=_ai_gate.ai_allowed,
                 usage_client=lambda: _get_supabase_service_client(),

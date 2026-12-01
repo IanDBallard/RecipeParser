@@ -142,26 +142,6 @@ def test_the_refinement_keeps_the_detection_and_carries_no_tags(monkeypatch):
     assert result.grid_categories == {}
 
 
-def test_the_refinement_carries_no_measure_facts_it_was_not_asked_for():
-    import json
-
-    from recipeparser.core.measure_facts import dump_lines
-    from recipeparser.models import MEASURE_FIELDS
-
-    facts = {"also_amount": 60, "also_unit": "ml", "also_each": "each", "g_per_ml": 1.0, "g_each": 5,
-             "measure_food": "limes", "measure_form": "large"}
-    rows = [{"id": "ing_01", "kind": "ingredient", "amount": 2, "name": "limes", "fallback_string": "2 limes",
-             **answered} for answered in (facts, {"also_amount": 60, "g_per_ml": 1.0})]
-    client = MagicMock()
-    client.models.generate_content.return_value = MagicMock(text=json.dumps({
-        "title": "Limes", "base_servings": 4, "structured_ingredients": rows, "tokenized_directions": [],
-    }))
-    result = refine_recipe_for_cayenne("raw", client)
-    for line in dump_lines(result.structured_ingredients):
-        assert {f: line[f] for f in MEASURE_FIELDS} == dict.fromkeys(MEASURE_FIELDS)
-        assert (line["amount"], line["name"]) == (2, "limes")
-
-
 def test_structured_ingredient_carries_an_optional_state():
     ing = StructuredIngredient(id="ing_01", kind="ingredient", name="milk", fallback_string="1 cup milk", state="liquid")
     assert ing.state == "liquid"

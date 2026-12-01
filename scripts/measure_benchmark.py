@@ -8,9 +8,10 @@ converts a volume. Nothing is written to a database: this script has no write pa
     python scripts/measure_benchmark.py run KIND --out DIR         ask the model (paid), three runs
     python scripts/measure_benchmark.py report DIR                 score the runs in DIR
 
-"today" is REFINE as it ships and "refine" is REFINE with the measure rules. Stored lines are asked by
-that frame too (measure facts design, *The backfill*), so it is the only ask scored. Lines go 20 to a
-recipe, weight lines in recipes of their own: a recipe that mixes them has not been scored. A run's file
+"refine" is REFINE's frame with the measure rules, which is the facts ask (core/stored_facts.py), and "today"
+is REFINE's own ask, without them. Every line's facts are asked by that frame (measure facts design, *One
+ask*), so it is the only ask scored. Lines go 20 to a recipe with every kind in it, as REFINE's recipes are; ``--packing
+apart`` puts the weight lines in recipes of their own, which was scored first. A run's file
 holds the rules, batch, packing and truth it was run with, and ``report`` refuses one of another. A run
 that stopped is marked partial and is never scored, and a run's file is never written over. ``run`` needs
 GOOGLE_API_KEY. ``report`` needs today's pairs, which Cayenne's scripts/measure-truth.mjs works out
@@ -34,20 +35,18 @@ sys.path.insert(0, str(ROOT))
 from recipeparser import gemini  # noqa: E402
 from recipeparser.config import GEMINI_MODEL  # noqa: E402
 from recipeparser.core.measure_facts import check_facts  # noqa: E402
-from recipeparser.models import RecipeExtraction  # noqa: E402
+from recipeparser.core.stored_facts import BATCH, PACKING, ask_batch, batches  # noqa: E402
 
 if TYPE_CHECKING:
     from recipeparser.core.rate_limiter import GlobalRateLimiter
 
 TRUTH = ROOT / "tests" / "fixtures" / "measure_truth.json"
 Kind = Literal["cup", "spoon", "item", "weight"]
-#: What a run asks: REFINE as it ships, or with the measure rules.
+#: What a run asks: REFINE's own prompt, or with the measure rules, as the facts ask sends it.
 RUN_KINDS = ("today", "refine")
-#: Lines in one recipe, and which of them share one.
-BATCH = 20
-PACKING = "weight lines apart"
-MIXED = "mixed"  # every kind in the same batches, as REFINE's recipes are
-PACKINGS = {"apart": PACKING, "mixed": MIXED}
+#: Which lines share a recipe, beside ``PACKING``, which the record is of.
+APART = "weight lines apart"
+PACKINGS = {"mixed": PACKING, "apart": APART}
 
 KINDS: Tuple[Kind, ...] = ("cup", "spoon", "item", "weight")
 #: How far from the truth is still right.
@@ -169,12 +168,6 @@ def passes(
 # ---------------------------------------------------------------------------
 
 
-def batches(asked: Sequence[Case], size: int) -> List[List[Case]]:
-    """``asked`` in groups of at most ``size``, neighbours (the same food in two forms) kept apart."""
-    count = -(-len(asked) // size)
-    return [list(asked[n::count]) for n in range(count)]
-
-
 def truth_hash() -> str:
     return hashlib.sha256(TRUTH.read_text(encoding="utf-8").encode("utf-8")).hexdigest()
 
@@ -191,36 +184,21 @@ def stamp(kind: str, packing: str = PACKING) -> Dict[str, Any]:
     }
 
 
-def packed(asked: Sequence[Case], mixed: bool = False) -> List[List[Case]]:
-    """The batches of a run: the weight lines apart from the rest, or all the kinds together if ``mixed``."""
-    if mixed:
+def packed(asked: Sequence[Case], packing: str = PACKING) -> List[List[Case]]:
+    """The batches of a run: all the kinds together, or the weight lines apart from the rest."""
+    if packing == PACKING:
         return batches(asked, BATCH)
     weight = [c for c in asked if c.kind == "weight"]
     rest = [c for c in asked if c.kind != "weight"]
     return [*batches(rest, BATCH), *batches(weight, BATCH)]
 
 
-def _ask(kind: str, batch: Sequence[Case], client: Any) -> Any:
-    """One call's answers, REFINE's ingredient rows; None when unreadable."""
-    lines = [c.line for c in batch]
-    try:
-        measures = kind != "today"
-        recipe = RecipeExtraction(name="Pantry", ingredients=lines, directions=["Put everything away."])
-        schema = gemini.refine_measures_schema() if measures else gemini.refine_json_schema()
-        response: Any = gemini._call_with_retry(
-            client,
-            model=GEMINI_MODEL,
-            contents=gemini.build_refine_prompt(recipe, None, measures=measures),
-            config={"response_mime_type": "application/json", "response_json_schema": schema},
-            what="Measure benchmark",
-        )
-        rows = json.loads(response.text or "")["structured_ingredients"]
-        if not isinstance(rows, list):
-            raise TypeError("structured_ingredients is not a list")
-        return rows
-    except (ValueError, KeyError, TypeError) as exc:  # not JSON, or not the shape asked for
-        print(f"  unreadable reply: {exc}")
-        return None
+def _ask(kind: str, batch: Sequence[Case], client: Any, limiter: Optional["GlobalRateLimiter"] = None) -> Any:
+    """One call's answers, REFINE's ingredient rows, asked as stored lines are; None when unreadable."""
+    rows = ask_batch([c.line for c in batch], client, measures=kind != "today", limiter=limiter)
+    if rows is None:
+        print("  unreadable reply")
+    return rows
 
 
 def run(
@@ -243,10 +221,8 @@ def run(
         "batches": done,
     }
     try:
-        for batch in packed(asked, mixed=packing == MIXED):
-            if limiter is not None:
-                limiter.wait_then_record_start()
-            reply = _ask(kind, batch, client)
+        for batch in packed(asked, packing):
+            reply = _ask(kind, batch, client, limiter)
             done.append({"cases": [c.index for c in batch], "reply": reply})
         record["partial"] = False
     finally:
@@ -385,15 +361,15 @@ def main() -> int:
     ask.add_argument("kind", choices=RUN_KINDS)
     ask.add_argument("--out", type=Path, required=True)
     ask.add_argument("--runs", type=int, default=RUNS)
-    ask.add_argument("--packing", choices=sorted(PACKINGS), default="apart")
+    ask.add_argument("--packing", choices=sorted(PACKINGS), default="mixed")
     scored = commands.add_parser("report")
     scored.add_argument("folder", type=Path)
-    scored.add_argument("--packing", choices=sorted(PACKINGS), default="apart")
+    scored.add_argument("--packing", choices=sorted(PACKINGS), default="mixed")
     args = parser.parse_args()
     asked = cases(json.loads(TRUTH.read_text(encoding="utf-8")))
     if args.command == "calls":
-        apart, mixed = len(packed(asked)), len(packed(asked, mixed=True))
-        print(f"a run of either kind: {apart} calls apart, {mixed} calls mixed, {len(asked)} lines")
+        mixed, apart = len(packed(asked)), len(packed(asked, APART))
+        print(f"a run of either kind: {mixed} calls mixed, {apart} calls apart, {len(asked)} lines")
         return 0
 
     if args.command == "report":

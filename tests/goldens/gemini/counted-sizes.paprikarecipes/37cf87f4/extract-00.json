@@ -1,0 +1,16 @@
+{
+  "stage": "extract",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "6abb187b1d5422619ca2423e04c4c40f96acd4e0147bdd094b8ded44b38dbde5",
+  "response_text": "{\"recipes\":[{\"name\":\"Counted Sizes\",\"photo_filename\":null,\"servings\":null,\"prep_time\":null,\"cook_time\":null,\"ingredients\":[\"2 (400 g) cans tomatoes\",\"1 (5-pound) brisket\",\"3 chicken breasts (150 g each)\",\"4 eggs\",\"1 cup flour\",\"200 g butter\"],\"directions\":[\"Simmer the brisket and the chicken breasts in the tomatoes until tender.\",\"Rub the butter into the flour, bind with the eggs, and poach spoonfuls on top.\"],\"notes\":null,\"stated_source\":null,\"byline\":null,\"total_time\":null,\"description\":null,\"nutritional_info\":null,\"categories\":[]}]}"
+}

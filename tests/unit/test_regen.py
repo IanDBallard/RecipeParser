@@ -104,6 +104,8 @@ def test_build_update_payload():
         "derived_error": None,
         "derived_attempts": 0,
         "claimed_at": None,
+        "facts_due": False,
+        "facts_claimed_at": None,
         "source_uom_system_detected": None,
         "source_uom_system_evidence": None,
         "pans": [ref.pans[0].model_dump()],
@@ -114,6 +116,29 @@ def test_build_update_payload():
     # base_servings, grid_categories and title are user-owned after ingest (D3, 3.6)
     assert "base_servings" not in payload and "title" not in payload
     assert "servings_source" not in payload
+
+
+@pytest.mark.parametrize(
+    ("lines", "due"),
+    [
+        ([("1 cup flour", 1, "cup", "ingredient")], True),
+        ([("Day 2", None, None, "heading"), ("2 eggs", 2, None, "ingredient")], True),
+        ([("Day 2", 2, None, "heading")], False),
+        ([("Salt, to taste", None, None, "ingredient")], False),
+        ([], False),
+    ],
+    ids=["a line", "one of several", "headings", "no amount", "no lines"],
+)
+def test_build_update_queues_the_lines_it_writes_and_voids_a_claim_on_the_old_ones(lines, due):
+    ref = _two_tin_refinement()
+    ref.structured_ingredients = [
+        StructuredIngredient(id=f"ing_{n:02d}", kind=kind, name="n", amount=amount, unit=unit, fallback_string=text,
+                             line_index=n)
+        for n, (text, amount, unit, kind) in enumerate(lines)
+    ]
+    payload = build_update(ref, [0.1] * 3, read_rev=1)
+    assert payload["facts_due"] is due
+    assert "facts_claimed_at" in payload and payload["facts_claimed_at"] is None
 
 
 def test_build_update_refuses_a_line_the_serialiser_refuses():

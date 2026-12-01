@@ -111,7 +111,8 @@ workflow.
 | `layers.model-sdk-owners` | `google.genai` / `anthropic` are imported only by `gemini.py`, `categories.py`, `core/picture_gen.py`, `core/picture_check.py`, `adapters/ai_search/**`. **Done in 9.51.3** as ruff `TID251`; the real owner list (entry points that build clients, adapters that catch `APIError`) is in the doctrine's "Model SDK owners". | ARCHITECTURE.md §5, §15 |
 | `layers.one-clock` | No `datetime.now()` / `utcnow()` / `time.time()` used to stamp data outside `core/clock.py` (timers and timeouts exempt by name) — or ruff `DTZ` plus a short allowlist. **Done in 9.51.3** as ruff `DTZ`: `clock.py` owns the format, not every reading of the time, so the rule is "no naive datetime". | ARCHITECTURE.md module map (`clock.py`) |
 | `secrets.service-role-key` | The Supabase service-role key is read only in `config.py` and the server's start-up | ARCHITECTURE.md §12, §15 |
-| `ownership.derived-columns` | `structured_ingredients`, `tokenized_directions`, `embedding`, `derived_rev` are written only by `io/writers/supabase.py`, `adapters/regen_worker.py`, `adapters/embed_worker.py` | ARCHITECTURE.md §13 |
+| `measure.fact-owner` | A line's measure facts are named only in `models.py`, `core/measure_facts.py` and `gemini.py`. **Done in 9.53.0** (`config/architecture/detectors/measure_fact_owner.py`, added lines, `ci` + `precommit`; a test holds the whole package at zero). | doctrine, *Measure facts* |
+| `ownership.derived-columns` | `structured_ingredients`, `tokenized_directions`, `embedding`, `derived_rev` are written only by `io/writers/supabase.py`, `adapters/regen_worker.py`, `adapters/embed_worker.py`, and `structured_ingredients` by `adapters/facts_worker.py` (its null measure facts alone) | ARCHITECTURE.md §13 |
 
 `soft.layer-imports` stays as a review rule for lazy, `TYPE_CHECKING` and indirect
 crossings; the plain-import case moves to ruff (Phase 1).

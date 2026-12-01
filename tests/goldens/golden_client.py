@@ -41,12 +41,17 @@ _STAGE_RULES: Tuple[Tuple[str, str], ...] = (
     ("table", "baker"),
 )
 
+#: The facts ask (core.stored_facts) is REFINE's prompt with this section added, so its head cannot tell it. Its
+#: body is the packed lines, keyed as REFINE's raw recipe is, and it has a stage (a file name) of its own.
+FACTS_HEADING = "\n6. MEASURES:\n"
+
 #: Where each stage's body starts.  An empty tuple means "the whole prompt is
 #: the body" — vision and the connectivity ping.
 _BODY_MARKERS = {
     "extract": ("Text chunk:", "Text:"),
     "table": ("Text:",),
     "refine": ("RAW RECIPE:",),
+    "facts": ("RAW RECIPE:",),
     "classify": ("KNOWN FOODS:",),
     "categorize": ("RECIPES:",),
     "vision": (),
@@ -80,6 +85,9 @@ def sniff_stage(contents: object) -> str:
     head = text_part(contents).strip()[:_HEAD_CHARS].lower()
     for stage, marker in _STAGE_RULES:
         if marker in head:
+            if stage == "refine":
+                rules = text_part(contents).partition(_BODY_MARKERS["refine"][0])[0]
+                return "facts" if FACTS_HEADING in rules else "refine"
             return stage
     raise UnknownPromptError(
         "no stage rule matched this prompt. First 200 chars:\n"

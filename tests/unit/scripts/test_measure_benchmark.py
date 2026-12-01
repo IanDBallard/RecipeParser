@@ -228,12 +228,12 @@ def test_the_first_of_two_rows_for_a_line_counts_and_a_line_index_must_be_one() 
 def test_a_reply_that_is_not_a_list_of_rows_is_unreadable(tmp_path: Path, reply: str) -> None:
     run("refine", _client(lambda _: reply), tmp_path / "r.json", cases(TRUTH))
     record = json.loads((tmp_path / "r.json").read_text(encoding="utf-8"))
-    assert [b["reply"] for b in record["batches"]] == [None, None]
+    assert [b["reply"] for b in record["batches"]] == [None]
     assert answers(record, cases(TRUTH)) == {}
 
 
-def test_weight_lines_are_in_batches_of_their_own(tmp_path: Path) -> None:
-    run("refine", _client(_rows(g_per_ml=0.4)), tmp_path / "r.json", cases(TRUTH))
+def test_apart_puts_weight_lines_in_batches_of_their_own(tmp_path: Path) -> None:
+    run("refine", _client(_rows(g_per_ml=0.4)), tmp_path / "r.json", cases(TRUTH), packing=measure_benchmark.APART)
     record = json.loads((tmp_path / "r.json").read_text(encoding="utf-8"))
     by_index = {c.index: c for c in cases(TRUTH)}
     kinds = [{"weight" if by_index[n].kind == "weight" else "rest" for n in b["cases"]} for b in record["batches"]]
@@ -245,7 +245,7 @@ def test_a_run_says_what_it_was_run_with(tmp_path: Path) -> None:
     record = json.loads((tmp_path / "r.json").read_text(encoding="utf-8"))
     assert record["rules"] == gemini.measure_hash()
     assert record["batch"] == measure_benchmark.BATCH
-    assert record["packing"] == "weight lines apart"
+    assert record["packing"] == "mixed"
     assert record["truth"] == measure_benchmark.truth_hash()
     run("today", _client(_rows()), tmp_path / "t.json", cases(TRUTH))
     assert json.loads((tmp_path / "t.json").read_text(encoding="utf-8"))["rules"] is None
@@ -293,13 +293,25 @@ def test_a_reply_that_is_not_readable_costs_its_batch(tmp_path: Path) -> None:
     assert answers(record, cases(TRUTH)) == {}
 
 
+def test_a_run_file_holds_the_replies_as_given(tmp_path: Path) -> None:
+    reply = {"structured_ingredients": [{"line_index": 9, "x": 1}, None, {"fallback_string": "1 cup sliced almonds"}]}
+    limits: List[int] = []
+    limiter: Any = SimpleNamespace(wait_then_record_start=lambda: limits.append(1))
+    run("refine", _client(lambda _: json.dumps(reply)), tmp_path / "r.json", cases(TRUTH), limiter=limiter)
+    record = json.loads((tmp_path / "r.json").read_text(encoding="utf-8"))
+    given = {**stamp("refine"), "date": record["date"], "partial": False}
+    given["batches"] = [{"cases": list(range(9)), "reply": reply["structured_ingredients"]}]
+    assert (tmp_path / "r.json").read_text(encoding="utf-8") == json.dumps(given, ensure_ascii=False, indent=1)
+    assert limits == [1]
+
+
 def test_a_fact_the_checks_drop_is_no_answer(tmp_path: Path) -> None:
     reply = json.dumps({"structured_ingredients": [{"line_index": 0, "g_per_ml": 9.0}]})
     run("refine", _client(lambda _: reply), tmp_path / "r.json", cases(TRUTH))
     assert answers(json.loads((tmp_path / "r.json").read_text(encoding="utf-8")), cases(TRUTH)) == {}
 
 
-@pytest.mark.parametrize("error", [DailyQuotaExhaustedError(None), RuntimeError("gone")])
+@pytest.mark.parametrize("error", [DailyQuotaExhaustedError(None), RuntimeError("gone"), ValueError("a refused call")])
 def test_a_run_that_stops_writes_what_it_has_as_partial(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
 ) -> None:
@@ -333,6 +345,22 @@ def test_the_record_is_of_the_batch_it_was_scored_with() -> None:
     record = json.loads(path.read_text(encoding="utf-8"))
     assert record["batch"] == measure_benchmark.BATCH
     assert record["packing"] == measure_benchmark.PACKING
+
+
+def test_the_record_keeps_the_scores_of_the_other_packing_apart() -> None:
+    path = measure_benchmark.ROOT / "config" / "architecture" / "measure_benchmark.json"
+    record = json.loads(path.read_text(encoding="utf-8"))
+    (earlier,) = record["earlier"]
+    assert earlier["packing"] == measure_benchmark.APART
+    assert earlier["hash"] != record["hash"] == gemini.measure_hash()
+    asked = held_out(cases(json.loads(measure_benchmark.TRUTH.read_text(encoding="utf-8"))))
+    for scores in (record["scores"], earlier["scores"]):
+        assert set(scores) == set(measure_benchmark.RUN_KINDS)
+        for kinds in scores.values():
+            assert set(kinds) == set(measure_benchmark.KINDS)
+            for kind, found in kinds.items():
+                whole = sum(c.kind == kind for c in asked)
+                assert [int(n.split("/")[1]) for n in found["answered"]] == [whole] * measure_benchmark.RUNS
 
 
 def test_batches_spread_like_foods_apart_and_ask_each_case_once() -> None:
@@ -487,40 +515,39 @@ def test_the_report_needs_todays_pairs(tmp_path: Path) -> None:
 
 def test_mixed_packing_puts_the_weight_lines_in_the_batches_of_the_rest() -> None:
     asked = cases(json.loads(measure_benchmark.TRUTH.read_text(encoding="utf-8")))
-    mixed = measure_benchmark.packed(asked, mixed=True)
+    mixed = measure_benchmark.packed(asked)
     assert mixed == batches(asked, measure_benchmark.BATCH)
     assert sorted(c.index for b in mixed for c in b) == sorted(c.index for c in asked)
     assert all(any(c.kind == "weight" for c in b) for b in mixed)
-    apart = measure_benchmark.packed(asked)
+    apart = measure_benchmark.packed(asked, measure_benchmark.APART)
     assert any(all(c.kind == "weight" for c in b) for b in apart)
 
 
 def test_a_stamp_holds_the_packing_it_is_given() -> None:
     assert stamp("refine")["packing"] == measure_benchmark.PACKING
-    assert stamp("refine", "mixed")["packing"] == "mixed"
+    assert stamp("refine", "weight lines apart")["packing"] == "weight lines apart"
 
 
 def test_a_run_is_stamped_with_its_packing_and_asks_the_batches_of_it(tmp_path: Path) -> None:
     asked = cases(TRUTH)
     out = tmp_path / "r.json"
-    run("refine", _client(_rows(g_per_ml=0.4)), out, asked, packing="mixed")
+    run("refine", _client(_rows(g_per_ml=0.4)), out, asked, packing=measure_benchmark.APART)
     record = json.loads(out.read_text(encoding="utf-8"))
-    assert record["packing"] == "mixed"
+    assert record["packing"] == "weight lines apart"
     assert [b["cases"] for b in record["batches"]] == [
-        [c.index for c in b] for b in measure_benchmark.packed(asked, mixed=True)
+        [c.index for c in b] for b in measure_benchmark.packed(asked, measure_benchmark.APART)
     ]
 
 
 def test_a_run_of_one_packing_is_not_scored_with_the_other(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _record(tmp_path, "refine", 1, packing="mixed")
+    _record(tmp_path, "refine", 1, packing=measure_benchmark.APART)
     assert _report(tmp_path, monkeypatch) == "refine-1.json is of another packing: not scored"
     monkeypatch.setattr(measure_benchmark, "held_out", lambda asked: list(asked))
-    assert "refine-1.json" not in report(tmp_path, cases(TRUTH), packing="mixed")
+    assert "refine-1.json" not in report(tmp_path, cases(TRUTH), packing=measure_benchmark.APART)
 
 
-def test_the_report_of_mixed_runs_refuses_a_run_of_the_other_packing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _record(tmp_path, "refine", 1)  # apart
+def test_the_report_of_runs_apart_refuses_a_mixed_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _record(tmp_path, "refine", 1)
     monkeypatch.setattr(measure_benchmark, "held_out", lambda asked: list(asked))
-    assert report(tmp_path, cases(TRUTH), packing="mixed") == "refine-1.json is of another packing: not scored"
+    text = report(tmp_path, cases(TRUTH), packing=measure_benchmark.APART)
+    assert text == "refine-1.json is of another packing: not scored"

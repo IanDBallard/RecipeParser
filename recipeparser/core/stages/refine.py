@@ -28,6 +28,7 @@ from recipeparser.core.measure_facts import (
     _bracketed_size,
     _size_value,
     settle_measures,
+    work_out,
     writes_measure,
 )
 from recipeparser.core.pans import apply_pan_checks, check_core_flags
@@ -236,7 +237,7 @@ _COUNT_EXTRA_WORDS = {"to", "for", "more", "extra", "additional", "as", "if", "i
 _LEADING_NUM_RE = re.compile(rf"^\s*(?P<num>{MEASURE_NUM})")
 
 
-def _sum_extra_amounts(refinement: CayenneRefinement) -> None:
+def _sum_extra_amounts(refinement: CayenneRefinement) -> List[StructuredIngredient]:
     """
     F-685, in place. A line that adds a second amount to its first, "60g coconut cream, plus 100g
     extra for the coriander cream", buys both: the amount is their sum, so the list reads 160 g and
@@ -245,7 +246,9 @@ def _sum_extra_amounts(refinement: CayenneRefinement) -> None:
     and only when the line's first figure is the amount; "1 cup sugar plus 2 tablespoons" is left
     as it is. An AI conversion grows with the amount; a writer's second measure no longer matches
     the total, so it is re-marked as the AI's, scaled, and _check_conversions judges it as one.
+    Returns the lines whose amount changed.
     """
+    changed: List[StructuredIngredient] = []
     for ing in refinement.structured_ingredients:
         if ing.kind == "heading" or ing.amount is None or ing.amount <= 0:
             continue
@@ -269,7 +272,22 @@ def _sum_extra_amounts(refinement: CayenneRefinement) -> None:
             ing.converted_amount = round(ing.converted_amount * ing.amount / before, 3)
             ing.is_ai_converted = True
         settle_measures(ing)
+        changed.append(ing)
         log.info("refine(): %s's amount %s -> %s: the line adds %r", ing.id, before, ing.amount, extra.group(0))
+    return changed
+
+
+def _work_out_measures(refinement: CayenneRefinement, summed: List[StructuredIngredient]) -> None:
+    """
+    Every line's second measure, in place, from its own words and its pair; a fact the reply carries is
+    dropped (the facts worker asks for them). ``summed`` are the lines _sum_extra_amounts changed: the words
+    are read again here, so their second measure is settled again, and one that is not each item's does not
+    match the total.
+    """
+    for ing in refinement.structured_ingredients:
+        work_out(ing)
+    for ing in summed:
+        settle_measures(ing)
 
 
 def _check_mentions(refinement: CayenneRefinement) -> None:
@@ -597,6 +615,9 @@ def refine(
       - The writer's second measure, else a g/ml conversion (flagged as is_ai_converted),
         and the detected source system with its evidence (D3, D5)
 
+    Code then works out each line's second measure (core.measure_facts). The AI's measure facts are not
+    asked here: adapters.facts_worker asks them once the recipe is stored.
+
     It does not categorise: the pipeline's TAG stage tags one axis per call
     (Cayenne Fix Roadmap F-246).
 
@@ -660,12 +681,13 @@ def refine(
         log.warning("refine(): '%s': %s", result.title, line)
     _repair_token_ids(result)
     _restore_dropped_counts(result)
-    _sum_extra_amounts(result)
+    summed = _sum_extra_amounts(result)
     _validate_fat_tokens(result)
     _check_mentions(result)
     _normalise_line_index(result, raw)
     _check_conversions(result)
     _fill_bracketed_sizes(result)
+    _work_out_measures(result, summed)
     _check_detection(result, raw, source_host)
     log.info(
         "refine(): '%s' → %d ingredients, %d steps.",

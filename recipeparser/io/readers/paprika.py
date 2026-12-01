@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Union
 
 from recipeparser.core.durations import summed_duration_text
+from recipeparser.core.measure_facts import drop_bad_facts, from_old_pair
 from recipeparser.core.models import Chunk, InputType, SourceMeta
 from recipeparser.exceptions import PaprikaExtractionError
 from recipeparser.io.readers import RecipeReader
@@ -218,7 +219,14 @@ class PaprikaReader(RecipeReader):
                         raise TypeError(f"_cayenne_meta is a {type(meta).__name__}, not an object")
                     meta_copy = dict(meta)
                     embedding = meta_copy.pop("embedding", None)
+                    lines = meta_copy.get("structured_ingredients")
+                    if isinstance(lines, list):
+                        lines = [from_old_pair(x) if isinstance(x, dict) else x for x in lines]
+                        meta_copy["structured_ingredients"] = lines
                     pre_parsed = CayenneRecipe(**meta_copy)
+                    # It parsed, so every line read was an object, and the model keeps their order.
+                    for line, read in zip(pre_parsed.structured_ingredients, lines or [], strict=True):
+                        drop_bad_facts(line, read)
                 except (ValueError, TypeError) as exc:  # pydantic ValidationError is a ValueError
                     log.warning(
                         "PaprikaReader: could not deserialize _cayenne_meta for %r: %s — "

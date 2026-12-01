@@ -16,15 +16,17 @@ import logging
 import math
 import re
 import unicodedata
-from dataclasses import dataclass
-from typing import Any, Literal, Mapping, Optional, Sequence, Tuple, cast
+from dataclasses import dataclass, replace
+from typing import Any, Iterator, Literal, Mapping, Optional, Sequence, Tuple, cast
+
+from pydantic import ValidationError
 
 from recipeparser import config
 from recipeparser.core.count_tokens import MEASURE_NUM, WORDS, count_value, measure_value
 from recipeparser.core.numbers import written_measures
 from recipeparser.core.unit_kinds import IRREGULAR_PLURALS, VOLUME_WORDS, WEIGHT_WORDS, kind, singular
 from recipeparser.exceptions import MeasureFactsError
-from recipeparser.models import MEASURE_FIELDS, EachOrTotal, StructuredIngredient
+from recipeparser.models import MEASURE_FIELDS, EachOrTotal, StructuredIngredient, measure_text
 
 log = logging.getLogger(__name__)
 
@@ -32,6 +34,10 @@ _EACH = ("each", "total", "unknown")
 _FIGURE = r"(?:\d[\d.,/⁄]*(?:\s*[¼-¾⅐-⅞])?|[¼-¾⅐-⅞])"
 _WORD_FIGURE = rf"(?:(?:an?|{'|'.join(sorted(WORDS, key=len, reverse=True))})\b)"
 _ONE = rf"(?:{_FIGURE}(?:\s+{_FIGURE})*|{_WORD_FIGURE})"
+#: A stored line's food once it was asked about and no food was named: it is settled, and a reader has none.
+_NO_FOOD = ""
+#: The writer's second measure, kept or lost as one.
+_ALSO = ("also_amount", "also_unit", "also_each")
 #: A line's leading amount: "2", "1 1/2", "2 to 3", "2–3", "two", "a".
 _LEADING = re.compile(rf"^\s*{_ONE}(?:\s*(?:-|–|—|\bto\b|\bor\b)\s*{_ONE})?\s*")
 
@@ -45,8 +51,6 @@ class LineFacts:
     g_per_ml: Optional[float]
     g_each: Optional[float]
     also_each: Optional[EachOrTotal]
-    also_amount: Optional[float] = None
-    also_unit: Optional[str] = None
 
 
 def normalise_food(text: str) -> str:
@@ -59,15 +63,22 @@ def line_kind(unit: Optional[str]) -> Optional[Literal["volume", "weight"]]:
     return kind(unit)
 
 
+def _too_long(*texts: Optional[str]) -> bool:
+    """Whether one of them is longer than any real one (``MEASURE_LINE_CHARS``), so its words are not read."""
+    most = config.MEASURE_LINE_CHARS
+    return any(len(t) > most and len(re.sub(r"\s+", " ", t).strip()) > most for t in texts if t)
+
+
 def _words(text: str) -> list[str]:
     return [singular(w) for w in re.findall(r"\w+", text)]
 
 
 def _of_the_line(raw: object, line: str) -> Optional[str]:
     """``raw`` normalised, when every word of it is a word of ``line``, singular or plural."""
-    if not isinstance(raw, str):
+    said = measure_text(raw)
+    if said is None or _too_long(said, line):
         return None
-    text = normalise_food(raw)
+    text = normalise_food(said)
     words = _words(text)
     return text if words and set(words) <= set(_words(normalise_food(line))) else None
 
@@ -94,13 +105,16 @@ def _figure(raw: object, bounds: tuple[float, float]) -> Optional[float]:
 
 
 def check_facts(line: str, unit: Optional[str], amount: Optional[float], raw: Mapping[str, object]) -> LineFacts:
-    """``raw``, the AI's answer for ``line``, holding only what the line can carry."""
+    """
+    ``raw``, the AI's answer for ``line``, holding only what the line can carry. A line too long for its
+    words to be read, or with none, has no food and no form.
+    """
     measures = line_kind(unit)
     has_amount = amount is not None and amount > 0
     counted = measures is None and has_amount
     each = raw.get("also_each")
     return LineFacts(
-        food=_of_the_line(raw.get("food"), line) or _own_text(line, unit),
+        food=None if _too_long(line, unit) else _of_the_line(raw.get("food"), line) or _own_text(line, unit) or None,
         form=_of_the_line(raw.get("form"), line),
         g_per_ml=_figure(raw.get("g_per_ml"), config.MEASURE_G_PER_ML) if measures is not None and has_amount else None,
         g_each=_figure(raw.get("g_each"), config.MEASURE_G_EACH) if counted else None,
@@ -388,7 +402,7 @@ def _from_the_pair(
     if _close(value, amount) and _unit_words(pair_unit) == _unit_words(unit):
         return None  # the line's own measure
     if not writes_measure(line, value, pair_unit):
-        log.info("measure_facts: dropped a second measure of %s %s, which its line does not write.", value, pair_unit)
+        log.info("measure_facts: dropped a second measure, which its line does not write.")  # never its words
         return None
     tol = _tolerance(value)
     written = written_measures(line)
@@ -416,7 +430,7 @@ def also_measure(
     ``each`` measure is kept: a total no longer matches. A leading 1 that is not the amount may be part of
     a longer number, so there an unsettled measure is kept too.
     """
-    if amount is None or not amount > 0:
+    if amount is None or not amount > 0 or _too_long(line, unit, pair[1]):
         return None
     line = re.sub(r"\s+", " ", line).strip()
     lead = _leading_figure(line, unit)
@@ -436,42 +450,70 @@ def also_measure(
 # ---------------------------------------------------------------------------
 
 
-def facts_of(
-    line: str, unit: Optional[str], amount: Optional[float], raw: Mapping[str, object], pair: Pair
-) -> LineFacts:
+def facts_of(line: str, unit: Optional[str], amount: Optional[float], raw: Mapping[str, object]) -> LineFacts:
     """
-    ``check_facts`` with the second measure, for an answer about to be stored. A ``raw`` that does not
-    name the food leaves it null, so the line stays due; the fallback to the line's own text is for an
-    answer that named one. The answer's each-or-total fills what the words do not settle.
+    ``check_facts`` for an answer about to be stored, with what it drops logged. A ``raw`` that does not name
+    the food leaves it null, which ``fill_dicts`` settles as none; the fallback to the line's own text is for an
+    answer that named one.
     """
     checked = check_facts(line, unit, amount, raw)
     for name in ("form", "g_per_ml", "g_each"):
         if raw.get(name) is not None and getattr(checked, name) is None:
-            log.info("measure_facts: dropped %s %r, which its line cannot hold.", name, raw.get(name))
-    also = also_measure(line, unit, amount, pair)
-    each: Optional[EachOrTotal] = None
-    if also is not None and line_kind(unit) is None:
-        each = also[2] or checked.also_each
-    return LineFacts(
-        food=checked.food if "food" in raw else None,
-        form=checked.form,
-        g_per_ml=checked.g_per_ml,
-        g_each=checked.g_each,
-        also_each=each,
-        also_amount=also[0] if also else None,
-        also_unit=also[1] if also else None,
-    )
+            log.info("measure_facts: dropped %s, which its line cannot hold.", name)  # never its words
+    return checked if "food" in raw else replace(checked, food=None)
+
+
+def _second_measure(line: StructuredIngredient) -> dict[str, object]:
+    """Every one of these fields for a line no answer is at hand for: its writer's second measure, and null facts."""
+    fields: dict[str, object] = dict.fromkeys(MEASURE_FIELDS)
+    if line.kind != "heading":
+        pair = (line.converted_amount, line.converted_unit, line.is_ai_converted)
+        also = also_measure(line.fallback_string, line.unit, line.amount, pair)
+        if also is not None:
+            fields.update(also_amount=also[0], also_unit=also[1], also_each=also[2])
+    return fields
+
+
+def work_out(line: StructuredIngredient) -> None:
+    """
+    All of these fields on a line REFINE has just parsed, in place, once its amount and pair are final: the
+    second measure the line's own words and its pair give, and no fact. REFINE asks for none, so one its reply
+    carries is dropped, the second measure's each-or-total with it.
+    """
+    for name, value in _second_measure(line).items():
+        setattr(line, name, value)
+
+
+def _is_due(line: StructuredIngredient) -> bool:
+    if line.kind != "ingredient" or line.amount is None or line.measure_food is not None:
+        return False
+    # A line no answer can give a food (``check_facts``). Its spaces count here: the model is sent them.
+    longest = max(len(line.fallback_string), len(line.unit or ""))
+    return bool(line.fallback_string.strip()) and longest <= config.MEASURE_LINE_CHARS
 
 
 def due(lines: Sequence[StructuredIngredient]) -> bool:
-    """Whether a line still waits for an answer: an ingredient with an amount and no measure_food."""
-    return any(x.kind == "ingredient" and x.amount is not None and x.measure_food is None for x in lines)
+    """
+    Whether a line still waits for an answer: an ingredient with an amount and no measure_food, whose words
+    can be asked about. One with none, or too long to send, is settled as it is and never asked.
+    """
+    return any(map(_is_due, lines))
+
+
+def due_dicts(lines: Sequence[Mapping[str, object]]) -> dict[int, StructuredIngredient]:
+    """
+    The stored lines that still wait for an answer, by their place in ``lines``. A stored line the model
+    refuses is a defect and raises its ``ValidationError``, whose message holds the line's text.
+    """
+    read = [StructuredIngredient.model_validate(line) for line in lines]
+    return {i: line for i, line in enumerate(read) if _is_due(line)}
 
 
 def fill_dict(line: Mapping[str, object], facts: LineFacts) -> dict[str, object]:
     """
-    A stored line with ``facts`` in its null fields; every other key is as read. The second measure is
-    one thing: its amount and unit are filled together, and its each-or-total only beside that measure.
+    A stored line with ``facts`` in its null fields; every other key is as read. No second measure is added:
+    code settled that before the line was stored. An answer says each or total only of a stored one, whole,
+    that does not say it.
     """
     out = dict(line)
     new: dict[str, object] = {
@@ -480,11 +522,36 @@ def fill_dict(line: Mapping[str, object], facts: LineFacts) -> dict[str, object]
         "g_per_ml": facts.g_per_ml,
         "g_each": facts.g_each,
     }
-    measure = {"also_amount": facts.also_amount, "also_unit": facts.also_unit}
-    stored = {name: line.get(name) for name in measure}
-    if stored == measure or not any(v is not None for v in stored.values()):
-        new |= {**measure, "also_each": facts.also_each}
+    if line.get("also_amount") is not None and line.get("also_unit") is not None:
+        new["also_each"] = facts.also_each
     out.update({name: value for name, value in new.items() if value is not None and line.get(name) is None})
+    return out
+
+
+def fill_dicts(
+    lines: Sequence[Mapping[str, object]], answers: Mapping[int, Mapping[str, object]]
+) -> list[dict[str, object]]:
+    """
+    Stored lines with ``answers`` (by a line's place) in the null fields of the lines that are due; every
+    other line and key is as read. A fact ``dump_lines`` would refuse is dropped: its field is left as read.
+    A line whose answer names no food, or is empty, is settled with none and never due again.
+    """
+    out = [dict(line) for line in lines]
+    for i, line in due_dicts(lines).items():
+        if i not in answers:
+            continue
+        facts = facts_of(line.fallback_string, line.unit, line.amount, answers[i])
+        stored, filled = lines[i], fill_dict(lines[i], facts)
+        new = {name: filled[name] for name in MEASURE_FIELDS if filled.get(name) != stored.get(name)}
+        for names, _ in _refusals(line.model_copy(update=new)):
+            for name in names:
+                if name in stored:
+                    filled[name] = stored[name]
+                else:
+                    filled.pop(name, None)
+        if filled.get("measure_food") is None:
+            filled["measure_food"] = _NO_FOOD
+        out[i] = filled
     return out
 
 
@@ -496,7 +563,7 @@ def settle_measures(line: StructuredIngredient) -> None:
     if line.kind == "heading":
         lost: Tuple[str, ...] = MEASURE_FIELDS
     elif line.also_each != "each":
-        lost = ("also_amount", "also_unit", "also_each")
+        lost = _ALSO
     else:
         return
     for name in lost:
@@ -504,12 +571,70 @@ def settle_measures(line: StructuredIngredient) -> None:
 
 
 # ---------------------------------------------------------------------------
+# An archive's lines: a file format, and one anybody may have edited
+# ---------------------------------------------------------------------------
+
+
+def from_old_pair(line: Mapping[str, object]) -> dict[str, object]:
+    """
+    An archive's line with these fields, every other key as read. A line that holds any of them is
+    read as it is. On one that holds none, from before them or whose writer wrote them all null, the writer's
+    pair becomes the second measure, with no each-or-total where the words do not settle it,
+    and the AI's pair becomes nothing. Nobody has answered for such a line, so its food stays null. A line
+    the model refuses is left for it to refuse.
+    """
+    out = dict(line)
+    if any(line.get(name) is not None for name in MEASURE_FIELDS):
+        return out
+    try:
+        read = StructuredIngredient.model_validate(out)
+    except ValidationError:
+        return out
+    out.update(_second_measure(read))
+    return out
+
+
+def drop_bad_facts(line: StructuredIngredient, read: Mapping[str, object]) -> None:
+    """
+    These fields of a line from an archive, in place: one the line cannot hold is null, so ``dump_lines``
+    does not refuse it, and is logged by its name alone, as is one that ``read``, the line as the archive has
+    it, lost when it was parsed. A food is kept or null, never the line's own text in its place: a line nobody has
+    answered for stays due.
+    """
+    kept: dict[str, object] = dict.fromkeys(MEASURE_FIELDS)
+    if line.kind != "heading":
+        raw: dict[str, object] = {
+            "food": line.measure_food,
+            "form": line.measure_form,
+            "also_each": line.also_each,
+            "g_per_ml": line.g_per_ml,
+            "g_each": line.g_each,
+        }
+        facts = check_facts(line.fallback_string, line.unit, line.amount, raw)
+        kept.update(measure_form=facts.form, g_per_ml=facts.g_per_ml, g_each=facts.g_each)
+        # The check's answer is the food named, or the fallback for one that failed.
+        food = line.measure_food
+        if food == _NO_FOOD:
+            kept["measure_food"] = food  # asked and settled, wherever it was exported
+        elif food and not _too_long(food) and facts.food == normalise_food(food):
+            kept["measure_food"] = facts.food
+        amount = line.also_amount
+        unit = (line.also_unit or "").strip()
+        if amount is not None and amount > 0 and math.isfinite(amount) and unit and not _too_long(unit):
+            kept.update(also_amount=amount, also_unit=line.also_unit, also_each=facts.also_each)
+    for name, value in kept.items():
+        if value is None and read.get(name) is not None:
+            log.info("measure_facts: dropped an archive's %s.", name)  # never its words
+        setattr(line, name, value)
+
+
+# ---------------------------------------------------------------------------
 # The one serialiser
 # ---------------------------------------------------------------------------
 
 
-def _refusal(line: StructuredIngredient) -> Optional[str]:
-    """Why a line may not be written, or None."""
+def _refusals(line: StructuredIngredient) -> Iterator[Tuple[Tuple[str, ...], str]]:
+    """Why a line may not be written: the fields that may not be, and the reason."""
     heading, measures = line.kind == "heading", line_kind(line.unit)
     for name, value, (low, high), wrong_kind in (
         ("g_per_ml", line.g_per_ml, config.MEASURE_G_PER_ML, heading or measures is None),
@@ -518,15 +643,14 @@ def _refusal(line: StructuredIngredient) -> Optional[str]:
         if value is None:
             continue
         if wrong_kind:
-            return f"{name} on a line of the wrong kind"
-        if not low <= value <= high:  # NaN and infinity too
-            return f"{name} out of range"
+            yield (name,), f"{name} on a line of the wrong kind"
+        elif not low <= value <= high:  # NaN and infinity too
+            yield (name,), f"{name} out of range"
     if line.also_amount is not None:
         if not math.isfinite(line.also_amount):
-            return "also_amount not finite"
-        if not (line.also_unit or "").strip():
-            return "also_amount with no also_unit"
-    return None
+            yield _ALSO, "also_amount not finite"
+        elif not (line.also_unit or "").strip():
+            yield _ALSO, "also_amount with no also_unit"
 
 
 def dump_lines(lines: Sequence[StructuredIngredient]) -> list[dict[str, Any]]:
@@ -539,7 +663,6 @@ def dump_lines(lines: Sequence[StructuredIngredient]) -> list[dict[str, Any]]:
             no also_unit.
     """
     for line in lines:
-        reason = _refusal(line)
-        if reason is not None:
+        for _, reason in _refusals(line):
             raise MeasureFactsError(f"dump_lines(): ingredient '{line.id}': {reason}.")
     return [line.model_dump() for line in lines]

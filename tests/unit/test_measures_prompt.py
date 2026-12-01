@@ -1,4 +1,4 @@
-"""The measure rules, and REFINE's reading of them (Cayenne's measure facts design, slice 1)."""
+"""The measure rules, what the facts ask sends of them, and their recorded score (Cayenne's measure facts design)."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from typing import Any, Callable, Dict
 import pytest
 
 from recipeparser import gemini
+from recipeparser.models import RecipeExtraction
 
 FACT_FIELDS = ["measure_food", "measure_form", "also_each", "g_per_ml", "g_each"]
 
@@ -39,6 +40,25 @@ def test_the_rules_hold_no_figure_of_the_benchmarks() -> None:
     assert "USDA FoodData Central" in gemini._MEASURE_RULES
 
 
+def _sha(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+@pytest.mark.parametrize(
+    ("host", "measures", "sha"),
+    [
+        (None, True, "7204cc4656b2bfb3210a51aab15365cc1e8adeb55cf19cbfb2b580e41459662f"),
+        ("taste.com.au", True, "491e8a8f9f3a513b26070897783bb30deba01d0a764c1ed35def4c88e3a4f53b"),
+        (None, False, "fe3ca4c3f85f21644b86be411ddbfeb84051e478155a77acf17d1c3a832fc15a"),
+        ("taste.com.au", False, "19c7d1ec9f650b81278d36ad0437739c343bca0c26b11d9795ad6825bbadd644"),
+    ],
+)
+def test_the_prompts_are_byte_identical_to_the_ones_scored(host: Any, measures: bool, sha: str) -> None:
+    # Taken before the three paragraphs became constants: the runs' ask, and REFINE's own ("today"'s).
+    raw = RecipeExtraction(name="Pantry", ingredients=["1 cup flour", "2 onions"], directions=["Put everything away."])
+    assert _sha(gemini.build_refine_prompt(raw, host, measures=measures)) == sha
+
+
 # ---------------------------------------------------------------------------
 # The schemas
 # ---------------------------------------------------------------------------
@@ -46,9 +66,14 @@ def test_the_rules_hold_no_figure_of_the_benchmarks() -> None:
 
 def test_refines_schema_is_byte_identical_to_the_one_before_the_lines_held_facts() -> None:
     # 9.52.5's. The snapshot compares values, and the order of the keys is sent too.
-    sent = json.dumps(gemini.refine_json_schema())
-    assert hashlib.sha256(sent.encode("utf-8")).hexdigest() == (
+    assert _sha(json.dumps(gemini.refine_json_schema())) == (
         "6e195fe5a3fa38ceb34b8e129b9c538c754c74254d1a156e679025d5b0dd421a"
+    )
+
+
+def test_the_facts_asks_schema_is_byte_identical_to_the_one_scored() -> None:
+    assert _sha(json.dumps(gemini.refine_measures_schema())) == (
+        "c6f00157f80c6ca9ee3586745bd50acc8099cd9bc811bcc9b5bf397dfaf95916"
     )
 
 
@@ -114,6 +139,42 @@ def test_the_hash_changes_with_the_rules(monkeypatch: pytest.MonkeyPatch) -> Non
     assert gemini.measure_hash() != before
 
 
+#: The ingredient rules a score is of too, and the text of REFINE's that is not scored.
+SCORED = ("_STATE_RULE", "_DUAL_MEASURES_RULE", "_CONVERSION_RULE")
+UNSCORED = ("_TINS_RULES_TEXT", "_MENTION_USES")
+
+
+@pytest.mark.parametrize("name", SCORED)
+def test_the_hash_changes_with_refines_rules_on_states_and_second_measures(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    hashed, sent = gemini.measure_hash(), gemini.build_refine_prompt("RAW", None, measures=True)
+    assert sent.count(getattr(gemini, name)) == 1
+    monkeypatch.setattr(gemini, name, getattr(gemini, name) + " Guess.")
+    assert gemini.build_refine_prompt("RAW", None, measures=True) != sent  # the text hashed is the text sent
+    assert gemini.measure_hash() != hashed
+
+
+def test_the_three_paragraphs_are_whole_and_stand_together() -> None:
+    state, dual, conversion = (getattr(gemini, name) for name in SCORED)
+    starts = [text.split(":", 1)[0].strip(" -") for text in (state, dual, conversion)]
+    assert starts == ["STATE", "DUAL MEASURES", "CONVERSION"]
+    after = gemini.build_refine_prompt("RAW", None).split(f"{state}\n{dual}\n{conversion}\n")[1]
+    assert after.startswith("   - Never change a number")
+
+
+@pytest.mark.parametrize("name", UNSCORED)
+def test_the_hash_ignores_the_tins_yield_and_token_text(monkeypatch: pytest.MonkeyPatch, name: str) -> None:
+    hashed, sent = gemini.measure_hash(), gemini.build_refine_prompt("RAW", None, measures=True)
+    monkeypatch.setattr(gemini, name, getattr(gemini, name) + " Other.")
+    assert gemini.build_refine_prompt("RAW", None, measures=True) != sent
+    assert gemini.measure_hash() == hashed
+
+
+def test_the_text_the_hash_ignores_holds_the_yield_rules() -> None:
+    assert gemini._YIELD_RULES_TEXT in gemini._TINS_RULES_TEXT
+
+
 def _renamed(line: Dict[str, Any]) -> None:
     line["properties"] = {("weight" if k == "g_each" else k): v for k, v in line["properties"].items()}
 
@@ -142,7 +203,7 @@ def test_the_hash_changes_with_a_fact_field(
     assert gemini.measure_hash() != before
 
 
-def test_the_hash_ignores_refines_other_fields(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_hash_ignores_the_schemas_other_fields(monkeypatch: pytest.MonkeyPatch) -> None:
     before = gemini.measure_hash()
     real = gemini.refine_measures_schema
 
