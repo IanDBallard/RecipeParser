@@ -22,6 +22,13 @@ queued recipe between the read and the write wins. Numbers the script does not c
     # ask each text the snapshot's lines need an answer for; paid for, and only with --live
     python scripts/backfill_measure_facts.py ask --snapshot <records>/snapshot.jsonl --replies <records>/replies.jsonl \
         --max-calls 20 [--daily-ceiling 500] --env-file <file> --live
+    # one figure for each key, scored against the truth file, for the owner's hand check
+    python scripts/backfill_measure_facts.py sheet --snapshot <records>/snapshot.jsonl \
+        --replies <records>/replies.jsonl --truth tests/fixtures/measure_truth.json --out <records>/sheet.csv \
+        [--overrides <records>/checked.csv] [--written <records>/record.jsonl]
+    # plan every class from the sheet
+    python scripts/backfill_measure_facts.py plan --snapshot <records>/snapshot.jsonl --classes 1,2,5,6 \
+        --replies <records>/replies.jsonl --sheet <records>/sheet.csv --sql <records>/sql --record <records>/full.jsonl
     # undo, guarded by what was written
     python scripts/backfill_measure_facts.py undo --record <records>/record.jsonl --sql <records>/undo
 
@@ -40,6 +47,11 @@ or the budget; 4 by a quota or a cancel; 5 by three batches in a row with no ans
 asked and some are unread; 1 anything else. Run again, the same command asks the texts never tried, then those tried
 and left unread, in smaller batches each time, so a text that can never be read holds up no other for long.
 
+``sheet`` takes a key's figure from its different texts, one vote each: a reply's answer, or where a text has none the
+worker's on its lines. On a later pass give it ``--written``, or a line the worker answered votes with what the backfill
+wrote on it, and its key's figure may move with every pass. The owner writes ``owner_value`` and nothing else (a sort
+and the flags aside): a number, or "none", which gives the key no figure and leaves each of its lines its own answer.
+
 The SQL is pure ASCII, so it survives any shell or code page. A verification shortfall is rows that moved since the
 snapshot: they were left alone. Nothing here prints or logs a line's words.
 """
@@ -47,19 +59,39 @@ snapshot: they were left alone. Nothing here prints or logs a line's words.
 from __future__ import annotations
 
 import argparse
+import csv
 import datetime
 import hashlib
+import io
 import json
 import os
 import re
+import statistics
 import sys
 import uuid
 from collections import Counter, defaultdict
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, BinaryIO, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple, TypeVar, Union
+from typing import (
+    Any,
+    BinaryIO,
+    Callable,
+    Dict,
+    Iterable,
+    Iterator,
+    List,
+    Literal,
+    Mapping,
+    Optional,
+    Sequence,
+    Set,
+    Tuple,
+    TypeVar,
+    Union,
+    cast,
+)
 from urllib.parse import urlsplit
 
 import httpx
@@ -68,16 +100,21 @@ from pydantic import ValidationError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from recipeparser import gemini  # noqa: E402
+from recipeparser import config, gemini  # noqa: E402
 from recipeparser.core.count_tokens import WORDS  # noqa: E402
 from recipeparser.core.measure_facts import (  # noqa: E402
     _LEADING,
     FactKey,
+    _as_number,
     _close,
+    _key_text,
     _leading_figure,
     apply_facts,
+    check_facts,
     due_dicts,
     fact_key,
+    facts_of,
+    key_singular,
     line_kind,
     normalise_food,
 )
@@ -90,7 +127,7 @@ from recipeparser.core.stored_facts import (  # noqa: E402
     ask_lines,
     read_reply,
 )
-from recipeparser.core.unit_kinds import VOLUME_WORDS, WEIGHT_WORDS  # noqa: E402
+from recipeparser.core.unit_kinds import SIZE_WORDS, VOLUME_WORDS, WEIGHT_WORDS  # noqa: E402
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError  # noqa: E402
 from recipeparser.models import MEASURE_FIELDS, StructuredIngredient  # noqa: E402
 from scripts import measure_benchmark  # noqa: E402
@@ -348,30 +385,58 @@ def line_key(line: Mapping[str, object], read: StructuredIngredient, reply: Opti
     return fact_key(read, food, form if isinstance(form, str) else None, unit, amount)
 
 
-def _planned_line(
-    line: Mapping[str, Any], replies: Mapping[str, Said], sheet: Sheet, report: Report
-) -> Dict[str, Any]:
-    """A stored line as the full plan writes it."""
+@dataclass(frozen=True)
+class _Keyed:
+    """A stored line, what was said of it and the key of its figure: the one reading of both the sheet and the plan.
+    ``named`` is the line with its food; ``settled`` says that it is one to ask about and has an answer."""
+
+    read: StructuredIngredient
+    text: str
+    reply: Optional[Said]
+    waiting: bool
+    answer: Optional[Mapping[str, object]]
+    named: Dict[str, Any]
+    asked: bool
+    settled: bool
+    key: Optional[FactKey]
+    sized: bool
+
+    @property
+    def why_own(self) -> Optional[str]:
+        """Why a settled line has no key's figure, and no vote in one."""
+        return "its words write a size" if self.sized else "it has no key" if self.key is None else None
+
+
+def _keyed(line: Mapping[str, Any], replies: Mapping[str, Said]) -> _Keyed:
     read = StructuredIngredient.model_validate(line)
     asked = read.kind == "ingredient" and read.amount is not None
-    reply = replies.get(text_key(read.fallback_string))
+    text = text_key(read.fallback_string)
+    reply = replies.get(text)
     waiting = line.get("measure_food") in (None, "")
     # A line that has its food keeps it, so it takes nothing of a reply: an empty answer, and its key's figure.
     answer = (reply.answer if isinstance(reply, Reply) else reply) if waiting else {}
     named = apply_facts(line, answer, figure=None, keep_own=False)
-    if answer is None or not asked:
-        report.figures["not answered"] += asked
-        return named
-    key = line_key(named, read, reply)
-    sized = writes_size(named, read)
-    figure = sheet.get(key) if key is not None and not sized else None
-    report.figures[
-        "its own, its words write a size" if sized
-        else "its own, it has no key" if key is None
-        else "its key has none" if figure is None
-        else "its key's"
-    ] += 1
-    return apply_facts(line, answer, figure=figure, keep_own=key is None or sized)
+    settled = asked and answer is not None
+    key = line_key(named, read, reply) if settled else None
+    sized = settled and writes_size(named, read)
+    return _Keyed(read, text, reply, waiting, answer, named, asked, settled, key, sized)
+
+
+def _planned_line(
+    line: Mapping[str, Any], replies: Mapping[str, Said], sheet: Sheet, report: Report
+) -> Dict[str, Any]:
+    """A stored line as the full plan writes it. A key the sheet holds as None has no figure by the owner's word: its
+    lines keep their own answers, as one with no key does."""
+    this = _keyed(line, replies)
+    if not this.settled:
+        report.figures["not answered"] += this.asked
+        return this.named
+    own, figure = this.why_own, None
+    if own is None and this.key is not None and this.key in sheet:
+        figure = sheet[this.key]
+        own = "its key's is none" if figure is None else None
+    report.figures[f"its own, {own}" if own else "its key has none" if figure is None else "its key's"] += 1
+    return apply_facts(line, this.answer, figure=figure, keep_own=own is not None)
 
 
 def _planned_lines(
@@ -423,6 +488,20 @@ def _why_skipped(row: Row) -> Optional[str]:
     return None
 
 
+def _held_rows(rows: Sequence[Row], skipped: "Counter[str]") -> List[Row]:
+    """The rows a plan is of; the others are counted by why they are not."""
+    if len({row.id for row in rows}) < len(rows):
+        raise ValueError("a recipe was read twice")
+    held: List[Row] = []
+    for row in rows:
+        why = _why_skipped(row)
+        if why is None:
+            held.append(row)
+        else:
+            skipped[why] += 1
+    return held
+
+
 class TooManyUnreadError(ValueError):
     """More was never read than a full plan may queue for the worker."""
 
@@ -464,17 +543,9 @@ def plan(
     """
     if tuple(classes) not in ((ALSO,), CLASSES):
         raise ValueError(f"a plan's classes are {(ALSO,)} or {CLASSES}")
-    if len({row.id for row in rows}) < len(rows):
-        raise ValueError("a recipe was read twice")
     full = tuple(classes) == CLASSES
     report = Report() if report is None else report
-    held: List[Row] = []
-    for row in rows:
-        why = _why_skipped(row)
-        if why is None:
-            held.append(row)
-        else:
-            report.skipped[why] += 1
+    held = _held_rows(rows, report.skipped)
     if full:
         _count_unread(held, replies, report)
     changes: List[Change] = []
@@ -646,7 +717,7 @@ def read_record(path: Path) -> List[Change]:
 # ── the replies file ───────────────────────────────────────────────────────────
 
 class RefusedError(Exception):
-    """Why ``ask`` may not start."""
+    """Why a command may not go on. Its message holds no word of a line."""
 
 
 class RepliesError(Exception):
@@ -1142,6 +1213,569 @@ def ask(
     return DONE
 
 
+# ── the sheet ──────────────────────────────────────────────────────────────────
+
+#: A density key is its volume answers' where it has so many texts of them, and a key of so many lines needs them too.
+ENOUGH_TEXTS = 3
+MANY_LINES = 20
+#: The highest answer over the lowest that is worth a look.
+SPREAD = 1.5
+#: How far the median may be under its own answers on the cup rows, and on how many rows that is a comparison.
+WORSE = 0.05
+COMPARABLE = 30
+#: The keys the hand check begins with.
+COMMONEST = 300
+ScoreKind = Literal["cup", "spoon", "item"]
+SCORE_KINDS: Tuple[ScoreKind, ...] = ("cup", "spoon", "item")
+
+#: The foods whose weight of one is a cited constant of Cayenne's cayenne-web/src/lib/domain/convert.ts, where the
+#: app weighs them: ``FOODS.eggs`` { whole, yolk, white } (convert.ts:88), found by ``isEggLine``'s word
+#: (measurable.ts:36), ``FOODS.yolk`` (convert.ts:89) and ``FOODS.white`` (convert.ts:91), the last of which reads a
+#: name that is only the whites too. Their figure is never seeded, so the constant stays the only owner of it.
+EGG_PARTS: Mapping[str, str] = {"egg": "whole", "yolk": "yolk", "white": "white"}
+
+
+def is_egg_key(key: FactKey) -> bool:
+    """Whether a cited constant may answer a key: any food with the word egg or yolk, and the whites alone."""
+    words = [key_singular(word) for word in key.food.split()]
+    named = [word for word in words if word not in SIZE_WORDS]
+    return "egg" in words or "yolk" in words or named == ["white"]
+
+
+def _key_of_food(food: str, form: Optional[str], unit: Optional[str]) -> FactKey:
+    """A truth row's key, by ``fact_key``: of a line that is its food, with its count word or any measure as unit."""
+    line = StructuredIngredient(
+        id="truth", kind="ingredient", amount=1, unit=unit, name=food, fallback_string=food
+    )
+    key = fact_key(line, food, form, None)
+    if key is None:
+        raise ValueError("a row of the truth file has no key")
+    return key
+
+
+def truth_densities(truth: Mapping[str, Any]) -> Dict[FactKey, Tuple[ScoreKind, float]]:
+    """Each density key's true figure, one row for each: a cup's where it has one, as the surest, else the first."""
+    found: Dict[FactKey, Tuple[ScoreKind, float]] = {}
+    for row in truth["densities"]:
+        key = _key_of_food(row["food"], row["form"], row["from"])
+        kind: ScoreKind = "cup" if row["from"] == "cup" else "spoon"
+        if key not in found or (kind == "cup" and found[key][0] != "cup"):
+            found[key] = (kind, row["g_per_ml"])
+    return found
+
+
+def truth_items(truth: Mapping[str, Any]) -> Dict[FactKey, float]:
+    """Each item key's true figure: the first row's of each."""
+    found: Dict[FactKey, float] = {}
+    for row in truth["items"]:
+        found.setdefault(_key_of_food(row["food"], row["form"], row["count_word"] or None), row["g_each"])
+    return found
+
+
+def seeds(truth: Mapping[str, Any]) -> Dict[FactKey, float]:
+    """
+    The FoodData Central figure of each item key that takes one: a truth row of its food, form and count word, or,
+    for a key of no form where every row of its food and count word is a size, the row of ``medium``.
+    """
+    items = {key: figure for key, figure in truth_items(truth).items() if not is_egg_key(key)}
+    forms: Dict[FactKey, Dict[Optional[str], float]] = defaultdict(dict)
+    for key, figure in items.items():
+        forms[replace(key, form=None)][key.form] = figure
+    for bare, figures_of in forms.items():
+        if set(figures_of) <= set(measure_benchmark.SIZES) and "medium" in figures_of:
+            items[bare] = figures_of["medium"]
+    return items
+
+
+def _rounded(value: float) -> float:
+    return float(f"{value:.4g}")
+
+
+def _middle(values: Iterable[float]) -> float:
+    """The median, the mean of the middle two where they are even, at four significant figures."""
+    return _rounded(statistics.median(values))
+
+
+@dataclass
+class _Tally:
+    """
+    What a key's lines say. ``votes`` are by text, then by whether the line is a volume: a text has one vote, a
+    volume's before a weight's.
+    """
+
+    lines: int = 0
+    states: Set[str] = field(default_factory=set)
+    names: Set[str] = field(default_factory=set)
+    votes: Dict[str, Dict[bool, List[float]]] = field(default_factory=lambda: defaultdict(dict))
+
+    def vote(self, text: str, volume: bool, figure: Optional[float]) -> None:
+        if figure is not None:
+            self.votes[text].setdefault(volume, []).append(figure)
+
+    def by_measure(self) -> Tuple[List[float], List[float]]:
+        """Each text's vote: the volume texts', and the others'."""
+        volume: List[float] = []
+        rest: List[float] = []
+        for said in self.votes.values():
+            of_volume = True in said
+            (volume if of_volume else rest).append(_middle(said[of_volume]))
+        return volume, rest
+
+
+def _checked_figure(read: StructuredIngredient, raw: Mapping[str, object], key: FactKey) -> Optional[float]:
+    facts = check_facts(read.fallback_string, read.unit, read.amount, raw)
+    return facts.g_per_ml if key.kind == "density" else facts.g_each
+
+
+def _reply_key(this: _Keyed) -> Optional[FactKey]:
+    """The key of the line's text's reply: the line's own where it is waiting, or the one it would have if it were, so
+    a line the backfill has written since votes as it did before."""
+    if not isinstance(this.reply, Reply):
+        return None
+    if this.waiting:
+        return this.key
+    facts = facts_of(this.read.fallback_string, this.read.unit, this.read.amount, this.reply.answer)
+    return line_key({"measure_food": facts.food, "measure_form": facts.form}, this.read, this.reply)
+
+
+#: Lines as they were before the backfill wrote them, by recipe and ``text_key``.
+Images = Mapping[Tuple[str, str], Sequence[Mapping[str, Any]]]
+
+
+def first_images(records: Iterable[Sequence[Change]]) -> Images:
+    """The lines of the records' before-images; of two records with one recipe's text, the first's."""
+    found: Dict[Tuple[str, str], Sequence[Mapping[str, Any]]] = {}
+    for record in records:
+        for change in record:
+            mine: Dict[Tuple[str, str], List[Mapping[str, Any]]] = defaultdict(list)
+            for line in parse(change.before):
+                mine[(change.id, text_key(line["fallback_string"]))].append(line)
+            for key, lines in mine.items():
+                found.setdefault(key, lines)
+    return found
+
+
+def _take_votes(this: _Keyed, key: FactKey, stored: Sequence[Mapping[str, Any]], tally: _Tally) -> None:
+    """A line's vote: its reply's answer, or its worker's where the reply is of another key or there is none. A reply
+    of this key that gives no figure leaves the line none: what it stores is what was written from others' votes."""
+    volume = line_kind(this.read.unit) == "volume"
+    if isinstance(this.reply, Reply) and _reply_key(this) == key:
+        tally.vote(this.text, volume, _checked_figure(this.read, this.reply.answer, key))
+        return
+    name = "g_per_ml" if key.kind == "density" else "g_each"
+    for line in stored:
+        if line.get("measure_food") not in (None, ""):
+            tally.vote(this.text, volume, _checked_figure(this.read, {name: _as_number(line.get(name))}, key))
+
+
+@dataclass
+class SheetRow:
+    """A key's row. Its figure is the owner's where he gave one, else FoodData Central's, else the median."""
+
+    key: FactKey
+    lines: int
+    texts: int
+    volume_texts: int
+    weight_texts: int
+    median: Optional[float]
+    low: Optional[float]
+    high: Optional[float]
+    source: str
+    fdc: Optional[float]
+    flags: List[str] = field(default_factory=list)
+    owner_value: str = ""
+
+    @property
+    def figure(self) -> Optional[float]:
+        return self.fdc if self.fdc is not None else self.median
+
+
+def _singulars(word: str) -> Set[str]:
+    """The words ``word`` may be the plural of, itself among them, however unlikely."""
+    found = {word}
+    for end, instead in (("s", ""), ("es", ""), ("ves", "f"), ("ves", "fe")):
+        if word.endswith(end):
+            found.add(word[: -len(end)] + instead)
+    return found
+
+
+def _unmerged(tallies: Mapping[FactKey, _Tally]) -> Dict[FactKey, Set[str]]:
+    """The other foods each key may be one food with: keys alike but for a plural that ``key_singular`` did not fold."""
+    alike: Dict[Tuple[FactKey, str, str], Set[FactKey]] = defaultdict(set)
+    for key, tally in tallies.items():
+        rest = replace(key, food="")
+        for name in tally.names:
+            head, _, last = name.rpartition(" ")
+            for way in _singulars(last):
+                alike[rest, head, way].add(key)
+    found: Dict[FactKey, Set[str]] = defaultdict(set)
+    for keys in alike.values():
+        for key in keys:
+            found[key] |= {other.food for other in keys if other != key}
+    return found
+
+
+def _row_of(key: FactKey, tally: _Tally, seed: Optional[float]) -> Tuple[SheetRow, List[float]]:
+    """A key's row, and the answers its median is of."""
+    volume, rest = tally.by_measure()
+    by_volume = len(volume) >= ENOUGH_TEXTS
+    votes = volume if by_volume else volume + rest
+    median = _middle(votes) if votes else None
+    of_density = key.kind == "density"
+    source = "fdc" if seed is not None else "none" if median is None else "volume" if by_volume else "all"
+    row = SheetRow(
+        key, tally.lines, len(volume) + len(rest), len(volume), len(rest) if of_density else 0, median,
+        min(votes, default=None), max(votes, default=None), source, seed,
+    )
+    if row.low is not None and row.high is not None and row.high > SPREAD * row.low:
+        row.flags.append("spread")
+    if row.texts < ENOUGH_TEXTS and row.lines >= MANY_LINES:
+        row.flags.append("few texts")
+    if len(tally.states) > 1:
+        row.flags.append("states differ")
+    if row.figure is None:
+        row.flags.append("no figure")
+    return row, votes
+
+
+@dataclass(frozen=True)
+class SheetScore:
+    """
+    Of the truth's rows of one kind that a key of the sheet matches: how many medians are right, and the share of the
+    answers they are of that are right, each row's mean counted once.
+    """
+
+    kind: ScoreKind
+    rows: int
+    right: int
+    own: float
+    recorded: float
+
+    @property
+    def share(self) -> float:
+        return self.right / self.rows if self.rows else 0.0
+
+    def text(self) -> str:
+        recorded = f"recorded {self.recorded:.1%}"
+        if not self.rows:
+            return f"{self.kind}: no row matched; {recorded}"
+        return (
+            f"{self.kind}: the median is right on {self.right} of {self.rows} rows ({self.share:.1%}), its own answers "
+            f"on {self.own:.1%}; {recorded}"
+        )
+
+
+def score_sheet(
+    truth: Mapping[str, Any], answers: Mapping[FactKey, Tuple[Optional[float], Sequence[float]]]
+) -> List[SheetScore]:
+    """The medians, never a seed or an owner's value, against the truth, by key and not by state."""
+    rows: Dict[FactKey, Tuple[ScoreKind, float]] = dict(truth_densities(truth))
+    rows.update({key: ("item", figure) for key, figure in truth_items(truth).items()})
+    recorded = json.loads(SCORES.read_text(encoding="utf-8"))["scores"]["refine"]
+    found: List[SheetScore] = []
+    for kind in SCORE_KINDS:
+        rights: List[bool] = []
+        shares: List[float] = []
+        for key, (of_kind, true) in rows.items():
+            median, votes = answers.get(key, (None, ()))
+            if of_kind != kind or median is None:
+                continue
+            near = [abs(figure - true) <= measure_benchmark.TOLERANCE[kind] * true + 1e-9 for figure in votes]
+            rights.append(abs(median - true) <= measure_benchmark.TOLERANCE[kind] * true + 1e-9)
+            shares.append(sum(near) / len(near))
+        own = sum(shares) / len(shares) if shares else 0.0
+        found.append(SheetScore(kind, len(rights), sum(rights), own, recorded[kind]["right"]))
+    return found
+
+
+def _compared(scores: Sequence[SheetScore]) -> Optional[SheetScore]:
+    """The cup rows' score, where there are enough of them to compare."""
+    cups = next(score for score in scores if score.kind == "cup")
+    return cups if cups.rows >= COMPARABLE else None
+
+
+def check_scores(scores: Sequence[SheetScore]) -> None:
+    """Refuses a sheet whose medians are right more than five points less often than their own answers, on the cups."""
+    cups = _compared(scores)
+    if cups is not None and cups.share < cups.own - WORSE - 1e-9:
+        raise RefusedError(
+            f"the median is right on {cups.share:.1%} of {cups.rows} cup rows and its own answers on {cups.own:.1%}: "
+            "more than 5 points under, so no sheet is written"
+        )
+
+
+@dataclass
+class BuiltSheet:
+    """The sheet's rows, its scores and what it counted: never a food."""
+
+    rows: List[SheetRow]
+    scores: List[SheetScore]
+    skipped: "Counter[str]"
+    out: "Counter[str]"
+
+    def text(self) -> str:
+        with_figure = [row for row in self.rows if row.figure is not None]
+        seeded = [row for row in self.rows if row.source == "fdc"]
+        keyed, common = (sum(row.lines for row in rows) for rows in (self.rows, self.rows[:COMMONEST]))
+        flags = Counter(flag.split(":")[0] for row in self.rows for flag in row.flags)
+        kinds = Counter(row.key.kind for row in self.rows)
+        lines = [
+            f"keys: {len(self.rows)} ({kinds['density']} densities, {kinds['item']} items)",
+            f"  of them with a figure: {len(with_figure)}",
+            f"  of them seeded: {len(seeded)}",
+            f"  of them with an owner's value: {sum(bool(row.owner_value) for row in self.rows)}",
+            f"lines with a key: {keyed}",
+            f"  of them of the {COMMONEST} commonest keys: {common}",
+            f"  of them of a seeded key: {sum(row.lines for row in seeded)}",
+            *(f"lines with no key: {why}: {n}" for why, n in sorted(self.out.items())),
+            *(f"keys flagged, {flag}: {n}" for flag, n in sorted(flags.items())),
+            *(f"recipes skipped, {why}: {n}" for why, n in sorted(self.skipped.items())),
+            *(score.text() for score in self.scores),
+        ]
+        if _compared(self.scores) is None:
+            lines.append(f"under {COMPARABLE} cup rows matched: no comparison was possible")
+        return "\n".join(lines)
+
+
+def build_sheet(
+    rows: Sequence[Row], replies: Mapping[str, Said], truth: Mapping[str, Any], written: Optional[Images] = None
+) -> BuiltSheet:
+    """
+    One row for each key that the lines a full plan of ``rows`` would write hold, the commonest first. A line votes,
+    and is counted, under the key its plan gives it (``_keyed``).
+    """
+    tallies: Dict[FactKey, _Tally] = defaultdict(_Tally)
+    out: "Counter[str]" = Counter()
+    skipped: "Counter[str]" = Counter()
+    for row in _held_rows(rows, skipped):
+        for line in row.lines:
+            this = _keyed(line, replies)
+            why = this.why_own if this.settled else "not answered"
+            if why is not None:
+                out.update([why] * this.asked)
+                continue
+            key = cast(FactKey, this.key)
+            tally = tallies[key]
+            tally.lines += 1
+            tally.names.add(_key_text(this.named["measure_food"]))
+            if this.read.state is not None:
+                tally.states.add(this.read.state)
+            _take_votes(this, key, (written or {}).get((row.id, this.text), [line]), tally)
+    seeded = seeds(truth)
+    made = {key: _row_of(key, tally, seeded.get(key)) for key, tally in tallies.items()}
+    _flag_neighbours(made, _unmerged(tallies))
+    scores = score_sheet(truth, {key: (row.median, votes) for key, (row, votes) in made.items()})
+    found = sorted((row for row, _ in made.values()), key=lambda row: (-row.lines, *_key_cells(row.key)))
+    return BuiltSheet(found, scores, skipped, out)
+
+
+def _flag_neighbours(
+    made: Mapping[FactKey, Tuple[SheetRow, List[float]]], unmerged: Mapping[FactKey, Set[str]]
+) -> None:
+    """The flags that name another key: a plural not folded, and a food whose last word is a seeded key's."""
+    last: Dict[str, Set[str]] = defaultdict(set)
+    for key, (row, _) in made.items():
+        if row.source == "fdc":
+            last[key.food.split(" ")[-1]].add(key.food)
+    for key, (row, _) in made.items():
+        if unmerged.get(key):
+            row.flags.append(f"plural: {', '.join(sorted(unmerged[key]))}")
+        seeded = last.get(key.food.split(" ")[-1])
+        if key.kind == "item" and row.source != "fdc" and seeded:
+            row.flags.append(f"like seeded: {', '.join(sorted(seeded))}")
+
+
+# ── the sheet's file ───────────────────────────────────────────────────────────
+
+#: The sheet's columns. ``median`` is the answers' figure, and ``fdc`` the figure in its place where source is fdc.
+SHEET_COLUMNS = (
+    "kind", "food", "form", "count_word", "lines", "texts", "volume_texts", "weight_texts", "median", "low", "high",
+    "source", "owner_value", "flag", "fdc",
+)
+#: The columns the owner may change.
+_OWNERS = ("owner_value", "flag")
+_SOURCES = ("volume", "all", "fdc", "none")
+_TITLE = "# measure facts sheet"
+_STAMPS = ("snapshot", "replies", "truth", "rows")
+_STAMP = re.compile(rf"{_TITLE}" + "".join(rf" {name}=(?P<{name}>[0-9a-f]{{64}})" for name in _STAMPS))
+_NUMBER = re.compile(r"\d{1,12}(?:\.\d{1,12})?", re.ASCII)
+_COUNT = re.compile(r"\d{1,9}", re.ASCII)
+#: What opens a cell that a spreadsheet may read as a formula, or that is the mark put before one.
+_GUARDED = "=+-@\t\r'＝＋－＠"
+_ROW_ONE = 3
+
+
+def _sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _plain(number: Union[float, Decimal]) -> str:
+    """A number's digits, with no exponent and no zeros after the last: the same of 0.5 and 0.50."""
+    return format(Decimal(str(number)).normalize(), "f")
+
+
+def _guarded(cell: str) -> str:
+    return f"'{cell}" if cell and cell[0] in _GUARDED else cell
+
+
+def _unguarded(cell: str) -> str:
+    return cell[1:] if cell.startswith("'") else cell
+
+
+def _key_cells(key: FactKey) -> Tuple[str, str, str, str]:
+    return key.kind, key.food, key.form or "", key.count_word
+
+
+def _cells(row: SheetRow) -> List[str]:
+    """A row's cells in the order of the columns, each as text."""
+
+    def figure(number: Optional[float]) -> str:
+        return "" if number is None else _plain(number)
+
+    counts = [str(n) for n in (row.lines, row.texts, row.volume_texts, row.weight_texts)]
+    return [
+        *_key_cells(row.key), *counts, figure(row.median), figure(row.low), figure(row.high), row.source,
+        row.owner_value, "; ".join(row.flags), figure(row.fdc),
+    ]
+
+
+def _rows_hash(made: Mapping[str, str], rows: Sequence[SheetRow]) -> str:
+    """A hash of a sheet but for its order and what the owner may change, so a row lost or moved by hand is noticed."""
+    mine = [n for n, name in enumerate(SHEET_COLUMNS) if name not in _OWNERS]
+    held = sorted([cells[n] for n in mine] for cells in map(_cells, rows))
+    return hashlib.sha256(json.dumps([[made[name] for name in _STAMPS[:-1]], held]).encode("ascii")).hexdigest()
+
+
+def write_sheet(rows: Sequence[SheetRow], made: Mapping[str, str], path: Path) -> None:
+    """A new CSV, as a spreadsheet opens it: UTF-8 with its mark, what it was built from on the first line."""
+    stamp = {**made, "rows": _rows_hash(made, rows)}
+    out = io.StringIO()
+    out.write(" ".join([_TITLE, *(f"{name}={stamp[name]}" for name in _STAMPS)]) + "\r\n")
+    sheet = csv.writer(out)
+    sheet.writerow(SHEET_COLUMNS)
+    sheet.writerows([_guarded(cell) for cell in _cells(row)] for row in rows)
+    data = out.getvalue().encode("utf-8-sig")
+    with path.open("xb") as file:
+        file.write(data)
+
+
+def _bounds(key: FactKey) -> Tuple[float, float]:
+    return config.MEASURE_G_PER_ML if key.kind == "density" else config.MEASURE_G_EACH
+
+
+def _cell_figure(cell: str, key: FactKey) -> Optional[float]:
+    """A figure's cell. Raises ``ValueError`` for one that is no plain number, or outside what its kind may be."""
+    if not cell:
+        return None
+    if not _NUMBER.fullmatch(cell):
+        raise ValueError("not a plain number")
+    low, high = _bounds(key)
+    if not low <= float(cell) <= high:
+        raise ValueError(f"not from {_plain(low)} to {_plain(high)}")
+    return float(cell)
+
+
+def _is_none(owner_value: str) -> bool:
+    return owner_value.casefold() == "none"
+
+
+def _row_from(cells: Sequence[str]) -> SheetRow:
+    """A row as read. Raises ``ValueError``, whose message holds no cell."""
+    if len(cells) > len(SHEET_COLUMNS):
+        raise ValueError("more cells than columns")
+    # A spreadsheet may leave out the empty cells a row ends with.
+    held = dict.fromkeys(SHEET_COLUMNS, "")
+    held.update(zip(SHEET_COLUMNS, map(_unguarded, cells)))  # noqa: B905
+    kind, food = held["kind"], held["food"]
+    if kind not in ("density", "item") or not food or held["source"] not in _SOURCES:
+        raise ValueError("no row of a sheet")
+    key = FactKey(cast(Literal["density", "item"], kind), food, held["form"] or None, held["count_word"])
+    counts = [held[name] for name in ("lines", "texts", "volume_texts", "weight_texts")]
+    if not all(map(_COUNT.fullmatch, counts)):
+        raise ValueError("a count that is no whole number")
+    median, low, high, fdc = (_cell_figure(held[name], key) for name in ("median", "low", "high", "fdc"))
+    owner_value = held["owner_value"].strip()
+    lines, texts, volume_texts, weight_texts = map(int, counts)
+    row = SheetRow(
+        key, lines, texts, volume_texts, weight_texts, median, low, high, held["source"], fdc,
+        [flag for flag in held["flag"].split("; ") if flag], owner_value,
+    )
+    if not _is_none(owner_value):
+        try:
+            _cell_figure(owner_value, key)
+        except ValueError as exc:
+            raise ValueError(f"owner_value is {exc}, and not none") from None
+    return row
+
+
+def read_sheet(path: Path) -> Tuple[Dict[str, str], List[SheetRow]]:
+    """
+    A sheet's file: what it was built from, and its rows.
+
+    Raises:
+        RefusedError: it is not whole, or not as it was written but for what the owner may change. A row is named by
+            its number in the file and its kind, never by its food.
+    """
+    try:
+        cells = list(csv.reader(io.StringIO(path.read_bytes().decode("utf-8-sig"), newline="")))
+    except (UnicodeDecodeError, csv.Error):
+        raise RefusedError(f"{path} is not a CSV in UTF-8: save it as one") from None
+    stamp = _STAMP.fullmatch(cells[0][0].rstrip()) if cells and cells[0] else None
+    if stamp is None or any(cells[0][1:]):
+        raise RefusedError(f"{path}: its first line is not a sheet's stamp")
+    if len(cells) < 2 or tuple(cells[1]) != SHEET_COLUMNS:
+        raise RefusedError(f"{path}: its second line is not a sheet's columns, with commas between them")
+    made, rows, seen = stamp.groupdict(), [], set()
+    for number, held in enumerate(cells[2:], _ROW_ONE):
+        if not any(held):
+            continue  # an empty line at the end
+        kind = held[0] if held[0] in ("density", "item") else "no kind"
+        try:
+            row = _row_from(held)
+        except ValueError as exc:
+            raise RefusedError(f"{path}: row {number} ({kind}): {exc}") from None
+        if row.key in seen:
+            raise RefusedError(f"{path}: row {number} ({kind}): a key that is there twice")
+        seen.add(row.key)
+        rows.append(row)
+    if _rows_hash(made, rows) != made["rows"]:
+        raise RefusedError(f"{path}: a row was added, lost or changed elsewhere than in owner_value and flag")
+    return made, rows
+
+
+def take_overrides(rows: Sequence[SheetRow], overrides: Sequence[SheetRow]) -> None:
+    """
+    Each owner's value of ``overrides``, an earlier sheet's rows, on the row of its key, in place.
+
+    Raises:
+        RefusedError: a key that is not in ``rows``, or one whose row has another owner's value. It is named by its
+            place in the overrides.
+    """
+    by_key = {row.key: row for row in rows}
+    for number, override in enumerate(overrides, _ROW_ONE):
+        if not override.owner_value:
+            continue
+        where, row = f"the overrides' row {number} ({override.key.kind})", by_key.get(override.key)
+        if row is None:
+            raise RefusedError(f"{where}: its key is not in the sheet")
+        if row.owner_value and row.owner_value.casefold() != override.owner_value.casefold():
+            raise RefusedError(f"{where}: the sheet has another owner_value for its key")
+        row.owner_value = override.owner_value
+
+
+def figures(rows: Sequence[SheetRow]) -> Dict[FactKey, Optional[float]]:
+    """What a plan writes by key: None where the owner's value is none. A key with no figure is not in it."""
+    found: Dict[FactKey, Optional[float]] = {}
+    for row in rows:
+        if _is_none(row.owner_value):
+            found[row.key] = None
+        elif row.owner_value:
+            found[row.key] = _rounded(float(row.owner_value))
+        elif row.figure is not None:
+            found[row.key] = row.figure
+    return found
+
+
 # ── the command ────────────────────────────────────────────────────────────────
 
 def _database(url: str, key: str) -> Any:
@@ -1231,6 +1865,13 @@ def _above_nothing(text: str) -> int:
     return number
 
 
+def _not_below_nothing(text: str) -> int:
+    number = int(text)
+    if number < 0:
+        raise argparse.ArgumentTypeError("not below 0")
+    return number
+
+
 def _check_scored() -> None:
     """Refuses a model other than the one whose score is recorded."""
     scored = json.loads(SCORES.read_text(encoding="utf-8"))["model"]
@@ -1285,6 +1926,77 @@ def _ask(args: argparse.Namespace) -> int:
             journal.close()
 
 
+def _made_with(args: argparse.Namespace, truth: str) -> Tuple[Replies, Dict[str, str]]:
+    """The replies of a sheet or a full plan, which must be of this model, prompt and truth file; and what to stamp."""
+    _check_scored()
+    try:
+        replies = read_replies(args.replies)
+        check_stamp(replies, {**measure_benchmark.stamp("refine"), "truth": truth}, args.replies)
+    except RepliesError as exc:
+        raise RefusedError(str(exc)) from exc
+    if replies.cut:
+        print(f"1 cut line, of {replies.cut} bytes, at the end of the replies file is not read")
+    return replies, {"snapshot": _sha(args.snapshot), "replies": _sha(args.replies), "truth": truth}
+
+
+def _with_overrides(rows: List[SheetRow], path: Optional[Path]) -> None:
+    if path is not None:
+        take_overrides(rows, read_sheet(path)[1])
+
+
+def _sheet_command(args: argparse.Namespace) -> int:
+    """The ``sheet`` command. The scores and counts are printed before a refusal, which writes nothing."""
+    with lock(args.replies):
+        replies, made = _made_with(args, measure_benchmark.truth_hash(args.truth))
+        rows = load_rows(args.snapshot)
+    truth = json.loads(args.truth.read_text(encoding="utf-8"))
+    built = build_sheet(rows, replies.said, truth, first_images(map(read_record, args.written)))
+    _with_overrides(built.rows, args.overrides)
+    print(built.text())
+    check_scores(built.scores)
+    write_sheet(built.rows, made, args.out)
+    return 0
+
+
+def _planned_sheet(args: argparse.Namespace) -> Tuple[Mapping[str, Said], Sheet]:
+    """A full plan's replies and figures. The sheet must be of this snapshot, these replies and this truth file."""
+    with lock(args.replies):
+        replies, made = _made_with(args, measure_benchmark.truth_hash())
+    held, rows = read_sheet(args.sheet)
+    for name, value in made.items():
+        if held[name] != value:
+            raise RefusedError(f"{args.sheet} was built from another {name}")
+    _with_overrides(rows, args.overrides)
+    return replies.said, figures(rows)
+
+
+def _plan_command(args: argparse.Namespace) -> int:
+    replies, sheet = ({}, {}) if args.classes == (ALSO,) else _planned_sheet(args)
+    report = Report()
+    allowed = {"allow_unread": args.allow_unread or 0, "allow_queued": args.allow_queued or 0}
+    try:
+        changes = plan(load_rows(args.snapshot), replies, sheet, args.classes, report, **allowed)
+    except TooManyUnreadError as exc:
+        raise RefusedError(str(exc)) from exc
+    write_record(changes, args.record)  # before any SQL that could be run: it is the only way back
+    files: List[Tuple[str, str]] = []
+    for n, part in enumerate(chunks(changes), 1):
+        files += [(f"{n:03}.sql", render_sql(part, args.commit)), (f"guards-{n:03}.sql", guards_sql(part))]
+    _write_sql(files, args.sql)
+    print(report.text())
+    return 0
+
+
+def _why_not_planned(args: argparse.Namespace) -> Optional[str]:
+    """Why ``plan``'s options do not go together."""
+    if args.classes != (ALSO,):
+        wanted = args.replies is None or args.sheet is None
+        return "--classes 1,2,5,6 needs --replies and --sheet" if wanted else None
+    options = ("replies", "sheet", "overrides", "allow_unread", "allow_queued")
+    extra = ["--" + name.replace("_", "-") for name in options if getattr(args, name) is not None]
+    return f"--classes 1 reads no reply and no sheet: leave out {', '.join(extra)}" if extra else None
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(
         description="Cayenne's measure facts: the backfill's plan, SQL and undo.", allow_abbrev=False
@@ -1295,7 +2007,30 @@ def main(argv: Optional[List[str]] = None) -> int:
     read.add_argument("--env-file", type=Path, help="Read SUPABASE_URL and the service key from this file.")
     make = subs.add_parser("plan", help="Write the guarded SQL and its record.", allow_abbrev=False)
     make.add_argument("--snapshot", type=Path, required=True)
-    make.add_argument("--classes", type=_classes, required=True, help="1 or 1,2,5,6 (for now 1 alone).")
+    make.add_argument("--classes", type=_classes, required=True, help="1, or 1,2,5,6 with --replies and --sheet.")
+    make.add_argument("--replies", type=Path, help="The replies the sheet was built from.")
+    make.add_argument(
+        "--sheet", type=Path,
+        help="The sheet, built from this snapshot and these replies. Its owner_value wins over its figure; \"none\" "
+        "there gives the key no figure, and each of its lines keeps its own answer.",
+    )
+    make.add_argument("--allow-unread", type=_not_below_nothing, help="How many texts may be unread past 1%%.")
+    make.add_argument("--allow-queued", type=_not_below_nothing, help="How many recipes may be queued past 2%%.")
+    figure = subs.add_parser("sheet", help="One figure for each key, scored, for the hand check.", allow_abbrev=False)
+    figure.add_argument("--snapshot", type=Path, required=True)
+    figure.add_argument("--replies", type=Path, required=True, help="Of this model, prompt and truth file.")
+    figure.add_argument("--truth", type=Path, required=True, help="The benchmark's truth file.")
+    figure.add_argument("--out", type=Path, required=True, help="A new CSV, outside any repository.")
+    figure.add_argument(
+        "--written", type=Path, action="append", default=[],
+        help="The record of an earlier pass whose SQL was run; once for each, the oldest first. A line it wrote votes "
+        "as it was before.",
+    )
+    for sub in (make, figure):
+        sub.add_argument(
+            "--overrides", type=Path,
+            help="A sheet the owner has filled in: its owner_value of each key, a number or \"none\", is taken.",
+        )
     put = subs.add_parser("ask", help="Ask the texts with no reply yet (paid, only with --live).", allow_abbrev=False)
     put.add_argument("--snapshot", type=Path, required=True)
     put.add_argument("--replies", type=Path, required=True, help="Outside any repository; gone on with if it exists.")
@@ -1318,30 +2053,28 @@ def main(argv: Optional[List[str]] = None) -> int:
             return _ask(args)
         except RefusedError as exc:
             ap.error(str(exc))
-    outputs = {"snapshot": ["out"], "plan": ["sql", "record"], "undo": ["sql"]}[args.what]
+    outputs = {"snapshot": ["out"], "sheet": ["out"], "plan": ["sql", "record"], "undo": ["sql"]}[args.what]
     for why in filter(None, (_refused(getattr(args, name)) for name in outputs)):
         ap.error(why)
+    if args.what in ("sheet", "plan"):
+        why_not = _why_not_planned(args) if args.what == "plan" else None
+        if why_not is None and args.replies is not None:
+            why_not = _in_a_repository(args.replies)  # they are locked by a file beside them
+        if why_not is not None:
+            ap.error(why_not)
+        try:
+            return _sheet_command(args) if args.what == "sheet" else _plan_command(args)
+        except RefusedError as exc:
+            ap.error(str(exc))
     if args.what == "snapshot":
         records = snapshot(_client(args.env_file))
         write_lines(records, args.out)
         print(f"{len(records)} recipes read")
         return 0
-    if args.what == "undo":
-        record = read_record(args.record)
-        undos = [(f"{n:03}.sql", render_undo(part, args.commit)) for n, part in enumerate(chunks(record), 1)]
-        _write_sql(undos, args.sql)
-        print(f"{len(record)} recipes to undo")
-        return 0
-    if args.classes != (ALSO,):
-        ap.error("--classes: 1,2,5,6 cannot be planned until this command reads the replies and the sheet")
-    report = Report()
-    changes = plan(load_rows(args.snapshot), {}, {}, args.classes, report)
-    write_record(changes, args.record)  # before any SQL that could be run: it is the only way back
-    files: List[Tuple[str, str]] = []
-    for n, part in enumerate(chunks(changes), 1):
-        files += [(f"{n:03}.sql", render_sql(part, args.commit)), (f"guards-{n:03}.sql", guards_sql(part))]
-    _write_sql(files, args.sql)
-    print(report.text())
+    record = read_record(args.record)
+    undos = [(f"{n:03}.sql", render_undo(part, args.commit)) for n, part in enumerate(chunks(record), 1)]
+    _write_sql(undos, args.sql)
+    print(f"{len(record)} recipes to undo")
     return 0
 
 

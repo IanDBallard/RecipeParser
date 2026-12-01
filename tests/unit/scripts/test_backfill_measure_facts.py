@@ -655,10 +655,12 @@ def test_lines_of_one_text_are_one_reply() -> None:
     assert _one(_line("2  CUPS flour", 2, "cups"), REPLIES, SHEET)["g_per_ml"] == 0.53
 
 
-def test_a_key_the_owner_set_to_none_leaves_the_figure() -> None:
+def test_a_key_the_owner_set_to_none_leaves_each_line_its_own_answer() -> None:
     stored = _line("2 cups flour", 2, "cups", measure_food="flour", g_per_ml=0.6)
     assert _one(stored, {}, {FLOUR: None}) == {}
-    assert _one(_line("2 cups flour", 2, "cups"), REPLIES, {FLOUR: None}) == {"measure_food": "flour"}
+    assert _one(_line("2 cups flour", 2, "cups"), REPLIES, {FLOUR: None}) == {
+        "measure_food": "flour", "g_per_ml": 0.9
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -984,13 +986,12 @@ def test_no_file_is_written_over(tmp_path: Path) -> None:
     assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
 
 
-def test_the_command_makes_no_full_plan_yet(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    # Tasks 3 and 4 read the replies and the sheet.
+def test_the_command_makes_no_full_plan_of_nothing(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     argv = _argv(tmp_path)
     argv[argv.index("1")] = "1,2,5,6"
     with pytest.raises(SystemExit):
         mod.main(argv)
-    assert "replies and the sheet" in capsys.readouterr().err
+    assert "needs --replies and --sheet" in capsys.readouterr().err
     assert not (tmp_path / "r.jsonl").exists() and not (tmp_path / "sql").exists()
 
 

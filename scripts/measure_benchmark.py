@@ -168,8 +168,8 @@ def passes(
 # ---------------------------------------------------------------------------
 
 
-def truth_hash() -> str:
-    return hashlib.sha256(TRUTH.read_text(encoding="utf-8").encode("utf-8")).hexdigest()
+def truth_hash(path: Optional[Path] = None) -> str:
+    return hashlib.sha256((path or TRUTH).read_text(encoding="utf-8").encode("utf-8")).hexdigest()
 
 
 def stamp(kind: str, packing: str = PACKING) -> Dict[str, Any]:
