@@ -5,6 +5,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.53.2] — 2026-12-01
+
+### 🐛 Fixed
+- A line that opens with a long run of figures and fractions is read at once: the pattern that reads a line's leading amount could match such a run in many ways. What it matches has not changed.
+
 ## [9.53.1] — 2026-12-01
 
 ### 🐛 Fixed

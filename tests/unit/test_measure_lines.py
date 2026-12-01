@@ -21,6 +21,7 @@ from recipeparser.core.measure_facts import (
     facts_of,
     fill_dict,
     fill_dicts,
+    normalise_food,
     settle_measures,
 )
 from recipeparser.core.stages.refine import _normalise_headings, _sum_extra_amounts
@@ -309,6 +310,20 @@ def test_a_long_run_of_spaces_is_one_space(line: str, gap: str) -> None:
     found = also_measure(line.format(gap=gap), "can", 1, none)
     assert time.perf_counter() - start < 0.5
     assert found == ((400, "g", "each") if "400" in line else None)
+
+
+@pytest.mark.parametrize("times", [8, 300])
+@pytest.mark.parametrize("figures", ["1 ½ ", "1½ ", "1 ½  ", "1 1 ½ "])
+def test_a_long_run_of_figures_with_fractions_is_read_at_once(figures: str, times: int) -> None:
+    # A fraction after a space was read as part of the figure before it or as a figure, 2 ** n ways. The eight are
+    # few enough to have ended before; what they give has not moved.
+    line = figures * times
+    start = time.perf_counter()
+    assert also_measure(line, None, 1, none) is None
+    found = also_measure(line + "(400 g) tins", None, 1.5, none)
+    assert found is not None and found[:2] == (400, "g")
+    assert check_facts(line, None, 1, {"food": None}).food == normalise_food(line)
+    assert time.perf_counter() - start < 2
 
 
 OLD = json.loads((Path(__file__).resolve().parents[1] / "fixtures" / "old_pair_before.json").read_text("utf-8"))
