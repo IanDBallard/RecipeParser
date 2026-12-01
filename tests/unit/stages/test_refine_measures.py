@@ -220,6 +220,7 @@ def test_a_measure_lines_extra_amount_drops_its_second_measure() -> None:
         ("2 limes (60 ml) and 1 extra", 2, None, None, "kept"),
         ("2 limes (60 ml)", 2, None, None, "kept"),
         ("a lime (60 ml), plus 1 to serve", 1, None, None, "each"),
+        ("0 (60 ml) limes, plus 1 extra", 0, None, None, None),  # REFINE sums no amount of nothing
     ],
 )
 def test_the_backfills_second_measure_of_a_summed_line_is_refines(

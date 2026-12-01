@@ -547,7 +547,7 @@ def _summed_amount(line: StructuredIngredient) -> Optional[float]:
     line opens with, from before REFINE summed any, or that and what the line adds.
     """
     added = added_amount(line.fallback_string, line.unit)
-    if added is None or line.amount is None:
+    if added is None or line.amount is None or not line.amount > 0:
         return None
     try:
         lead, more = measure_value(added[0]), measure_value(added[1].group("num"))
