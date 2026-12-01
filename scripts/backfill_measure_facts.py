@@ -1,0 +1,553 @@
+"""
+One-off (Cayenne's measure facts, step 3): every stored ingredient line with an amount gets its measure facts.
+Design: Cayenne docs/superpowers/specs/2026-11-29-measure-facts-design.md, *The backfill*.
+
+Classes, planned together and reported apart:
+    1  the writer's second measure, from the line's own words and pair
+    2  the food and form a reply names, and each-or-total beside a stored second measure
+    5  the key's figure on a weight or volume line
+    6  the key's figure on a counted line
+
+This script only reads and plans. ``plan`` writes SQL files, each one transaction of at most 100 recipes: a guarded
+UPDATE per recipe, a verification SELECT, and ROLLBACK -- or COMMIT with --commit. The guard is the md5 of the array
+as the database writes it, body_rev, derived_rev and not facts_due, so an edit, a regeneration, a facts write or a
+queued recipe between the read and the write wins. Numbers the script does not change are written back as read.
+
+    # read; the files hold owner data: keep them out of every repository
+    python scripts/backfill_measure_facts.py snapshot --out <records>/snapshot.jsonl --env-file <file>
+    # plan; guards-NNN.sql counts, read-only, the rows NNN.sql would change
+    python scripts/backfill_measure_facts.py plan --snapshot <records>/snapshot.jsonl --classes 1 \
+        --sql <records>/sql --record <records>/record.jsonl
+    # undo, guarded by what was written
+    python scripts/backfill_measure_facts.py undo --record <records>/record.jsonl --sql <records>/undo
+
+The SQL is pure ASCII, so it survives any shell or code page. A verification shortfall is rows that moved since the
+snapshot: they were left alone. Nothing here prints or logs a line's words.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import sys
+import unicodedata
+import uuid
+from collections import Counter
+from dataclasses import asdict, dataclass, field
+from decimal import Decimal
+from pathlib import Path
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
+
+from pydantic import ValidationError
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from recipeparser.core.count_tokens import WORDS  # noqa: E402
+from recipeparser.core.measure_facts import (  # noqa: E402
+    FactKey,
+    apply_facts,
+    due_dicts,
+    fact_key,
+    line_kind,
+)
+from recipeparser.core.stored_facts import Reply, _normalised  # noqa: E402
+from recipeparser.core.unit_kinds import VOLUME_WORDS, WEIGHT_WORDS  # noqa: E402
+from recipeparser.models import MEASURE_FIELDS, StructuredIngredient  # noqa: E402
+
+PAGE = 500
+CHUNK = 100
+ALSO, FOOD, DENSITY, ITEM = 1, 2, 5, 6
+CLASSES = (ALSO, FOOD, DENSITY, ITEM)
+#: The fields each class writes; an each-or-total is class 1's on a second measure it adds, else class 2's.
+_SECOND = ("also_amount", "also_unit", "also_each")
+_FOOD_FIELDS = ("measure_food", "measure_form")
+COLUMNS = "id,text:structured_ingredients::text,body_rev,derived_rev,facts_due"
+
+#: A reply as the ask leaves it: the row's, or an empty one for a line given up. A text never read has none.
+Said = Union[Reply, Mapping[str, object]]
+Sheet = Mapping[FactKey, Union[float, Decimal, None]]
+
+
+# ── numbers as read ────────────────────────────────────────────────────────────
+
+def _no_constant(name: str) -> Any:
+    raise ValueError(f"{name} is no JSON number")
+
+
+def parse(text: str) -> Any:
+    """JSON with each number as read: an integer, or a ``Decimal`` of its own digits."""
+    return json.loads(text, parse_float=Decimal, parse_int=int, parse_constant=_no_constant)
+
+
+def dump(value: Any) -> str:
+    """
+    ``value`` as ASCII JSON, spaced as Postgres spaces jsonb. A ``Decimal`` is its own digits, with no exponent
+    where Postgres writes none, so an array ``parse`` read is the same array to the last digit.
+    """
+    if value is None or isinstance(value, (bool, str)):
+        return json.dumps(value)
+    if isinstance(value, int):
+        return int.__repr__(value)
+    if isinstance(value, Decimal):
+        exponent = value.as_tuple().exponent
+        if not isinstance(exponent, int):
+            raise ValueError("a number JSON cannot hold")
+        return format(value, "f") if exponent <= 0 else str(value)
+    if isinstance(value, float):
+        return json.dumps(value, allow_nan=False)
+    if isinstance(value, list):
+        return "[" + ", ".join(map(dump, value)) + "]"
+    if isinstance(value, dict):
+        if not all(isinstance(key, str) for key in value):
+            raise TypeError("a JSON object's keys are text")
+        return "{" + ", ".join(f"{json.dumps(key)}: {dump(held)}" for key, held in value.items()) + "}"
+    raise TypeError(f"{type(value).__name__} is not JSON")
+
+
+# ── rows ───────────────────────────────────────────────────────────────────────
+
+@dataclass(frozen=True)
+class Row:
+    """A recipe as read: ``text`` is its array as Postgres writes it, ``lines`` that parsed, numbers as read."""
+
+    id: str
+    text: Optional[str]
+    lines: Any
+    body_rev: int
+    derived_rev: int
+    facts_due: bool
+
+    @property
+    def md5(self) -> str:
+        """What Postgres gives for ``md5(structured_ingredients::text)``."""
+        return _md5(self.text or "")
+
+
+def _md5(text: str) -> str:
+    return hashlib.md5(text.encode("utf-8")).hexdigest()
+
+
+def _checked(record: Mapping[str, Any]) -> None:
+    """The values that go into SQL as they are, or decide whether a row is written, refused when of another type."""
+    uuid.UUID(record["id"])
+    for name in ("body_rev", "derived_rev"):
+        if type(record[name]) is not int:
+            raise TypeError(f"{name} must be an integer")
+
+
+def read_row(record: Mapping[str, Any]) -> Row:
+    """A row of the snapshot. One of the wrong types raises: every guard is made of these."""
+    text, due = record["text"], record["facts_due"]
+    _checked(record)
+    if type(due) is not bool or not (text is None or isinstance(text, str)):
+        raise TypeError("facts_due must be a boolean and text a string")
+    lines = None if text is None else parse(text)
+    return Row(record["id"], text, lines, record["body_rev"], record["derived_rev"], due)
+
+
+def snapshot(client: Any) -> List[Dict[str, Any]]:
+    """Every recipe's array as text, with what guards it, by id: a row deleted or added meanwhile moves no page."""
+    records: List[Dict[str, Any]] = []
+    while True:
+        query = client.table("recipes").select(COLUMNS).order("id").limit(PAGE)
+        page = (query.gt("id", records[-1]["id"]) if records else query).execute().data or []
+        if not page:
+            return records
+        records.extend(page)
+
+
+def write_lines(records: Sequence[Mapping[str, Any]], path: Path) -> None:
+    """One JSON object a line, in a new file: one that exists is never written over."""
+    with path.open("x", encoding="ascii", newline="\n") as out:
+        out.writelines(json.dumps(record) + "\n" for record in records)
+
+
+def _read_lines(path: Path) -> List[Dict[str, Any]]:
+    return [json.loads(line) for line in path.read_text(encoding="ascii").split("\n") if line]
+
+
+def load_rows(path: Path) -> List[Row]:
+    return [read_row(record) for record in _read_lines(path)]
+
+
+# ── the plan ───────────────────────────────────────────────────────────────────
+
+@dataclass(frozen=True)
+class Change:
+    """One recipe's planned write. ``facts_due`` is None where the plan does not write the flag."""
+
+    id: str
+    before: str
+    md5: str
+    written: str
+    body_rev: int
+    derived_rev: int
+    facts_due: Optional[bool]
+
+
+@dataclass
+class Report:
+    """A plan in counts: never a line's words."""
+
+    planned: int = 0
+    still_due: int = 0
+    lines: "Counter[int]" = field(default_factory=Counter)
+    skipped: "Counter[str]" = field(default_factory=Counter)
+    figures: "Counter[str]" = field(default_factory=Counter)
+
+    def text(self) -> str:
+        rows = [f"recipes planned: {self.planned}", f"  of them still due after it: {self.still_due}"]
+        rows += [f"  lines of class {cls}: {self.lines[cls]}" for cls in CLASSES]
+        rows += [f"  a line's figure: {why}: {n}" for why, n in sorted(self.figures.items())]
+        rows += [f"recipes skipped, {why}: {n}" for why, n in sorted(self.skipped.items())]
+        return "\n".join(rows)
+
+
+def text_key(text: str) -> str:
+    """What a line's text is held by: a hash of it as rows are matched (NFKC, single spaces, case folded)."""
+    return hashlib.sha256(_normalised(text).encode("utf-8")).hexdigest()
+
+
+_MEASURE_WORDS = "|".join(re.escape(w) for w in sorted(VOLUME_WORDS | WEIGHT_WORDS, key=len, reverse=True))
+_FIGURE_WORDS = "|".join(sorted({*WORDS, "half", "quarter"}, key=len, reverse=True))
+#: The end of a figure, in digits or words, and a weight's or a volume's unit straight after it.
+_MEASURE_FIGURE = re.compile(
+    rf"(?:\d|\b(?:an?|{_FIGURE_WORDS})(?=[\s\-‐‑–—]))[\s\-‐‑–—]*(?:{_MEASURE_WORDS})(?![^\W\d_])"
+)
+
+
+def writes_size(line: Mapping[str, object], read: StructuredIngredient) -> bool:
+    """
+    Whether a counted line's own words write a size, so that its figure is its own and no key's: it holds a second
+    measure, or its text writes a figure with a weight's or a volume's unit after it. A count's amount and unit are
+    neither of those, so a figure that is one is not the line's amount, wherever it stands ("1 pound can beans").
+    A length is no measure: most are how the food is cut ("in 1-inch pieces").
+    """
+    if line_kind(read.unit) is not None:
+        return False
+    text = unicodedata.normalize("NFKC", read.fallback_string).lower()
+    # As stored, not as ``read`` has it: the model reads a Decimal there as null.
+    return line.get("also_amount") is not None or _MEASURE_FIGURE.search(text) is not None
+
+
+def line_key(line: Mapping[str, object], read: StructuredIngredient, reply: Optional[Said]) -> Optional[FactKey]:
+    """
+    The key of a stored line's figure, as the food and form ``line`` holds once its answer is in it. Its text's reply
+    is read for the unit and amount even where the line already holds a food, so the key of a line this plan fills
+    is its key on the next plan too.
+    """
+    food, form = line.get("measure_food"), line.get("measure_form")
+    if not isinstance(food, str):
+        return None
+    unit, amount = (reply.unit, reply.amount) if isinstance(reply, Reply) else (None, None)
+    return fact_key(read, food, form if isinstance(form, str) else None, unit, amount)
+
+
+def _planned_line(
+    line: Mapping[str, Any], replies: Mapping[str, Said], sheet: Sheet, classes: Sequence[int], report: Report
+) -> Dict[str, Any]:
+    """A stored line as the plan writes it, its classes aside from ``classes`` left as read."""
+    read = StructuredIngredient.model_validate(line)
+    asked = read.kind == "ingredient" and read.amount is not None
+    reply = replies.get(text_key(read.fallback_string))
+    waiting = line.get("measure_food") in (None, "")
+    # A line that has its food keeps it, so it takes nothing of a reply: an empty answer, and its key's figure.
+    answer = (reply.answer if isinstance(reply, Reply) else reply) if waiting else {}
+    if waiting and FOOD not in classes:
+        answer = None  # its figure would be of a food the plan does not write
+    named = apply_facts(line, answer, figure=None, keep_own=False)
+    out = named
+    if answer is None:
+        if asked and waiting and FOOD in classes:
+            report.figures["not answered"] += 1
+    elif (DENSITY if line_kind(read.unit) is not None else ITEM) in classes and asked:
+        key = line_key(named, read, reply)
+        sized = writes_size(named, read)
+        figure = sheet.get(key) if key is not None and not sized else None
+        out = apply_facts(line, answer, figure=figure, keep_own=key is None or sized)
+        report.figures[
+            "its own, its words write a size" if sized
+            else "its own, it has no key" if key is None
+            else "its key has none" if figure is None
+            else "its key's"
+        ] += 1
+    if ALSO not in classes and all(line.get(name) is None for name in _SECOND):
+        for name in _SECOND:
+            if name in line:
+                out[name] = line[name]
+            else:
+                out.pop(name, None)
+    return out
+
+
+def _planned_lines(
+    lines: Sequence[Mapping[str, Any]], replies: Mapping[str, Said], sheet: Sheet, classes: Sequence[int],
+    report: Report,
+) -> List[Dict[str, Any]]:
+    return [_planned_line(line, replies, sheet, classes, report) for line in lines]
+
+
+def _classes_moved(line: Mapping[str, Any], planned: Mapping[str, Any]) -> List[int]:
+    moved = {name for name in MEASURE_FIELDS if line.get(name) is not planned.get(name)}
+    added = moved & {"also_amount", "also_unit"}
+    found = {ALSO} if added else set()
+    if moved & set(_FOOD_FIELDS) or ("also_each" in moved and not added):
+        found.add(FOOD)
+    found |= {cls for cls, name in ((DENSITY, "g_per_ml"), (ITEM, "g_each")) if name in moved}
+    return sorted(found)
+
+
+def _only_facts_move(row: Row, written: str) -> None:
+    """The array about to be written, read back, is the one read in every key but the facts', to the digit."""
+
+    def rest(lines: Sequence[Mapping[str, Any]]) -> List[str]:
+        return [dump({k: v for k, v in line.items() if k not in MEASURE_FIELDS}) for line in lines]
+
+    if rest(parse(written)) != rest(row.lines):
+        raise RuntimeError(f"recipe {row.id}: the plan moves more than a line's facts")
+
+
+def _why_skipped(row: Row) -> Optional[str]:
+    if row.facts_due:
+        return "queued"
+    if row.derived_rev != row.body_rev:
+        return "stale"
+    if row.text is None:
+        return "no lines"
+    if not isinstance(row.lines, list):
+        return "not an array"
+    try:
+        due_dicts(row.lines)
+    except ValidationError:
+        return "a line the model refuses"
+    return None
+
+
+def plan(
+    rows: Sequence[Row], replies: Mapping[str, Said], sheet: Sheet, classes: Sequence[int],
+    report: Optional[Report] = None,
+) -> List[Change]:
+    """
+    Each recipe's write, as ``classes`` limit it. ``replies`` are by ``text_key``, ``sheet`` by key. ``report`` is
+    filled in. Only a plan with class 2 writes ``facts_due``: without it a line with no food was not looked at, and
+    the flag would queue every recipe that has one.
+    """
+    if not classes or any(cls not in CLASSES for cls in classes):
+        raise ValueError(f"each class is one of {CLASSES}")
+    if len({row.id for row in rows}) < len(rows):
+        raise ValueError("a recipe was read twice")
+    report = Report() if report is None else report
+    changes: List[Change] = []
+    for row in rows:
+        why = _why_skipped(row)
+        if why is not None:
+            report.skipped[why] += 1
+            continue
+        planned = _planned_lines(row.lines, replies, sheet, classes, report)
+        written = dump(planned)
+        due = bool(due_dicts(planned)) if FOOD in classes else None
+        if written == dump(row.lines):
+            report.skipped["unchanged, a line still due" if due else "unchanged"] += 1
+            continue
+        _only_facts_move(row, written)
+        changes.append(Change(row.id, row.text or "", row.md5, written, row.body_rev, row.derived_rev, due))
+        report.planned += 1
+        report.still_due += bool(due)
+        for line, new in zip(row.lines, planned, strict=True):
+            report.lines.update(_classes_moved(line, new))
+    return changes
+
+
+# ── SQL ────────────────────────────────────────────────────────────────────────
+
+def _quote(text: str) -> str:
+    """A string literal in pure ASCII, so the file survives any shell or code page on its way to psql.
+
+    Non-ASCII text becomes a Unicode escape literal (U&'...', with standard_conforming_strings on).
+    """
+    if text.isascii():
+        return "'" + text.replace("'", "''") + "'"
+    out = []
+    for ch in text:
+        if ch == "'":
+            out.append("''")
+        elif ch == "\\":
+            out.append("\\\\")
+        elif ch.isascii():
+            out.append(ch)
+        elif ord(ch) <= 0xFFFF:
+            out.append(f"\\{ord(ch):04x}")
+        else:
+            out.append(f"\\+{ord(ch):06X}")
+    return "U&'" + "".join(out) + "'"
+
+
+def _jsonb(text: str) -> str:
+    return f"{_quote(text)}::jsonb"
+
+
+def _flag(value: bool) -> str:
+    return "true" if value else "false"
+
+
+def _id(change: Change, of: str = "") -> str:
+    return f"{of}id = {_quote(change.id)}::uuid"
+
+
+def _hash_is(value: str, of: str = "") -> str:
+    return f"md5({of}structured_ingredients::text) = {value}"
+
+
+def _guard(c: Change, of: str = "") -> str:
+    """The row as it was read: its array, its revisions, and not queued."""
+    return (
+        f"{_id(c, of)} and {_hash_is(_quote(c.md5), of)} and {of}body_rev = {c.body_rev} "
+        f"and {of}derived_rev = {c.derived_rev} and not {of}facts_due"
+    )
+
+
+def _count(matches: Sequence[str], name: str) -> str:
+    """How many rows match any of ``matches``, beside how many were planned."""
+    any_of = "\n    or ".join(f"({match})" for match in matches) or "false"
+    return (
+        f"select (select count(*) from public.recipes r\n  where {any_of}) as {name},\n  {len(matches)} as planned;\n"
+    )
+
+
+def chunks(changes: Sequence[Change]) -> List[Sequence[Change]]:
+    return [changes[n : n + CHUNK] for n in range(0, len(changes), CHUNK)]
+
+
+def _transaction(statements: Sequence[str], matches: Sequence[str], commit: bool) -> str:
+    return (
+        "begin;\n\n" + "\n".join(statements) + "\n\n-- changed should equal planned; a shortfall is rows that moved.\n"
+        + _count(matches, "changed") + f"\n{'commit' if commit else 'rollback'};\n"
+    )
+
+
+def _write(c: Change) -> str:
+    flag = "" if c.facts_due is None else f", facts_due = {_flag(c.facts_due)}"
+    return f"update public.recipes set structured_ingredients = {_jsonb(c.written)}{flag}\n where {_guard(c)};"
+
+
+def _written(c: Change, of: str = "") -> str:
+    """The row holds what was written, by the database's own text of it."""
+    return f"{_id(c, of)} and {_hash_is(f'md5({_jsonb(c.written)}::text)', of)}"
+
+
+def render_sql(changes: Sequence[Change], commit: bool) -> str:
+    """The writes: each hundred a transaction of its own, ending in ROLLBACK unless ``commit``."""
+    return "\n".join(
+        _transaction([_write(c) for c in part], [_written(c, "r.") for c in part], commit) for part in chunks(changes)
+    )
+
+
+def guards_sql(changes: Sequence[Change]) -> str:
+    """Read-only: how many of the planned rows would pass their guard now."""
+    return _count([_guard(c, "r.") for c in changes], "pass")
+
+
+def render_undo(record: Sequence[Change], commit: bool = False) -> str:
+    """The way back: each row that still holds what was written gets its first text, and is not queued."""
+    return "\n".join(
+        _transaction(
+            [f"update public.recipes set structured_ingredients = {_jsonb(c.before)}, facts_due = false\n"
+             f" where {_written(c)};" for c in part],
+            [f"{_id(c, 'r.')} and {_hash_is(_quote(c.md5), 'r.')}" for c in part],
+            commit,
+        )
+        for part in chunks(record)
+    )
+
+
+# ── the record ─────────────────────────────────────────────────────────────────
+
+def write_record(changes: Sequence[Change], path: Path) -> None:
+    """The before-image, its hash and what is written, one recipe a line, in the plan's order."""
+    write_lines([asdict(c) for c in changes], path)
+
+
+def read_record(path: Path) -> List[Change]:
+    record = [Change(**held) for held in _read_lines(path)]
+    for c in record:
+        _checked(asdict(c))
+        if _md5(c.before) != c.md5:
+            raise ValueError(f"recipe {c.id}: the record's text is not its hash's")
+    return record
+
+
+# ── the command ────────────────────────────────────────────────────────────────
+
+def _client(env_file: Optional[Path]) -> Any:
+    from supabase import create_client  # noqa: PLC0415
+
+    env: Dict[str, str] = dict(os.environ)
+    if env_file is not None:
+        from dotenv import dotenv_values  # noqa: PLC0415
+
+        env.update({k: v for k, v in dotenv_values(env_file).items() if v is not None})
+    return create_client(env["SUPABASE_URL"], env["SUPABASE_SERVICE_ROLE_KEY"])
+
+
+def _refused(path: Path) -> Optional[str]:
+    """Why a file of owner data may not go there."""
+    if any((parent / ".git").exists() for parent in path.resolve().parents):
+        return f"{path} is inside a repository"
+    return f"{path} exists, and is never written over" if path.exists() else None
+
+
+def _write_sql(files: Sequence[Tuple[str, str]], folder: Path) -> None:
+    folder.mkdir(parents=True)
+    for name, sql in files:
+        with (folder / name).open("x", encoding="ascii", newline="\n") as out:
+            out.write(sql)
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    ap = argparse.ArgumentParser(description="Cayenne's measure facts: the backfill's plan, SQL and undo.")
+    subs = ap.add_subparsers(dest="what", required=True)
+    read = subs.add_parser("snapshot", help="Read every recipe's array, as text, into a new file.")
+    read.add_argument("--out", type=Path, required=True)
+    read.add_argument("--env-file", type=Path, help="Read SUPABASE_URL and the service key from this file.")
+    make = subs.add_parser("plan", help="Write the guarded SQL and its record.")
+    make.add_argument("--snapshot", type=Path, required=True)
+    make.add_argument("--classes", required=True, help="Which classes: 1, for now.")
+    back = subs.add_parser("undo", help="Write the SQL that takes a record's writes back.")
+    for sub in (make, back):
+        sub.add_argument("--sql", type=Path, required=True, help="A new folder, outside any repository.")
+        sub.add_argument("--record", type=Path, required=True)
+        sub.add_argument("--commit", action="store_true", help="End each transaction in COMMIT, not ROLLBACK.")
+    args = ap.parse_args(argv)
+    outputs = {"snapshot": ["out"], "plan": ["sql", "record"], "undo": ["sql"]}[args.what]
+    for why in filter(None, (_refused(getattr(args, name)) for name in outputs)):
+        ap.error(why)
+    if args.what == "snapshot":
+        records = snapshot(_client(args.env_file))
+        write_lines(records, args.out)
+        print(f"{len(records)} recipes read")
+        return 0
+    if args.what == "undo":
+        record = read_record(args.record)
+        undos = [(f"{n:03}.sql", render_undo(part, args.commit)) for n, part in enumerate(chunks(record), 1)]
+        _write_sql(undos, args.sql)
+        print(f"{len(record)} recipes to undo")
+        return 0
+    if args.classes != str(ALSO):
+        # With neither, every line is unanswered, and class 2's flag would queue the whole library.
+        ap.error("--classes: only 1 can be planned until this command reads the replies and the sheet")
+    report = Report()
+    changes = plan(load_rows(args.snapshot), {}, {}, [ALSO], report)
+    write_record(changes, args.record)  # before any SQL that could be run: it is the only way back
+    files: List[Tuple[str, str]] = []
+    for n, part in enumerate(chunks(changes), 1):
+        files += [(f"{n:03}.sql", render_sql(part, args.commit)), (f"guards-{n:03}.sql", guards_sql(part))]
+    _write_sql(files, args.sql)
+    print(report.text())
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

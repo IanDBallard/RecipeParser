@@ -1,0 +1,963 @@
+"""scripts/backfill_measure_facts.py — the plan, the guarded SQL and the undo of the measure-facts backfill.
+
+Every recipe here is invented. Nothing here connects to anything, the last test aside, which runs only against
+the local throwaway database ``MEASURE_BACKFILL_TEST_DSN`` names.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+from collections import Counter
+from decimal import Decimal
+from pathlib import Path
+from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence
+
+import pytest
+
+from recipeparser.core import measure_facts
+from recipeparser.core.measure_facts import FactKey
+from recipeparser.core.stored_facts import Reply
+from recipeparser.models import MEASURE_FIELDS, StructuredIngredient
+from scripts import backfill_measure_facts as mod
+from scripts.backfill_measure_facts import ALSO, CLASSES, DENSITY, FOOD, ITEM, Change, Report, Row
+
+ID = "00000000-0000-4000-8000-0000000000%02d"
+
+
+def _line(line: str, amount: Any, unit: Optional[str], **over: Any) -> Dict[str, Any]:
+    built = StructuredIngredient(id="ing_01", kind="ingredient", amount=1, unit=unit, name="x", fallback_string=line)
+    return {**built.model_dump(), "amount": amount, **over}
+
+
+def _row(*lines: Any, n: int = 1, text: Optional[str] = None, **over: Any) -> Row:
+    record = {
+        "id": ID % n, "text": json.dumps(list(lines)) if text is None else text,
+        "body_rev": 3, "derived_rev": 3, "facts_due": False, **over,
+    }
+    return mod.read_row(record)
+
+
+def _answer(food: Optional[str] = None, **over: Any) -> Dict[str, object]:
+    raw: Dict[str, object] = {"form": None, "also_each": None, "g_per_ml": None, "g_each": None, **over}
+    return raw if food is None else {"food": food, **raw}
+
+
+def _by_text(said: Mapping[str, Any]) -> Dict[str, Any]:
+    return {mod.text_key(text): reply for text, reply in said.items()}
+
+
+FLOUR = FactKey("density", "flour", None, "")
+EGG = FactKey("item", "egg", None, "")
+
+ROW = (
+    _line("2 cups flour", 2.0, "cups"),
+    _line("3 eggs", 3, None),
+    _line("1 cup (240 ml) milk", 1, "cup"),
+    _line("2 (5-pound) chickens", 2, None),
+    {**_line("For the top", None, None), "kind": "heading"},
+)
+REPLIES = _by_text(
+    {
+        "2 cups flour": Reply(_answer("flour", g_per_ml=0.9), "cups", 2),
+        "3 eggs": Reply(_answer("eggs", g_each=70.0), None, 3),
+        "1 cup (240 ml) milk": Reply(_answer("milk", g_per_ml=1.0), "cup", 1),
+        "2 (5-pound) chickens": Reply(_answer("chickens", g_each=2270.0), None, 2),
+    }
+)
+SHEET = {FLOUR: 0.53, EGG: Decimal("50.0"), FactKey("item", "chicken", None, ""): 1500.0}
+
+
+def _plan(
+    rows: Sequence[Row], replies: Mapping[str, Any] = REPLIES, sheet: Mapping[FactKey, Any] = SHEET,
+    classes: Sequence[int] = CLASSES, report: Optional[Report] = None,
+) -> List[Change]:
+    return mod.plan(rows, replies, sheet, classes, report)
+
+
+def _lines(change: Change) -> List[Dict[str, Any]]:
+    return json.loads(change.written)
+
+
+def _moved(before: Mapping[str, Any], after: Mapping[str, Any]) -> Dict[str, Any]:
+    return {k: v for k, v in after.items() if k not in before or before[k] != v}
+
+
+def _one(line: Dict[str, Any], replies: Mapping[str, Any], sheet: Mapping[FactKey, Any] = {},
+         classes: Sequence[int] = CLASSES) -> Dict[str, Any]:
+    """What a plan moves of one line; the plan over its own result is empty."""
+    changes = _plan([_row(line)], replies, sheet, classes)
+    if not changes:
+        return {}
+    again = _row(text=changes[0].written)
+    assert _plan([again], replies, sheet, classes) == []
+    return _moved(line, _lines(changes[0])[0])
+
+
+# ---------------------------------------------------------------------------
+# Numbers as read
+# ---------------------------------------------------------------------------
+
+# As Postgres writes a jsonb array as text: ", " and ": ", no exponent, a scale kept.
+NUMBERS = (
+    "[1.0, 0.1, 0.0000001, 0.12345678901234567, 123456789012345678901234567890, 1, 0, -2, 0.00, 2.50, "
+    '123456789012345678.90, {"a": {"b": [3.0, null, true, false, "x \\" \\\\ \\n"]}}, []]'
+)
+
+
+def test_an_array_is_dumped_as_postgres_wrote_it() -> None:
+    assert mod.dump(mod.parse(NUMBERS)) == NUMBERS
+
+
+@pytest.mark.parametrize("number", ["1e-7", "1E5", "-0.0", "1.50e+3", "1e-30", "12345678901234567e3", "1e400"])
+def test_a_number_with_an_exponent_or_a_sign_is_the_same_number(number: str) -> None:
+    dumped = mod.dump(mod.parse(f"[{number}]"))[1:-1]
+    assert Decimal(dumped).as_tuple() == Decimal(number).as_tuple()
+    assert json.loads(dumped) == json.loads(number) or number == "1e400"
+
+
+def test_numbers_are_parsed_as_decimals_and_integers() -> None:
+    [a, b] = mod.parse("[1.0, 1]")
+    assert (type(a), type(b)) == (Decimal, int)
+
+
+def test_a_dump_is_ascii_and_reads_back() -> None:
+    value = ["cr\u00e8me \U0001f95a", "it's", {"k\u00e9y": "\u2028\\u00e9"}, 0.53, 1000.0, 1e-05, True, None]
+    dumped = mod.dump(value)
+    assert dumped.isascii() and json.loads(dumped) == value
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), Decimal("NaN"), Decimal("-Infinity")])
+def test_a_number_json_cannot_hold_is_refused(bad: Any) -> None:
+    with pytest.raises(ValueError):
+        mod.dump([bad])
+
+
+@pytest.mark.parametrize("bad", [(1,), b"x", {1: 2}, object()])
+def test_a_value_that_is_not_json_is_refused(bad: Any) -> None:
+    with pytest.raises(TypeError):
+        mod.dump(bad)
+
+
+@pytest.mark.parametrize("text", ["[NaN]", "[Infinity]", "[-Infinity]", "[1", ""])
+def test_a_text_that_is_not_json_is_refused(text: str) -> None:
+    with pytest.raises(ValueError):
+        mod.parse(text)
+
+
+def test_what_is_not_moved_is_written_back_to_the_digit() -> None:
+    line = mod.dump(_line("2 cups flour", Decimal("2.0"), "cups"))
+    odd = '"x": {"deep": [0.12345678901234567, 1.0, 12345678901234567890]}, "line_index": 4, "converted_amount": 240.10'
+    bare = line[:-1].replace('"line_index": null, ', "").replace('"converted_amount": null, ', "")
+    text = f"[{bare}, {odd}" + "}]"
+    [change] = _plan([_row(text=text)])
+    assert odd in change.written
+    assert '"amount": 2.0,' in change.written
+    assert _moved(mod.parse(text)[0], mod.parse(change.written)[0]) == {
+        "measure_food": "flour", "g_per_ml": Decimal("0.53")
+    }
+
+
+def test_a_stored_figure_equal_to_its_keys_is_left_as_read() -> None:
+    line = mod.dump(_line("2 cups flour", 2, "cups", measure_food="flour", g_per_ml=Decimal("0.5300")))
+    report = Report()
+    assert _plan([_row(text=f"[{line}]")], report=report) == []
+    assert report.skipped == Counter({"unchanged": 1})
+
+
+def test_a_key_outside_the_facts_that_moves_stops_the_plan(monkeypatch: pytest.MonkeyPatch) -> None:
+    real = measure_facts.apply_facts
+
+    def bad(line: Mapping[str, object], *args: Any, **kwargs: Any) -> Dict[str, object]:
+        return {**real(line, *args, **kwargs), "state": "liquid"}
+
+    monkeypatch.setattr(mod, "apply_facts", bad)
+    with pytest.raises(RuntimeError, match=ID % 1):
+        _plan([_row(*ROW)])
+
+
+def test_a_line_lost_stops_the_plan(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(mod, "_planned_lines", lambda *a: [])
+    with pytest.raises(RuntimeError):
+        _plan([_row(*ROW)])
+
+
+# ---------------------------------------------------------------------------
+# A row, and the reading of rows
+# ---------------------------------------------------------------------------
+
+
+def test_a_rows_hash_is_of_its_text_as_read() -> None:
+    text = '[{"a": "cr\u00e8me"}]'
+    row = _row(text=text)
+    assert row.text == text and row.md5 == hashlib.md5(text.encode("utf-8")).hexdigest()
+    assert row.lines == [{"a": "cr\u00e8me"}]
+
+
+@pytest.mark.parametrize(
+    "over",
+    [{"id": "x'; drop"}, {"id": None}, {"body_rev": "3"}, {"body_rev": True}, {"derived_rev": None}, 
+     {"facts_due": None}, {"facts_due": 0}, {"text": 5}, {"text": [1]}, {"text": b"[]"}],
+)
+def test_a_row_of_the_wrong_types_is_refused(over: Dict[str, Any]) -> None:
+    record = {"id": ID % 1, "text": "[]", "body_rev": 3, "derived_rev": 3, "facts_due": False, **over}
+    with pytest.raises((TypeError, ValueError)):
+        mod.read_row(record)
+
+
+class _Query:
+    """PostgREST as the reader uses it: a select, a keyset and a limit, whatever the caller asks for capped."""
+
+    def __init__(self, client: "_Client") -> None:
+        self._client, self._after, self._limit = client, "", 0
+
+    def select(self, columns: str) -> "_Query":
+        self._client.selected.append(columns)
+        return self
+
+    def order(self, column: str) -> "_Query":
+        assert column == "id"
+        return self
+
+    def gt(self, column: str, value: str) -> "_Query":
+        assert column == "id"
+        self._after = value
+        return self
+
+    def limit(self, n: int) -> "_Query":
+        assert n == mod.PAGE
+        self._limit = n
+        return self
+
+    def execute(self) -> Any:
+        found = [r for r in sorted(self._client.rows, key=lambda r: r["id"]) if r["id"] > self._after]
+        page = found[: min(self._limit, self._client.cap)]
+        for step in self._client.between:
+            step()
+        self._client.between.clear()
+        return type("Result", (), {"data": page})()
+
+
+class _Client:
+    """Only reads: it has no update, insert or rpc, so a reader that wrote would raise."""
+
+    def __init__(self, rows: List[Dict[str, Any]], cap: int = 10**6) -> None:
+        self.rows, self.cap, self.selected, self.between = rows, cap, [], []
+
+    def table(self, name: str) -> _Query:
+        assert name == "recipes"
+        return _Query(self)
+
+
+def _records(count: int) -> List[Dict[str, Any]]:
+    ids = range(1, count + 1)
+    return [{"id": ID % n, "text": "[]", "body_rev": n, "derived_rev": n, "facts_due": False} for n in ids]
+
+
+def test_the_snapshot_reads_the_array_as_the_database_writes_it() -> None:
+    client = _Client(_records(1))
+    assert mod.snapshot(client) == _records(1)
+    assert client.selected[0] == "id,text:structured_ingredients::text,body_rev,derived_rev,facts_due"
+
+
+@pytest.mark.parametrize("cap", [1, 2, 10])
+def test_the_snapshot_reads_every_page(cap: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(mod, "PAGE", 3)
+    assert mod.snapshot(_Client(_records(7), cap)) == _records(7)
+
+
+def test_a_recipe_deleted_between_pages_hides_no_other(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(mod, "PAGE", 3)
+    client = _Client(_records(7))
+    client.between.append(lambda: client.rows.pop(0))
+    assert mod.snapshot(client) == _records(7)
+
+
+def test_a_snapshot_is_written_once_and_read_back(tmp_path: Path) -> None:
+    path = tmp_path / "s.jsonl"
+    records = _records(2)
+    records[0]["text"] = '[{"a": "cr\u00e8me \u2028 1"}]'
+    mod.write_lines(records, path)
+    assert mod.load_rows(path) == [mod.read_row(r) for r in records]
+    with pytest.raises(FileExistsError):
+        mod.write_lines(records, path)
+
+
+def test_a_row_read_twice_is_refused() -> None:
+    with pytest.raises(ValueError, match="twice"):
+        _plan([_row(*ROW), _row(*ROW)])
+
+
+# ---------------------------------------------------------------------------
+# What is planned
+# ---------------------------------------------------------------------------
+
+
+def test_a_row_is_planned_whole() -> None:
+    [change] = _plan([_row(*ROW)])
+    row = _row(*ROW)
+    assert (change.id, change.before, change.md5) == (row.id, row.text, row.md5)
+    assert (change.body_rev, change.derived_rev, change.facts_due) == (3, 3, False)
+    moved = [_moved(a, b) for a, b in zip(ROW, _lines(change), strict=True)]
+    assert moved == [
+        {"measure_food": "flour", "g_per_ml": 0.53},  # its key's, not its own 0.9
+        {"measure_food": "eggs", "g_each": 50.0},
+        {"measure_food": "milk", "also_amount": 240.0, "also_unit": "ml"},  # no figure for its key: none is written
+        {"measure_food": "chickens", "also_amount": 5.0, "also_unit": "pound", "also_each": "each", "g_each": 2270.0},
+        {},
+    ]
+
+
+def test_a_second_plan_over_the_result_is_empty() -> None:
+    [change] = _plan([_row(*ROW)])
+    report = Report()
+    assert _plan([_row(text=change.written)], report=report) == []
+    assert report.skipped == Counter({"unchanged": 1})
+
+
+def test_each_class_and_each_reason_is_counted_and_no_word_is_kept() -> None:
+    report = Report()
+    _plan([_row(*ROW)], report=report)
+    assert report.lines == Counter({ALSO: 2, FOOD: 4, DENSITY: 1, ITEM: 2})
+    assert report.figures == Counter(
+        {"its key's": 2, "its key has none": 1, "its own, its words write a size": 1}
+    )
+    assert report.planned == 1 and report.still_due == 0 and report.skipped == Counter()
+    assert not re.search("flour|egg|milk|chicken|pound|top", report.text())
+    assert "class 2: 4" in report.text()
+
+
+@pytest.mark.parametrize(
+    ("over", "reason"),
+    [
+        ({"facts_due": True}, "queued"),
+        ({"derived_rev": 2}, "stale"),
+        ({"derived_rev": 4}, "stale"),
+        ({"text": None}, "no lines"),
+        ({"text": "[]"}, "unchanged"),
+        ({"text": '{"a": 1}'}, "not an array"),
+        ({"text": "null"}, "not an array"),
+        ({"text": "[5]"}, "a line the model refuses"),
+        ({"text": '[{"id": "a"}]'}, "a line the model refuses"),
+    ],
+)
+def test_a_row_that_is_skipped_is_counted(over: Dict[str, Any], reason: str) -> None:
+    record = {"id": ID % 1, "text": json.dumps(ROW), "body_rev": 3, "derived_rev": 3, "facts_due": False, **over}
+    report = Report()
+    assert _plan([mod.read_row(record), _row(*ROW, n=2)], report=report)[0].id == ID % 2
+    assert report.skipped == Counter({reason: 1}) and report.planned == 1
+
+
+def test_a_row_with_one_line_the_model_refuses_is_left_whole() -> None:
+    report = Report()
+    assert _plan([_row(*ROW, {**_line("1 egg", 1, None), "amount": "some"})], report=report) == []
+    assert report.skipped == Counter({"a line the model refuses": 1})
+
+
+def test_a_line_nobody_answered_gains_its_second_measure_and_keeps_its_row_due() -> None:
+    rows = [_row(_line("1 cup (240 ml) milk", 1, "cup"), _line("2 cups flour", 2, "cups"))]
+    report = Report()
+    [change] = _plan(rows, _by_text({"2 cups flour": REPLIES[mod.text_key("2 cups flour")]}), report=report)
+    assert _moved(_line("1 cup (240 ml) milk", 1, "cup"), _lines(change)[0]) == {
+        "also_amount": 240.0, "also_unit": "ml"
+    }
+    assert change.facts_due is True and report.still_due == 1
+    assert report.figures["not answered"] == 1
+
+
+def test_a_row_where_nothing_moves_but_a_line_is_due_is_skipped_and_counted_apart() -> None:
+    report = Report()
+    assert _plan([_row(_line("2 cups flour", 2, "cups"))], {}, report=report) == []
+    assert report.skipped == Counter({"unchanged, a line still due": 1})
+    assert report.figures == Counter({"not answered": 1})  # a line of a row that is skipped is counted too
+
+
+def test_a_line_given_up_is_settled_with_no_food() -> None:
+    assert _one(_line("2 cups flour", 2, "cups"), _by_text({"2 cups flour": {}}), SHEET) == {"measure_food": ""}
+
+
+def test_an_empty_food_is_filled_and_one_with_no_reply_is_left() -> None:
+    stored = _line("2 cups flour", 2, "cups", measure_food="")
+    assert _one(stored, REPLIES, SHEET) == {"measure_food": "flour", "g_per_ml": 0.53}
+    assert _one(stored, {}, SHEET) == {}
+
+
+def test_a_line_the_worker_answered_keeps_its_food_and_takes_its_keys_figure() -> None:
+    stored = _line("2 cups plain flour", 2, "cups", measure_food="plain flour", g_per_ml=0.6)
+    replies = _by_text({"2 cups plain flour": Reply(_answer("flour", form="plain", g_per_ml=0.9), "cups", 2)})
+    sheet = {FLOUR: 0.1, FactKey("density", "plain flour", None, ""): 0.5}
+    assert _one(stored, replies, sheet) == {"g_per_ml": 0.5}
+    assert _one(stored, {}, sheet) == {"g_per_ml": 0.5}
+
+
+def test_the_key_is_of_the_stored_form() -> None:
+    stored = _line("1 cup sliced almonds", 1, "cup", measure_food="almonds", measure_form="sliced")
+    sheet = {FactKey("density", "almond", "sliced", ""): 0.39, FactKey("density", "almond", None, ""): 0.6}
+    assert _one(stored, {}, sheet) == {"g_per_ml": 0.39}
+
+
+def test_a_line_the_worker_answered_takes_nothing_else_of_a_reply() -> None:
+    stored = _line("2 cans (14 oz) beans", 2, "cans", measure_food="beans", also_amount=14.0, also_unit="oz")
+    replies = _by_text({"2 cans (14 oz) beans": Reply(_answer("beans", also_each="each", g_each=400.0), "cans", 2)})
+    assert _one(stored, replies) == {}
+
+
+def test_a_worded_unit_of_the_reply_is_in_the_key_on_this_plan_and_the_next() -> None:
+    # The stored unit is null: without the reply's "cloves" the key would be of a head, or of none.
+    replies = _by_text({"2 cloves garlic": Reply(_answer("garlic", g_each=9.0), "cloves", 2)})
+    sheet = {FactKey("item", "garlic", None, "clove"): 5.0, FactKey("item", "garlic", None, ""): 40.0}
+    assert _one(_line("2 cloves garlic", 2, None), replies, sheet) == {"measure_food": "garlic", "g_each": 5.0}
+
+
+@pytest.mark.parametrize(
+    ("unit", "said", "amount"), [("heads", "cloves", 2), (None, "dozen", 2), (None, "ounces", 2), (None, None, 24)]
+)
+def test_a_line_with_no_key_keeps_its_own_answer(unit: Optional[str], said: Optional[str], amount: float) -> None:
+    replies = _by_text({"2 garlic": Reply(_answer("garlic", g_each=9.0), said, amount)})
+    sheet = {FactKey("item", "garlic", None, w): 5.0 for w in ("", "clove", "head", "dozen")}
+    assert _one(_line("2 garlic", 2, unit), replies, sheet) == {"measure_food": "garlic", "g_each": 9.0}
+
+
+def test_a_line_with_no_key_keeps_a_figure_it_has() -> None:
+    replies = _by_text({"2 heads garlic": Reply(_answer("garlic", g_each=9.0), "cloves", 2)})
+    stored = _line("2 heads garlic", 2, "heads", measure_food="garlic", g_each=45.0)
+    assert _one(stored, replies, {FactKey("item", "garlic", None, "head"): 5.0}) == {}
+
+
+SIZED = [
+    "1 14.5-oz can beans", "1 can beans, 400g", "1 can beans, about half a pound", "1 can beans (14\u00bd ounce)",
+    "1 can (14.5 oz) beans", "1 can beans, 14 fl. oz.", "1 can beans, two pounds", "1 can beans, 1 LB.",
+    "1 can beans, 5\u2011pound", "1 can beans, \uff15 kg", "1 pound can beans", "1 half-pound can beans",
+    "1 can beans, 1 1\u20442 pints",
+]
+NOT_SIZED = ["1 can beans", "1 can beans, 7-grain", "1 can beans, 2-inch", "1 can gluten beans", "1 can beans, 100%"]
+
+
+@pytest.mark.parametrize(("text", "figure"), [*((t, 9.0) for t in SIZED), *((t, 5.0) for t in NOT_SIZED)])
+def test_a_counted_line_whose_words_write_a_size_keeps_its_own_answer(text: str, figure: float) -> None:
+    replies = _by_text({text: Reply(_answer("beans", g_each=9.0), "can", 1)})
+    moved = _one(_line(text, 1, "can"), replies, {FactKey("item", "bean", None, "can"): 5.0})
+    assert moved["g_each"] == figure and moved["measure_food"] == "beans"
+
+
+@pytest.mark.parametrize("classes", [CLASSES, (FOOD, ITEM)])
+def test_a_second_measure_that_class_one_would_add_is_a_size_whether_or_not_it_is_planned(
+    classes: Sequence[int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A pair and no figure the pattern reads: the second measure alone says it.
+    monkeypatch.setattr(mod, "_MEASURE_FIGURE", re.compile("(?!)"))
+    replies = _by_text({"1 can beans (400 g)": Reply(_answer("beans", g_each=9.0), "can", 1)})
+    moved = _one(_line("1 can beans (400 g)", 1, "can"), replies, {FactKey("item", "bean", None, "can"): 5.0}, classes)
+    assert moved["g_each"] == 9.0
+
+
+@pytest.mark.parametrize("held", ["400", "400.0"])
+def test_a_stored_second_measure_is_a_size_as_a_number_of_either_kind(held: str) -> None:
+    line = mod.dump(_line("1 can beans", 1, "can", measure_food="beans", also_amount=None, also_unit="g", g_each=9.0))
+    text = "[" + line.replace('"also_amount": null', f'"also_amount": {held}') + "]"
+    assert _plan([_row(text=text)], {}, {FactKey("item", "bean", None, "can"): 5.0}) == []
+
+
+def test_a_measured_lines_second_measure_is_no_size_and_it_takes_its_key() -> None:
+    replies = _by_text({"1 pound (450 g) flour": Reply(_answer("flour", g_per_ml=0.9), "pound", 1)})
+    assert _one(_line("1 pound (450 g) flour", 1, "pound"), replies, SHEET)["g_per_ml"] == 0.53
+
+
+def test_lines_of_one_text_are_one_reply() -> None:
+    assert mod.text_key("2  Cups\u00a0Flour ") == mod.text_key("2 cups flour") != mod.text_key("3 cups flour")
+    assert "flour" not in mod.text_key("2 cups flour")
+    assert _one(_line("2  CUPS flour", 2, "cups"), REPLIES, SHEET)["g_per_ml"] == 0.53
+
+
+def test_a_key_the_owner_set_to_none_leaves_the_figure() -> None:
+    stored = _line("2 cups flour", 2, "cups", measure_food="flour", g_per_ml=0.6)
+    assert _one(stored, {}, {FLOUR: None}) == {}
+    assert _one(_line("2 cups flour", 2, "cups"), REPLIES, {FLOUR: None}) == {"measure_food": "flour"}
+
+
+# ---------------------------------------------------------------------------
+# Some classes alone
+# ---------------------------------------------------------------------------
+
+
+def _by_class(classes: Sequence[int]) -> tuple[List[Dict[str, Any]], Change, Report]:
+    report = Report()
+    [change] = _plan([_row(*ROW)], classes=classes, report=report)
+    return [_moved(a, b) for a, b in zip(ROW, _lines(change), strict=True)], change, report
+
+
+def test_class_one_alone_adds_second_measures_and_writes_no_flag() -> None:
+    moved, change, report = _by_class([ALSO])
+    assert moved[:2] == [{}, {}] and moved[4] == {}
+    assert moved[2] == {"also_amount": 240.0, "also_unit": "ml"}
+    assert moved[3] == {"also_amount": 5.0, "also_unit": "pound", "also_each": "each"}
+    assert change.facts_due is None and report.lines == Counter({ALSO: 2})
+    assert report.still_due == 0 and report.figures == Counter()
+
+
+def test_class_two_alone_names_foods() -> None:
+    moved, change, report = _by_class([FOOD])
+    assert moved == [{"measure_food": f} for f in ("flour", "eggs", "milk", "chickens")] + [{}]
+    assert change.facts_due is False and report.lines == Counter({FOOD: 4})
+
+
+def test_a_figure_class_alone_gives_no_figure_to_a_line_with_no_food() -> None:
+    report = Report()
+    assert _plan([_row(*ROW)], classes=[DENSITY, ITEM], report=report) == []
+    assert report.skipped == Counter({"unchanged": 1})
+
+
+@pytest.mark.parametrize(("cls", "name"), [(DENSITY, "g_per_ml"), (ITEM, "g_each")])
+def test_a_figure_class_alone_writes_its_figure_and_no_flag(cls: int, name: str) -> None:
+    [named] = _plan([_row(*ROW)], classes=[ALSO, FOOD])
+    [change] = _plan([_row(text=named.written)], classes=[cls])
+    moved = [_moved(a, b) for a, b in zip(_lines(named), _lines(change), strict=True)]
+    assert {k for m in moved for k in m} == {name} and change.facts_due is None
+
+
+def test_class_one_left_out_moves_no_second_measure_and_leaves_no_key_behind() -> None:
+    moved, _, report = _by_class([FOOD, DENSITY, ITEM])
+    assert not {"also_amount", "also_unit", "also_each"} & {k for m in moved for k in m} and report.lines[ALSO] == 0
+    bare = {k: v for k, v in _line("1 cup (240 ml) milk", 1, "cup").items() if k not in MEASURE_FIELDS}
+    [change] = _plan([_row(bare)], classes=[FOOD])
+    assert _moved(bare, _lines(change)[0]) == {"measure_food": "milk"}
+
+
+def test_an_each_or_total_beside_a_stored_second_measure_is_class_twos() -> None:
+    stored = _line("2 cans (14 oz) beans", 2, "cans", also_amount=14.0, also_unit="oz")
+    replies = _by_text({"2 cans (14 oz) beans": Reply(_answer("beans", also_each="each"), "cans", 2)})
+    assert _one(stored, replies, {}, [FOOD]) == {"measure_food": "beans", "also_each": "each"}
+    assert _one(stored, replies, {}, [ALSO]) == {}
+    # With its food already there, the each-or-total alone is a line of class 2.
+    report = Report()
+    planned = {**stored, "also_each": "each"}
+    report.lines.update(mod._classes_moved(stored, planned))
+    assert report.lines == Counter({FOOD: 1})
+
+
+@pytest.mark.parametrize("classes", [[], [3], [1, 4], [True, 7]])
+def test_a_class_there_is_not_is_refused(classes: Sequence[int]) -> None:
+    with pytest.raises(ValueError, match="class"):
+        _plan([_row(*ROW)], classes=classes)
+
+
+# ---------------------------------------------------------------------------
+# The SQL
+# ---------------------------------------------------------------------------
+
+
+def _change(n: int = 1, **over: Any) -> Change:
+    before = '[{"a": 1.0}]'
+    fields: Dict[str, Any] = {
+        "id": ID % n, "before": before, "md5": hashlib.md5(before.encode()).hexdigest(),
+        "written": '[{"a": 1.0, "b": "it\'s"}]', "body_rev": 3, "derived_rev": 3, "facts_due": False, **over,
+    }
+    return Change(**fields)
+
+
+def _flat(sql: str) -> str:
+    return " ".join(sql.split())
+
+
+def test_each_statement_is_guarded_by_what_was_read() -> None:
+    c = _change(body_rev=7, derived_rev=8, facts_due=True)
+    assert (
+        "update public.recipes set structured_ingredients = '[{\"a\": 1.0, \"b\": \"it''s\"}]'::jsonb, "
+        f"facts_due = true where id = '{c.id}'::uuid and md5(structured_ingredients::text) = '{c.md5}' "
+        "and body_rev = 7 and derived_rev = 8 and not facts_due;"
+    ) in _flat(mod.render_sql([c], commit=False))
+    assert "facts_due = false where" in _flat(mod.render_sql([_change()], commit=False))
+
+
+def test_a_plan_that_writes_no_flag_still_guards_on_it() -> None:
+    sql = _flat(mod.render_sql([_change(facts_due=None)], commit=False))
+    assert "'::jsonb where id = " in sql and "and not facts_due;" in sql and "facts_due =" not in sql
+
+
+def test_the_verification_is_of_what_the_database_now_holds() -> None:
+    sql = _flat(mod.render_sql([_change(1), _change(2)], commit=False))
+    one = "(r.id = '%s'::uuid and md5(r.structured_ingredients::text) = " \
+          "md5('[{\"a\": 1.0, \"b\": \"it''s\"}]'::jsonb::text))"
+    assert (
+        f"select (select count(*) from public.recipes r where {one % (ID % 1)} or {one % (ID % 2)}) as changed, "
+        "2 as planned; rollback;"
+    ) in sql
+
+
+@pytest.mark.parametrize(("commit", "end"), [(False, "rollback;"), (True, "commit;")])
+@pytest.mark.parametrize("render", [mod.render_sql, mod.render_undo])
+def test_a_transaction_ends_in_rollback_unless_it_is_to_commit(render: Any, commit: bool, end: str) -> None:
+    sql = render([_change()], commit=commit)
+    assert sql.startswith("begin;") and sql.rstrip().endswith(end)
+    assert len(re.findall(r"^(?:rollback|commit);$", sql, re.M)) == 1
+
+
+def test_an_undo_rolls_back_unless_told() -> None:
+    assert mod.render_undo([_change()]).rstrip().endswith("rollback;")
+
+
+@pytest.mark.parametrize(("count", "sizes"), [(1, [1]), (100, [100]), (101, [100, 1]), (250, [100, 100, 50])])
+@pytest.mark.parametrize("render", [mod.render_sql, mod.render_undo])
+def test_each_hundred_is_a_transaction_of_its_own(render: Any, count: int, sizes: List[int]) -> None:
+    changes = [_change(n % 100, id=f"00000000-0000-4000-8000-{n:012d}") for n in range(count)]
+    sql = render(changes, commit=True)
+    parts = [p for p in re.split(r"(?m)^begin;$", sql) if p.strip()]
+    assert [p.count("update public.recipes") for p in parts] == sizes
+    assert all(p.rstrip().endswith("commit;") for p in parts)
+    assert [int(n) for n in re.findall(r"(\d+) as planned", sql)] == sizes
+    assert [c.id for c in changes] == re.findall(r"where id = '([^']+)'::uuid", sql)
+
+
+def test_nothing_to_do_is_no_sql() -> None:
+    assert mod.render_sql([], commit=True) == "" and mod.render_undo([], commit=True) == ""
+
+
+def test_the_guard_count_reads_and_never_writes() -> None:
+    sql = _flat(mod.guards_sql([_change(1, body_rev=7), _change(2)]))
+    assert sql.startswith("select (select count(*) from public.recipes r where (r.id = ")
+    assert sql.endswith("2 as planned;")
+    guard = "(r.id = '%s'::uuid and md5(r.structured_ingredients::text) = '%s' and r.body_rev = %d " \
+            "and r.derived_rev = 3 and not r.facts_due)"
+    assert f"{guard % (ID % 1, _change().md5, 7)} or {guard % (ID % 2, _change().md5, 3)}" in sql
+    assert not re.search(r"\b(update|begin|commit|delete|insert)\b", sql)
+
+
+def test_the_guard_count_of_nothing_is_nothing() -> None:
+    assert "where false" in _flat(mod.guards_sql([])) and "0 as planned" in mod.guards_sql([])
+
+
+def test_the_undo_is_guarded_by_what_was_written_and_restores_the_text() -> None:
+    c = _change(before='[{"a": "cr\u00e8me it\'s \\\\ 1.0"}]', facts_due=True)
+    c = _change(before=c.before, md5=hashlib.md5(c.before.encode()).hexdigest(), facts_due=True)
+    sql = mod.render_undo([c])
+    assert sql.isascii()
+    old = "U&'[{\"a\": \"cr\\00e8me it''s \\\\\\\\ 1.0\"}]'::jsonb"
+    assert (
+        f"update public.recipes set structured_ingredients = {old}, facts_due = false where id = '{c.id}'::uuid "
+        "and md5(structured_ingredients::text) = md5('[{\"a\": 1.0, \"b\": \"it''s\"}]'::jsonb::text);"
+    ) in _flat(sql)
+    # The text it restores is the one whose hash was read.
+    assert f"(r.id = '{c.id}'::uuid and md5(r.structured_ingredients::text) = '{c.md5}')" in _flat(sql)
+
+
+def _unquoted(literal: str) -> str:
+    """What Postgres reads of a literal, with standard_conforming_strings on."""
+    if literal.startswith("U&"):
+        body = literal[3:-1].replace("''", "'")
+        return re.sub(
+            r"\\(?:(\\)|\+([0-9A-F]{6})|([0-9a-f]{4}))",
+            lambda m: "\\" if m[1] else chr(int(m[2] or m[3], 16)), body,
+        )
+    return literal[1:-1].replace("''", "'")
+
+
+@pytest.mark.parametrize(
+    ("text", "literal"),
+    [
+        ("plain", "'plain'"),
+        ("it's", "'it''s'"),
+        ("a\\nb", "'a\\nb'"),
+        ("\u00e9", "U&'\\00e9'"),
+        ("\u00e9's", "U&'\\00e9''s'"),
+        ("\u00e9\\u00e9", "U&'\\00e9\\\\u00e9'"),
+        ("\U0001f95a", "U&'\\+01F95A'"),
+        ("\uffff", "U&'\\ffff'"),
+        ("", "''"),
+    ],
+)
+def test_a_literal_is_ascii_and_reads_back(text: str, literal: str) -> None:
+    assert mod._quote(text) == literal and literal.isascii() and _unquoted(literal) == text
+
+
+def test_planned_sql_is_ascii() -> None:
+    line = _line("2 cups cr\u00e8me fra\u00eeche's \U0001f95a", 2, "cups")
+    replies = _by_text({line["fallback_string"]: Reply(_answer("cr\u00e8me"), "cups", 2)})
+    changes = _plan([_row(text=json.dumps([line], ensure_ascii=False))], replies)
+    assert mod.render_sql(changes, commit=False).isascii() and mod.render_undo(changes).isascii()
+    literal = re.search(r"structured_ingredients = ('.*?')::jsonb, facts_due", mod.render_sql(changes, False))
+    assert literal and _unquoted(literal[1]) == changes[0].written
+
+
+# ---------------------------------------------------------------------------
+# The record
+# ---------------------------------------------------------------------------
+
+
+def test_a_record_holds_the_before_image_its_hash_and_what_was_written(tmp_path: Path) -> None:
+    path = tmp_path / "r.jsonl"
+    changes = [_change(1, before='["\u2028\u00e9"]', md5=hashlib.md5('["\u2028\u00e9"]'.encode()).hexdigest()),
+               _change(2, facts_due=None)]
+    mod.write_record(changes, path)
+    held = [json.loads(line) for line in path.read_text("ascii").split("\n") if line]
+    assert [(h["before"], h["md5"], h["written"]) for h in held] == [(c.before, c.md5, c.written) for c in changes]
+    assert mod.read_record(path) == changes
+
+
+def test_a_record_is_never_written_over(tmp_path: Path) -> None:
+    path = tmp_path / "r.jsonl"
+    mod.write_record([_change(1)], path)
+    with pytest.raises(FileExistsError):
+        mod.write_record([_change(2)], path)
+    assert mod.read_record(path) == [_change(1)]
+
+
+def test_a_record_whose_text_is_not_its_hashs_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "r.jsonl"
+    mod.write_record([_change(1, before='[{"a": 2.0}]')], path)
+    with pytest.raises(ValueError, match="hash"):
+        mod.read_record(path)
+
+
+@pytest.mark.parametrize("over", [{"body_rev": "3 or true"}, {"derived_rev": None}, {"id": "x"}])
+def test_a_record_of_the_wrong_types_is_refused(over: Dict[str, Any], tmp_path: Path) -> None:
+    path = tmp_path / "r.jsonl"
+    mod.write_record([_change(**over)], path)
+    with pytest.raises((TypeError, ValueError)):
+        mod.read_record(path)
+
+
+def test_a_record_cut_short_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "r.jsonl"
+    mod.write_record([_change(1), _change(2)], path)
+    path.write_text(path.read_text("ascii")[:-9], "ascii")
+    with pytest.raises(ValueError):
+        mod.read_record(path)
+
+
+# ---------------------------------------------------------------------------
+# The command
+# ---------------------------------------------------------------------------
+
+
+def _snapshot(tmp_path: Path, *rows: Row) -> Path:
+    path = tmp_path / "snapshot.jsonl"
+    mod.write_lines(
+        [{"id": r.id, "text": r.text, "body_rev": r.body_rev, "derived_rev": r.derived_rev, "facts_due": r.facts_due}
+         for r in rows], path,
+    )
+    return path
+
+
+def _argv(tmp_path: Path, *more: str) -> List[str]:
+    snapshot = _snapshot(tmp_path, _row(*ROW))
+    return ["plan", "--snapshot", str(snapshot), "--classes", "1", "--sql", str(tmp_path / "sql"),
+            "--record", str(tmp_path / "r.jsonl"), *more]
+
+
+def test_plan_writes_a_file_for_each_chunk_and_the_record(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(mod, "CHUNK", 1)
+    snapshot = _snapshot(tmp_path, _row(*ROW), _row(*ROW, n=2), _row(*ROW, n=3, facts_due=True))
+    out = tmp_path / "sql"
+    assert mod.main(["plan", "--snapshot", str(snapshot), "--classes", "1", "--sql", str(out),
+                     "--record", str(tmp_path / "r.jsonl")]) == 0
+    record = mod.read_record(tmp_path / "r.jsonl")
+    assert [c.id for c in record] == [ID % 1, ID % 2]
+    assert sorted(p.name for p in out.iterdir()) == ["001.sql", "002.sql", "guards-001.sql", "guards-002.sql"]
+    assert (out / "002.sql").read_text("ascii") == mod.render_sql([record[1]], commit=False)
+    assert (out / "guards-002.sql").read_text("ascii") == mod.guards_sql([record[1]])
+    said = capsys.readouterr().out
+    assert "queued: 1" in said and "class 1: 4" in said and not re.search("flour|egg|milk|chicken", said)
+
+
+def test_plan_commits_only_when_told(tmp_path: Path) -> None:
+    assert mod.main(_argv(tmp_path, "--commit")) == 0
+    assert (tmp_path / "sql" / "001.sql").read_text("ascii").rstrip().endswith("commit;")
+
+
+def test_undo_writes_the_records_undo(tmp_path: Path) -> None:
+    mod.main(_argv(tmp_path))
+    record = tmp_path / "r.jsonl"
+    assert mod.main(["undo", "--record", str(record), "--sql", str(tmp_path / "undo")]) == 0
+    assert (tmp_path / "undo" / "001.sql").read_text("ascii") == mod.render_undo(mod.read_record(record))
+
+
+def test_no_file_is_written_over(tmp_path: Path) -> None:
+    argv = _argv(tmp_path)
+    mod.main(argv)
+    before = {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()}
+    with pytest.raises(SystemExit):
+        mod.main(argv)
+    with pytest.raises(SystemExit):  # another record, the same SQL
+        mod.main([*argv[:-1], str(tmp_path / "other.jsonl")])
+    assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
+
+
+def test_the_command_plans_no_class_that_needs_replies_and_a_sheet(tmp_path: Path) -> None:
+    # Tasks 3 and 4 read those. With none of them, class 2 would queue the whole library for the worker.
+    argv = _argv(tmp_path)
+    argv[argv.index("1")] = "1,2"
+    with pytest.raises(SystemExit):
+        mod.main(argv)
+    assert not (tmp_path / "r.jsonl").exists()
+
+
+@pytest.mark.parametrize("classes", ["3", "x", ""])
+def test_the_command_refuses_a_class_there_is_not(tmp_path: Path, classes: str) -> None:
+    argv = _argv(tmp_path)
+    argv[argv.index("1")] = classes
+    with pytest.raises(SystemExit):
+        mod.main(argv)
+
+
+@pytest.mark.parametrize("what", ["--sql", "--record"])
+def test_nothing_is_written_inside_a_repository(tmp_path: Path, what: str) -> None:
+    repo = tmp_path / "repo"
+    (repo / ".git").mkdir(parents=True)
+    argv = _argv(tmp_path)
+    argv[argv.index(what) + 1] = str(repo / "deep" / "x")
+    with pytest.raises(SystemExit):
+        mod.main(argv)
+    assert not (repo / "deep").exists() and not (tmp_path / "r.jsonl").exists()
+
+
+def test_a_snapshot_is_never_written_inside_a_repository_or_over_a_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def no_client(*_a: Any) -> Any:
+        raise AssertionError("connected")
+
+    monkeypatch.setattr(mod, "_client", no_client)
+    (tmp_path / "repo").mkdir()
+    (tmp_path / "repo" / ".git").write_text("gitdir: x")  # a worktree's
+    (tmp_path / "held").write_text("x")
+    for out in (tmp_path / "repo" / "s", tmp_path / "held"):
+        with pytest.raises(SystemExit):
+            mod.main(["snapshot", "--out", str(out)])
+
+
+def test_a_snapshot_is_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(mod, "_client", lambda env: _Client(_records(3)))
+    assert mod.main(["snapshot", "--out", str(tmp_path / "s.jsonl")]) == 0
+    assert len(mod.load_rows(tmp_path / "s.jsonl")) == 3
+
+
+# ---------------------------------------------------------------------------
+# Against Postgres: a throwaway local database, or skipped
+# ---------------------------------------------------------------------------
+
+ENV = "MEASURE_BACKFILL_TEST_DSN"
+
+
+@pytest.fixture(name="pg")
+def pg_fixture() -> Iterator[Any]:
+    """
+    A connection to the database ``MEASURE_BACKFILL_TEST_DSN`` names, with a recipes table of its own. It must be
+    local, its name must hold "throwaway", and it must have no recipes table: the fixture never touches another's.
+    """
+    dsn = os.environ.get(ENV, "").strip()
+    if not dsn:
+        pytest.skip(f"{ENV} is not set: no throwaway database to test against")
+    import psycopg  # noqa: PLC0415
+    from psycopg.conninfo import conninfo_to_dict  # noqa: PLC0415
+
+    parts = conninfo_to_dict(dsn)
+    if parts.get("hostaddr") or parts.get("service") or parts.get("host") not in {"127.0.0.1", "localhost", "::1"}:
+        pytest.fail(f"{ENV} must name a local host")
+    if "throwaway" not in str(parts.get("dbname") or ""):
+        pytest.fail(f'{ENV} must name a database with "throwaway" in its name')
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        conn.execute(
+            "create table public.recipes (id uuid primary key, structured_ingredients jsonb, "
+            "body_rev integer not null, derived_rev integer not null, facts_due boolean not null default false)"
+        )  # raises where there is one
+        try:
+            yield conn
+        finally:
+            conn.execute("drop table public.recipes")
+
+
+PG_ODD = (
+    '"x": {"deep": [0.12345678901234567, 1.0, 0.1, 0.0000001, 12345678901234567890]}, '
+    '"y": "cr\u00e8me \U0001f95a it\'s \\\\ \\""'
+)
+
+
+def _pg_insert(conn: Any, n: int) -> None:
+    text = "[" + json.dumps(_line("2 cups flour", 2.0, "cups"))[:-1] + ", " + PG_ODD + "}]"
+    conn.execute("insert into public.recipes values (%s, %s::jsonb, 3, 3, false)", (ID % n, text))
+
+
+def _pg_rows(conn: Any) -> Dict[str, Row]:
+    cur = conn.execute(
+        "select id::text, structured_ingredients::text, body_rev, derived_rev, facts_due from public.recipes"
+    )
+    names = ("id", "text", "body_rev", "derived_rev", "facts_due")
+    return {r[0]: mod.read_row(dict(zip(names, r, strict=True))) for r in cur.fetchall()}
+
+
+def _pg_run(conn: Any, sql: str) -> Any:
+    """The last rows a script of statements gives: its verification, or its guard count."""
+    found, cur = None, conn.execute(sql)
+    while True:
+        if cur.description is not None:
+            found = cur.fetchall()
+        if not cur.nextset():
+            return found
+
+
+def _pg_undo(conn: Any, changes: List[Change], tmp_path: Path) -> Any:
+    mod.write_record(changes, tmp_path / "pg.jsonl")
+    return _pg_run(conn, mod.render_undo(mod.read_record(tmp_path / "pg.jsonl"), commit=True))
+
+
+def test_postgres_takes_the_plan_and_gives_it_back(pg: Any, tmp_path: Path) -> None:
+    for n in (1, 2):
+        _pg_insert(pg, n)
+    first = _pg_rows(pg)
+    for row in first.values():
+        assert row.md5 == pg.execute(
+            "select md5(structured_ingredients::text) from public.recipes where id = %s", (row.id,)
+        ).fetchone()[0]
+        assert json.loads(mod.dump(row.lines), parse_float=Decimal) == json.loads(row.text, parse_float=Decimal)
+        # What is dumped is the array read, to Postgres too, text and all.
+        assert pg.execute("select (%s::jsonb)::text", (mod.dump(row.lines),)).fetchone()[0] == row.text
+    changes = _plan(list(first.values()))
+    assert _pg_run(pg, mod.guards_sql(changes)) == [(2, 2)]
+    assert _pg_run(pg, mod.render_sql(changes, commit=False)) == [(2, 2)]
+    assert _pg_rows(pg) == first  # a rehearsal writes nothing
+    assert _pg_run(pg, mod.render_sql(changes, commit=True)) == [(2, 2)]
+    second = _pg_rows(pg)
+    for change in changes:
+        assert mod.parse(change.written) == second[change.id].lines
+        held = pg.execute("select structured_ingredients = %s::jsonb from public.recipes where id = %s",
+                          (change.written, change.id)).fetchone()[0]
+        assert held is True
+        assert "0.12345678901234567, 1.0, 0.1, 0.0000001, 12345678901234567890" in second[change.id].text
+    assert _plan(list(second.values())) == []
+    assert _pg_undo(pg, changes, tmp_path) == [(2, 2)]
+    assert _pg_rows(pg) == first
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        "structured_ingredients = structured_ingredients || '[{\"n\": 1}]'::jsonb",
+        "structured_ingredients = jsonb_set(structured_ingredients, '{0,amount}', '2.00')",  # equal as jsonb
+        "body_rev = 4", "derived_rev = 4", "facts_due = true",
+    ],
+)
+def test_postgres_leaves_a_row_that_moved_and_says_so(pg: Any, edit: str) -> None:
+    for n in (1, 2):
+        _pg_insert(pg, n)
+    changes = _plan(list(_pg_rows(pg).values()))
+    pg.execute(f"update public.recipes set {edit} where id = '{ID % 1}'")
+    moved = _pg_rows(pg)[ID % 1]
+    assert _pg_run(pg, mod.guards_sql(changes)) == [(1, 2)]
+    assert _pg_run(pg, mod.render_sql(changes, commit=True)) == [(1, 2)]
+    assert _pg_rows(pg)[ID % 1] == moved
+
+
+def test_postgres_undoes_no_row_that_was_written_since(pg: Any, tmp_path: Path) -> None:
+    for n in (1, 2):
+        _pg_insert(pg, n)
+    first = _pg_rows(pg)
+    changes = _plan(list(first.values()))
+    _pg_run(pg, mod.render_sql(changes, commit=True))
+    pg.execute(f"update public.recipes set structured_ingredients = '[]' where id = '{ID % 1}'")
+    assert _pg_undo(pg, changes, tmp_path) == [(1, 2)]
+    after = _pg_rows(pg)
+    assert after[ID % 1].text == "[]" and after[ID % 2] == first[ID % 2]
