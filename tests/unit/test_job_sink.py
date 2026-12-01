@@ -21,7 +21,8 @@ def _sink(**kwargs: Any) -> JobSink:
         job_id="job-1",
         user_id="user-1",
         category_ids={},
-        write=lambda recipe, user_id, recipe_id=None, category_ids=None, on_link_refused=None, **_kw: (
+        write=lambda recipe, user_id, recipe_id=None, category_ids=None, on_link_refused=None,
+        ingestion_job_id=None, ai_processed=True: (
             written.append(recipe)
         ),
         now=kwargs.pop("now", lambda: "fixed-ts"),
@@ -51,7 +52,8 @@ def test_each_result_is_written_immediately_and_counted():
 
 
 def test_a_failed_write_is_counted_as_a_skip_not_raised():
-    def _boom(recipe, user_id, recipe_id=None, category_ids=None, on_link_refused=None, ingestion_job_id=None, **_kw):
+    def _boom(recipe, user_id, recipe_id=None, category_ids=None, on_link_refused=None,
+              ingestion_job_id=None, ai_processed=True):
         raise RuntimeError("insert rejected")
 
     sink = JobSink(job_id="j", user_id="u", category_ids={}, write=_boom, now=lambda: "fixed-ts")
@@ -73,7 +75,8 @@ def test_write_receives_category_ids_by_keyword_and_recipe_id_stays_none():
     """
     calls: List[Dict[str, Any]] = []
 
-    def _write(recipe, user_id, recipe_id=None, category_ids=None, on_link_refused=None, ingestion_job_id=None, **_kw):
+    def _write(recipe, user_id, recipe_id=None, category_ids=None, on_link_refused=None,
+               ingestion_job_id=None, ai_processed=True):
         calls.append({"recipe_id": recipe_id, "category_ids": category_ids})
 
     sink = JobSink(
@@ -249,7 +252,8 @@ def test_finalize_omits_the_hint_when_no_recipe_carried_a_key():
 
 
 def test_a_recipe_whose_write_failed_does_not_vote():
-    def _boom(recipe, user_id, recipe_id=None, category_ids=None, on_link_refused=None, ingestion_job_id=None, **_kw):
+    def _boom(recipe, user_id, recipe_id=None, category_ids=None, on_link_refused=None,
+              ingestion_job_id=None, ai_processed=True):
         raise RuntimeError("no")
 
     sink = JobSink(job_id="job-1", user_id="user-1", category_ids={}, write=_boom, now=lambda: "t")
@@ -262,7 +266,8 @@ def test_a_recipe_whose_write_failed_does_not_vote():
 
 def _refusing_write(*refused_ids: str):
     """A write with the real arity that keeps the recipe but refuses some links."""
-    def _write(recipe, user_id, recipe_id=None, category_ids=None, on_link_refused=None, ingestion_job_id=None, **_kw):
+    def _write(recipe, user_id, recipe_id=None, category_ids=None, on_link_refused=None,
+               ingestion_job_id=None, ai_processed=True):
         for cid in refused_ids:
             on_link_refused({"category_id": cid, "reason": "409: violates foreign key"})
     return _write
@@ -307,7 +312,8 @@ class _Tagged:
 
 
 def _tag_sink(write_links, row_id: Optional[str] = "row-1") -> JobSink:
-    def _write(recipe, user_id, recipe_id=None, category_ids=None, on_link_refused=None, ingestion_job_id=None, **_kw):
+    def _write(recipe, user_id, recipe_id=None, category_ids=None, on_link_refused=None,
+               ingestion_job_id=None, ai_processed=True):
         if row_id is None:
             raise RuntimeError("insert rejected")
         return row_id
@@ -476,7 +482,8 @@ def test_each_recipe_is_written_with_the_job_id_by_keyword():
     """Cayenne F-473: recipes.ingestion_job_id is how Recent imports opens exactly a job's recipes."""
     seen: List[Optional[str]] = []
 
-    def _write(recipe, user_id, recipe_id=None, category_ids=None, on_link_refused=None, ingestion_job_id=None, **_kw):
+    def _write(recipe, user_id, recipe_id=None, category_ids=None, on_link_refused=None,
+               ingestion_job_id=None, ai_processed=True):
         seen.append(ingestion_job_id)
         return "rid-" + recipe.title
 

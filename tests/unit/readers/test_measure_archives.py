@@ -10,6 +10,7 @@ import copy
 import gzip
 import json
 import logging
+import time
 import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -17,9 +18,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from recipeparser import config
 from recipeparser.adapters.job_sink import JobSink
 from recipeparser.core.fsm import PipelineController
-from recipeparser.core.measure_facts import drop_bad_facts, due, dump_lines, from_old_pair
+from recipeparser.core.measure_facts import also_measure, check_facts, drop_bad_facts, due, dump_lines, from_old_pair
 from recipeparser.core.models import Chunk
 from recipeparser.core.pipeline import RecipePipeline, chunk_calls_ai, chunk_stages
 from recipeparser.core.rate_limiter import GlobalRateLimiter
@@ -285,6 +287,66 @@ def test_lines_that_fail_today_fail_the_same(tmp_path: Path, lines: Any, caplog:
     assert chunk.skip_reason == "Pie: the Cayenne data in this entry could not be read"
     (record,) = [r for r in caplog.records if r.name == "recipeparser.io.readers.paprika" and r.levelname == "WARNING"]
     assert str(today.value) in record.getMessage()
+
+
+# ---------------------------------------------------------------------------
+# A hand-edited archive's size and its words in the log
+# ---------------------------------------------------------------------------
+
+LONG = ("1 g each " * 12_000)[:100_000]
+MARKS = "a" + "\u0301\u0323" * 50_000
+
+
+@pytest.mark.parametrize("text", [LONG, "1 " * 50_000, "(1 g " * 20_000, "flour " * 17_000, MARKS])
+def test_a_very_long_line_restores_at_once(tmp_path: Path, text: str) -> None:
+    lines = [
+        _old(text, 2, None, (1, "g", False)),
+        _new(text, 2, "cups", g_per_ml=0.5, measure_food="flour", measure_form="each"),
+        _old(text, None, None),
+    ]
+    start = time.perf_counter()
+    chunk = _read(tmp_path, lines)
+    got = dump_lines(chunk.pre_parsed.structured_ingredients)
+    assert time.perf_counter() - start < 2
+    assert [_facts(x) for x in got] == [{}, {"g_per_ml": 0.5}, {}]
+    assert [{k: x[k] for k in lines[0]} for x in got] == [{k: x[k] for k in lines[0]} for x in lines]
+    read = chunk.pre_parsed.structured_ingredients
+    assert [due([x]) for x in read] == [True, True, False]
+
+
+@pytest.mark.parametrize("huge", ["cup " * 250_000, MARKS])
+@pytest.mark.parametrize("name", ["unit", "converted_unit", "also_unit", "measure_food", "measure_form"])
+def test_a_very_long_word_on_a_short_line_restores_at_once(tmp_path: Path, name: str, huge: str) -> None:
+    for line in (_old("1 (5 g) flour", 1, None, (5, "g", False)), _new("1 flour", 1, None, also_amount=5)):
+        start = time.perf_counter()
+        _restored(tmp_path, [{**line, name: huge}])
+        assert time.perf_counter() - start < 2
+
+
+def test_a_line_at_the_limit_is_read_and_one_over_it_is_not() -> None:
+    line = "2 (5-pound) chickens ".ljust(config.MEASURE_LINE_CHARS, "x")
+    assert also_measure(line, None, 2, (None, None, False)) == (5, "pound", "each")
+    assert also_measure(line + "x", None, 2, (None, None, False)) is None
+    answer = {"food": "chickens", "form": "pound", "g_each": 2268}
+    at, over = check_facts(line, None, 2, answer), check_facts(line + "x", None, 2, answer)
+    assert (at.food, at.form, at.g_each) == ("chickens", "pound", 2268)
+    assert (over.food, over.form, over.g_each) == (None, None, 2268)
+    gap = line.replace(" ", " " * 5000)  # a run of spaces is one
+    assert also_measure(gap, None, 2, (None, None, False)) == (5, "pound", "each")
+
+
+@pytest.mark.parametrize("key", ["id", "converted_unit", "measure_food"])
+def test_an_archives_words_are_logged_escaped_and_short(
+    tmp_path: Path, key: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="recipeparser.core.measure_facts")
+    words = "x\nINFO forged " + "y" * 1500
+    old = _old("2 limes", 2, None, (60, words if key == "converted_unit" else "ml", False))
+    new = _new("2 limes", 2, None, **{"measure_food": words, "g_each": -1, **({"id": words} if key == "id" else {})})
+    _restored(tmp_path, [old if key == "converted_unit" else new])
+    logged = [r.getMessage() for r in caplog.records if r.name == "recipeparser.core.measure_facts"]
+    assert any("x\\nINFO forged" in m for m in logged)
+    assert all("\n" not in m and len(m) < 300 for m in logged)
 
 
 # ---------------------------------------------------------------------------
