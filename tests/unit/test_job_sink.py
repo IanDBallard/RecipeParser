@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
+from unittest.mock import MagicMock, patch
 
 from recipeparser.adapters.job_sink import SKIPPED_LIST_CAP, JobSink
 from recipeparser.core.models import Chunk, InputType
 from recipeparser.core.stages.tag import TagFailure
+from recipeparser.models import IngestResponse, StructuredIngredient
 
 
 def _sink(**kwargs: Any) -> JobSink:
@@ -483,3 +485,26 @@ def test_each_recipe_is_written_with_the_job_id_by_keyword():
     sink.on_result(_Recipe("B"))
 
     assert seen == ["job-42", "job-42"]
+
+
+def test_a_recipe_with_a_refused_line_is_skipped_and_listed(monkeypatch):
+    """The real writer's refusal (MeasureFactsError): it costs that recipe, says which line, and posts nothing."""
+    monkeypatch.setenv("SUPABASE_URL", "https://x.supabase.co")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "svc")
+    monkeypatch.setenv("ALLOW_LIVE_WRITES_IN_TESTS", "1")
+
+    def _recipe(title: str, **facts: Any) -> IngestResponse:
+        line = StructuredIngredient(id="ing_01", kind="ingredient", amount=1, unit="cup", name="flour",
+                                    fallback_string="1 cup flour", line_index=0, **facts)
+        return IngestResponse(title=title, structured_ingredients=[line], tokenized_directions=[], embedding=[0.0])
+
+    sink = JobSink(job_id="j", user_id="u", category_ids={}, now=lambda: "fixed-ts")
+    with patch("recipeparser.io.writers.supabase.httpx.post", return_value=MagicMock(status_code=201)) as post:
+        sink.on_result(_recipe("Bad", g_each=100))
+        sink.on_result(_recipe("Good"))
+
+    assert [c.kwargs["json"]["title"] for c in post.call_args_list] == ["Good"]
+    assert (sink.recipe_count, sink.skipped_count) == (1, 1)
+    (skip,) = sink.finalize_payload(True)["skipped"]
+    assert (skip["label"], skip["index"]) == ("Bad", -1)
+    assert "ingredient 'ing_01'" in skip["reason"]

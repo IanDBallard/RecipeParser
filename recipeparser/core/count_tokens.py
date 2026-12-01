@@ -37,6 +37,7 @@ from recipeparser.core.fat_tokens import (
     unit_key,
     yield_token,
 )
+from recipeparser.core.unit_kinds import SIZE_WORDS, singular
 from recipeparser.models import StructuredIngredient, TokenizedDirection
 
 log = logging.getLogger(__name__)
@@ -192,7 +193,7 @@ def _tag_yields(text: str, yields: Set[int], counted_words: Set[str]) -> Tuple[s
         gap = m.group("gap")
         if _EACH.search(gap):
             continue  # "cut each half into 6 slices": a rate per piece, never the yield
-        if re.search(r"\d|[¼½¾⅐-⅞]", gap) or counted_words & {_singular(w) for w in re.findall(r"[a-zA-Z]+", gap)}:
+        if re.search(r"\d|[¼½¾⅐-⅞]", gap) or counted_words & {singular(w) for w in re.findall(r"[a-zA-Z]+", gap)}:
             continue  # "cut the tomato into 4 wedges": an ingredient counted by the piece, not the bake
         groups = [g for g in ("n1", "n2") if m.group(g)]
         values = [count_value(m.group(g)) for g in groups]
@@ -210,7 +211,6 @@ def _tag_yields(text: str, yields: Set[int], counted_words: Set[str]) -> Tuple[s
     return _apply(text, [(s, e, yield_token(v, text[s:e])) for s, e, v in wraps]), lines
 
 
-_SIZE_WORDS = {"large", "medium", "small", "extra-large", "extra large", "jumbo", "whole", "big"}
 # Words in an ingredient's name that say nothing about which food it is.
 _NOT_FOOD = {
     "large",
@@ -233,23 +233,14 @@ _NOT_FOOD = {
 }
 
 
-def _singular(word: str) -> str:
-    w = word.lower().rstrip(".")
-    if w.endswith("ies"):
-        return w[:-3] + "y"
-    if w.endswith("oes"):
-        return w[:-2]
-    return w[:-1] if w.endswith("s") else w
-
-
 def _counted(ing: StructuredIngredient) -> bool:
     """An ingredient measured by the piece: no unit, a size word, or the food itself as its unit ("3 bananas")."""
     if ing.amount is None or ing.amount <= 0:
         return False
-    if ing.unit is None or ing.unit.strip().lower() in _SIZE_WORDS:
+    if ing.unit is None or ing.unit.strip().lower() in SIZE_WORDS:
         return True
-    name = {_singular(w) for w in re.findall(r"[a-zA-Z]+", ing.name)}
-    return _singular(ing.unit.strip()) in name
+    name = {singular(w) for w in re.findall(r"[a-zA-Z]+", ing.name)}
+    return singular(ing.unit.strip()) in name
 
 
 # The count right before a mention: "all four of the ", "Separate 2 of the ", "approximately 3 ".
@@ -431,7 +422,7 @@ def tag_counts(
     lines: List[str] = list(measured)
     # The words of every ingredient counted by the piece ("tomato", "lemon"): cutting one is not the bake.
     counted_words = {
-        _singular(w) for ing in by_id.values() if _counted(ing) for w in re.findall(r"[a-zA-Z]{3,}", ing.name)
+        singular(w) for ing in by_id.values() if _counted(ing) for w in re.findall(r"[a-zA-Z]{3,}", ing.name)
     } - _NOT_FOOD
     out: List[TokenizedDirection] = []
     for d in directions:

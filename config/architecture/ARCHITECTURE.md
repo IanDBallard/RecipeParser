@@ -95,6 +95,26 @@ Do not keep code alive for an old shape: compatibility re-exports ("Backward-com
 re-export"), legacy fallbacks, or `hasattr` probes that paper over a missing interface.
 Prefer explicit types, typed optionals and clear control flow.
 
+**One dated exception, owner-approved (2026-11-29; recorded 2026-11-30): two stored shapes of a
+recipe line's measure.** A line written by this repository holds the old pair (`converted_amount`,
+`converted_unit`, `is_ai_converted`) and, beside it, the measure facts (`also_amount`,
+`also_unit`, `also_each`, `g_per_ml`, `g_each`, `measure_food`, `measure_form`), from release
+step 2 of Cayenne's measure facts design
+(`cy:docs/superpowers/specs/2026-11-29-measure-facts-design.md`, *Release*), once this
+repository's half of that step is deployed; until then only the pair is stored. An import or a
+regeneration writes the facts as null until the questions come, in a later pull request of the
+same step. No app reads two shapes: one from before step 4 reads the pair, one after it reads
+the facts. The exception ends at step 7, the migration whose constraint refuses the old keys (D1),
+and step 7's pull requests remove this paragraph and its twin in Cayenne's doctrine. If the
+work stops after step 4, steps 5 to 7 remain owed: this repository drops the old fields, the
+cleanup removes the old keys from stored rows, and the constraint is added. It covers nothing
+else.
+
+The archive reader, which maps the writer's old pair in a Paprika export's `_cayenne_meta` to
+`also_*` (the AI's becomes no fact) once that half is deployed, is not part of the exception and
+does not end with it. It is a permanent reader of a file format, because old files are permanent,
+and not code kept for an old shape of our own store.
+
 ## POSIX paths
 
 When persisting paths to YAML or JSON, use `Path.as_posix()`. Do not pass `str(path)`

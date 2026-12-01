@@ -69,6 +69,12 @@ def test_a_food_that_is_no_word_falls_back_to_the_line(bad: object) -> None:
         ("a pinch of salt", "pinch", "salt"),
         ("1 large onion", "large", "onion"),
         ("12", None, "12"),
+        ("10 leaves basil", "leaves", "basil"),
+        ("10 leaves basil", "leaf", "basil"),
+        ("2 bunches parsley", "bunches", "parsley"),
+        ("1 bunch of parsley", "bunches", "parsley"),
+        ("2 bay leaves", "bay leaves", "2 bay leaves"),
+        ("2 cherries", "cherries", "cherries"),
     ],
 )
 def test_the_fallback_is_the_line_without_its_figures_and_unit(line: str, unit: str | None, food: str) -> None:

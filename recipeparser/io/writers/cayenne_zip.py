@@ -33,6 +33,7 @@ import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Union
 
+from recipeparser.core.measure_facts import dump_lines
 from recipeparser.io.writers import RecipeWriter
 from recipeparser.models import CayenneRecipe, IngestResponse
 
@@ -53,6 +54,9 @@ def _build_cayenne_meta(recipe: IngestResponse) -> Dict[str, Any]:
 
     Returns:
         A plain Python dict suitable for JSON serialisation.
+
+    Raises:
+        MeasureFactsError: A line ``dump_lines`` refuses.
     """
     # CayenneRecipe is the parent of IngestResponse; model_dump() on the
     # IngestResponse includes the embedding field, so we must exclude it
@@ -63,9 +67,7 @@ def _build_cayenne_meta(recipe: IngestResponse) -> Dict[str, Any]:
     # model_dump() gives us nested Pydantic objects as dicts automatically;
     # we need to do the same for our manual extraction.
     meta["pans"] = [pan.model_dump() for pan in recipe.pans]
-    meta["structured_ingredients"] = [
-        ing.model_dump() for ing in recipe.structured_ingredients
-    ]
+    meta["structured_ingredients"] = dump_lines(recipe.structured_ingredients)
     meta["tokenized_directions"] = [
         step.model_dump() for step in recipe.tokenized_directions
     ]
@@ -118,6 +120,7 @@ class CayenneZipWriter(RecipeWriter):
 
         Raises:
             RuntimeError: If the archive cannot be written.
+            MeasureFactsError: A line ``dump_lines`` refuses; the file is not opened.
         """
         if not recipes:
             log.warning("CayenneZipWriter.write: no recipes — skipping.")
@@ -128,9 +131,12 @@ class CayenneZipWriter(RecipeWriter):
         # which is permitted by the TID rule.
         from recipeparser.io.writers.paprika_zip import _strip_fat_tokens  # noqa: PLC0415
 
+        # Before the file is opened, so a refused line leaves no half-written archive.
+        metas = [_build_cayenne_meta(recipe) for recipe in recipes]
+
         try:
             with zipfile.ZipFile(self._output_path, "w", zipfile.ZIP_DEFLATED) as zf:
-                for recipe in recipes:
+                for recipe, meta in zip(recipes, metas, strict=True):
                     recipe_uid = str(uuid.uuid4()).upper()
 
                     # Plain-text fields (Paprika-compatible)
@@ -173,7 +179,7 @@ class CayenneZipWriter(RecipeWriter):
                         "photo_hash": "",
                         "photo_large": None,
                         # Cayenne-specific key — enables Flow B (Instant Restore)
-                        "_cayenne_meta": _build_cayenne_meta(recipe),
+                        "_cayenne_meta": meta,
                     }
 
                     json_str = json.dumps(paprika_dict, ensure_ascii=False)

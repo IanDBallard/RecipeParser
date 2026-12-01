@@ -47,6 +47,7 @@ from recipeparser.exceptions import (
     UnsupportedGenerationParameterError,
 )
 from recipeparser.models import (
+    MEASURE_FIELDS,
     CayenneRefinement,
     DirectionMention,
     DirectionMentions,
@@ -57,6 +58,9 @@ from recipeparser.models import (
     TemperatureMention,
     TemperatureMentions,
     YieldAnswer,
+    measure_each,
+    measure_number,
+    measure_text,
 )
 
 if TYPE_CHECKING:
@@ -1240,22 +1244,15 @@ class MeasureAnswer(BaseModel):
 
 
 def read_measures(answer: Dict[str, Any]) -> Dict[str, object]:
-    """One line's answer under the names core.measure_facts checks. Read by hand: a bad field costs that field."""
-
-    def number(name: str) -> Optional[float]:
-        raw = answer.get(name)
-        return None if isinstance(raw, bool) or not isinstance(raw, (int, float)) else raw
-
-    def text(name: str) -> Optional[str]:
-        raw = answer.get(name)
-        return raw if isinstance(raw, str) else None
-
+    """One line's answer under the names core.measure_facts checks, each read as the line's model reads it: a
+    bad field costs that field. "food" is there only when the answer names it, which marks a line as answered."""
+    food: Dict[str, object] = {"food": measure_text(answer["measure_food"])} if "measure_food" in answer else {}
     return {
-        "food": text("measure_food"),
-        "form": text("measure_form"),
-        "also_each": text("also_each"),
-        "g_per_ml": number("g_per_ml"),
-        "g_each": number("g_each"),
+        **food,
+        "form": measure_text(answer.get("measure_form")),
+        "also_each": measure_each(answer.get("also_each")),
+        "g_per_ml": measure_number(answer.get("g_per_ml")),
+        "g_each": measure_number(answer.get("g_each")),
     }
 
 
@@ -1397,6 +1394,9 @@ def refine_json_schema() -> dict:
     json_schema["properties"].pop("grid_categories", None)
     # Set by refine() from check_yield, never by the model.
     json_schema["properties"].pop("yield_checked", None)
+    # Asked only as refine_measures_schema appends them, which is what the benchmark scored.
+    for name in MEASURE_FIELDS:
+        del json_schema["$defs"]["StructuredIngredient"]["properties"][name]
     return schema_without_client_fields(json_schema)
 
 
@@ -1484,11 +1484,16 @@ def refine_recipe_for_cayenne(
         raw_data = json.loads(response.text)
         # REFINE asks for no tags (F-246); a reply that carries some anyway, or a
         # recording made before the change, must not leak them past the TAG stage.
-        return schema.model_validate(raw_data).model_copy(update={"grid_categories": {}})
+        refinement = schema.model_validate(raw_data).model_copy(update={"grid_categories": {}})
     except ValueError as e:  # json.JSONDecodeError and pydantic's ValidationError
         name = getattr(raw_recipe, "name", None) or "a recipe"
         log.error("Cayenne refinement reply for '%s' could not be parsed: %s", name, e)
         raise ValueError(f"Cayenne refinement reply for '{name}' could not be parsed: {e}") from e
+    # Nor does it ask for the measure facts yet: an unasked one is unchecked, and must not be stored.
+    for line in refinement.structured_ingredients:
+        for field in MEASURE_FIELDS:
+            setattr(line, field, None)
+    return refinement
 
 
 def build_mentions_prompt(ingredients: List[StructuredIngredient], steps: List[str]) -> str:

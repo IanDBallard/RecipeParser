@@ -130,6 +130,11 @@ class UnsupportedGenerationParameterError(RecipeParserError):
     """
 
 
+class MeasureFactsError(RecipeParserError):
+    """A line about to be written holds a measure fact the checks should have dropped
+    (``core.measure_facts.dump_lines``): a defect, which costs one recipe."""
+
+
 class ModelCallError(RecipeParserError):
     """A single model call that may fail did: refused, timed out or never connected (``gemini.call_once``).
 

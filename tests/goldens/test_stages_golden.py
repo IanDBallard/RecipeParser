@@ -267,7 +267,7 @@ def test_an_australian_recipe_is_detected_as_au_on_its_own_evidence(golden_clien
 def test_an_imperial_recipe_is_stored_as_written_and_detected_as_imperial(golden_client, monkeypatch):
     """imperial-measures (imperial measures spec, Testing): every line verbatim, Imperial detected
     from the recipe's own words, conversions in g or ml, and every unit word one Cayenne parses."""
-    from tests.goldens.cayenne_units import known_unit_words, normalise, units_ts
+    from tests.goldens.cayenne_units import known_unit_words, normalise
 
     fixture = "imperial-measures.paprikarecipes"
     client = golden_client(fixture)
@@ -291,18 +291,16 @@ def test_an_imperial_recipe_is_stored_as_written_and_detected_as_imperial(golden
     assert refined.source_uom_system_detected == "Imperial"
     assert refined.source_uom_system_evidence
     assert refined.source_uom_system_evidence in chunks[0].text
-    from recipeparser.core.stages.refine import _kind
+    from recipeparser.core.unit_kinds import kind
     for ing in refined.structured_ingredients:
         if ing.is_ai_converted:
             assert ing.converted_unit in ("g", "ml"), ing
             # D3: the OTHER measure. The recorded reply's same-kind pairs (1 lb -> 454 g) are dropped by refine().
-            assert _kind(ing.unit) != _kind(ing.converted_unit), ing
+            assert kind(ing.unit) != kind(ing.converted_unit), ing
     # Review Focus 5: an unknown unit word would be shown verbatim in Cayenne and never converted.
-    path = units_ts()
-    if path is not None:
-        known = known_unit_words(path)
-        unknown = [ing.unit for ing in refined.structured_ingredients if ing.unit and normalise(ing.unit) not in known]
-        assert unknown == [], f"REFINE wrote unit words Cayenne does not parse: {unknown}"
+    known = known_unit_words()
+    unknown = [ing.unit for ing in refined.structured_ingredients if ing.unit and normalise(ing.unit) not in known]
+    assert unknown == [], f"REFINE wrote unit words Cayenne does not parse: {unknown}"
 
 
 def test_refine_wraps_every_temperature_in_a_temp_token(golden_client, monkeypatch):

@@ -21,7 +21,9 @@ from unittest.mock import MagicMock, call, patch
 
 import pytest
 
+from recipeparser.core.measure_facts import dump_lines
 from recipeparser.core.models import InputType
+from recipeparser.exceptions import MeasureFactsError
 from recipeparser.io.readers.paprika import PaprikaReader
 from recipeparser.io.writers.cayenne_zip import CayenneZipWriter
 from recipeparser.io.writers.image_store import SupabaseImageStore
@@ -820,6 +822,28 @@ def test_a_cayenne_archive_round_trips_every_new_field(tmp_path: Path):
     assert chunk.pre_parsed.nutritional_info == "520 kcal"
     assert chunk.pre_parsed.description == "A cold-weather pie."
     assert chunk.pre_parsed.difficulty == "Moderate"
+
+
+def test_the_cayenne_writers_lines_are_the_serialisers(tmp_path: Path):
+    recipe = _make_recipe("Cake")
+    out = tmp_path / "export.paprikarecipes"
+    CayenneZipWriter(out).write([recipe])
+
+    assert _read_one_entry(out)["_cayenne_meta"]["structured_ingredients"] == dump_lines(recipe.structured_ingredients)
+
+
+@pytest.mark.parametrize("before", [None, b"an earlier archive"])
+def test_a_refused_line_leaves_the_cayenne_writers_file_as_it_was(tmp_path: Path, before):
+    out = tmp_path / "export.paprikarecipes"
+    if before is not None:
+        out.write_bytes(before)
+    bad = _make_recipe("Bad")
+    bad.structured_ingredients[0].g_each = 100  # grams of one, on a cup line
+
+    with pytest.raises(MeasureFactsError, match="ing_01"):
+        CayenneZipWriter(out).write([_make_recipe("Good"), bad])
+
+    assert (out.read_bytes() if out.exists() else None) == before
 
 
 def test_the_cayenne_writer_dumps_the_tins_as_dicts(tmp_path: Path):

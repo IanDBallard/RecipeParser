@@ -4,16 +4,20 @@ The Cayenne side of the Paprika export contract, as the rows Cayenne stores.
 Transcribed (asserted fields only) from Cayenne's
 cayenne-web/tests/fixtures/paprika/contractRows.ts (plan A). The archive
 tests/fixtures/cayenne-export-contract.paprikarecipes is the export of these
-three rows; a restore of it must give them back. JSON columns are written here
+four rows; a restore of it must give them back. JSON columns are written here
 as the parsed values the row carries, not as JSON text.
 """
 
 
-def _ing(id, kind, line_index, name, amount, unit, fallback, state=None):
+def _ing(id, kind, line_index, name, amount, unit, fallback, state=None, **over):
+    """A line as RecipeParser writes it. The archive's first three recipes are from before the measure
+    facts and lack their keys; a restore writes each as null."""
     return {
         "id": id, "kind": kind, "amount": amount, "unit": unit, "name": name,
         "fallback_string": fallback, "converted_amount": None, "converted_unit": None,
         "is_ai_converted": False, "line_index": line_index, "state": state,
+        "also_amount": None, "also_unit": None, "also_each": None, "g_per_ml": None, "g_each": None,
+        "measure_food": None, "measure_form": None, **over,
     }
 
 
@@ -109,4 +113,35 @@ SCONES = {
     "embedding_length": 1536,
 }
 
-CONTRACT_ROWS = {r["title"]: r for r in (LEMON, XMAS, SCONES)}
+# The measure facts: a heading with none, an AI fact on a cup line, a writer's second measure on a count line.
+CHICKENS = {
+    **_NO_SPANS,
+    "title": "Floured Roast Chickens",
+    "base_servings": 8,
+    "rating": None, "is_favourite": False,
+    "source_uom_system": None, "source_uom_system_detected": None,
+    "image_source": None,
+    "pans": [],
+    "ingredient_lines": ["CHICKENS", "2 cups sifted flour", "2 (5-pound) chickens"],
+    "direction_steps": ["Dust the chickens with the flour and roast."],
+    "structured_ingredients": [
+        _ing("ing_01", "heading", 0, "CHICKENS", None, None, "CHICKENS"),
+        _ing(
+            "ing_02", "ingredient", 1, "sifted flour", 2, "cups", "2 cups sifted flour", "solid",
+            converted_amount=230, converted_unit="g", is_ai_converted=True,
+            g_per_ml=0.4861, measure_food="flour", measure_form="sifted",
+        ),
+        _ing(
+            "ing_03", "ingredient", 2, "chickens", 2, None, "2 (5-pound) chickens", "solid",
+            converted_amount=5, converted_unit="pound",
+            also_amount=5, also_unit="pound", also_each="each", measure_food="chickens",
+        ),
+    ],
+    "tokenized_directions": [
+        {"step": 1, "text": "Dust {{ing_03|the chickens}} with {{ing_02|the flour}} and roast."},
+    ],
+    "body_rev": 0, "derived_rev": 0,
+    "embedding_length": 1536,
+}
+
+CONTRACT_ROWS = {r["title"]: r for r in (LEMON, XMAS, SCONES, CHICKENS)}

@@ -3,8 +3,16 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from recipeparser.core.measure_facts import dump_lines
+from recipeparser.exceptions import MeasureFactsError
 from recipeparser.io.writers.supabase import write_recipe_to_supabase
-from recipeparser.models import IngestResponse, RecipePan, StructuredIngredient, TokenizedDirection
+from recipeparser.models import (
+    MEASURE_FIELDS,
+    IngestResponse,
+    RecipePan,
+    StructuredIngredient,
+    TokenizedDirection,
+)
 
 
 def _recipe() -> IngestResponse:
@@ -65,6 +73,25 @@ def test_row_has_servings_source(posted):
 
 def test_line_index_serialised(posted):
     assert posted["structured_ingredients"][0]["line_index"] == 0
+
+
+def test_the_rows_lines_are_the_serialisers(posted):
+    assert posted["structured_ingredients"] == dump_lines(_recipe().structured_ingredients)
+    line = posted["structured_ingredients"][0]
+    assert {f: line[f] for f in MEASURE_FIELDS} == dict.fromkeys(MEASURE_FIELDS)
+    assert "facts_due" not in posted
+
+
+def test_a_refused_line_is_not_written(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://x.supabase.co")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "svc")
+    monkeypatch.setenv("ALLOW_LIVE_WRITES_IN_TESTS", "1")
+    bad = _recipe()
+    bad.structured_ingredients[0].g_per_ml = 0.5  # a density on a line with no unit
+    with patch("recipeparser.io.writers.supabase.httpx.post") as post:
+        with pytest.raises(MeasureFactsError, match="ing_01"):
+            write_recipe_to_supabase(bad, user_id="u1", recipe_id="r1")
+    post.assert_not_called()
 
 
 def test_row_has_the_citation_columns(posted):

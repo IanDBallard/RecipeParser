@@ -24,6 +24,7 @@ import httpx
 from dotenv import load_dotenv
 
 from recipeparser.config import live_writes_blocked
+from recipeparser.core.measure_facts import dump_lines
 from recipeparser.models import IngestResponse
 
 load_dotenv()
@@ -298,7 +299,7 @@ def _recipe_row(recipe: IngestResponse, user_id: str, rid: str, ingestion_job_id
         # unnoticed because the Cayenne client compensates (kitchenRecipe.ts's
         # parseArrayColumn parses twice). PostgREST takes a real list for jsonb,
         # exactly as it already does for the pgvector embedding below.
-        "structured_ingredients": [ing.model_dump() for ing in recipe.structured_ingredients],
+        "structured_ingredients": dump_lines(recipe.structured_ingredients),
         "tokenized_directions": [d.model_dump() for d in recipe.tokenized_directions],
         # vector(1536) — PostgREST accepts a JSON array for pgvector columns
         "embedding": recipe.embedding,
@@ -362,6 +363,7 @@ def write_recipe_to_supabase(
         RuntimeError: If env vars are missing, this is a test run that must not
             reach a real project (see ``recipeparser.config.live_writes_blocked``),
             or the Supabase insert fails.
+        MeasureFactsError: A line ``dump_lines`` refuses; nothing is written.
     """
     if live_writes_blocked():
         raise RuntimeError(

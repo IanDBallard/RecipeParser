@@ -1,5 +1,6 @@
 """Pydantic models for structured Gemini output."""
 import logging
+import math
 from typing import Any, Dict, List, Literal, NamedTuple, Optional, get_args
 
 from pydantic import (
@@ -125,6 +126,39 @@ class RecipeList(BaseModel):
 
 # --- Cayenne Specific Models ---
 
+# The measure facts on a line (Cayenne's measure facts design, 2026-11-29): the writer's second measure,
+# the AI's facts, and the food and form they are of. Nothing asks REFINE for them through the model:
+# refine_json_schema() leaves them out.
+MEASURE_FIELDS = ("also_amount", "also_unit", "also_each", "g_per_ml", "g_each", "measure_food", "measure_form")
+EachOrTotal = Literal["each", "total", "unknown"]
+
+
+def measure_number(raw: object) -> Optional[float]:
+    """A finite number as the model wrote it; a boolean, a numeric string or anything else is no number."""
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        return None
+    try:
+        return raw if math.isfinite(raw) else None
+    except OverflowError:  # an integer too big for a float
+        return None
+
+
+def measure_text(raw: object) -> Optional[str]:
+    """A string as the model wrote it; anything else, and one no database can hold, is no text."""
+    if not isinstance(raw, str):
+        return None
+    try:
+        raw.encode("utf-8")
+    except UnicodeEncodeError:  # half of a surrogate pair
+        return None
+    return raw
+
+
+def measure_each(raw: object) -> Optional[EachOrTotal]:
+    """One of the three words; anything else is no answer."""
+    return next((word for word in get_args(EachOrTotal) if word == raw), None)
+
+
 class StructuredIngredient(BaseModel):
     id: str = Field(description="Unique ID for cross-linking, e.g., \"ing_01\"")
     kind: Literal["ingredient", "heading"] = Field(
@@ -171,6 +205,29 @@ class StructuredIngredient(BaseModel):
             "null only when the entry is not tied to a single line."
         ),
     )
+    # MEASURE_FIELDS. A malformed one costs itself, never the recipe; every other field stays strict.
+    also_amount: Optional[float] = None
+    also_unit: Optional[str] = None
+    also_each: Optional[EachOrTotal] = None
+    g_per_ml: Optional[float] = None
+    g_each: Optional[float] = None
+    measure_food: Optional[str] = None
+    measure_form: Optional[str] = None
+
+    @field_validator("also_amount", "g_per_ml", "g_each", mode="before")
+    @classmethod
+    def _a_measure_that_is_no_number_is_null(cls, v: Any) -> Any:
+        return measure_number(v)
+
+    @field_validator("also_unit", "measure_food", "measure_form", mode="before")
+    @classmethod
+    def _a_measure_word_that_is_no_text_is_null(cls, v: Any) -> Any:
+        return measure_text(v)
+
+    @field_validator("also_each", mode="before")
+    @classmethod
+    def _any_other_word_for_each_or_total_is_null(cls, v: Any) -> Any:
+        return measure_each(v)
 
 
 class TokenizedDirection(BaseModel):

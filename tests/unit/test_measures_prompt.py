@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -41,6 +42,14 @@ def test_the_rules_hold_no_figure_of_the_benchmarks() -> None:
 # ---------------------------------------------------------------------------
 # The schemas
 # ---------------------------------------------------------------------------
+
+
+def test_refines_schema_is_byte_identical_to_the_one_before_the_lines_held_facts() -> None:
+    # 9.52.5's. The snapshot compares values, and the order of the keys is sent too.
+    sent = json.dumps(gemini.refine_json_schema())
+    assert hashlib.sha256(sent.encode("utf-8")).hexdigest() == (
+        "6e195fe5a3fa38ceb34b8e129b9c538c754c74254d1a156e679025d5b0dd421a"
+    )
 
 
 def test_refines_schema_gains_the_fact_fields_and_changes_nothing_else() -> None:

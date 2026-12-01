@@ -46,6 +46,8 @@ RUN_KINDS = ("today", "refine")
 #: Lines in one recipe, and which of them share one.
 BATCH = 20
 PACKING = "weight lines apart"
+MIXED = "mixed"  # every kind in the same batches, as REFINE's recipes are
+PACKINGS = {"apart": PACKING, "mixed": MIXED}
 
 KINDS: Tuple[Kind, ...] = ("cup", "spoon", "item", "weight")
 #: How far from the truth is still right.
@@ -177,20 +179,22 @@ def truth_hash() -> str:
     return hashlib.sha256(TRUTH.read_text(encoding="utf-8").encode("utf-8")).hexdigest()
 
 
-def stamp(kind: str) -> Dict[str, Any]:
+def stamp(kind: str, packing: str = PACKING) -> Dict[str, Any]:
     """What a run of ``kind`` was run with; a score holds only for a run that matches."""
     return {
         "kind": kind,
         "model": GEMINI_MODEL,
         "rules": gemini.measure_hash() if kind == "refine" else None,
         "batch": BATCH,
-        "packing": PACKING,
+        "packing": packing,
         "truth": truth_hash(),
     }
 
 
-def packed(asked: Sequence[Case]) -> List[List[Case]]:
-    """The batches of a run: the weight lines apart from the rest."""
+def packed(asked: Sequence[Case], mixed: bool = False) -> List[List[Case]]:
+    """The batches of a run: the weight lines apart from the rest, or all the kinds together if ``mixed``."""
+    if mixed:
+        return batches(asked, BATCH)
     weight = [c for c in asked if c.kind == "weight"]
     rest = [c for c in asked if c.kind != "weight"]
     return [*batches(rest, BATCH), *batches(weight, BATCH)]
@@ -220,20 +224,26 @@ def _ask(kind: str, batch: Sequence[Case], client: Any) -> Any:
 
 
 def run(
-    kind: str, client: Any, out: Path, asked: Sequence[Case], *, limiter: Optional["GlobalRateLimiter"] = None
+    kind: str,
+    client: Any,
+    out: Path,
+    asked: Sequence[Case],
+    *,
+    limiter: Optional["GlobalRateLimiter"] = None,
+    packing: str = PACKING,
 ) -> None:
     """Ask every case once and write the replies; a run that stops writes what it has, marked partial."""
     done: List[Dict[str, Any]] = []
     if out.exists():
         raise FileExistsError(f"{out} is a run's file; runs are not written over")
     record: Dict[str, Any] = {
-        **stamp(kind),
+        **stamp(kind, packing),
         "date": datetime.datetime.now(datetime.timezone.utc).date().isoformat(),
         "partial": True,
         "batches": done,
     }
     try:
-        for batch in packed(asked):
+        for batch in packed(asked, mixed=packing == MIXED):
             if limiter is not None:
                 limiter.wait_then_record_start()
             reply = _ask(kind, batch, client)
@@ -286,13 +296,13 @@ def flours(asked: Sequence[Case], runs: Sequence[Mapping[int, float]]) -> Dict[s
     return found
 
 
-def _read_run(folder: Path, name: str, asked: Sequence[Case]) -> Tuple[List[Case], Dict[int, float]]:
+def _read_run(folder: Path, name: str, asked: Sequence[Case], packing: str) -> Tuple[List[Case], Dict[int, float]]:
     """The cases one recorded run asked, and its figures by case."""
     path = folder / f"{name}.json"
     record = json.loads(path.read_text(encoding="utf-8"))
     if record["partial"]:
         raise ValueError(f"{path.name} is partial: not scored")
-    now = stamp(record["kind"])
+    now = stamp(record["kind"], packing)
     for key in ("rules", "batch", "packing", "truth"):
         if record.get(key) != now[key]:
             raise ValueError(f"{path.name} is of another {key}: not scored")
@@ -304,14 +314,14 @@ def _read_run(folder: Path, name: str, asked: Sequence[Case]) -> Tuple[List[Case
     return mine, {int(n): figure for n, figure in pairs.items()}
 
 
-def report(folder: Path, asked: Sequence[Case]) -> str:
-    """The scores of the runs in ``folder``, like for like with today, and whether the new ask passes."""
+def report(folder: Path, asked: Sequence[Case], packing: str = PACKING) -> str:
+    """The scores of the runs in ``folder`` (all of one ``packing``), like for like with today, and the verdict."""
     lines: List[str] = []
     given: Dict[str, List[Tuple[List[Case], Dict[int, float]]]] = {}
     for kind in RUN_KINDS:
         for path in sorted(folder.glob(f"{kind}-[0-9].json")):
             try:
-                found = _read_run(folder, path.stem, asked)
+                found = _read_run(folder, path.stem, asked, packing)
             except ValueError as exc:
                 lines.append(str(exc))
             else:
@@ -375,15 +385,19 @@ def main() -> int:
     ask.add_argument("kind", choices=RUN_KINDS)
     ask.add_argument("--out", type=Path, required=True)
     ask.add_argument("--runs", type=int, default=RUNS)
-    commands.add_parser("report").add_argument("folder", type=Path)
+    ask.add_argument("--packing", choices=sorted(PACKINGS), default="apart")
+    scored = commands.add_parser("report")
+    scored.add_argument("folder", type=Path)
+    scored.add_argument("--packing", choices=sorted(PACKINGS), default="apart")
     args = parser.parse_args()
     asked = cases(json.loads(TRUTH.read_text(encoding="utf-8")))
     if args.command == "calls":
-        print(f"a run of either kind: {len(packed(asked))} calls, {len(asked)} lines")
+        apart, mixed = len(packed(asked)), len(packed(asked, mixed=True))
+        print(f"a run of either kind: {apart} calls apart, {mixed} calls mixed, {len(asked)} lines")
         return 0
 
     if args.command == "report":
-        print(report(args.folder, asked))
+        print(report(args.folder, asked, PACKINGS[args.packing]))
         return 0
 
     from recipeparser import client as gemini_client  # noqa: PLC0415
@@ -394,7 +408,7 @@ def main() -> int:
     args.out.mkdir(parents=True, exist_ok=True)
     for n in range(1, args.runs + 1):
         out = args.out / f"{args.kind}-{n}.json"
-        run(args.kind, gemini_client, out, asked, limiter=GlobalRateLimiter())
+        run(args.kind, gemini_client, out, asked, limiter=GlobalRateLimiter(), packing=PACKINGS[args.packing])
         print(f"{out}: {len(asked)} lines asked")
     return 0
 
