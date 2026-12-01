@@ -88,19 +88,23 @@ def ask_lines(
     *,
     limiter: Optional["GlobalRateLimiter"] = None,
 ) -> Dict[int, Dict[str, object]]:
-    """Each line's answer by its ``index``, as ``gemini.read_measures`` reads it; a line with none is absent.
+    """Each line's answer by its ``index``, as ``gemini.read_measures`` reads it.
 
-    The lines of a call that come back with no row are asked once more, in one call of their own. A bad reply
-    never raises; a call that fails does. Two lines of one ``index`` are a ValueError before anything is asked.
+    The lines of a call that come back with no row are asked once more, in one call of their own. A line that
+    two replies could be read and both left out is given up: its answer is empty. One with no answer because a
+    reply could not be read is absent. A bad reply never raises; a call that fails does. Two lines of one
+    ``index`` are a ValueError before anything is asked.
     """
     if len({asked.index for asked in lines}) < len(lines):
         raise ValueError("two stored lines have the same index")
     found: Dict[int, Dict[str, object]] = {}
     for batch in batches(lines, BATCH):
-        unanswered, dropped = batch, 0
+        unanswered, dropped, readable = batch, 0, True
         for _ in range(2):
             texts = [asked.line for asked in unanswered]
-            rows = ask_batch(texts, client, limiter=limiter) or []
+            reply = ask_batch(texts, client, limiter=limiter)
+            readable = readable and reply is not None
+            rows = reply or []
             matched = match_rows(texts, rows)
             dropped += len(rows) - len(matched)
             for place, row in matched.items():
@@ -109,7 +113,12 @@ def ask_lines(
             if not unanswered:
                 break
         else:
-            log.warning("Measures: %d of %d lines have no answer", len(unanswered), len(batch))
+            if readable:
+                found.update({asked.index: {} for asked in unanswered})
+            log.warning(
+                "Measures: %d of %d lines %s", len(unanswered), len(batch),
+                "left out of both replies, given up" if readable else "have no answer",
+            )
         if dropped:
             log.info("Measures: %d rows dropped from a batch of %d lines", dropped, len(batch))
     return found

@@ -48,7 +48,11 @@ def _prompt(texts: Sequence[str]) -> str:
 
 
 def _density(answers: Dict[int, Dict[str, object]]) -> Dict[int, object]:
-    return {index: facts["g_per_ml"] for index, facts in answers.items()}
+    return {index: facts["g_per_ml"] for index, facts in answers.items() if facts}
+
+
+def _given_up(answers: Dict[int, Dict[str, object]]) -> List[int]:
+    return [index for index, facts in answers.items() if facts == {}]
 
 
 def _row(g_per_ml: float, line_index: Any = None, text: Optional[Any] = None) -> Dict[str, Any]:
@@ -174,7 +178,7 @@ def test_a_text_is_the_same_whatever_its_spaces_case_and_compatible_characters()
 @pytest.mark.parametrize("text", [None, "", 5, "flour", "1 cup flours", "1 cup flour, sifted", [FLOUR], "1cup flour"])
 def test_a_row_of_no_line_s_text_is_dropped_whatever_its_index(text: Any) -> None:
     client = _Client([_row(0.5, 0, text)], [_row(0.5, 0, text)])
-    assert ask_lines(_lines(FLOUR), client) == {}
+    assert ask_lines(_lines(FLOUR), client) == {100: {}}  # given up: no row is its own
     assert len(client.sent) == 2
 
 
@@ -193,10 +197,10 @@ def test_a_reworded_reply_that_counts_wrong_gives_no_line_another_s_fact(
     rows = [_row(OF_FOUR[100 + n], n + offset, f"{FOUR[n]}, reworded") for n in range(4)]
     client = _Client(rows, rows)
     with caplog.at_level("INFO", logger="recipeparser.core.stored_facts"):
-        assert ask_lines(_lines(*FOUR), client) == {}
+        assert _given_up(ask_lines(_lines(*FOUR), client)) == [100, 101, 102, 103]
     assert [c["contents"] for c in client.sent] == [_prompt(FOUR), _prompt(FOUR)]
     assert _said(caplog) == [
-        "WARNING Measures: 4 of 4 lines have no answer",
+        "WARNING Measures: 4 of 4 lines left out of both replies, given up",
         "INFO Measures: 8 rows dropped from a batch of 4 lines",
     ]
 
@@ -258,10 +262,32 @@ def test_the_lines_with_no_row_are_asked_once_more_in_one_call_of_their_own() ->
     assert [c["contents"] for c in client.sent] == [_prompt(texts), _prompt(["1 cup flour", "1 cup salt"])]
 
 
-def test_a_line_with_no_row_twice_has_no_answer() -> None:
-    client = _Client([_row(0.5, 0, FLOUR)], [])
-    assert _density(ask_lines(_lines("1 cup flour", "1 cup honey"), client)) == {100: 0.5}
+@pytest.mark.parametrize("second", [[], [5], [_row(0.5, 0, FLOUR)]], ids=["no rows", "no row", "another line's"])
+def test_a_line_with_no_row_in_two_readable_replies_is_given_up(
+    second: Rows, caplog: pytest.LogCaptureFixture
+) -> None:
+    client = _Client([_row(0.5, 0, FLOUR)], second)
+    with caplog.at_level("WARNING", logger="recipeparser.core.stored_facts"):
+        answers = ask_lines(_lines(FLOUR, HONEY), client)
+    assert _density(answers) == {100: 0.5} and _given_up(answers) == [101]
     assert len(client.sent) == 2
+    assert _said(caplog) == ["WARNING Measures: 1 of 2 lines left out of both replies, given up"]
+
+
+@pytest.mark.parametrize("replies", [([_row(0.5, 0, FLOUR)], "not json"), ("", []), (None, [_row(0.5, 0, FLOUR)])])
+def test_a_line_is_not_given_up_where_one_reply_could_not_be_read(
+    replies: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    with caplog.at_level("WARNING", logger="recipeparser.core.stored_facts"):
+        answers = ask_lines(_lines(FLOUR, HONEY), _Client(*replies))
+    assert 101 not in answers and _given_up(answers) == []
+    assert _said(caplog)[-1].endswith("of 2 lines have no answer")
+
+
+def test_one_batch_is_given_up_and_another_is_not() -> None:
+    asked = _lines(*[f"{n} cups flour" for n in range(40)])
+    answers = ask_lines(asked, _Client("not json", "not json", [], []))
+    assert answers == {line.index: {} for line in asked[1::2]}
 
 
 def test_the_second_call_is_of_its_batch_alone() -> None:
@@ -270,9 +296,9 @@ def test_the_second_call_is_of_its_batch_alone() -> None:
     again = [_row(0.6, 0, asked[37].line), _row(0.7, 1, asked[39].line)]
     client = _Client(whole[0][:19], [], whole[1][:18], again)
     answers = ask_lines(asked, client)
-    assert 138 not in answers
+    assert _given_up(answers) == [138]
     assert [answers[index]["g_per_ml"] for index in (137, 139)] == [0.6, 0.7]
-    assert len(answers) == 39 and len(client.sent) == 4
+    assert len(answers) == 40 and len(client.sent) == 4
 
 
 @pytest.mark.parametrize(
@@ -288,7 +314,7 @@ def test_the_second_call_is_of_its_batch_alone() -> None:
         '{"structured_ingredients": null}',
         '{"structured_ingredients": {"a": 1}}',
         '{"structured_ingredients": [{"line_index": 0,',
-        "[" * 100_000,
+        pytest.param("[" * 100_000, id="deep"),  # an id this long is refused by Windows
     ],
 )
 def test_an_unreadable_reply_costs_its_call(reply: Optional[str]) -> None:
