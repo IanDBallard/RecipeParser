@@ -2,7 +2,8 @@
 One-off (Cayenne's measure facts, step 3): every stored ingredient line with an amount gets its measure facts.
 Design: Cayenne docs/superpowers/specs/2026-11-29-measure-facts-design.md, *The backfill*.
 
-Classes, planned together and reported apart:
+Classes, planned together and reported apart. A plan is of class 1 alone or of all four: a class of the others planned
+by itself loses something a later one could not give back.
     1  the writer's second measure, from the line's own words and pair
     2  the food and form a reply names, and each-or-total beside a stored second measure
     5  the key's figure on a weight or volume line
@@ -33,7 +34,6 @@ import json
 import os
 import re
 import sys
-import unicodedata
 import uuid
 from collections import Counter
 from dataclasses import asdict, dataclass, field
@@ -47,11 +47,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from recipeparser.core.count_tokens import WORDS  # noqa: E402
 from recipeparser.core.measure_facts import (  # noqa: E402
+    _LEADING,
     FactKey,
+    _close,
+    _leading_figure,
     apply_facts,
     due_dicts,
     fact_key,
     line_kind,
+    normalise_food,
 )
 from recipeparser.core.stored_facts import Reply, _normalised  # noqa: E402
 from recipeparser.core.unit_kinds import VOLUME_WORDS, WEIGHT_WORDS  # noqa: E402
@@ -61,8 +65,6 @@ PAGE = 500
 CHUNK = 100
 ALSO, FOOD, DENSITY, ITEM = 1, 2, 5, 6
 CLASSES = (ALSO, FOOD, DENSITY, ITEM)
-#: The fields each class writes; an each-or-total is class 1's on a second measure it adds, else class 2's.
-_SECOND = ("also_amount", "also_unit", "also_each")
 _FOOD_FIELDS = ("measure_food", "measure_form")
 COLUMNS = "id,text:structured_ingredients::text,body_rev,derived_rev,facts_due"
 
@@ -177,7 +179,7 @@ def load_rows(path: Path) -> List[Row]:
 
 @dataclass(frozen=True)
 class Change:
-    """One recipe's planned write. ``facts_due`` is None where the plan does not write the flag."""
+    """One recipe's planned write. ``facts_due`` is None where the plan does not write the flag (class 1 alone)."""
 
     id: str
     before: str
@@ -187,19 +189,32 @@ class Change:
     derived_rev: int
     facts_due: Optional[bool]
 
+    @property
+    def moves_lines(self) -> bool:
+        """Whether it writes the array; if not, it writes ``facts_due`` alone, to queue a line never read."""
+        return dump(parse(self.before)) != self.written
+
 
 @dataclass
 class Report:
     """A plan in counts: never a line's words."""
 
     planned: int = 0
+    flag_alone: int = 0
     still_due: int = 0
+    needed: int = 0
+    unread: int = 0
     lines: "Counter[int]" = field(default_factory=Counter)
     skipped: "Counter[str]" = field(default_factory=Counter)
     figures: "Counter[str]" = field(default_factory=Counter)
 
     def text(self) -> str:
-        rows = [f"recipes planned: {self.planned}", f"  of them still due after it: {self.still_due}"]
+        rows = [
+            f"texts unread: {self.unread} of {self.needed} that need an answer",
+            f"recipes planned: {self.planned}",
+            f"  of them for the flag alone: {self.flag_alone}",
+            f"  of them still due after it: {self.still_due}",
+        ]
         rows += [f"  lines of class {cls}: {self.lines[cls]}" for cls in CLASSES]
         rows += [f"  a line's figure: {why}: {n}" for why, n in sorted(self.figures.items())]
         rows += [f"recipes skipped, {why}: {n}" for why, n in sorted(self.skipped.items())]
@@ -213,24 +228,53 @@ def text_key(text: str) -> str:
 
 _MEASURE_WORDS = "|".join(re.escape(w) for w in sorted(VOLUME_WORDS | WEIGHT_WORDS, key=len, reverse=True))
 _FIGURE_WORDS = "|".join(sorted({*WORDS, "half", "quarter"}, key=len, reverse=True))
-#: The end of a figure, in digits or words, and a weight's or a volume's unit straight after it.
-_MEASURE_FIGURE = re.compile(
-    rf"(?:\d|\b(?:an?|{_FIGURE_WORDS})(?=[\s\-‐‑–—]))[\s\-‐‑–—]*(?:{_MEASURE_WORDS})(?![^\W\d_])"
+#: The end of a figure, in digits or words, and what may join it to a unit.
+_FIGURE_END = rf"(?:[\d\u00bc-\u00be\u2150-\u215e]|\b(?:an?|{_FIGURE_WORDS})(?=[\s\-\u2010\u2011\u2012\u2013\u2014]))"
+_JOIN = r"[\s\-\u2010\u2011\u2012\u2013\u2014]*"
+#: A figure with a weight's or a volume's unit straight after it.
+_MEASURE_FIGURE = re.compile(rf"{_FIGURE_END}{_JOIN}(?:{_MEASURE_WORDS})(?![^\W\d_])")
+#: The words and marks of a length. They only tell that a line writes one.
+_LENGTH_WORDS = r"inch(?:es)?|cms?|mms?|(?:centi|milli)met(?:re|er)s?"
+_LENGTH = re.compile(rf"(?:{_LENGTH_WORDS}|in\.)(?![^\W\d_])")
+#: A figure with a length after it: a word of one, "in." (or "in" with no space), or an inch mark with no space.
+_LENGTH_FIGURE = re.compile(
+    rf"{_FIGURE_END}(?:{_JOIN}(?P<unit>{_LENGTH.pattern})"
+    r"|(?:[\-\u2010\u2011]?in(?![^\W\d_])|[\"\u2033\u201d]|''|\u2032\u2032))"
 )
+
+
+def _is_own_amount(read: StructuredIngredient, text: str, unit_at: int) -> bool:
+    """
+    Whether the length at ``unit_at`` is what the line counts ("2 inches ginger"): its figure opens the line and is
+    the stored amount, with no hyphen between, and the stored unit opens with a length. Else a line of one 2-inch
+    piece, stored as two pieces, would take a piece's figure.
+    """
+    lead = _LEADING.match(text)
+    if lead is None or lead.end() != unit_at or not text[unit_at - 1].isspace() or read.amount is None:
+        return False
+    figure = _leading_figure(text, read.unit)
+    return _LENGTH.match(normalise_food(read.unit or "")) is not None and _close(figure, read.amount)
 
 
 def writes_size(line: Mapping[str, object], read: StructuredIngredient) -> bool:
     """
     Whether a counted line's own words write a size, so that its figure is its own and no key's: it holds a second
-    measure, or its text writes a figure with a weight's or a volume's unit after it. A count's amount and unit are
-    neither of those, so a figure that is one is not the line's amount, wherever it stands ("1 pound can beans").
-    A length is no measure: most are how the food is cut ("in 1-inch pieces").
+    measure, or its text writes a figure with a weight's or a volume's unit after it, or with a length that is not
+    the line's own amount ("2-inch piece ginger"; so also "in 1-inch pieces"). A count's amount and unit are no
+    weight or volume, so such a figure is not the line's amount, wherever it stands ("1 pound can beans").
+
+    The lengths are a list of words that name one, to tell that a line writes a size. They are not a unit-conversion
+    table: no unit's size is stored (P2).
     """
     if line_kind(read.unit) is not None:
         return False
-    text = unicodedata.normalize("NFKC", read.fallback_string).lower()
+    text = normalise_food(read.fallback_string)
     # As stored, not as ``read`` has it: the model reads a Decimal there as null.
-    return line.get("also_amount") is not None or _MEASURE_FIGURE.search(text) is not None
+    if line.get("also_amount") is not None or _MEASURE_FIGURE.search(text) is not None:
+        return True
+    return any(
+        not _is_own_amount(read, text, m.start("unit")) for m in _LENGTH_FIGURE.finditer(text)
+    )
 
 
 def line_key(line: Mapping[str, object], read: StructuredIngredient, reply: Optional[Said]) -> Optional[FactKey]:
@@ -247,47 +291,37 @@ def line_key(line: Mapping[str, object], read: StructuredIngredient, reply: Opti
 
 
 def _planned_line(
-    line: Mapping[str, Any], replies: Mapping[str, Said], sheet: Sheet, classes: Sequence[int], report: Report
+    line: Mapping[str, Any], replies: Mapping[str, Said], sheet: Sheet, report: Report
 ) -> Dict[str, Any]:
-    """A stored line as the plan writes it, its classes aside from ``classes`` left as read."""
+    """A stored line as the full plan writes it."""
     read = StructuredIngredient.model_validate(line)
     asked = read.kind == "ingredient" and read.amount is not None
     reply = replies.get(text_key(read.fallback_string))
     waiting = line.get("measure_food") in (None, "")
     # A line that has its food keeps it, so it takes nothing of a reply: an empty answer, and its key's figure.
     answer = (reply.answer if isinstance(reply, Reply) else reply) if waiting else {}
-    if waiting and FOOD not in classes:
-        answer = None  # its figure would be of a food the plan does not write
     named = apply_facts(line, answer, figure=None, keep_own=False)
-    out = named
-    if answer is None:
-        if asked and waiting and FOOD in classes:
-            report.figures["not answered"] += 1
-    elif (DENSITY if line_kind(read.unit) is not None else ITEM) in classes and asked:
-        key = line_key(named, read, reply)
-        sized = writes_size(named, read)
-        figure = sheet.get(key) if key is not None and not sized else None
-        out = apply_facts(line, answer, figure=figure, keep_own=key is None or sized)
-        report.figures[
-            "its own, its words write a size" if sized
-            else "its own, it has no key" if key is None
-            else "its key has none" if figure is None
-            else "its key's"
-        ] += 1
-    if ALSO not in classes and all(line.get(name) is None for name in _SECOND):
-        for name in _SECOND:
-            if name in line:
-                out[name] = line[name]
-            else:
-                out.pop(name, None)
-    return out
+    if answer is None or not asked:
+        report.figures["not answered"] += asked
+        return named
+    key = line_key(named, read, reply)
+    sized = writes_size(named, read)
+    figure = sheet.get(key) if key is not None and not sized else None
+    report.figures[
+        "its own, its words write a size" if sized
+        else "its own, it has no key" if key is None
+        else "its key has none" if figure is None
+        else "its key's"
+    ] += 1
+    return apply_facts(line, answer, figure=figure, keep_own=key is None or sized)
 
 
 def _planned_lines(
-    lines: Sequence[Mapping[str, Any]], replies: Mapping[str, Said], sheet: Sheet, classes: Sequence[int],
-    report: Report,
+    lines: Sequence[Mapping[str, Any]], replies: Mapping[str, Said], sheet: Sheet, full: bool, report: Report
 ) -> List[Dict[str, Any]]:
-    return [_planned_line(line, replies, sheet, classes, report) for line in lines]
+    if full:
+        return [_planned_line(line, replies, sheet, report) for line in lines]
+    return [apply_facts(line, None, figure=None, keep_own=False) for line in lines]
 
 
 def _classes_moved(line: Mapping[str, Any], planned: Mapping[str, Any]) -> List[int]:
@@ -326,35 +360,65 @@ def _why_skipped(row: Row) -> Optional[str]:
     return None
 
 
+class TooManyUnreadError(ValueError):
+    """More texts were never read than a full plan may queue for the worker."""
+
+
+def _count_unread(rows: Sequence[Row], replies: Mapping[str, Said], report: Report) -> None:
+    """Of the rows to be planned, the texts of the lines that can be asked about and have no food, and those unread."""
+    texts = set()
+    for row in rows:
+        none = [{**line, "measure_food": None} if line.get("measure_food") == "" else line for line in row.lines]
+        texts |= {text_key(line.fallback_string) for line in due_dicts(none).values()}
+    report.needed, report.unread = len(texts), len(texts - replies.keys())
+
+
 def plan(
     rows: Sequence[Row], replies: Mapping[str, Said], sheet: Sheet, classes: Sequence[int],
-    report: Optional[Report] = None,
+    report: Optional[Report] = None, *, allow_unread: int = 0,
 ) -> List[Change]:
     """
-    Each recipe's write, as ``classes`` limit it. ``replies`` are by ``text_key``, ``sheet`` by key. ``report`` is
-    filled in. Only a plan with class 2 writes ``facts_due``: without it a line with no food was not looked at, and
-    the flag would queue every recipe that has one.
+    Each recipe's write, of class 1 alone or of all four. ``replies`` are by ``text_key``, ``sheet`` by key.
+    ``report`` is filled in. Only a full plan writes ``facts_due``: a row with a line never read is queued for the
+    worker, by its flag alone where nothing else of it moves.
+
+    Raises:
+        TooManyUnreadError: more than one in a hundred of the texts that need an answer were never read, and more
+            than ``allow_unread`` of them: each would be asked by the worker, and paid for.
     """
-    if not classes or any(cls not in CLASSES for cls in classes):
-        raise ValueError(f"each class is one of {CLASSES}")
+    if tuple(classes) not in ((ALSO,), CLASSES):
+        raise ValueError(f"a plan's classes are {(ALSO,)} or {CLASSES}")
     if len({row.id for row in rows}) < len(rows):
         raise ValueError("a recipe was read twice")
+    full = tuple(classes) == CLASSES
     report = Report() if report is None else report
-    changes: List[Change] = []
+    held: List[Row] = []
     for row in rows:
         why = _why_skipped(row)
-        if why is not None:
+        if why is None:
+            held.append(row)
+        else:
             report.skipped[why] += 1
-            continue
-        planned = _planned_lines(row.lines, replies, sheet, classes, report)
+    if full:
+        _count_unread(held, replies, report)
+        if report.unread * 100 > report.needed and report.unread > allow_unread:
+            raise TooManyUnreadError(
+                f"{report.unread} of {report.needed} texts that need an answer were never read, which is more than "
+                f"1%: ask them, or pass --allow-unread {report.unread} to queue their recipes for the worker"
+            )
+    changes: List[Change] = []
+    for row in held:
+        planned = _planned_lines(row.lines, replies, sheet, full, report)
         written = dump(planned)
-        due = bool(due_dicts(planned)) if FOOD in classes else None
-        if written == dump(row.lines):
-            report.skipped["unchanged, a line still due" if due else "unchanged"] += 1
+        due = bool(due_dicts(planned)) if full else None
+        change = Change(row.id, row.text or "", row.md5, written, row.body_rev, row.derived_rev, due)
+        if not change.moves_lines and not due:
+            report.skipped["unchanged"] += 1
             continue
         _only_facts_move(row, written)
-        changes.append(Change(row.id, row.text or "", row.md5, written, row.body_rev, row.derived_rev, due))
+        changes.append(change)
         report.planned += 1
+        report.flag_alone += not change.moves_lines
         report.still_due += bool(due)
         for line, new in zip(row.lines, planned, strict=True):
             report.lines.update(_classes_moved(line, new))
@@ -429,19 +493,30 @@ def _transaction(statements: Sequence[str], matches: Sequence[str], commit: bool
 
 
 def _write(c: Change) -> str:
-    flag = "" if c.facts_due is None else f", facts_due = {_flag(c.facts_due)}"
-    return f"update public.recipes set structured_ingredients = {_jsonb(c.written)}{flag}\n where {_guard(c)};"
+    sets = [f"structured_ingredients = {_jsonb(c.written)}"] if c.moves_lines else []
+    if c.facts_due is not None:
+        sets.append(f"facts_due = {_flag(c.facts_due)}")
+    return f"update public.recipes set {', '.join(sets)}\n where {_guard(c)};"
 
 
 def _written(c: Change, of: str = "") -> str:
-    """The row holds what was written, by the database's own text of it."""
+    """The row holds the array that was written, by the database's own text of it."""
     return f"{_id(c, of)} and {_hash_is(f'md5({_jsonb(c.written)}::text)', of)}"
+
+
+def _as_written(c: Change) -> str:
+    """
+    ``_written``, with the revisions and the flag its write leaves: where the flag alone is written the array was
+    there before, and says nothing of whether the row was.
+    """
+    flag = "r.facts_due" if c.facts_due else "not r.facts_due"
+    return f"{_written(c, 'r.')} and r.body_rev = {c.body_rev} and r.derived_rev = {c.derived_rev} and {flag}"
 
 
 def render_sql(changes: Sequence[Change], commit: bool) -> str:
     """The writes: each hundred a transaction of its own, ending in ROLLBACK unless ``commit``."""
     return "\n".join(
-        _transaction([_write(c) for c in part], [_written(c, "r.") for c in part], commit) for part in chunks(changes)
+        _transaction([_write(c) for c in part], [_as_written(c) for c in part], commit) for part in chunks(changes)
     )
 
 
@@ -456,7 +531,7 @@ def render_undo(record: Sequence[Change], commit: bool = False) -> str:
         _transaction(
             [f"update public.recipes set structured_ingredients = {_jsonb(c.before)}, facts_due = false\n"
              f" where {_written(c)};" for c in part],
-            [f"{_id(c, 'r.')} and {_hash_is(_quote(c.md5), 'r.')}" for c in part],
+            [f"{_id(c, 'r.')} and {_hash_is(_quote(c.md5), 'r.')} and not r.facts_due" for c in part],
             commit,
         )
         for part in chunks(record)
@@ -506,6 +581,16 @@ def _write_sql(files: Sequence[Tuple[str, str]], folder: Path) -> None:
             out.write(sql)
 
 
+def _classes(text: str) -> Tuple[int, ...]:
+    for classes in ((ALSO,), CLASSES):
+        if text == ",".join(map(str, classes)):
+            return classes
+    raise argparse.ArgumentTypeError(
+        "give 1 or 1,2,5,6. Other classes apart lose something: 2 before 1 loses the each-or-total of a second "
+        "measure that 1 adds, and 2 before 5 and 6 loses a line's own figure, which is taken with its food"
+    )
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="Cayenne's measure facts: the backfill's plan, SQL and undo.")
     subs = ap.add_subparsers(dest="what", required=True)
@@ -514,7 +599,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     read.add_argument("--env-file", type=Path, help="Read SUPABASE_URL and the service key from this file.")
     make = subs.add_parser("plan", help="Write the guarded SQL and its record.")
     make.add_argument("--snapshot", type=Path, required=True)
-    make.add_argument("--classes", required=True, help="Which classes: 1, for now.")
+    make.add_argument("--classes", type=_classes, required=True, help="1 or 1,2,5,6 (for now 1 alone).")
     back = subs.add_parser("undo", help="Write the SQL that takes a record's writes back.")
     for sub in (make, back):
         sub.add_argument("--sql", type=Path, required=True, help="A new folder, outside any repository.")
@@ -535,11 +620,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         _write_sql(undos, args.sql)
         print(f"{len(record)} recipes to undo")
         return 0
-    if args.classes != str(ALSO):
-        # With neither, every line is unanswered, and class 2's flag would queue the whole library.
-        ap.error("--classes: only 1 can be planned until this command reads the replies and the sheet")
+    if args.classes != (ALSO,):
+        ap.error("--classes: 1,2,5,6 cannot be planned until this command reads the replies and the sheet")
     report = Report()
-    changes = plan(load_rows(args.snapshot), {}, {}, [ALSO], report)
+    changes = plan(load_rows(args.snapshot), {}, {}, args.classes, report)
     write_record(changes, args.record)  # before any SQL that could be run: it is the only way back
     files: List[Tuple[str, str]] = []
     for n, part in enumerate(chunks(changes), 1):

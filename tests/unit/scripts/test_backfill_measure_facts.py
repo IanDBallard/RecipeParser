@@ -20,7 +20,7 @@ import pytest
 from recipeparser.core import measure_facts
 from recipeparser.core.measure_facts import FactKey
 from recipeparser.core.stored_facts import Reply
-from recipeparser.models import MEASURE_FIELDS, StructuredIngredient
+from recipeparser.models import StructuredIngredient
 from scripts import backfill_measure_facts as mod
 from scripts.backfill_measure_facts import ALSO, CLASSES, DENSITY, FOOD, ITEM, Change, Report, Row
 
@@ -72,9 +72,9 @@ SHEET = {FLOUR: 0.53, EGG: Decimal("50.0"), FactKey("item", "chicken", None, "")
 
 def _plan(
     rows: Sequence[Row], replies: Mapping[str, Any] = REPLIES, sheet: Mapping[FactKey, Any] = SHEET,
-    classes: Sequence[int] = CLASSES, report: Optional[Report] = None,
+    classes: Sequence[int] = CLASSES, report: Optional[Report] = None, allow_unread: int = 10**6,
 ) -> List[Change]:
-    return mod.plan(rows, replies, sheet, classes, report)
+    return mod.plan(rows, replies, sheet, classes, report, allow_unread=allow_unread)
 
 
 def _lines(change: Change) -> List[Dict[str, Any]]:
@@ -85,14 +85,13 @@ def _moved(before: Mapping[str, Any], after: Mapping[str, Any]) -> Dict[str, Any
     return {k: v for k, v in after.items() if k not in before or before[k] != v}
 
 
-def _one(line: Dict[str, Any], replies: Mapping[str, Any], sheet: Mapping[FactKey, Any] = {},
-         classes: Sequence[int] = CLASSES) -> Dict[str, Any]:
+def _one(line: Dict[str, Any], replies: Mapping[str, Any], sheet: Mapping[FactKey, Any] = {}) -> Dict[str, Any]:
     """What a plan moves of one line; the plan over its own result is empty."""
-    changes = _plan([_row(line)], replies, sheet, classes)
+    changes = _plan([_row(line)], replies, sheet)
     if not changes:
         return {}
     again = _row(text=changes[0].written)
-    assert _plan([again], replies, sheet, classes) == []
+    assert _plan([again], replies, sheet) == []
     return _moved(line, _lines(changes[0])[0])
 
 
@@ -367,11 +366,78 @@ def test_a_line_nobody_answered_gains_its_second_measure_and_keeps_its_row_due()
     assert report.figures["not answered"] == 1
 
 
-def test_a_row_where_nothing_moves_but_a_line_is_due_is_skipped_and_counted_apart() -> None:
+def test_a_row_where_nothing_moves_but_a_line_was_never_read_is_queued() -> None:
     report = Report()
-    assert _plan([_row(_line("2 cups flour", 2, "cups"))], {}, report=report) == []
-    assert report.skipped == Counter({"unchanged, a line still due": 1})
-    assert report.figures == Counter({"not answered": 1})  # a line of a row that is skipped is counted too
+    row = _row(_line("2 cups flour", 2.0, "cups"), _line("salt", None, None))
+    [change] = _plan([row], {}, report=report)
+    assert change.facts_due is True and mod.parse(change.written) == row.lines and not change.moves_lines
+    assert (report.planned, report.flag_alone, report.still_due) == (1, 1, 1)
+    assert report.figures == Counter({"not answered": 1}) and report.lines == Counter() == report.skipped
+    assert "flag alone: 1" in report.text()
+    assert _plan([_row(text=change.written, facts_due=True)], {}) == []
+
+
+def test_class_one_queues_nothing() -> None:
+    report = Report()
+    assert _plan([_row(_line("2 cups flour", 2, "cups"))], {}, classes=[ALSO], report=report) == []
+    assert report.skipped == Counter({"unchanged": 1})
+
+
+# ---------------------------------------------------------------------------
+# Too many texts never read
+# ---------------------------------------------------------------------------
+
+
+def _many(read: int, unread: int) -> tuple[List[Row], Dict[str, Any]]:
+    texts = [f"{n} cups flour" for n in range(1, read + unread + 1)]
+    said = {t: Reply(_answer("flour"), "cups", n) for n, t in enumerate(texts[:read], 1)}
+    return [_row(*(_line(t, n, "cups") for n, t in enumerate(texts, 1)))], _by_text(said)
+
+
+@pytest.mark.parametrize(
+    ("read", "unread", "allowed", "refused"),
+    [(99, 1, 0, False), (98, 1, 0, True), (98, 1, 1, False), (97, 2, 1, True), (97, 2, 2, False), (97, 2, 9, False),
+     (0, 1, 0, True), (1, 0, 0, False), (0, 0, 0, False), (198, 2, 0, False), (197, 3, 0, True), (197, 3, 2, True)],
+)
+def test_a_full_plan_with_more_than_one_in_a_hundred_unread_is_refused(
+    read: int, unread: int, allowed: int, refused: bool
+) -> None:
+    rows, replies = _many(read, unread)
+    if not refused:
+        _plan(rows, replies, allow_unread=allowed)
+        return
+    with pytest.raises(mod.TooManyUnreadError, match=rf"{unread} of {read + unread} texts") as caught:
+        _plan(rows, replies, allow_unread=allowed)
+    assert f"--allow-unread {unread}" in str(caught.value) and "flour" not in str(caught.value)
+
+
+def test_no_unread_text_is_allowed_unless_said() -> None:
+    rows, replies = _many(1, 1)
+    with pytest.raises(mod.TooManyUnreadError):
+        mod.plan(rows, replies, {}, CLASSES)
+
+
+def test_class_one_reads_no_reply_and_is_never_refused() -> None:
+    rows, _ = _many(0, 5)
+    assert _plan(rows, {}, classes=[ALSO], allow_unread=0) == []
+
+
+def test_unread_texts_are_counted_once_and_of_the_rows_planned_alone() -> None:
+    report = Report()
+    flour = _line("2 cups flour", 2, "cups")
+    rows = [
+        _row(flour, {**flour, "fallback_string": "2  CUPS flour"}),
+        _row(flour, n=2),
+        _row(_line("3 cups rye", 3, "cups"), n=3, facts_due=True),  # the worker's
+        _row(_line("4 cups rye", 4, "cups"), n=4, derived_rev=2),
+        _row(_line("5 cups rye", 5, "cups", measure_food="rye"), n=5),  # answered
+        _row(_line("salt", None, None), {**_line("For it", 1, None), "kind": "heading"}, n=6),  # never asked
+        _row(_line("6 cups rye", 6, "cups", measure_food=""), n=7),  # given up before: it still needs an answer
+        _row(_line("7 cups rye", 7, "cups"), n=8),
+    ]
+    with pytest.raises(mod.TooManyUnreadError, match="2 of 3 texts"):
+        _plan(rows, _by_text({"7 cups rye": {}}), report=report, allow_unread=1)
+    assert (report.needed, report.unread) == (3, 2) and "unread: 2 of 3" in report.text()
 
 
 def test_a_line_given_up_is_settled_with_no_food() -> None:
@@ -432,7 +498,7 @@ SIZED = [
     "1 can beans, 5\u2011pound", "1 can beans, \uff15 kg", "1 pound can beans", "1 half-pound can beans",
     "1 can beans, 1 1\u20442 pints",
 ]
-NOT_SIZED = ["1 can beans", "1 can beans, 7-grain", "1 can beans, 2-inch", "1 can gluten beans", "1 can beans, 100%"]
+NOT_SIZED = ["1 can beans", "1 can beans, 7-grain", "1 can beans, 2 in all", "1 can gluten beans", "1 can beans, 100%"]
 
 
 @pytest.mark.parametrize(("text", "figure"), [*((t, 9.0) for t in SIZED), *((t, 5.0) for t in NOT_SIZED)])
@@ -442,14 +508,55 @@ def test_a_counted_line_whose_words_write_a_size_keeps_its_own_answer(text: str,
     assert moved["g_each"] == figure and moved["measure_food"] == "beans"
 
 
-@pytest.mark.parametrize("classes", [CLASSES, (FOOD, ITEM)])
-def test_a_second_measure_that_class_one_would_add_is_a_size_whether_or_not_it_is_planned(
-    classes: Sequence[int], monkeypatch: pytest.MonkeyPatch
+LENGTHS = [
+    "2-inch piece ginger", "1 (2-inch) piece ginger", "2 inch piece ginger", "1 2-inch piece ginger",
+    "1 piece ginger, 2 inches long", "1 piece ginger (2 in.)", "1 2-in piece ginger", "1 2in piece ginger",
+    '1 2" piece ginger', "1 2\u2033 piece ginger", "1 2\u201d piece ginger", "1 2'' piece ginger",
+    "1 5cm piece ginger", "1 5 CM piece ginger", "1 50-mm piece ginger", "1 2\u00bd-inch piece ginger",
+    "1 piece ginger, a half-inch thick", "1 piece ginger, an inch long", "1 piece ginger, cut in 1\u2011inch dice",
+    "1 piece ginger, 5 centimetres", "1 piece ginger, two-inch",
+]
+NO_LENGTH = [
+    "1 piece ginger", "1 piece ginger, 2 in all", '1 piece "fresh" ginger', "1 piece ginger, cut in 2",
+    "1 piece ginger, 2 mmm", "1 piece ginger, inch by inch", '1 piece ginger, 2 "large" slices',
+]
+
+
+@pytest.mark.parametrize(("text", "figure"), [*((t, 9.0) for t in LENGTHS), *((t, 5.0) for t in NO_LENGTH)])
+def test_a_length_a_counted_line_writes_is_a_size(text: str, figure: float) -> None:
+    replies = _by_text({text: Reply(_answer("ginger", g_each=9.0), "piece", 1)})
+    moved = _one(_line(text, 1, "piece"), replies, {FactKey("item", "ginger", None, "piece"): 5.0})
+    assert moved == {"measure_food": "ginger", "g_each": figure}
+
+
+@pytest.mark.parametrize(
+    ("text", "amount", "unit", "sized"),
+    [
+        ("2 inches ginger", 2, "inches", False),
+        ("2 inch piece ginger", 2, "inch piece", False),  # the leading amount, of inch pieces
+        ("1\u00bd inch piece ginger", 1.5, "inch piece", False),
+        ("2 cm ginger", 2, "cm", False),
+        ("2 inch piece ginger", 2, "piece", True),  # two pieces, or one of two inches: nobody can say
+        ("2 inch piece ginger", 1, "inch piece", True),
+        ("2-inch piece ginger", 2, "inch piece", True),  # joined, so it is not the amount
+        ("2inch piece ginger", 2, "inch piece", True),
+        ("1 to 2 inch piece ginger", 2, "inch piece", True),
+        ("2 inch piece ginger, 1 inch thick", 2, "inch piece", True),
+        ("2 inch piece ginger", 2, None, True),
+    ],
+)
+def test_a_length_that_is_the_lines_own_amount_is_no_size(
+    text: str, amount: float, unit: Optional[str], sized: bool
 ) -> None:
+    line = _line(text, amount, unit)
+    assert mod.writes_size(line, StructuredIngredient.model_validate(line)) is sized
+
+
+def test_a_second_measure_that_class_one_adds_is_a_size(monkeypatch: pytest.MonkeyPatch) -> None:
     # A pair and no figure the pattern reads: the second measure alone says it.
     monkeypatch.setattr(mod, "_MEASURE_FIGURE", re.compile("(?!)"))
     replies = _by_text({"1 can beans (400 g)": Reply(_answer("beans", g_each=9.0), "can", 1)})
-    moved = _one(_line("1 can beans (400 g)", 1, "can"), replies, {FactKey("item", "bean", None, "can"): 5.0}, classes)
+    moved = _one(_line("1 can beans (400 g)", 1, "can"), replies, {FactKey("item", "bean", None, "can"): 5.0})
     assert moved["g_each"] == 9.0
 
 
@@ -497,47 +604,16 @@ def test_class_one_alone_adds_second_measures_and_writes_no_flag() -> None:
     assert report.still_due == 0 and report.figures == Counter()
 
 
-def test_class_two_alone_names_foods() -> None:
-    moved, change, report = _by_class([FOOD])
-    assert moved == [{"measure_food": f} for f in ("flour", "eggs", "milk", "chickens")] + [{}]
-    assert change.facts_due is False and report.lines == Counter({FOOD: 4})
-
-
-def test_a_figure_class_alone_gives_no_figure_to_a_line_with_no_food() -> None:
-    report = Report()
-    assert _plan([_row(*ROW)], classes=[DENSITY, ITEM], report=report) == []
-    assert report.skipped == Counter({"unchanged": 1})
-
-
-@pytest.mark.parametrize(("cls", "name"), [(DENSITY, "g_per_ml"), (ITEM, "g_each")])
-def test_a_figure_class_alone_writes_its_figure_and_no_flag(cls: int, name: str) -> None:
-    [named] = _plan([_row(*ROW)], classes=[ALSO, FOOD])
-    [change] = _plan([_row(text=named.written)], classes=[cls])
-    moved = [_moved(a, b) for a, b in zip(_lines(named), _lines(change), strict=True)]
-    assert {k for m in moved for k in m} == {name} and change.facts_due is None
-
-
-def test_class_one_left_out_moves_no_second_measure_and_leaves_no_key_behind() -> None:
-    moved, _, report = _by_class([FOOD, DENSITY, ITEM])
-    assert not {"also_amount", "also_unit", "also_each"} & {k for m in moved for k in m} and report.lines[ALSO] == 0
-    bare = {k: v for k, v in _line("1 cup (240 ml) milk", 1, "cup").items() if k not in MEASURE_FIELDS}
-    [change] = _plan([_row(bare)], classes=[FOOD])
-    assert _moved(bare, _lines(change)[0]) == {"measure_food": "milk"}
-
-
 def test_an_each_or_total_beside_a_stored_second_measure_is_class_twos() -> None:
     stored = _line("2 cans (14 oz) beans", 2, "cans", also_amount=14.0, also_unit="oz")
     replies = _by_text({"2 cans (14 oz) beans": Reply(_answer("beans", also_each="each"), "cans", 2)})
-    assert _one(stored, replies, {}, [FOOD]) == {"measure_food": "beans", "also_each": "each"}
-    assert _one(stored, replies, {}, [ALSO]) == {}
-    # With its food already there, the each-or-total alone is a line of class 2.
-    report = Report()
-    planned = {**stored, "also_each": "each"}
-    report.lines.update(mod._classes_moved(stored, planned))
-    assert report.lines == Counter({FOOD: 1})
+    assert _one(stored, replies) == {"measure_food": "beans", "also_each": "each"}
+    assert mod._classes_moved(stored, {**stored, "also_each": "each"}) == [FOOD]
 
 
-@pytest.mark.parametrize("classes", [[], [3], [1, 4], [True, 7]])
+@pytest.mark.parametrize(
+    "classes", [[], [3], [2], [5], [6], [1, 2], [2, 5, 6], [1, 5, 6], [1, 2, 5], [1, 1], [1, 2, 5, 6, 7]]
+)
 def test_a_class_there_is_not_is_refused(classes: Sequence[int]) -> None:
     with pytest.raises(ValueError, match="class"):
         _plan([_row(*ROW)], classes=classes)
@@ -579,7 +655,8 @@ def test_a_plan_that_writes_no_flag_still_guards_on_it() -> None:
 def test_the_verification_is_of_what_the_database_now_holds() -> None:
     sql = _flat(mod.render_sql([_change(1), _change(2)], commit=False))
     one = "(r.id = '%s'::uuid and md5(r.structured_ingredients::text) = " \
-          "md5('[{\"a\": 1.0, \"b\": \"it''s\"}]'::jsonb::text))"
+          "md5('[{\"a\": 1.0, \"b\": \"it''s\"}]'::jsonb::text) " \
+          "and r.body_rev = 3 and r.derived_rev = 3 and not r.facts_due)"
     assert (
         f"select (select count(*) from public.recipes r where {one % (ID % 1)} or {one % (ID % 2)}) as changed, "
         "2 as planned; rollback;"
@@ -614,6 +691,16 @@ def test_nothing_to_do_is_no_sql() -> None:
     assert mod.render_sql([], commit=True) == "" and mod.render_undo([], commit=True) == ""
 
 
+def test_a_flag_alone_writes_no_array_and_is_verified_by_its_flag() -> None:
+    c = _change(before='[{"a": 1.0, "b": "\u00e9"}]', written='[{"a": 1.0, "b": "\\u00e9"}]', facts_due=True)
+    sql = _flat(mod.render_sql([c], commit=False))
+    assert f"update public.recipes set facts_due = true where id = '{c.id}'::uuid and md5(" in sql
+    assert "set structured_ingredients" not in sql
+    # Its array is the one it had: the revisions and the flag tell a row that was left.
+    assert "and r.body_rev = 3 and r.derived_rev = 3 and r.facts_due)" in sql
+    assert f"= '{c.md5}' and body_rev = 3 and derived_rev = 3 and not facts_due;" in sql
+
+
 def test_the_guard_count_reads_and_never_writes() -> None:
     sql = _flat(mod.guards_sql([_change(1, body_rev=7), _change(2)]))
     assert sql.startswith("select (select count(*) from public.recipes r where (r.id = ")
@@ -639,7 +726,8 @@ def test_the_undo_is_guarded_by_what_was_written_and_restores_the_text() -> None
         "and md5(structured_ingredients::text) = md5('[{\"a\": 1.0, \"b\": \"it''s\"}]'::jsonb::text);"
     ) in _flat(sql)
     # The text it restores is the one whose hash was read.
-    assert f"(r.id = '{c.id}'::uuid and md5(r.structured_ingredients::text) = '{c.md5}')" in _flat(sql)
+    held = f"(r.id = '{c.id}'::uuid and md5(r.structured_ingredients::text) = '{c.md5}' and not r.facts_due)"
+    assert held in _flat(sql)
 
 
 def _unquoted(literal: str) -> str:
@@ -786,21 +874,29 @@ def test_no_file_is_written_over(tmp_path: Path) -> None:
     assert {p: p.read_bytes() for p in tmp_path.rglob("*") if p.is_file()} == before
 
 
-def test_the_command_plans_no_class_that_needs_replies_and_a_sheet(tmp_path: Path) -> None:
-    # Tasks 3 and 4 read those. With none of them, class 2 would queue the whole library for the worker.
+def test_the_command_makes_no_full_plan_yet(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    # Tasks 3 and 4 read the replies and the sheet.
     argv = _argv(tmp_path)
-    argv[argv.index("1")] = "1,2"
+    argv[argv.index("1")] = "1,2,5,6"
     with pytest.raises(SystemExit):
         mod.main(argv)
-    assert not (tmp_path / "r.jsonl").exists()
+    assert "replies and the sheet" in capsys.readouterr().err
+    assert not (tmp_path / "r.jsonl").exists() and not (tmp_path / "sql").exists()
 
 
-@pytest.mark.parametrize("classes", ["3", "x", ""])
-def test_the_command_refuses_a_class_there_is_not(tmp_path: Path, classes: str) -> None:
+@pytest.mark.parametrize(
+    "classes", ["3", "x", "", "2", "5", "6", "1,2", "2,5,6", "1,5,6", "6,5,2,1", "1,1", "01", "1,", "1, 2,5,6"]
+)
+def test_the_command_refuses_any_other_classes_and_says_why(
+    tmp_path: Path, classes: str, capsys: pytest.CaptureFixture[str]
+) -> None:
     argv = _argv(tmp_path)
     argv[argv.index("1")] = classes
     with pytest.raises(SystemExit):
         mod.main(argv)
+    said = " ".join(capsys.readouterr().err.split())
+    assert "1 or 1,2,5,6" in said and "each-or-total" in said and "own figure" in said
+    assert not (tmp_path / "r.jsonl").exists()
 
 
 @pytest.mark.parametrize("what", ["--sql", "--record"])
@@ -961,3 +1057,19 @@ def test_postgres_undoes_no_row_that_was_written_since(pg: Any, tmp_path: Path) 
     assert _pg_undo(pg, changes, tmp_path) == [(1, 2)]
     after = _pg_rows(pg)
     assert after[ID % 1].text == "[]" and after[ID % 2] == first[ID % 2]
+
+
+@pytest.mark.parametrize("edit", [None, "body_rev = 4", "derived_rev = 4"])
+def test_postgres_queues_a_row_by_its_flag_alone(pg: Any, tmp_path: Path, edit: Optional[str]) -> None:
+    _pg_insert(pg, 1)
+    first = _pg_rows(pg)
+    changes = _plan(list(first.values()), {})
+    assert [c.moves_lines for c in changes] == [False]
+    if edit:
+        pg.execute(f"update public.recipes set {edit}")
+    assert _pg_run(pg, mod.render_sql(changes, commit=True)) == [(0 if edit else 1, 1)]
+    held = _pg_rows(pg)[ID % 1]
+    assert held.text == first[ID % 1].text and held.facts_due is (edit is None)
+    assert _pg_undo(pg, changes, tmp_path) == [(1, 1)]
+    if not edit:
+        assert _pg_rows(pg) == first
