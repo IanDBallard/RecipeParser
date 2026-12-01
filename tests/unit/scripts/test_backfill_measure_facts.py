@@ -6,12 +6,15 @@ the local throwaway database ``MEASURE_BACKFILL_TEST_DSN`` names.
 
 from __future__ import annotations
 
+import datetime
 import hashlib
+import itertools
 import json
 import os
 import re
 import sqlite3
 from collections import Counter
+from dataclasses import asdict
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
@@ -25,6 +28,16 @@ from recipeparser.models import MEASURE_FIELDS as FACTS
 from recipeparser.models import StructuredIngredient
 from scripts import backfill_measure_facts as mod
 from scripts.backfill_measure_facts import ALSO, CLASSES, DENSITY, FOOD, ITEM, Change, Report, Row
+
+NOON = datetime.datetime(2026, 12, 1, 12, tzinfo=datetime.timezone.utc)
+
+
+@pytest.fixture(autouse=True)
+def _clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A microsecond passes each time the time is read: a real clock may stand still between two records."""
+    ticks = itertools.count(1)
+    monkeypatch.setattr(mod, "_now", lambda: NOON + next(ticks) * datetime.timedelta(microseconds=1))
+
 
 ID = "00000000-0000-4000-8000-0000000000%02d"
 
@@ -1163,9 +1176,12 @@ def test_a_record_holds_the_before_image_its_hash_and_what_was_written(tmp_path:
     changes = [_change(1, before='["\u2028\u00e9"]', md5=hashlib.md5('["\u2028\u00e9"]'.encode()).hexdigest()),
                _change(2, facts_due=None)]
     mod.write_record(changes, path)
-    held = [json.loads(line) for line in path.read_text("ascii").split("\n") if line]
+    header, *held = [json.loads(line) for line in path.read_text("ascii").split("\n") if line]
+    assert header["created"] == "2026-12-01T12:00:00.000001+00:00" and re.fullmatch("[0-9a-f]{32}", header["record"])
+    record = mod.read_record(path)
+    assert (record.id, record.created.isoformat()) == (header["record"], header["created"])
     assert [(h["before"], h["md5"], h["written"]) for h in held] == [(c.before, c.md5, c.written) for c in changes]
-    assert mod.read_record(path) == changes
+    assert mod.read_record(path).changes == changes
 
 
 def test_a_record_is_never_written_over(tmp_path: Path) -> None:
@@ -1173,7 +1189,7 @@ def test_a_record_is_never_written_over(tmp_path: Path) -> None:
     mod.write_record([_change(1)], path)
     with pytest.raises(FileExistsError):
         mod.write_record([_change(2)], path)
-    assert mod.read_record(path) == [_change(1)]
+    assert mod.read_record(path).changes == [_change(1)]
 
 
 def test_a_record_whose_text_is_not_its_hashs_is_refused(tmp_path: Path) -> None:
@@ -1227,7 +1243,7 @@ def test_plan_writes_a_file_for_each_chunk_and_the_record(
     out = tmp_path / "sql"
     assert mod.main(["plan", "--snapshot", str(snapshot), "--classes", "1", "--sql", str(out),
                      "--record", str(tmp_path / "r.jsonl")]) == 0
-    record = mod.read_record(tmp_path / "r.jsonl")
+    record = mod.read_record(tmp_path / "r.jsonl").changes
     assert [c.id for c in record] == [ID % 1, ID % 2]
     assert sorted(p.name for p in out.iterdir()) == ["001.sql", "002.sql", "guards-001.sql", "guards-002.sql"]
     assert (out / "002.sql").read_text("ascii") == mod.render_sql([record[1]], commit=False)
@@ -1249,7 +1265,8 @@ def test_undo_writes_the_records_undo(tmp_path: Path, capsys: pytest.CaptureFixt
         out = tmp_path / f"undo-{n}"
         assert mod.main(["undo", str(record), str(empty), "--out", str(out), *more]) == 0
         [file] = out.iterdir()
-        assert (file.name, file.read_text("ascii")) == mod.undo_files([mod.read_record(record), []], bool(more))[0]
+        files = mod.undo_files([mod.read_record(record).changes, []], bool(more))
+        assert [(file.name, file.read_text("ascii"))] == files
         said = capsys.readouterr().out
         assert "pass 1: 1 recipes to undo" in said and "pass 2: 0 recipes" in said and "the newest write first" in said
 
@@ -1262,6 +1279,15 @@ def _records_of(tmp_path: Path, *records: Sequence[Change]) -> List[str]:
     return [str(path) for path in paths]
 
 
+HEADER = {"record": "a" * 32, "created": "2026-12-01T12:00:00+00:00"}
+NO_HEADER: List[Any] = [
+    asdict(_change()), {**HEADER, "x": 1}, {"record": "a" * 32}, {"created": HEADER["created"]},
+    *({**HEADER, "record": bad} for bad in ("A" * 32, "a" * 31, "a" * 33, "", 5, None)),
+    *({**HEADER, "created": bad} for bad in ("2026-12-01", "2026-12-01T12:00:00", "2026-12-01T12:00:00+01:00", "", 5,
+                                             None)),
+]
+
+
 def _undo_refused(tmp_path: Path, paths: Sequence[str], capsys: pytest.CaptureFixture[str]) -> str:
     with pytest.raises(SystemExit) as caught:
         mod.main(["undo", *paths, "--out", str(tmp_path / "undo")])
@@ -1270,8 +1296,11 @@ def _undo_refused(tmp_path: Path, paths: Sequence[str], capsys: pytest.CaptureFi
 
 
 @pytest.mark.parametrize(
-    "content", [None, "x", "[1]\n", "5\n", '{"id": "x"}\n', json.dumps(_records(1)[0]) + "\n", '{"a": "cr\u00e8me"}\n'],
-    ids=["missing", "no JSON", "a list", "a number", "other keys", "a snapshot", "not ASCII"],
+    "content",
+    [None, "", "x", "[1]\n", "5\n", '{"id": "x"}\n', json.dumps(_records(1)[0]) + "\n", '{"a": "cr\u00e8me"}\n',
+     *(json.dumps(x) + "\n" for x in NO_HEADER)],
+    ids=["missing", "empty", "no JSON", "a list", "a number", "other keys", "a snapshot", "not ASCII",
+         *(f"header {n}" for n, _ in enumerate(NO_HEADER))],
 )
 def test_an_undo_refuses_what_is_no_record(
     tmp_path: Path, content: Optional[str], capsys: pytest.CaptureFixture[str]
@@ -1284,51 +1313,78 @@ def test_an_undo_refuses_what_is_no_record(
 
 
 def test_an_undo_refuses_a_record_that_is_there_twice(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    paths = _records_of(tmp_path, [_change()], [_change()], [], [])
-    for twice in ([paths[0]] * 2, paths[:2], [paths[2]] * 2, [paths[2], str(tmp_path / "x" / ".." / "2.jsonl")]):
-        (tmp_path / "x").mkdir(exist_ok=True)
+    paths = _records_of(tmp_path, [_change()], [_change()], [])
+    copy = tmp_path / "copy.jsonl"
+    copy.write_bytes((tmp_path / "0.jsonl").read_bytes())
+    for twice in ([paths[0]] * 2, [paths[0], str(copy)], [paths[2]] * 2, [paths[0], paths[1], str(copy)]):
         assert "give each once" in _undo_refused(tmp_path, twice, capsys)
-    # Two passes that wrote nothing are two.
-    assert mod.main(["undo", paths[0], *paths[2:], "--out", str(tmp_path / "undo")]) == 0
+    # Two plans alike, and one that had nothing to write, are three.
+    assert mod.main(["undo", *paths, "--out", str(tmp_path / "undo")]) == 0
 
 
-def _wrote(before: str, written: str, rev: int = 3, n: int = 1, **over: Any) -> Change:
-    """Of arrays named by a letter; what is stored has its keys in Postgres's order, and what is written has not."""
-    was = json.dumps([{"a": before, "bb": 1.0}])
-    return _change(n, before=was, md5=hashlib.md5(was.encode()).hexdigest(),
-                   written=json.dumps([{"bb": 1.0, "a": written}]), body_rev=rev, derived_rev=rev, **over)
+def _wrote(before: str, written: str, rev: int = 3, n: int = 1) -> Change:
+    """Of arrays named by a letter."""
+    was = json.dumps([{"a": before}])
+    return _change(n, before=was, md5=hashlib.md5(was.encode()).hexdigest(), written=json.dumps([{"a": written}]),
+                   body_rev=rev, derived_rev=rev)
+
+
+THREE = ([_wrote("A", "B")], [_wrote("B", "C"), _change(2)], [_wrote("C", "D")])
+
+
+@pytest.mark.parametrize("order", [p for n in (2, 3) for p in itertools.permutations(range(3), n)], ids=str)
+@pytest.mark.parametrize("records", [THREE, ([], [_change()], []), ([_change(1)], [_change(2)], [_change(3)])],
+                         ids=["one row", "empty", "no row in common"])
+def test_records_in_any_order_but_their_times_are_refused(
+    tmp_path: Path, records: Any, order: Tuple[int, ...], capsys: pytest.CaptureFixture[str]
+) -> None:
+    paths = _records_of(tmp_path, *records)
+    given = [paths[n] for n in order]
+    if list(order) == sorted(order):
+        assert mod.main(["undo", *given, "--out", str(tmp_path / "undo")]) == 0
+        return
+    said = _undo_refused(tmp_path, given, capsys)
+    assert "was not made after the record before it: give the records oldest first" in said
+
+
+def test_records_of_one_time_are_refused_either_way(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(mod, "_now", lambda: NOON)
+    paths = _records_of(tmp_path, [_change(1)], [_change(2)])
+    for given in (paths, paths[::-1]):
+        assert "was not made after" in _undo_refused(tmp_path, given, capsys)
 
 
 @pytest.mark.parametrize(
-    ("older", "newer", "refused"),
-    [
-        (_wrote("A", "B"), _wrote("B", "C"), False),
-        (_wrote("B", "C"), _wrote("A", "B"), True),
-        (_wrote("A", "B"), _wrote("A", "B"), False),  # its guard left it, and the next pass wrote it
-        (_wrote("A", "B"), _wrote("A", "A", facts_due=True), False),  # or queued it by its flag alone
-        (_wrote("A", "B"), _wrote("B", "A"), False),  # written and written back
-        (_wrote("A", "B"), _wrote("X", "Y"), False),  # the worker's between
-        (_wrote("A", "B", 3), _wrote("X", "A", 4), False),  # an edit between
-        (_wrote("A", "B", 4), _wrote("A", "B", 3), True),
-        (_wrote("A", "B", 4), _wrote("B", "C", 3), True),
-        (_wrote("X", "Y", 4), _wrote("A", "B", 3), True),
-    ],
+    ("revisions", "refused"),
+    [((3, 3, 3), False), ((3, 4, 5), False), ((4, 3, 5), True), ((3, 4, 3), True), ((4, None, 3), True),
+     ((3, None, 4), False)],
 )
-def test_records_that_show_another_order_are_refused(
-    tmp_path: Path, older: Change, newer: Change, refused: bool, capsys: pytest.CaptureFixture[str]
+def test_a_record_that_read_a_lower_revision_than_one_before_it_is_refused(
+    tmp_path: Path, revisions: Any, refused: bool, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    other = _change(2)
-    paths = _records_of(tmp_path, [older], [other], [newer, _change(3)])
-    if not refused:
+    paths = _records_of(tmp_path, *([_wrote("A", "B", rev), _change(2)] if rev else [_change(2)] for rev in revisions))
+    if refused:
+        assert f"read recipe {ID % 1} before a record before it did" in _undo_refused(tmp_path, paths, capsys)
+    else:
         assert mod.main(["undo", *paths, "--out", str(tmp_path / "undo")]) == 0
-        return
-    said = _undo_refused(tmp_path, paths, capsys)
-    assert f"2.jsonl was written before {paths[0]}, as recipe {ID % 1} shows: give the records oldest first" in said
 
 
-def test_a_row_written_back_two_passes_on_is_compared_with_the_pass_before_it(tmp_path: Path) -> None:
-    paths = _records_of(tmp_path, [_wrote("A", "B")], [_wrote("B", "C")], [_wrote("C", "A")])
-    assert mod.main(["undo", *paths, "--out", str(tmp_path / "undo")]) == 0
+def test_a_campaign_undone_and_begun_again_is_undone_by_the_records_since(tmp_path: Path) -> None:
+    table = Table(*(_dumped(n, FLOUR_LINE) for n in (1, 2)))
+    first = table.state()
+    old = _plan(table.rows())
+    table.write(old)
+    for _, sql in mod.undo_files([old], commit=True):
+        table.run(sql)
+    again = _plan(table.rows())
+    table.write(again)
+    [_, since] = _records_of(tmp_path, old, again)
+    assert mod.main(["undo", since, "--out", str(tmp_path / "undo"), "--commit"]) == 0
+    for path in sorted((tmp_path / "undo").iterdir()):
+        table.run(path.read_text("ascii"))
+    assert table.state() == first
 
 
 def test_the_undos_help_says_to_give_every_record(capsys: pytest.CaptureFixture[str]) -> None:
@@ -1545,7 +1601,7 @@ def _pg_run(conn: Any, sql: str) -> Any:
 
 def _pg_undo(conn: Any, changes: List[Change], tmp_path: Path) -> Any:
     mod.write_record(changes, tmp_path / "pg.jsonl")
-    return _pg_run(conn, mod.render_undo(mod.read_record(tmp_path / "pg.jsonl"), commit=True))
+    return _pg_run(conn, mod.render_undo(mod.read_record(tmp_path / "pg.jsonl").changes, commit=True))
 
 
 def test_postgres_takes_the_plan_and_gives_it_back(pg: Any, tmp_path: Path) -> None:
@@ -1694,7 +1750,6 @@ def test_postgres_takes_a_campaign_back_in_the_order_of_the_files(pg: Any) -> No
     pg.execute(f"update public.recipes set facts_claimed_at = now() + interval '1 day' where id = '{ID % 3}'")
     two = _plan(list(_pg_rows(pg).values()), sheet={FLOUR: 0.6})
     assert _pg_run(pg, mod.render_sql(two, commit=True)) == [(2, 2)]
-    assert not mod._out_of_order(one[0], two[0]) and mod._out_of_order(two[0], one[0])
     assert [_pg_run(pg, sql) for _, sql in mod.undo_files([one, two], commit=True)] == [[(2, 2)], [(2, 3)]]
     assert _pg_rows(pg) == first
     assert pg.execute("select count(facts_claimed_at) from public.recipes").fetchone() == (0,)

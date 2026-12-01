@@ -51,9 +51,10 @@ written nothing: run the same file again. A row that a file run twice has writte
 To go back, run undo-01.sql, undo-02.sql and so on of the last folder, in that order: the newest write is undone first.
 To go back over the newest pass alone, run its files (each names its pass and its chunk) and stop. Two passes that
 planned one write of a row cannot be told apart by it, so an older pass's file run first can take back a row that its
-own pass never wrote. ``undo`` cannot tell that a record was left out. It refuses one that is there twice, and records
-that show another order: a row's revision goes down, or at the same revisions the later wrote what the earlier read,
-and did not read what the earlier wrote. Records with no row in common show none.
+own pass never wrote. Each record's first line has its id and the time it was made, and ``undo`` refuses one with none,
+one that is there twice, and any that are not in the order of their times. It cannot tell that a record was left out,
+or that a dry plan's is there. After the whole campaign was undone and begun again, only the records made since are
+given: an older one's writes are gone.
 
 To delete when the undo window has passed, all in <r>: snapshot-*.jsonl, replies.jsonl and replies.jsonl.lock,
 sheet-*.csv and every copy a spreadsheet made, dry-* and sql-* (folders and records), undo-*, and record-*.jsonl, the
@@ -804,62 +805,67 @@ def undo_files(records: Sequence[Sequence[Change]], commit: bool = False) -> Lis
 
 # ── the record ─────────────────────────────────────────────────────────────────
 
+@dataclass(frozen=True)
+class Record:
+    """A plan's record: its id, when it was made (UTC) and its changes, in the plan's order."""
+
+    id: str
+    created: datetime.datetime
+    changes: List[Change]
+
+
+_RECORD_ID = re.compile(r"[0-9a-f]{32}")
+
+
 def write_record(changes: Sequence[Change], path: Path) -> None:
-    """The before-image, its hash and what is written, one recipe a line, in the plan's order."""
-    write_lines([asdict(c) for c in changes], path)
+    """The record's id and time, then each recipe's before-image, its hash and what is written, a line each."""
+    header = {"record": uuid.uuid4().hex, "created": _now().isoformat()}
+    write_lines([header, *(asdict(c) for c in changes)], path)
 
 
-def read_record(path: Path) -> List[Change]:
-    record = [Change(**held) for held in _read_lines(path)]
-    for c in record:
+def read_record(path: Path) -> Record:
+    """A record. One with no header, or whose text is not its hash's, raises ``ValueError`` or ``TypeError``."""
+    header, *lines = _read_lines(path)
+    if set(header) != {"record", "created"}:
+        raise ValueError("the first line is no record's header")
+    if not _RECORD_ID.fullmatch(header["record"]):
+        raise ValueError("no record's id")
+    record = Record(header["record"], _checked_time(header["created"]), [Change(**held) for held in lines])
+    for c in record.changes:
         _checked(asdict(c))
         if _md5(c.before) != c.md5:
             raise ValueError(f"recipe {c.id}: the record's text is not its hash's")
     return record
 
 
-def _out_of_order(older: Change, newer: Change) -> bool:
-    """
-    Whether two writes of a row, one given as after the other, cannot be: a revision went down, or at the same ones
-    the newer wrote what the older read and did not read what the older wrote. Anything else can be true of two
-    passes in their order (a write that its guard left, a worker's between), so it is not refused.
-    """
-    was, now = (older.body_rev, older.derived_rev), (newer.body_rev, newer.derived_rev)
-    if was != now or older.md5 == newer.md5:
-        return now < was
-    # As values, not as text: Postgres orders an object's keys, and a plan adds its own at the end.
-    return bool(parse(older.before) == parse(newer.written) and parse(newer.before) != parse(older.written))
-
-
 def read_campaign(paths: Sequence[Path]) -> List[List[Change]]:
     """
-    The records of every pass, oldest first.
+    The changes of every pass, oldest first.
 
     Raises:
-        RefusedError: one is missing, is no record or is there twice, or two are not in the order they were written.
+        RefusedError: a record is missing, has no header or is there twice, or they are not in the order of their
+            times, each later than the one before: two of one time, to the microsecond, are refused. So is one that
+            read a lower revision of a recipe than one before it, as a clock set back would have it.
     """
-    records: List[List[Change]] = []
+    records: List[Record] = []
     seen: Dict[str, Path] = {}
-    last: Dict[str, Tuple[Path, Change]] = {}
+    revisions: Dict[str, Tuple[int, int]] = {}
     for path in paths:
         try:
             record = read_record(path)
         except (OSError, ValueError, TypeError, AttributeError, RecursionError) as exc:
             raise RefusedError(f"{path} is not a whole record of a plan: {type(exc).__name__}") from exc
-        # Two empty ones are alike, and each is of a pass that found nothing to write.
-        which = _sha(path) if record else str(path.resolve())
-        if which in seen:
-            raise RefusedError(f"{path} is the same record as {seen[which]}: give each once")
-        seen[which] = path
-        for change in record:
-            if change.id in last and _out_of_order(last[change.id][1], change):
-                raise RefusedError(
-                    f"{path} was written before {last[change.id][0]}, as recipe {change.id} shows: give the records "
-                    "oldest first"
-                )
-            last[change.id] = (path, change)
+        if record.id in seen:
+            raise RefusedError(f"{path} is the same record as {seen[record.id]}: give each once")
+        seen[record.id] = path
+        if records and record.created <= records[-1].created:
+            raise RefusedError(f"{path} was not made after the record before it: give the records oldest first")
+        for c in record.changes:
+            if (c.body_rev, c.derived_rev) < revisions.get(c.id, (0, 0)):
+                raise RefusedError(f"{path} read recipe {c.id} before a record before it did: give them oldest first")
+            revisions[c.id] = c.body_rev, c.derived_rev
         records.append(record)
-    return records
+    return [record.changes for record in records]
 
 
 # ── the replies file ───────────────────────────────────────────────────────────
@@ -1155,7 +1161,7 @@ class CountedClient:
 class Queue:
     """
     The recipes due in the facts queue: those that a worker can claim now or has claimed, and those that none can, as
-    the claim is of a time to come (a failed one's, held for a day) or the derived data is stale.
+    the claim is held (more than ``HELD`` ahead) or the derived data is stale.
     """
 
     waiting: int = 0
@@ -1201,6 +1207,9 @@ def _read(query: Callable[[], T]) -> T:
         raise BrakeUnreadError(type(exc).__name__) from exc
 
 
+#: How far ahead a claim must be to be a hold. A failed ask's is about a day; a worker's own claim is of the database's
+#: clock, which may be ahead of this one.
+HELD = datetime.timedelta(minutes=10)
 _TIME: TypeAdapter[datetime.datetime] = TypeAdapter(AwareDatetime)
 
 
@@ -1212,7 +1221,7 @@ def _claimable(row: Mapping[str, Any], now: datetime.datetime) -> str:
     claimed = row["facts_claimed_at"]
     if claimed is not None and not isinstance(claimed, str):
         raise TypeError("facts_claimed_at must be a time")
-    held = claimed is not None and _TIME.validate_python(claimed) > now
+    held = claimed is not None and _TIME.validate_python(claimed) > now + HELD
     return "stale" if row["derived_rev"] != row["body_rev"] else "held" if held else "waiting"
 
 
@@ -2204,8 +2213,8 @@ def _previous(path: Optional[Path], made: Mapping[str, str]) -> List[SheetRow]:
     return rows
 
 
-#: A first sheet is refused where more lines than this of the snapshot hold a food.
-WRITTEN = 1000
+#: A first sheet is refused where more lines than this of the snapshot hold a food. One chunk writes about 935.
+WRITTEN = 500
 
 
 def _check_first(rows: Sequence[Row]) -> None:

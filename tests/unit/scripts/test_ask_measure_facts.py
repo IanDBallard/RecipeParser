@@ -111,7 +111,9 @@ class Query:
             after = next((x[2] for x in self._said if x[0] == "gt"), "")
             due = self._base.due
             # The database hands over no more rows than its own limit, whatever is asked for.
-            page = [row for row in due if row["id"] > after][: self._base.cap] if isinstance(due, list) else due
+            page = due
+            if isinstance(due, list):
+                page = [row for row in due if not isinstance(row, dict) or row["id"] > after][: self._base.cap]
             return SimpleNamespace(data=page, count=None)
         return SimpleNamespace(data=[], count=self._base.jobs)
 
@@ -960,7 +962,10 @@ SECOND = datetime.timedelta(seconds=1)
         ({"claimed": (NOON - SECOND).isoformat()}, "waiting"),  # a worker has it now
         ({"claimed": (NOON - 24 * HOUR).isoformat()}, "waiting"),
         ({"claimed": "2026-12-01T11:59:59.5+00:00"}, "waiting"), ({"claimed": "2026-12-01T12:30:00+01:00"}, "waiting"),
-        ({"claimed": (NOON + SECOND).isoformat()}, "held"), ({"claimed": "2026-12-01T12:00:00.5+00:00"}, "held"),
+        ({"claimed": (NOON + 30 * SECOND).isoformat()}, "waiting"),  # the same, by a clock ahead of this one
+        ({"claimed": (NOON + 600 * SECOND).isoformat()}, "waiting"),
+        ({"claimed": (NOON + 601 * SECOND).isoformat()}, "held"),
+        ({"claimed": "2026-12-01T12:10:00.5+00:00"}, "held"),
         ({"claimed": (NOON + 24 * HOUR - 300 * SECOND).isoformat()}, "held"),  # its ask failed
         ({"claimed": "2026-12-01T11:30:00-01:00"}, "held"),
         ({"derived_rev": 2}, "stale"), ({"derived_rev": 4}, "stale"),
@@ -1015,13 +1020,8 @@ def test_a_queue_that_was_not_read_is_not_counted(run: Run, capsys: pytest.Captu
 def test_a_queue_not_as_it_should_be_is_a_brake_that_is_on(
     run: Run, due: Any, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    if isinstance(due, list):
-        for row in due:
-            if isinstance(row, dict):
-                row.setdefault("id", ID % 1)
-        run.base.due = due if all(isinstance(row, dict) for row in due) else SimpleNamespace(rows=due)
-    else:
-        run.base.due = due
+    held = due if isinstance(due, list) else []
+    run.base.due = [{"id": ID % 1, **row} if isinstance(row, dict) else row for row in held] or due
     model = Model()
     assert run(model) == mod.STOPPED and model.asked == []
     assert "a brake could not be read" in capsys.readouterr().out

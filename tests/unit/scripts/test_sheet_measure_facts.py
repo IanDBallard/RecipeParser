@@ -960,7 +960,7 @@ class Files:
         _save(self.out, cells)
 
     def figures(self) -> List[Any]:
-        [change] = mod.read_record(self.record)
+        [change] = mod.read_record(self.record).changes
         return [line["g_per_ml"] for line in json.loads(change.written)]
 
 
@@ -1036,10 +1036,10 @@ def _foods(count: int, food: Any = "glorp", **over: Any) -> Row:
 
 @pytest.mark.parametrize(
     ("rows", "refused"),
-    [([_foods(1001)], True), ([_foods(1000)], False), ([_foods(1001, "")], False), ([_foods(1001, None)], False),
-     ([_foods(1001, 5)], False), ([_foods(600), _row(*_foods(401).lines, n=3)], True),
-     ([_foods(1001, facts_due=True)], True), ([_row(5, n=4), _row(n=5, text=None), _foods(1000)], False)],
-    ids=["1001", "1000", "empty", "null", "no text", "two recipes", "queued", "odd recipes"],
+    [([_foods(501)], True), ([_foods(500)], False), ([_foods(501, "")], False), ([_foods(501, None)], False),
+     ([_foods(501, 5)], False), ([_foods(300), _row(*_foods(201).lines, n=3)], True),
+     ([_foods(501, facts_due=True)], True), ([_row(5, n=4), _row(n=5, text=None), _foods(500)], False)],
+    ids=["501", "500", "empty", "null", "no text", "two recipes", "queued", "odd recipes"],
 )
 def test_a_first_sheet_of_a_library_that_looks_written_is_refused(
     files: Files, rows: List[Row], refused: bool, capsys: Out
@@ -1049,7 +1049,7 @@ def test_a_first_sheet_of_a_library_that_looks_written_is_refused(
         assert files.sheet() == 0
         return
     said = _refused(capsys, files.sheet)
-    assert "1001 lines of the snapshot have a food" in said and "pass --previous" in said
+    assert "501 lines of the snapshot have a food" in said and "pass --previous" in said
     assert not files.out.exists()
     assert files.sheet("--really-first") == 0
 
@@ -1058,11 +1058,11 @@ def test_a_later_sheet_is_made_of_a_library_that_was_written(files: Files, capsy
     files.sheet()
     files.edit("0.7")
     first = files.out.rename(files.folder / "first.csv")
-    files.write_snapshot(_row(*files.lines), _foods(1001))
+    files.write_snapshot(_row(*files.lines), _foods(501))
     assert "pass --previous" in _refused(capsys, files.sheet)
     assert files.sheet(which=["--previous", str(first)]) == 0
     [row] = mod.read_sheet(files.out)[1]
-    assert (row.owner_value, row.lines) == ("0.7", 1004)
+    assert (row.owner_value, row.lines) == ("0.7", 504)
 
 
 def _give_up(files: Files, text: str) -> None:
@@ -1083,7 +1083,7 @@ def test_the_passes_end_by_an_empty_plan_where_a_text_is_given_up_for_good(files
         capsys.readouterr()
         assert files.plan(*(["--allow-given-up", "1"] if n == 1 else [])) == 0
         planned.append("recipes planned: 0" in capsys.readouterr().out)
-        changes = mod.read_record(files.record)
+        changes = mod.read_record(files.record).changes
         if changes:
             files.write_snapshot(_after(_row(), changes))
         which = ["--previous", str(files.out)]
@@ -1094,7 +1094,7 @@ def test_the_passes_end_by_an_empty_plan_where_the_worker_settled_a_text_never_r
     files.write_snapshot(_row(*files.lines, _line("7 cups blen", 7, "cups")))
     files.sheet()
     assert files.plan("--allow-unread", "1", "--allow-queued", "1") == 0
-    [change] = mod.read_record(files.record)
+    [change] = mod.read_record(files.record).changes
     lines = json.loads(change.written)
     files.write_snapshot(_row(*lines[:3], {**lines[3], "measure_food": ""}))  # the worker gave it up
     first = files.out.rename(files.folder / "first.csv")
@@ -1351,7 +1351,7 @@ def test_the_second_pass_from_the_checked_sheet_plans_nothing(
     files.edit(value)
     files.plan()
     assert files.figures() == figures
-    [change] = mod.read_record(files.record)
+    [change] = mod.read_record(files.record).changes
     files.write_snapshot(_after(_row(), [change]))
     files.record.unlink()
     for path in files.sql.iterdir():
