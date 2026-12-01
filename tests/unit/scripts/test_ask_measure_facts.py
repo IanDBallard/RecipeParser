@@ -6,8 +6,14 @@ Every line here is invented. The model, the database and the day are stubs: noth
 from __future__ import annotations
 
 import ast
+import datetime
 import json
+import os
 import re
+import subprocess
+import sys
+import textwrap
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional, Sequence
@@ -25,6 +31,9 @@ from scripts import measure_benchmark
 
 ID = "00000000-0000-4000-8000-%012d"
 DAY = "2026-12-01"
+NOON = datetime.datetime(2026, 12, 1, 12, tzinfo=datetime.timezone.utc)
+AT = NOON.isoformat()
+URL, KEY_OF_DB, KEY_OF_AI = "https://zzref.example.co", "zzservicekey", "zzmodelkey"
 
 
 def _line(text: str, amount: Any = 1, unit: Optional[str] = "cup", **over: Any) -> Dict[str, Any]:
@@ -85,11 +94,19 @@ class Query:
         return add
 
     def execute(self) -> Any:
+        asked = next((x for x in self._said if x[0] == "in_" and x[1] == "id"), None)
+        if asked is not None:
+            self._base.looked.append(self._said)
+            if self._base.error is not None and self._base.error[0] == "ids":
+                raise self._base.error[1]
+            held = [{"id": x} for x in asked[2] if self._base.ids is None or x in self._base.ids]
+            return SimpleNamespace(data=held[:1], count=None)
         self._base.read.append(self._said)
         if self._base.error is not None and self._said[0] == self._base.error[0]:
             raise self._base.error[1]
         if self._said[0] == "ai_settings":
-            return SimpleNamespace(data=[{"paused": self._base.paused}], count=None)
+            rows = [{"paused": self._base.paused}] if self._base.settings is None else self._base.settings
+            return SimpleNamespace(data=rows, count=None)
         return SimpleNamespace(data=[], count={"recipes": self._base.queued, "ingestion_jobs": self._base.jobs}[
             self._said[0]])
 
@@ -101,6 +118,9 @@ class Base:
         self.paused, self.queued, self.jobs = False, 0, 0
         self.read: List[List[Any]] = []
         self.error: Any = None
+        self.settings: Any = None  # the rows of ai_settings, when not the one
+        self.ids: Any = None  # the recipes it holds, None for every one
+        self.looked: List[List[Any]] = []
 
     def table(self, name: str) -> Query:
         return Query(self, name)
@@ -111,11 +131,23 @@ class Run:
 
     def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         self.folder, self.replies = tmp_path, tmp_path / "replies.jsonl"
-        self.base, self.day, self.built = Base(), DAY, 0
+        self.base, self.now, self.built = Base(), NOON, 0
+        self.connected: List[Any] = []
         self._patch = monkeypatch
-        monkeypatch.setattr(mod, "_today", lambda: self.day)
+        self.env = tmp_path / "live.env"
+        self.env.write_text(
+            f"SUPABASE_URL={URL}\nSUPABASE_SERVICE_ROLE_KEY={KEY_OF_DB}\nGOOGLE_API_KEY={KEY_OF_AI}\n", "ascii"
+        )
+
+        def connect(url: str, key: str) -> Base:
+            self.connected.append((url, key))
+            return self.base
+
+        monkeypatch.setattr(mod, "_now", lambda: self.now)
         monkeypatch.setattr(mod, "GlobalRateLimiter", lambda: None)
-        monkeypatch.setattr(mod, "_client", lambda env: self.base)
+        monkeypatch.setattr(mod, "_database", connect)
+        for name in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "GOOGLE_API_KEY", "GEMINI_API_KEY"):
+            monkeypatch.setenv(name, "zzprocess")
         monkeypatch.setattr(gemini, "BACKOFF_BASE_SECS", 0)
         self.snapshot(*map(_line, _texts(1)))
 
@@ -133,14 +165,15 @@ class Run:
         return texts
 
     def argv(self, max_calls: Any = 1000, ceiling: Any = None, live: bool = True) -> List[str]:
-        more = ["--live"] if live else []
+        more = ["--live", "--env-file", str(self.env)] if live else []
         if ceiling is not None:
             more += ["--daily-ceiling", str(ceiling)]
         return ["ask", "--snapshot", str(self.folder / "snapshot.jsonl"), "--replies", str(self.replies),
                 "--max-calls", str(max_calls), *more]
 
     def __call__(self, model: Model, **kwargs: Any) -> int:
-        def build(env: Any) -> Model:
+        def build(key: str) -> Model:
+            assert key == KEY_OF_AI
             self.built += 1
             return model
 
@@ -155,7 +188,7 @@ class Run:
         return {r["key"]: r for r in self.written() if "key" in r}
 
     def calls(self) -> List[int]:
-        return [r["call"] for r in self.written() if set(r) == {"call", "day"}]
+        return [r["call"] for r in self.written() if set(r) == {"call", "at"}]
 
 
 @pytest.fixture(name="run")
@@ -179,7 +212,7 @@ def _of(texts: Sequence[str]) -> set[str]:
 def test_each_text_is_asked_once_and_its_reply_is_kept(run: Run) -> None:
     texts, model = run.texts(45), Model()
     assert run(model) == mod.DONE
-    assert sorted(_flat(model)) == sorted(texts) and [len(b) for b in model.asked] == [15, 15, 15]
+    assert sorted(_flat(model)) == sorted(texts) and [len(b) for b in model.asked] == [20, 20, 5]
     assert run.said().keys() == _of(texts)
     for call, batch in enumerate(model.asked, 1):
         for text in batch:
@@ -215,7 +248,7 @@ def test_a_text_already_in_the_file_is_not_asked(run: Run) -> None:
     first, second, third = Model(), Model(), Model()
     assert run(first, max_calls=2) == mod.STOPPED
     assert run(second) == mod.DONE
-    assert len(_flat(first)) == 15 and sorted(_flat(first) + _flat(second)) == sorted(texts)
+    assert len(_flat(first)) == 20 and sorted(_flat(first) + _flat(second)) == sorted(texts)
     assert run.calls() == [1, 2, 3]
     before = run.replies.read_bytes()
     built = run.built
@@ -272,10 +305,28 @@ def test_the_texts_are_in_a_shuffled_order_that_is_the_same_every_time(run: Run,
     assert again.asked == first.asked
     order = mod.ask_order({mod.text_key(t): t for t in texts})
     assert sorted(order) == sorted(texts) and order != texts and order != sorted(texts)
-    assert first.asked == [order[n::3] for n in range(3)]  # neighbours apart
-    # Alike at any size: a text more moves no other.
+    assert first.asked == [order[:20], order[20:40], order[40:]]
     fewer = mod.ask_order({mod.text_key(t): t for t in texts[:-1]})
     assert fewer == [t for t in order if t != texts[-1]]
+
+
+def test_a_fresh_snapshot_does_not_move_the_sample(run: Run) -> None:
+    texts = run.texts(400)
+    first, second = Model(), Model()
+    run(first, max_calls=3)
+    run.replies.unlink()
+    run.snapshot(*map(_line, texts[:-1]))
+    run(second, max_calls=3)
+    assert len(set(_flat(first)) & set(_flat(second))) >= 39
+
+
+def test_a_run_that_goes_on_asks_the_next_of_the_order(run: Run) -> None:
+    texts = run.texts(100)
+    order = mod.ask_order({mod.text_key(t): t for t in texts})
+    for n in range(2):
+        model = Model()
+        run(model, max_calls=2)
+        assert model.asked == [order[20 * n : 20 * n + 20]]
 
 
 def test_a_batch_is_a_call_to_ask_lines_and_is_in_the_file_before_the_next(
@@ -320,15 +371,16 @@ def test_a_state_that_is_no_text_is_null(run: Run, state: Any) -> None:
 
 
 def test_a_row_with_none_of_it_is_kept(run: Run) -> None:
-    run(Model(lambda n, texts: [{"fallback_string": texts[0]}]))
-    (held,) = run.said().values()
+    texts = run.texts(2)
+    run(Model(lambda n, asked: [_row(texts[0]), {"fallback_string": texts[1]}]))
+    held = run.said()[mod.text_key(texts[1])]
     assert held["outcome"] == "answered" and (held["unit"], held["amount"], held["state"]) == (None, None, None)
     assert mod.read_replies(run.replies).said[held["key"]] == read_reply({})
 
 
 def test_hostile_values_of_a_row_are_written_and_read_back(run: Run) -> None:
-    row = {"measure_food": "a\x00", "measure_form": "\ud800", "also_each": [], "g_per_ml": 10**400, "g_each": "x",
-           "unit": "crème\n ", "amount": 10**300, "state": "\ud800"}
+    row = {"measure_food": "a\u2028\u00e9", "measure_form": "\ud800", "also_each": [], "g_per_ml": 10**400,
+           "g_each": "x", "unit": "crème\n ", "amount": 10**300, "state": "\ud800"}
     run(Model(lambda n, texts: [_row(texts[0], **row)]))
     (held,) = run.said().values()
     assert mod.read_replies(run.replies).said[held["key"]] == read_reply(row)
@@ -348,7 +400,7 @@ def test_a_text_that_is_asked_again_is_of_its_own_call(run: Run) -> None:
 def test_a_text_two_readable_replies_left_out_is_given_up(run: Run, capsys: pytest.CaptureFixture[str]) -> None:
     texts = run.texts(2)
     model = Model(lambda n, asked: [_row(texts[0])] if n == 1 else [])
-    assert run(model) == mod.DONE
+    assert run(model) == mod.DONE  # its batch had an answer
     assert run.said()[mod.text_key(texts[1])] == {
         "key": mod.text_key(texts[1]), "outcome": "given_up", "answer": {}, "unit": None, "amount": None,
         "state": None, "call": 2, "day": DAY,
@@ -363,7 +415,7 @@ def test_a_text_never_read_is_not_recorded_and_is_asked_by_the_next_run(
     run: Run, capsys: pytest.CaptureFixture[str]
 ) -> None:
     texts = run.texts(2)
-    assert run(Model(lambda n, asked: [_row(texts[0])] if n == 1 else "not json")) == mod.DONE
+    assert run(Model(lambda n, asked: [_row(texts[0])] if n == 1 else "not json")) == mod.UNREAD != 0
     assert run.said().keys() == _of(texts[:1]) and "unread: 1" in capsys.readouterr().out
     again = Model()
     run(again)
@@ -449,7 +501,7 @@ def test_a_run_s_budget_is_its_own_and_the_days_is_not(run: Run, capsys: pytest.
     assert run(model, max_calls=4, ceiling=5) == mod.STOPPED and len(model.asked) == 4
     assert "--daily-ceiling" in capsys.readouterr().out
     assert run(model, max_calls=4, ceiling=5) == mod.STOPPED and len(model.asked) == 4
-    run.day = "2026-12-02"
+    run.now += datetime.timedelta(hours=24)
     assert run(model, max_calls=4, ceiling=5) == mod.STOPPED and len(model.asked) == 7
 
 
@@ -461,22 +513,164 @@ def test_calls_that_gave_nothing_are_in_the_days_count_when_a_run_resumes(run: R
     assert run(model, ceiling=4) == mod.STOPPED and model.asked == []
 
 
-def test_the_day_is_read_at_each_call(run: Run) -> None:
+HOUR = datetime.timedelta(hours=1)
+
+
+def test_the_ceiling_is_of_any_24_hours_so_of_googles_day_too(run: Run) -> None:
+    """Google's quota day is the Pacific one: ten minutes either side of the UTC midnight are one day of it."""
+    run.texts(400)
+    run.now = datetime.datetime(2026, 12, 1, 23, 50, tzinfo=datetime.timezone.utc)
+    model = Model()
+    run(model, ceiling=5)
+    run.now += HOUR / 3
+    run(model, ceiling=5)
+    assert len(model.asked) == 4
+    run.now += 23 * HOUR
+    run(model, ceiling=5)
+    assert len(model.asked) == 4
+    run.now += HOUR
+    run(model, ceiling=5)
+    assert len(model.asked) == 8
+
+
+@pytest.mark.parametrize(("later", "free"), [(24 * HOUR, True), (23 * HOUR + HOUR / 2, False), (-HOUR, False)])
+def test_a_call_counts_for_24_hours_and_while_the_clock_is_behind_it(
+    run: Run, later: datetime.timedelta, free: bool
+) -> None:
+    run.texts(100)
+    run(Model(), ceiling=2)
+    run.now += later
+    model = Model()
+    run(model, ceiling=2)
+    assert len(model.asked) == free
+
+
+def test_the_time_is_read_at_each_call(run: Run) -> None:
     run.texts(200)
 
     def behave(n: int, texts: List[str]) -> Any:
-        run.day = DAY if n < 3 else "2026-12-02"
+        run.now = NOON + n * HOUR
         return _every(texts)
 
-    model = Model(behave)
-    assert run(model, ceiling=4) == mod.STOPPED
-    assert [r["day"] for r in run.written() if set(r) == {"call", "day"}] == [DAY] * 3 + ["2026-12-02"] * 3
+    assert run(Model(behave), max_calls=3) == mod.STOPPED
+    assert [r["at"] for r in run.written() if "at" in r] == [AT, (NOON + HOUR).isoformat()]
 
 
-def test_the_day_is_utcs() -> None:
-    import datetime
+def test_the_time_is_utcs() -> None:
+    now = mod._now()
+    assert now.utcoffset() == datetime.timedelta(0)
+    assert abs(now - datetime.datetime.now(datetime.timezone.utc)) < datetime.timedelta(minutes=1)
 
-    assert mod._today() == datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+
+# ---------------------------------------------------------------------------
+# Texts left out, and whether the model was well
+# ---------------------------------------------------------------------------
+
+
+def test_an_outage_that_replies_in_empty_lists_gives_nothing_up(run: Run) -> None:
+    run.texts(400)
+    for _ in range(3):
+        model = Model(lambda n, texts: [])
+        assert run(model) == mod.FAILED and len(model.asked) == 6
+        assert run.said() == {}
+
+
+def test_a_text_given_up_is_kept_once_a_later_batch_has_an_answer(run: Run) -> None:
+    texts = run.texts(60)
+    order = mod.ask_order({mod.text_key(t): t for t in texts})
+    seen: List[int] = []
+
+    def behave(n: int, asked: List[str]) -> Any:
+        seen.append(len(run.said()))
+        return [] if n <= 2 else _every(asked)  # the first batch is left out whole
+
+    assert run(Model(behave)) == mod.DONE
+    assert seen == [0, 0, 0, 40]  # with the second batch's answers
+    assert {k for k, r in run.said().items() if r["outcome"] == "given_up"} == _of(order[:20])
+    assert all(run.said()[k]["call"] == 2 for k in _of(order[:20]))
+
+
+def test_all_the_batches_held_back_are_kept_by_one_that_is_well(run: Run) -> None:
+    texts = run.texts(60)
+    assert run(Model(lambda n, asked: [] if n <= 4 else _every(asked))) == mod.DONE
+    assert run.said().keys() == _of(texts)
+
+
+def test_a_later_batch_that_is_unread_or_fails_keeps_nothing(run: Run) -> None:
+    run.texts(60)
+    replies = iter([[], [], "x", "x", ValueError("x")])
+    assert run(Model(lambda n, t: next(replies))) == mod.FAILED
+    assert run.said() == {}
+
+
+def test_texts_given_up_are_dropped_where_the_run_stops_for_failures(run: Run) -> None:
+    texts = run.texts(100)
+    order = mod.ask_order({mod.text_key(t): t for t in texts})
+    # The first batch is answered but for one text, and nothing after it is.
+    assert run(Model(lambda n, t: _every(t[1:]) if n == 1 else [])) == mod.FAILED
+    assert run.said().keys() == _of(order[1:20])
+
+
+@pytest.mark.parametrize("day", [True, False])
+def test_texts_given_up_are_dropped_where_the_run_stops_for_the_quota(run: Run, day: bool) -> None:
+    run.texts(40)
+    error = PER_DAY if day else PER_MINUTE
+    assert run(Model(lambda n, t: _every(t[1:]) if n == 1 else [] if n == 2 else error)) == mod.QUOTA
+    assert len(run.said()) == 19
+
+
+@pytest.mark.parametrize("stop", ["end", "brake", "budget", "retries"])
+@pytest.mark.parametrize("well", [True, False])
+def test_at_a_clean_end_a_text_given_up_is_kept_where_its_batch_had_an_answer(
+    run: Run, stop: str, well: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    texts = run.texts(20 if stop == "end" else 40)
+    order = mod.ask_order({mod.text_key(t): t for t in texts})
+
+    def behave(n: int, asked: List[str]) -> Any:
+        if stop == "brake":
+            run.base.paused = True
+        if n > 2:
+            return BUSY
+        return _every(asked[1:]) if well and n == 1 else []
+
+    code = run(Model(behave), max_calls={"budget": 3, "retries": 4}.get(stop, 99))
+    assert code == (mod.STOPPED if stop != "end" else mod.DONE if well else mod.UNREAD)
+    assert run.said().keys() == (_of(order[:20]) if well else set())
+    out = capsys.readouterr().out
+    assert ("given up: 1" if well else "unread: 20") in out and f"unread: {0 if well else 20}" in out
+
+
+def test_a_run_that_ends_with_texts_unread_says_so_by_its_code(run: Run, capsys: pytest.CaptureFixture[str]) -> None:
+    run.texts(40)
+    assert run(Model(lambda n, t: _every(t) if n == 1 else "x")) == mod.UNREAD
+    assert "20 texts" in capsys.readouterr().out.splitlines()[-1]
+
+
+NO_FOOD: List[Any] = [{"measure_food": None}, {"measure_food": ""}, {"measure_food": "  "}, {"measure_food": 5}]
+
+
+@pytest.mark.parametrize("over", NO_FOOD)
+def test_an_answer_with_no_food_is_counted(run: Run, over: Any, capsys: pytest.CaptureFixture[str]) -> None:
+    texts = run.texts(3)
+    assert run(Model(lambda n, t: [_row(x, **(over if x == texts[1] else {})) for x in t])) == mod.DONE
+    out = capsys.readouterr().out
+    assert "answered: 3" in out and "with no food: 1" in out and len(run.said()) == 3
+
+
+@pytest.mark.parametrize("over", NO_FOOD)
+def test_batches_whose_answers_name_no_food_are_failures(run: Run, over: Any) -> None:
+    run.texts(200)
+    for _ in range(2):
+        model = Model(lambda n, t: [_row(x, **over) for x in t])
+        assert run(model) == mod.FAILED and len(model.asked) == 3
+        assert run.said() == {}
+
+
+def test_answers_with_no_food_are_kept_once_a_later_batch_names_one(run: Run) -> None:
+    texts = run.texts(40)
+    assert run(Model(lambda n, t: [_row(x, measure_food="" if n == 1 else "x") for x in t])) == mod.DONE
+    assert run.said().keys() == _of(texts) and {r["outcome"] for r in run.said().values()} == {"answered"}
 
 
 # ---------------------------------------------------------------------------
@@ -537,8 +731,23 @@ def test_the_brakes_read_and_never_write(run: Run) -> None:
                     ("in_", "status", ["pending", "running"]), ("limit", 1)]
 
 
+@pytest.mark.parametrize("settings", [[], None, [{}], [{"paused": None}], [{"paused": "false"}], [{"paused": 0}], [5],
+                                      [{"paused": False}, {"paused": False}], {"paused": False}, 5],
+                         ids=str)
+def test_a_pause_setting_that_is_missing_or_odd_is_a_brake_that_is_on(
+    run: Run, settings: Any, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run.base.settings = () if settings is None else settings
+    model = Model()
+    assert run(model) == mod.STOPPED
+    assert model.asked == [] and run.calls() == [] and "ai_settings" in capsys.readouterr().out
+
+
+READ_FAILS = [httpx.ConnectError("x"), OSError("x"), ValueError("x"), TypeError("x"), KeyError("x")]
+
+
 @pytest.mark.parametrize("table", ["ai_settings", "recipes", "ingestion_jobs"])
-@pytest.mark.parametrize("error", [httpx.ConnectError("x"), OSError("x")])
+@pytest.mark.parametrize("error", READ_FAILS)
 def test_a_brake_that_cannot_be_read_is_on(
     run: Run, table: str, error: Exception, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -557,11 +766,221 @@ def test_a_refused_query_is_a_brake_that_is_on(run: Run) -> None:
 
 
 @pytest.mark.parametrize("name", ["queued", "jobs"])
-@pytest.mark.parametrize("count", [None, "0"])
+@pytest.mark.parametrize("count", [None, "0", False, -1])
 def test_a_count_that_is_none_is_a_brake_that_is_on(run: Run, name: str, count: Any) -> None:
     setattr(run.base, name, count)
     model = Model()
     assert run(model) == mod.STOPPED and model.asked == []
+
+
+# ---------------------------------------------------------------------------
+# Whose database, and whose key
+# ---------------------------------------------------------------------------
+
+
+def test_the_keys_are_the_env_files_and_only_the_project_is_printed(
+    run: Run, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run(Model())
+    assert run.connected == [(URL, KEY_OF_DB)] and run.built == 1
+    said = capsys.readouterr()
+    assert "zzref" in said.out and "example" not in said.out
+    for key in (KEY_OF_DB, KEY_OF_AI, "zzprocess"):
+        assert key not in said.out + said.err
+
+
+def test_live_needs_an_env_file(run: Run, capsys: pytest.CaptureFixture[str]) -> None:
+    argv = run.argv()
+    at = argv.index("--env-file")
+    with pytest.raises(SystemExit):
+        mod.main(argv[:at])
+    assert "--env-file" in capsys.readouterr().err and run.connected == [] and not run.replies.exists()
+
+
+@pytest.mark.parametrize("name", ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "GOOGLE_API_KEY"])
+@pytest.mark.parametrize("instead", [None, "", "' '", "${GEMINI_API_KEY}"])
+def test_a_key_the_env_file_lacks_is_not_taken_from_anywhere_else(
+    run: Run, name: str, instead: Optional[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    lines = [line for line in run.env.read_text("ascii").splitlines() if not line.startswith(name)]
+    run.env.write_text("\n".join([*lines, *([] if instead is None else [f"{name}={instead}"])]) + "\n", "ascii")
+    model = Model()
+    if instead == "${GEMINI_API_KEY}":  # taken as it is written, never from the environment
+        if name == "SUPABASE_SERVICE_ROLE_KEY":
+            run(model)
+            assert run.connected == [(URL, instead)]
+        return
+    with pytest.raises(SystemExit) as caught:
+        run(model)
+    assert caught.value.code == 2 and name in capsys.readouterr().err
+    assert run.connected == [] and model.asked == [] and not run.replies.exists()
+
+
+@pytest.mark.parametrize("url", ["zzref", "https://", "file"])
+def test_a_url_with_no_host_is_refused(run: Run, url: str) -> None:
+    run.env.write_text(run.env.read_text("ascii").replace(URL, url), "ascii")
+    with pytest.raises(SystemExit):
+        run(Model())
+    assert run.connected == []
+
+
+def test_an_env_file_that_is_not_there_is_refused(run: Run) -> None:
+    run.env.unlink()
+    with pytest.raises(SystemExit):
+        run(Model())
+    assert run.connected == []
+
+
+def test_the_model_client_is_built_of_the_key_alone(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("GOOGLE_API_KEY", "GEMINI_API_KEY", "GOOGLE_CLOUD_PROJECT"):
+        monkeypatch.setenv(name, "zzprocess")
+    monkeypatch.setenv("GOOGLE_GENAI_USE_VERTEXAI", "true")
+    api = mod._gemini_client("zzmine")._api_client
+    assert api.api_key == "zzmine" and not api.vertexai
+
+
+def test_another_database_than_the_snapshots_is_refused(run: Run, capsys: pytest.CaptureFixture[str]) -> None:
+    run.base.ids = {ID % 9}
+    model = Model()
+    with pytest.raises(SystemExit) as caught:
+        run(model)
+    assert caught.value.code == 2 and "snapshot" in capsys.readouterr().err
+    assert (model.asked, run.built, run.replies.exists()) == ([], 0, False)
+
+
+def test_a_database_that_holds_one_of_the_snapshots_recipes_is_its_own(run: Run) -> None:
+    good = {"body_rev": 1, "derived_rev": 1, "facts_due": False}
+    run.records([{"id": ID % n, "text": json.dumps([_line(f"{n} cups rye")]), **good} for n in range(1, 200)])
+    run.base.ids = {ID % 3}
+    model = Model()
+    assert run(model) == mod.DONE
+    ((table, select, in_, limit),) = run.base.looked
+    assert (table, select, limit) == ("recipes", ("select", "id"), ("limit", 1))
+    assert in_[:2] == ("in_", "id") and len(in_[2]) == mod.PROBE <= 100
+
+
+@pytest.mark.parametrize("error", [httpx.ConnectError("x"), OSError("x"), ValueError("x")])
+def test_a_database_that_cannot_be_asked_whose_it_is_is_refused(run: Run, error: Exception) -> None:
+    run.base.error = ("ids", error)
+    model = Model()
+    with pytest.raises(SystemExit) as caught:
+        run(model)
+    assert caught.value.code == 2 and model.asked == [] and run.built == 0
+
+
+def test_a_model_that_was_not_scored_is_refused(run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    scored = json.loads((mod.SCORES).read_text("utf-8"))["model"]
+    assert scored == gemini.GEMINI_MODEL
+    monkeypatch.setattr(gemini, "GEMINI_MODEL", "zzother")
+    for live in (True, False):
+        with pytest.raises(SystemExit) as caught:
+            run(Model(), live=live)
+        assert caught.value.code == 2
+    assert run.connected == [] and not run.replies.exists()
+
+
+# ---------------------------------------------------------------------------
+# One run at a time
+# ---------------------------------------------------------------------------
+
+
+def test_a_second_run_during_the_firsts_call_is_refused(run: Run, capsys: pytest.CaptureFixture[str]) -> None:
+    run.texts(40)
+    second = Model()
+    codes: List[Any] = []
+
+    def behave(n: int, texts: List[str]) -> Any:
+        if n == 1:
+            with pytest.raises(SystemExit) as caught:
+                run(second)
+            codes.append(caught.value.code)
+            assert run(Model(), live=False) == mod.DONE  # only reads
+        return _every(texts)
+
+    assert run(Model(behave)) == mod.DONE
+    assert codes == [2] and second.asked == [] and run.calls() == [1, 2]
+    assert "another run" in capsys.readouterr().err
+
+
+def test_the_lock_is_let_go_however_a_run_ends(run: Run) -> None:
+    run.texts(20)
+    with pytest.raises(TypeError):
+        run(Model(lambda n, t: TypeError("x")))
+    run.base.ids = set()
+    with pytest.raises(SystemExit):
+        run(Model())
+    run.base.ids = None
+    assert run(Model()) == mod.DONE
+    assert run(Model()) == mod.DONE
+
+
+DRIVER = """
+    import json, sys, time
+    from pathlib import Path
+    from types import SimpleNamespace
+    folder = Path(sys.argv[1])
+    sys.path.insert(0, sys.argv[2])
+    from scripts import backfill_measure_facts as mod
+
+    class Query:
+        def __init__(self, table): self.table, self.ids = table, None
+        def __getattr__(self, name):
+            def add(*args, **kwargs):
+                if name == "in_" and args[0] == "id": self.ids = args[1]
+                return self
+            return add
+        def execute(self):
+            if self.ids: return SimpleNamespace(data=[{"id": self.ids[0]}], count=None)
+            return SimpleNamespace(data=[{"paused": False}], count=0)
+
+    def generate_content(**kwargs):
+        (folder / "calling").write_text("x")
+        while not (folder / "go").exists(): time.sleep(0.02)
+        row = {"fallback_string": "1 cup zzfood0", "measure_food": "zzfood0"}
+        return SimpleNamespace(text=json.dumps({"structured_ingredients": [row]}), usage_metadata=None, candidates=[])
+
+    mod._database = lambda url, key: SimpleNamespace(table=Query)
+    mod._gemini_client = lambda key: SimpleNamespace(models=SimpleNamespace(generate_content=generate_content))
+    sys.exit(mod.main(sys.argv[3:]))
+"""
+
+
+def _start(run: Run) -> "subprocess.Popen[bytes]":
+    driver = run.folder / "driver.py"
+    driver.write_text(textwrap.dedent(DRIVER), "utf-8")
+    env = {k: v for k, v in os.environ.items() if k not in ("GOOGLE_API_KEY", "GEMINI_API_KEY", "GEMINI_MODEL")}
+    root = str(Path(mod.__file__).resolve().parents[1])
+    started = subprocess.Popen([sys.executable, str(driver), str(run.folder), root, *run.argv()], env=env,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    until = time.monotonic() + 60
+    while not (run.folder / "calling").exists():
+        assert started.poll() is None and time.monotonic() < until, started.communicate()[0]
+        time.sleep(0.02)
+    return started
+
+
+def test_a_run_in_another_process_holds_the_file(run: Run) -> None:
+    started = _start(run)
+    try:
+        model = Model()
+        with pytest.raises(SystemExit) as caught:
+            run(model)
+        assert caught.value.code == 2 and model.asked == []
+    finally:
+        (run.folder / "go").write_text("x")
+    out, _ = started.communicate(timeout=60)
+    assert started.returncode == mod.DONE, out
+    assert len(run.said()) == 1 and run.calls() == [1]
+
+
+def test_a_run_that_was_killed_holds_nothing_and_its_call_is_counted(run: Run) -> None:
+    started = _start(run)
+    started.kill()
+    started.communicate(timeout=60)
+    model = Model()
+    run.now = datetime.datetime.now(datetime.timezone.utc)
+    assert run(model, ceiling=2) == mod.STOPPED and model.asked == []
+    assert run(model, ceiling=3) == mod.DONE and run.calls() == [1, 2]
 
 
 # ---------------------------------------------------------------------------
@@ -612,7 +1031,7 @@ def test_a_batch_that_fails_is_unread_and_the_run_goes_on(
     monkeypatch.setattr(gemini, "_call_with_retry", lambda *a, **k: real(*a, **k, max_retries=0))
     run.texts(80)
     model = Model(lambda n, texts: error if n in (1, 2) else _every(texts))
-    assert run(model) == mod.DONE
+    assert run(model) == mod.UNREAD
     assert len(model.asked) == 4 and len(run.said()) == 40
     out = capsys.readouterr().out
     assert "unread: 40" in out and f"{type(error).__name__}: 2" in out
@@ -638,7 +1057,7 @@ def test_three_batches_with_no_answer_in_a_row_stop_the_run(run: Run, reply: Any
 def test_a_batch_with_one_answer_is_no_failure(run: Run) -> None:
     run.texts(100)
     model = Model(lambda n, texts: [_row(texts[0])] if len(texts) == 20 else [])
-    assert run(model) == mod.DONE and len(model.asked) == 10
+    assert run(model) == mod.DONE and len(model.asked) == 10 and len(run.said()) == 100
 
 
 @pytest.mark.parametrize("error", [KeyError("x"), TypeError("x"), KeyboardInterrupt()])
@@ -668,13 +1087,42 @@ def test_a_file_that_cannot_be_written_stops_the_run_before_the_call(
     assert len(model.asked) == 1
 
 
+@pytest.mark.parametrize("at", [1, 2])
+def test_a_write_that_really_fails_stops_the_run_and_the_counts_are_said(
+    run: Run, at: int, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    texts = run.texts(60)
+    journals: List[Any] = []
+
+    class Seen(mod.Journal):
+        def __init__(self, *args: Any) -> None:
+            super().__init__(*args)
+            journals.append(self)
+
+    def behave(n: int, asked: List[str]) -> Any:
+        if n == at:  # the file's own handle is made one that cannot be written
+            read_only = os.open(run.replies, os.O_RDONLY)
+            os.dup2(read_only, journals[0]._out.fileno())
+            os.close(read_only)
+        return _every(asked)
+
+    monkeypatch.setattr(mod, "Journal", Seen)
+    model = Model(behave)
+    with pytest.raises(mod.RepliesError, match="cannot be written"):
+        run(model)
+    out = capsys.readouterr().out
+    assert len(model.asked) == at and f"calls: {at} " in out and f"answered: {20 * (at - 1)}" in out
+    again = Model()
+    assert run(again) == mod.DONE and run.said().keys() == _of(texts)
+
+
 def test_another_run_on_the_same_file_stops_this_one(run: Run) -> None:
     run.texts(60)
 
     def behave(n: int, texts: List[str]) -> Any:
         if n == 2:
             with run.replies.open("ab") as out:
-                out.write(b'{"call": 3, "day": "2026-12-01"}\n')
+                out.write(b'{"call": 3, "at": "2026-12-01T12:00:00+00:00"}\n')
         return _every(texts)
 
     model = Model(behave)
@@ -687,7 +1135,7 @@ def test_a_line_written_since_the_file_was_read_is_not_cut_off(run: Run) -> None
     run(Model())
     held = mod.read_replies(run.replies)
     with run.replies.open("ab") as out:
-        out.write(b'{"call": 2, "day": "2026-12-01"}\n')
+        out.write(b'{"call": 2, "at": "2026-12-01T12:00:00+00:00"}\n')
     data = run.replies.read_bytes()
     with pytest.raises(mod.RepliesError):
         mod.Journal(run.replies, held)
@@ -728,14 +1176,15 @@ def test_a_file_that_is_whole_says_nothing_of_a_cut(run: Run, capsys: pytest.Cap
 KEY = "a" * 64
 TEXT: Dict[str, Any] = {"key": KEY, "outcome": "answered", "answer": {"food": "x"}, "unit": None, "amount": None,
                         "state": None, "call": 1, "day": DAY}
-CALL = {"call": 1, "day": DAY}
+CALL = {"call": 1, "at": AT}
 TOKENS = {"call": 1, "prompt_tokens": 5, "output_tokens": None, "thought_tokens": 0}
 BAD: List[Any] = [
     b"", b"zzsecret", b"[]", b"5", b"null", b'"x"', b"{}", b"\xff", b'{"call": 1',
-    b'{"call": NaN, "day": "2026-12-01"}',
+    b'{"call": NaN, "at": "2026-12-01T12:00:00+00:00"}',
     b"[" * 100_000,
-    {"call": 2, "day": DAY}, {"call": 0, "day": DAY}, {"call": True, "day": DAY}, {"call": "1", "day": DAY},
-    {"call": 1, "day": "20261201"}, {"call": 1, "day": 5}, {"call": 1}, {**CALL, "x": 1},
+    {"call": 2, "at": AT}, {"call": 0, "at": AT}, {"call": True, "at": AT}, {"call": "1", "at": AT},
+    {"call": 1, "at": "2026-12-01"}, {"call": 1, "at": "2026-12-01T12:00:00"}, {"call": 1, "at": AT.replace("T", " ")},
+    {"call": 1, "at": "2026-12-01T12:00:00+01:00"}, {"call": 1, "at": 5}, {"call": 1}, {**CALL, "x": 1},
     {**TOKENS, "call": 2}, {**TOKENS, "prompt_tokens": "5"}, {**TOKENS, "prompt_tokens": -1},
     {**TOKENS, "output_tokens": True},
     {**TEXT, "key": "A" * 64}, {**TEXT, "key": "a" * 63}, {**TEXT, "key": "a" * 65},
@@ -744,7 +1193,8 @@ BAD: List[Any] = [
     {**TEXT, "amount": "1"}, {**TEXT, "amount": True}, {**TEXT, "state": 5}, {**TEXT, "call": 2}, {**TEXT, "call": 0},
     {**TEXT, "call": True}, {**TEXT, "call": 1.0},
     {**TEXT, "answer": [1]}, {**TEXT, "answer": "x"}, {**TEXT, "answer": {"g_per_ml": float("nan")}},
-    {**TEXT, "day": "x"}, {**TEXT, "x": 1}, {**TEXT, "outcome": "given_up"},
+    {**TEXT, "day": "20261201"}, {**TEXT, "day": 5}, {**TEXT, "day": "x"},
+    {**TEXT, "x": 1}, {**TEXT, "outcome": "given_up"},
     {**TEXT, "outcome": "given_up", "answer": {}, "unit": "cup"},
     {**TEXT, "outcome": "given_up", "answer": {}, "state": "solid"},
 ]
@@ -777,7 +1227,7 @@ def test_good_lines_are_read(run: Run) -> None:
     run.replies.write_bytes(b"".join(x + b"\n" for x in [stamp, *(json.dumps(r).encode() for r in more)]))
     held = mod.read_replies(run.replies)
     assert held.said == {KEY: Reply({"food": "x"}, None, None), "b" * 64: {}}
-    assert (held.calls, held.days[DAY], held.tokens["prompt_tokens"]) == (1, 1, 5)
+    assert (held.calls, held.made_at, held.tokens["prompt_tokens"]) == (1, [NOON], 5)
 
 
 def test_a_text_recorded_twice_is_refused(run: Run, capsys: pytest.CaptureFixture[str]) -> None:
@@ -829,7 +1279,7 @@ def test_a_stamp_with_a_field_more_or_fewer_is_refused(run: Run) -> None:
 
 def test_a_file_is_resumed_on_another_day(run: Run) -> None:
     run(Model())
-    run.day = "2026-12-09"
+    run.now += 8 * 24 * HOUR
     run.texts(2)
     assert run(Model()) == mod.DONE and run.written()[0]["created"] == DAY
 
@@ -852,19 +1302,20 @@ def test_without_live_nothing_is_built_called_or_written(run: Run, capsys: pytes
     run.texts(45)
     model = Model()
     assert run(model, live=False) == mod.DONE
-    assert (run.built, model.asked, run.base.read, run.replies.exists()) == (0, [], [], False)
+    assert (run.built, model.asked, run.connected, run.replies.exists()) == (0, [], [], False)
+    assert [p.name for p in run.folder.iterdir() if "replies" in p.name] == []
     out = capsys.readouterr().out
     assert "45 texts to ask" in out and "3 calls" in out and "--live" in out
 
 
 @pytest.mark.parametrize("more", [[], ["--max-calls"], ["--max-calls", "0"], ["--max-calls", "-1"],
-                                  ["--max-calls", "x"], ["--max-calls", "5", "--daily-ceiling", "0"]])
+                                  ["--max-calls", "x"], ["--max", "5"], ["--max-calls", "5", "--daily-ceiling", "0"]])
 def test_the_budget_is_required_and_above_nothing(run: Run, more: List[str]) -> None:
     argv = run.argv()
     at = argv.index("--max-calls")
-    run._patch.setattr(mod, "_gemini_client", lambda env: pytest.fail("built"))
+    run._patch.setattr(mod, "_gemini_client", lambda key: pytest.fail("built"))
     with pytest.raises(SystemExit):
-        mod.main([*argv[:at], *more, "--live"])
+        mod.main([*argv[:at], *more, *argv[at + 2 :]])
     assert not run.replies.exists()
 
 
@@ -914,12 +1365,23 @@ def test_a_call_takes_a_slot_of_the_limiter(run: Run, monkeypatch: pytest.Monkey
     assert len(slots) == 2
 
 
-def test_a_key_is_needed_to_go_live(monkeypatch: pytest.MonkeyPatch) -> None:
-    for name in ("GOOGLE_API_KEY", "GEMINI_API_KEY"):
-        monkeypatch.delenv(name, raising=False)
+@pytest.mark.parametrize("what", ["snapshot", "plan", "ask", "undo"])
+def test_no_option_is_taken_by_its_first_letters(
+    what: str, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(mod, "_client", lambda env: pytest.fail("connected"))
+    for option in ("--sna", "--ou", "--env", "--rec", "--rep", "--max", "--dai", "--com", "--li", "--cl", "--sq"):
+        with pytest.raises(SystemExit):
+            mod.main([what, option, "1"])
+        said = capsys.readouterr().err
+        assert "ambiguous" not in said and "expected" not in said
     with pytest.raises(SystemExit):
-        mod._gemini_client(None)
+        mod.main([what, "--hel"])
+    assert "required" in capsys.readouterr().err  # not the help
+    with pytest.raises(SystemExit) as caught:
+        mod.main(["--hel"])
+    assert caught.value.code == 2
 
 
 def test_the_exit_codes_are_all_different() -> None:
-    assert len({mod.DONE, 1, 2, mod.STOPPED, mod.QUOTA, mod.FAILED}) == 6 and mod.DONE == 0
+    assert len({mod.DONE, 1, 2, mod.STOPPED, mod.QUOTA, mod.FAILED, mod.UNREAD}) == 7 and mod.DONE == 0

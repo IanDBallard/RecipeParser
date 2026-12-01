@@ -21,20 +21,23 @@ queued recipe between the read and the write wins. Numbers the script does not c
         --sql <records>/sql --record <records>/record.jsonl
     # ask each text the snapshot's lines need an answer for; paid for, and only with --live
     python scripts/backfill_measure_facts.py ask --snapshot <records>/snapshot.jsonl --replies <records>/replies.jsonl \
-        --max-calls 20 [--daily-ceiling 500] [--env-file <file>] --live
+        --max-calls 20 [--daily-ceiling 500] --env-file <file> --live
     # undo, guarded by what was written
     python scripts/backfill_measure_facts.py undo --record <records>/record.jsonl --sql <records>/undo
 
 Where a recipe was written by more than one pass, undo the newest pass first: the undo of an older one leaves a row
 that a newer one wrote.
 
-``ask`` goes on where its replies file ends, and refuses one made with another model, prompt, batch or truth file. It
-stops before a batch when AI is paused, a recipe waits in the facts queue, an import runs, one of these cannot be read,
-or fewer than two calls are left of --max-calls (this run's) or --daily-ceiling (the UTC day's, every run's on that
-file). Each call is counted before it is made, re-asks and retries too, so neither is passed: a batch whose retries
-would pass one is dropped. Its exit codes: 0 every text was asked, or none was to be (no --live); 2 refused before any
-call; 3 stopped by a brake or the budget; 4 by a quota or a cancel; 5 by three batches in a row with no answer; 1
-anything else. Whatever it ends with, the same command goes on.
+``ask`` goes on where its replies file ends, and refuses one made with another model, prompt, batch or truth file, one
+another run holds, a model that was not scored, and a database that holds none of the snapshot's recipes. The model's
+and the database's keys are the --env-file's and nothing else's. It stops before a batch when AI is paused, a recipe
+waits in the facts queue, an import runs, one of these cannot be read, or fewer than two calls are left of --max-calls
+(this run's) or --daily-ceiling (any 24 hours', every run's on that file, so Google's Pacific day's too). Each call is
+counted before it is made, re-asks and retries too, so neither is passed: a batch whose retries would pass one is
+dropped. A text left out of two replies is given up only where the model has shown it is well (``ask``). Its exit
+codes: 0 every text has its reply, or none was to be asked (no --live); 2 refused before any call; 3 stopped by a brake
+or the budget; 4 by a quota or a cancel; 5 by three batches in a row with no answer that names a food; 6 every text was
+asked and some are unread; 1 anything else. Whatever it ends with, the same command goes on.
 
 The SQL is pure ASCII, so it survives any shell or code page. A verification shortfall is rows that moved since the
 snapshot: they were left alone. Nothing here prints or logs a line's words.
@@ -51,10 +54,12 @@ import re
 import sys
 import uuid
 from collections import Counter
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, BinaryIO, Callable, Dict, List, Mapping, Optional, Sequence, Tuple, TypeVar, Union
+from typing import Any, BinaryIO, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple, TypeVar, Union
+from urllib.parse import urlsplit
 
 import httpx
 from google.genai import errors as genai_errors
@@ -62,6 +67,7 @@ from pydantic import ValidationError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from recipeparser import gemini  # noqa: E402
 from recipeparser.core.count_tokens import WORDS  # noqa: E402
 from recipeparser.core.measure_facts import (  # noqa: E402
     _LEADING,
@@ -81,7 +87,6 @@ from recipeparser.core.stored_facts import (  # noqa: E402
     StoredLine,
     _normalised,
     ask_lines,
-    batches,
     read_reply,
 )
 from recipeparser.core.unit_kinds import VOLUME_WORDS, WEIGHT_WORDS  # noqa: E402
@@ -90,6 +95,8 @@ from recipeparser.models import MEASURE_FIELDS, StructuredIngredient  # noqa: E4
 from scripts import measure_benchmark  # noqa: E402
 
 T = TypeVar("T")
+#: The record of what was scored, and with which model.
+SCORES = Path(__file__).resolve().parents[1] / "config" / "architecture" / "measure_benchmark.json"
 
 PAGE = 500
 CHUNK = 100
@@ -637,25 +644,44 @@ def read_record(path: Path) -> List[Change]:
 
 # ── the replies file ───────────────────────────────────────────────────────────
 
+class RefusedError(Exception):
+    """Why ``ask`` may not start."""
+
+
 class RepliesError(Exception):
     """The replies file is not one a run may go on with. Its message holds no word of a line."""
 
 
 TOKENS = ("prompt_tokens", "output_tokens", "thought_tokens")
-_CALL = frozenset({"call", "day"})
+_CALL = frozenset({"call", "at"})
 _TOKENS = frozenset({"call", *TOKENS})
 _TEXT = frozenset({"key", "outcome", "answer", "unit", "amount", "state", "call", "day"})
 _KEY = re.compile(r"[0-9a-f]{64}")
 
 
+def _now() -> datetime.datetime:
+    """The time, in UTC."""
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
 def _today() -> str:
-    """The UTC day."""
-    return datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+    return _now().date().isoformat()
 
 
 def _checked_day(raw: Any) -> None:
     if not isinstance(raw, str) or datetime.date.fromisoformat(raw).isoformat() != raw:
         raise ValueError("no day")
+
+
+def _checked_time(raw: Any) -> datetime.datetime:
+    time = datetime.datetime.fromisoformat(raw)
+    if time.utcoffset() != datetime.timedelta(0) or time.isoformat() != raw:
+        raise ValueError("no time")
+    return time
+
+
+#: The daily ceiling's window. Google counts a Pacific day, which this holds whole and needs no time zone's rules for.
+DAY = datetime.timedelta(hours=24)
 
 
 @dataclass
@@ -669,7 +695,7 @@ class Replies:
     stamp: Mapping[str, Any]
     said: Dict[str, Said] = field(default_factory=dict)
     calls: int = 0
-    days: "Counter[str]" = field(default_factory=Counter)
+    made_at: List[datetime.datetime] = field(default_factory=list)
     tokens: "Counter[str]" = field(default_factory=Counter)
     end: int = 0
     cut: int = 0
@@ -678,11 +704,11 @@ class Replies:
         """One line after the stamp. A malformed one raises ``ValueError`` or ``TypeError``."""
         keys = frozenset(record) if isinstance(record, dict) else None
         if keys == _CALL:
-            _checked_day(record["day"])
+            time = _checked_time(record["at"])
             if type(record["call"]) is not int or record["call"] != self.calls + 1:
                 raise ValueError("a call out of its turn")
             self.calls += 1
-            self.days[record["day"]] += 1
+            self.made_at.append(time)
         elif keys == _TOKENS:
             counts = {name: record[name] for name in TOKENS if record[name] is not None}
             if record["call"] != self.calls or any(type(n) is not int or n < 0 for n in counts.values()):
@@ -692,6 +718,11 @@ class Replies:
             self._take_text(record)
         else:
             raise ValueError("no line of a replies file")
+
+    def lately(self) -> int:
+        """The calls made in the last 24 hours, or later than now by this clock."""
+        since = _now() - DAY
+        return sum(time > since for time in self.made_at)
 
     def _take_text(self, record: Mapping[str, Any]) -> None:
         key, call, answer, state = record["key"], record["call"], record["answer"], record["state"]
@@ -778,13 +809,40 @@ class Journal:
         self._replies.end += len(data)
 
     def close(self) -> None:
-        self._out.close()
+        try:
+            self._out.close()  # tries again what a failed write left
+        except OSError as exc:
+            raise RepliesError(f"the replies file cannot be written: {type(exc).__name__}") from exc
+
+
+@contextmanager
+def lock(path: Path) -> Iterator[None]:
+    """
+    Holds ``path`` for one run, by the operating system's lock on a file beside it, which a run that is killed lets
+    go too. The file stays: to delete it would let a second run lock another of its name.
+
+    Raises:
+        RefusedError: another run holds it.
+    """
+    with Path(f"{path.resolve()}.lock").open("ab") as held:
+        try:
+            if sys.platform == "win32":
+                import msvcrt  # noqa: PLC0415
+
+                msvcrt.locking(held.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl  # noqa: PLC0415
+
+                fcntl.flock(held.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise RefusedError(f"{path}: another run holds it") from exc
+        yield
 
 
 # ── asking ─────────────────────────────────────────────────────────────────────
 
 #: The exit codes of ``ask``, beside argparse's 2 for a refusal and Python's 1 for a defect.
-DONE, STOPPED, QUOTA, FAILED = 0, 3, 4, 5
+DONE, STOPPED, QUOTA, FAILED, UNREAD = 0, 3, 4, 5, 6
 #: The calls a batch takes where each succeeds: its own, and one for the texts that one left out.
 CALLS_A_BATCH = 2
 FAILURES = 3
@@ -802,14 +860,14 @@ class BrakeUnreadError(Exception):
 
 
 def ask_order(texts: Mapping[str, T]) -> List[T]:
-    """``texts`` shuffled, alike every time, and a text more or less moves no other: the first of it is a sample."""
+    """``texts`` shuffled, alike every time, and a text more or less reorders no other: the first of it is a sample."""
     return [texts[key] for key in sorted(texts, key=lambda key: hashlib.sha256(f"{SEED}:{key}".encode()).digest())]
 
 
 class CountedClient:
     """
     A model client that counts each call it makes, a re-ask's and a retry's too, in the replies file before it makes
-    it, and makes none past the run's budget or the UTC day's.
+    it, and makes none past the run's budget or the day's.
     """
 
     def __init__(
@@ -817,7 +875,6 @@ class CountedClient:
     ) -> None:
         self.models = self
         self.made = 0
-        self.day = ""
         self._client, self._journal, self._replies = client, journal, replies
         self._max_calls, self._ceiling = max_calls, ceiling
 
@@ -825,15 +882,14 @@ class CountedClient:
         """Why ``calls`` more may not be made now."""
         if self._max_calls - self.made < calls:
             return "--max-calls leaves no room for another batch"
-        if self._ceiling is not None and self._ceiling - self._replies.days[_today()] < calls:
+        if self._ceiling is not None and self._ceiling - self._replies.lately() < calls:
             return "--daily-ceiling leaves no room for another batch today"
         return None
 
     def generate_content(self, **kwargs: Any) -> Any:
         if self.why_no_room(1) is not None:
             raise CallsSpentError("the calls allowed are spent")
-        self.day = _today()
-        self._journal.append([{"call": self._replies.calls + 1, "day": self.day}])
+        self._journal.append([{"call": self._replies.calls + 1, "at": _now().isoformat()}])
         self.made += 1
         response = self._client.models.generate_content(**kwargs)
         used = getattr(response, "usage_metadata", None)
@@ -855,7 +911,7 @@ class Brakes:
     def why(self) -> Optional[str]:
         try:
             if self.paused():
-                return "AI is paused, or whether it is could not be read"
+                return "AI is paused"
             if queued := self.queued():
                 return f"{queued} recipes wait in the facts queue"
             if jobs := self.importing():
@@ -865,29 +921,55 @@ class Brakes:
         return None
 
 
-def read_brakes(sb: Any) -> Brakes:
-    """The brakes as the database holds them. Every query only reads."""
+def _read(query: Callable[[], Any]) -> Any:
+    """A query's result. Whatever keeps it from being read is a ``BrakeUnreadError``."""
     from supabase import PostgrestAPIError  # noqa: PLC0415
 
-    from recipeparser.adapters.ai_gate import AiGate  # noqa: PLC0415
+    try:
+        return query().limit(1).execute()
+    except (httpx.HTTPError, OSError, ValueError, TypeError, LookupError, PostgrestAPIError) as exc:
+        raise BrakeUnreadError(type(exc).__name__) from exc
+
+
+def read_brakes(sb: Any) -> Brakes:
+    """The brakes as the database holds them. Every query only reads, and an answer not as it should be is none."""
+
+    def paused() -> bool:
+        # As AiGate.paused asks it, which reads a missing row as not paused.
+        rows = _read(lambda: sb.table("ai_settings").select("paused").eq("id", True)).data
+        values = [row.get("paused") for row in rows if isinstance(row, dict)] if isinstance(rows, list) else []
+        if len(values) != 1 or not isinstance(values[0], bool):
+            raise BrakeUnreadError("ai_settings has no one row that says")
+        return values[0]
 
     def count(query: Callable[[], Any]) -> int:
-        try:
-            found = query().limit(1).execute().count
-        except (httpx.HTTPError, OSError, PostgrestAPIError) as exc:
-            raise BrakeUnreadError(type(exc).__name__) from exc
+        found = _read(query).count
         if type(found) is not int:
             raise BrakeUnreadError("no count")
         return found
 
     return Brakes(
-        paused=AiGate(lambda: sb, paused_ttl=0).paused,
+        paused=paused,
         queued=lambda: count(lambda: sb.table("recipes").select("id", count="exact").eq("facts_due", True)),
         importing=lambda: count(
             lambda: sb.table("ingestion_jobs").select("id", count="exact")
             .eq("kind", "ingest").in_("status", ["pending", "running"])
         ),
     )
+
+
+#: How many of the snapshot's recipes are looked for in the database whose brakes are to be read.
+PROBE = 50
+
+
+def check_database(sb: Any, rows: Sequence[Row]) -> None:
+    """Refuses a database that holds none of the snapshot's recipes: its brakes would be another's."""
+    try:
+        found = _read(lambda: sb.table("recipes").select("id").in_("id", [row.id for row in rows[:PROBE]])).data
+    except BrakeUnreadError as exc:
+        raise RefusedError(f"whether the database is the snapshot's could not be read: {exc}") from exc
+    if not found:
+        raise RefusedError("the database holds none of the snapshot's recipes")
 
 
 @dataclass(frozen=True)
@@ -897,7 +979,6 @@ class _Kept:
     reply: Reply
     state: Optional[str]
     call: int
-    day: str
 
 
 @dataclass
@@ -906,17 +987,32 @@ class Asked:
 
     asked: int = 0
     answered: int = 0
+    no_food: int = 0
     given_up: int = 0
     failed: "Counter[str]" = field(default_factory=Counter)
     why: str = "an error"
+
+    @property
+    def unread(self) -> int:
+        return self.asked - self.answered - self.given_up
+
+    def kept(self, records: Sequence[Mapping[str, Any]]) -> None:
+        """Counts texts that are now in the file."""
+        for record in records:
+            if record["outcome"] == "answered":
+                self.answered += 1
+                self.no_food += not _names_food(record)
+            else:
+                self.given_up += 1
 
     def text(self, made: int, replies: Replies) -> str:
         rows = [
             f"asked: {self.asked}",
             f"answered: {self.answered}",
+            f"  of them with no food: {self.no_food}",
             f"given up: {self.given_up}",
-            f"unread: {self.asked - self.answered - self.given_up}",
-            f"calls: {made} ({replies.calls} in the file, {replies.days[_today()]} today)",
+            f"unread: {self.unread}",
+            f"calls: {made} ({replies.calls} in the file, {replies.lately()} in the last 24 hours)",
             *(f"{name}: {replies.tokens[name]} in the file" for name in TOKENS),
             *(f"batches failed, {name}: {n}" for name, n in sorted(self.failed.items())),
             f"ended: {self.why}",
@@ -924,16 +1020,21 @@ class Asked:
         return "\n".join(rows)
 
 
-def _text_record(key: str, got: Union[_Kept, Mapping[str, object]], call: int, day: str) -> Dict[str, Any]:
+def _text_record(key: str, got: Union[_Kept, Mapping[str, object]], call: int) -> Dict[str, Any]:
     """A text's line: its reply, or given up after ``call``."""
     if not isinstance(got, _Kept):
         nothing: Dict[str, Any] = {"answer": {}, "unit": None, "amount": None, "state": None}
-        return {"key": key, "outcome": "given_up", **nothing, "call": call, "day": day}
+        return {"key": key, "outcome": "given_up", **nothing, "call": call, "day": _today()}
     reply = got.reply
     return {
         "key": key, "outcome": "answered", "answer": dict(reply.answer), "unit": reply.unit, "amount": reply.amount,
-        "state": got.state, "call": got.call, "day": got.day,
+        "state": got.state, "call": got.call, "day": _today(),
     }
+
+
+def _names_food(record: Mapping[str, Any]) -> bool:
+    food = record["answer"].get("food")
+    return isinstance(food, str) and bool(food.strip())
 
 
 def ask(
@@ -943,21 +1044,37 @@ def ask(
     """
     Asks each text that ``replies`` holds nothing of, a batch at a time, each batch in the file before the next; the
     exit code. Stops before a batch at a brake or where the budget has no room for it. A quota or a cancel stops it
-    and nothing of that batch is kept. A batch whose call fails is unread, and the third in a row with no answer,
-    whatever the reason, stops it.
+    and nothing of that batch is kept. A batch whose call fails is unread, and the third in a row that is not well
+    stops it.
+
+    A batch is well when an answer of it names a food. What such a batch gave up, and all of one that is not well, is
+    held back until a later batch is well, so that an outage whose replies read and are empty settles no text. At a
+    clean end, at a brake or at the budget, what a well batch gave up is kept and the rest is unread; where the run
+    stops for anything else all that is held back is unread. An unread text is asked by the next run.
     """
 
     def kept(row: Dict[str, Any]) -> _Kept:
         state = row.get("state")
-        return _Kept(read_reply(row), state if isinstance(state, str) else None, replies.calls, client.day)
+        return _Kept(read_reply(row), state if isinstance(state, str) else None, replies.calls)
+
+    def write(records: Sequence[Mapping[str, Any]]) -> None:
+        if records:
+            journal.append(records)
+            report.kept(records)
+
+    def end(why: str, code: int) -> int:
+        write([record for record, well in held if well])
+        report.why = why
+        return code
 
     in_a_row = 0
+    held: List[Tuple[Dict[str, Any], bool]] = []
     left = ask_order({key: (key, line) for key, line in texts.items() if key not in replies.said})
-    for batch in batches(left, BATCH):
+    for start in range(0, len(left), BATCH):
+        batch = left[start : start + BATCH]
         why = client.why_no_room(CALLS_A_BATCH) or brakes.why()
         if why is not None:
-            report.why = why
-            return STOPPED
+            return end(why, STOPPED)
         lines = [StoredLine(n, x.fallback_string, x.unit, x.amount) for n, (_, x) in enumerate(batch)]
         found: Mapping[int, Union[_Kept, Mapping[str, object]]] = {}
         try:
@@ -966,54 +1083,83 @@ def ask(
             report.why = f"the quota or a cancel: {type(exc).__name__}"
             return QUOTA
         except CallsSpentError:
-            report.why = "a batch's retries spent the calls allowed, so nothing of it is kept"
-            return STOPPED
+            return end("a batch's retries spent the calls allowed, so nothing of it is kept", STOPPED)
         except _FAILS as exc:
             if isinstance(exc, genai_errors.APIError) and exc.code == 429:
                 report.why = "the rate limit held through every retry"
                 return QUOTA
             report.failed[type(exc).__name__] += 1
-        if found:
-            places = [(key, found[n]) for n, (key, _) in enumerate(batch) if n in found]
-            journal.append([_text_record(key, got, replies.calls, client.day) for key, got in places])
-        answered = sum(isinstance(got, _Kept) for got in found.values())
+        records = [_text_record(key, found[n], replies.calls) for n, (key, _) in enumerate(batch) if n in found]
         report.asked += len(batch)
-        report.answered += answered
-        report.given_up += len(found) - answered
-        in_a_row = 0 if answered else in_a_row + 1
+        if any(map(_names_food, records)):
+            write([record for record, _ in held] + [r for r in records if r["outcome"] == "answered"])
+            held = [(r, True) for r in records if r["outcome"] == "given_up"]
+            in_a_row = 0
+            continue
+        held += [(record, False) for record in records]
+        in_a_row += 1
         if in_a_row == FAILURES:
-            report.why = f"{FAILURES} batches in a row had no answer"
+            report.why = f"{FAILURES} batches in a row had no answer that names a food"
             return FAILED
-    report.why = "every text was asked"
+    end("every text was asked", DONE)
+    if report.unread:
+        report.why = f"every text was asked, and {report.unread} texts are unread: the same command asks them again"
+        return UNREAD
     return DONE
 
 
 # ── the command ────────────────────────────────────────────────────────────────
 
-def _env(env_file: Optional[Path]) -> Dict[str, str]:
+def _database(url: str, key: str) -> Any:
+    from supabase import create_client  # noqa: PLC0415
+
+    return create_client(url, key)
+
+
+def _gemini_client(key: str) -> Any:
+    """The client whose calls are paid for, by ``key`` whatever the environment holds: built under ``ask --live``."""
+    from google import genai  # noqa: PLC0415
+
+    return genai.Client(api_key=key, vertexai=False)
+
+
+def _client(env_file: Optional[Path]) -> Any:
     env: Dict[str, str] = dict(os.environ)
     if env_file is not None:
         from dotenv import dotenv_values  # noqa: PLC0415
 
         env.update({k: v for k, v in dotenv_values(env_file).items() if v is not None})
-    return env
+    return _database(env["SUPABASE_URL"], env["SUPABASE_SERVICE_ROLE_KEY"])
 
 
-def _gemini_client(env_file: Optional[Path]) -> Any:
-    """The client whose calls are paid for: built under ``ask --live`` and nowhere else."""
-    key = _env(env_file).get("GOOGLE_API_KEY")
-    if not key:
-        raise SystemExit("GOOGLE_API_KEY must be set.")
-    from google import genai  # noqa: PLC0415
+@dataclass(frozen=True)
+class LiveKeys:
+    """Whose database and whose account a paid run is of."""
 
-    return genai.Client(api_key=key)
+    url: str
+    database: str = field(repr=False)
+    model: str = field(repr=False)
+
+    @property
+    def project(self) -> str:
+        return (urlsplit(self.url).hostname or "").split(".")[0]
 
 
-def _client(env_file: Optional[Path]) -> Any:
-    from supabase import create_client  # noqa: PLC0415
+def live_keys(env_file: Path) -> LiveKeys:
+    """The keys as ``env_file`` has them, none taken from the environment. Raises ``RefusedError`` for one missing."""
+    from dotenv import dotenv_values  # noqa: PLC0415
 
-    env = _env(env_file)
-    return create_client(env["SUPABASE_URL"], env["SUPABASE_SERVICE_ROLE_KEY"])
+    held = dotenv_values(env_file, interpolate=False)
+    values = []
+    for name in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "GOOGLE_API_KEY"):
+        value = (held.get(name) or "").strip()
+        if not value:
+            raise RefusedError(f"{env_file} has no {name}")
+        values.append(value)
+    keys = LiveKeys(*values)
+    if not keys.project:
+        raise RefusedError(f"{env_file}: SUPABASE_URL names no host")
+    return keys
 
 
 def _in_a_repository(path: Path) -> Optional[str]:
@@ -1051,53 +1197,79 @@ def _above_nothing(text: str) -> int:
     return number
 
 
+def _check_scored() -> None:
+    """Refuses a model other than the one whose score is recorded."""
+    scored = json.loads(SCORES.read_text(encoding="utf-8"))["model"]
+    if gemini.GEMINI_MODEL != scored:
+        raise RefusedError(f"the model is {gemini.GEMINI_MODEL}, and {scored} is the one that was scored")
+
+
 def _held(path: Path) -> Replies:
-    """The replies a run goes on with. Raises ``RepliesError`` for a file it may not."""
+    """The replies a run goes on with."""
     stamp = measure_benchmark.stamp("refine")
-    replies = read_replies(path) if path.exists() else Replies({**stamp, "created": _today()})
-    check_stamp(replies, stamp, path)
+    try:
+        replies = read_replies(path) if path.exists() else Replies({**stamp, "created": _today()})
+        check_stamp(replies, stamp, path)
+    except RepliesError as exc:
+        raise RefusedError(str(exc)) from exc
     return replies
 
 
-def _ask(args: argparse.Namespace, replies: Replies) -> int:
-    """The ``ask`` command, going on with ``replies``."""
+def _to_ask(args: argparse.Namespace) -> Tuple[Replies, List[Row], Dict[str, StructuredIngredient], int]:
+    """The replies held, the snapshot's rows, the texts they need, and how many of those have no reply."""
+    replies, rows = _held(args.replies), load_rows(args.snapshot)
     if replies.cut:
         print(f"1 cut line, of {replies.cut} bytes, is dropped from the end of the replies file")
-    texts = texts_to_ask(load_rows(args.snapshot))
+    texts = texts_to_ask(rows)
     left = len(texts.keys() - replies.said.keys())
     print(f"{left} texts to ask of {len(texts)}: {-(-left // BATCH)} calls, and up to as many again for re-asks")
-    if not left:
-        return DONE
+    return replies, rows, texts, left
+
+
+def _ask(args: argparse.Namespace) -> int:
+    """The ``ask`` command. Raises ``RefusedError`` before any call, and before the replies file is touched."""
+    _check_scored()
     if not args.live:
-        print("nothing was called: pass --live to ask them")
+        if _to_ask(args)[-1]:
+            print("nothing was called: pass --live to ask them")
         return DONE
-    brakes, model = read_brakes(_client(args.env_file)), _gemini_client(args.env_file)
-    journal, report = Journal(args.replies, replies), Asked()
-    client = CountedClient(model, journal, replies, max_calls=args.max_calls, ceiling=args.daily_ceiling)
-    try:
-        return ask(texts, client, journal, replies, brakes, report, GlobalRateLimiter())
-    finally:
-        journal.close()
-        print(report.text(client.made, replies))
+    keys = live_keys(args.env_file)
+    with lock(args.replies):
+        replies, rows, texts, left = _to_ask(args)
+        if not left:
+            return DONE
+        print(f"project: {keys.project}")
+        database = _database(keys.url, keys.database)
+        check_database(database, rows)
+        model, report = _gemini_client(keys.model), Asked()
+        journal = Journal(args.replies, replies)
+        client = CountedClient(model, journal, replies, max_calls=args.max_calls, ceiling=args.daily_ceiling)
+        try:
+            return ask(texts, client, journal, replies, read_brakes(database), report, GlobalRateLimiter())
+        finally:
+            print(report.text(client.made, replies))
+            journal.close()
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    ap = argparse.ArgumentParser(description="Cayenne's measure facts: the backfill's plan, SQL and undo.")
+    ap = argparse.ArgumentParser(
+        description="Cayenne's measure facts: the backfill's plan, SQL and undo.", allow_abbrev=False
+    )
     subs = ap.add_subparsers(dest="what", required=True)
-    read = subs.add_parser("snapshot", help="Read every recipe's array, as text, into a new file.")
+    read = subs.add_parser("snapshot", help="Read every recipe's array, as text, into a new file.", allow_abbrev=False)
     read.add_argument("--out", type=Path, required=True)
     read.add_argument("--env-file", type=Path, help="Read SUPABASE_URL and the service key from this file.")
-    make = subs.add_parser("plan", help="Write the guarded SQL and its record.")
+    make = subs.add_parser("plan", help="Write the guarded SQL and its record.", allow_abbrev=False)
     make.add_argument("--snapshot", type=Path, required=True)
     make.add_argument("--classes", type=_classes, required=True, help="1 or 1,2,5,6 (for now 1 alone).")
-    put = subs.add_parser("ask", help="Ask the texts that have no reply yet (paid for, and only with --live).")
+    put = subs.add_parser("ask", help="Ask the texts with no reply yet (paid, only with --live).", allow_abbrev=False)
     put.add_argument("--snapshot", type=Path, required=True)
     put.add_argument("--replies", type=Path, required=True, help="Outside any repository; gone on with if it exists.")
     put.add_argument("--max-calls", type=_above_nothing, required=True, help="This run's calls, retries included.")
-    put.add_argument("--daily-ceiling", type=_above_nothing, help="The UTC day's calls, of every run on that file.")
-    put.add_argument("--env-file", type=Path, help="Read GOOGLE_API_KEY, SUPABASE_URL and the service key from it.")
+    put.add_argument("--daily-ceiling", type=_above_nothing, help="The calls of any 24 hours, every run's on the file.")
+    put.add_argument("--env-file", type=Path, help="Holds GOOGLE_API_KEY, SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.")
     put.add_argument("--live", action="store_true", help="Make the calls.")
-    back = subs.add_parser("undo", help="Write the SQL that takes a record's writes back.")
+    back = subs.add_parser("undo", help="Write the SQL that takes a record's writes back.", allow_abbrev=False)
     for sub in (make, back):
         sub.add_argument("--sql", type=Path, required=True, help="A new folder, outside any repository.")
         sub.add_argument("--record", type=Path, required=True)
@@ -1106,11 +1278,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.what == "ask":
         if why := _in_a_repository(args.replies):
             ap.error(why)
+        if args.live and args.env_file is None:
+            ap.error("--live needs --env-file: whose database and whose account is never taken from the environment")
         try:
-            replies = _held(args.replies)
-        except RepliesError as exc:
+            return _ask(args)
+        except RefusedError as exc:
             ap.error(str(exc))
-        return _ask(args, replies)
     outputs = {"snapshot": ["out"], "plan": ["sql", "record"], "undo": ["sql"]}[args.what]
     for why in filter(None, (_refused(getattr(args, name)) for name in outputs)):
         ap.error(why)
