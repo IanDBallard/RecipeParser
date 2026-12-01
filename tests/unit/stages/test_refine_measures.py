@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 import pytest
 
 from recipeparser import gemini
-from recipeparser.core.measure_facts import due, dump_lines
+from recipeparser.core.measure_facts import apply_facts, due, dump_lines, from_old_pair
 from recipeparser.core.stages.refine import refine
 from recipeparser.models import MEASURE_FIELDS, CayenneRefinement, RecipeExtraction
 
@@ -191,3 +191,59 @@ def test_an_extra_amount_drops_a_second_measure_that_is_not_each(line: str) -> N
 
 def test_a_measure_lines_extra_amount_drops_its_second_measure() -> None:
     assert _facts(_row("60 g (2 oz) coconut cream, plus 100 g extra", 60, "g")) == NOTHING
+
+
+# ---------------------------------------------------------------------------
+# The backfill gives a stored line what REFINE gives a new one
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("line", "amount", "unit", "pair", "each"),
+    [
+        ("2 limes (60 ml), plus 1 to serve", 2, None, None, None),
+        ("2 limes (60 ml total), plus 1 to serve", 2, None, None, None),
+        ("1 onion, plus 1 extra (300 g)", 1, None, None, None),
+        ("1 onion, plus 2 to serve (300 g)", 1, None, None, None),
+        ("60 g (2 oz) coconut cream, plus 100 g extra", 60, "g", None, None),
+        ("1 cup/240 ml milk, plus 1 cup more", 1, "cup", (240, "ml"), None),
+        ("1 chicken, 2 kg, plus 1 extra", 1, None, (2, "kg"), None),
+        ("1 chicken (2 kg), plus 1 extra", 1, None, None, "each"),
+        ("2 (5-pound) chickens, plus 1 extra", 2, None, None, "each"),
+        ("1 (400 g) can, plus 2 to serve", 1, None, None, "each"),
+        ("2 steaks, 150 g each, plus 1 extra", 2, None, None, "each"),
+        ("1 onion, plus 1 extra (300 g)", 4, None, None, "kept"),  # neither its first figure nor the sum
+        # Not summed: the extra is of another thing, or of another unit, or the figure is not the amount.
+        ("1 can (400 g) tomatoes, plus 1 extra", 1, "can", None, "each"),
+        ("2 eggs (100 g) plus 1 yolk", 2, None, None, "kept"),
+        ("1 cup (200 g) sugar plus 2 tablespoons", 1, "cup", None, "kept"),
+        ("2 limes (60 ml) and 1 extra", 2, None, None, "kept"),
+        ("2 limes (60 ml)", 2, None, None, "kept"),
+        ("a lime (60 ml), plus 1 to serve", 1, None, None, "each"),
+    ],
+)
+def test_the_backfills_second_measure_of_a_summed_line_is_refines(
+    line: str, amount: float, unit: Optional[str], pair: Any, each: Optional[str]
+) -> None:
+    held = {} if pair is None else {"converted_amount": pair[0], "converted_unit": pair[1], "is_ai_converted": False}
+    (new,) = dump_lines(_refined(_row(line, amount, unit, **held)).structured_ingredients)
+    also = {f: new[f] for f in ("also_amount", "also_unit", "also_each")}
+    assert (also["also_amount"] is not None, also["also_each"]) == (
+        each is not None, each if each == "each" else None
+    )
+    # As it is stored now, its amount summed; and as an older one is, from before REFINE summed.
+    for stored in ({**new, **NOTHING}, {**new, **NOTHING, **held, "amount": amount}):
+        filled = apply_facts(stored, None, figure=None, keep_own=False)
+        assert {f: filled[f] for f in also} == also
+        assert apply_facts(filled, None, figure=None, keep_own=False) == filled
+
+
+@pytest.mark.parametrize("line", ["1/0 limes (60 ml), plus 1 to serve", "2 limes (60 ml), plus 1/0 to serve"])
+def test_a_figure_that_is_no_number_never_raises(line: str) -> None:
+    row = {**_row(line, 2, None), **NOTHING}
+    assert apply_facts(row, None, figure=None, keep_own=False)["fallback_string"] == line
+
+
+def test_the_archive_readers_second_measure_is_not_settled() -> None:
+    stored = {**_row("2 limes (60 ml), plus 1 to serve", 2, None), **NOTHING}
+    assert from_old_pair(stored)["also_amount"] == 60

@@ -22,6 +22,9 @@ queued recipe between the read and the write wins. Numbers the script does not c
     # undo, guarded by what was written
     python scripts/backfill_measure_facts.py undo --record <records>/record.jsonl --sql <records>/undo
 
+Where a recipe was written by more than one pass, undo the newest pass first: the undo of an older one leaves a row
+that a newer one wrote.
+
 The SQL is pure ASCII, so it survives any shell or code page. A verification shortfall is rows that moved since the
 snapshot: they were left alone. Nothing here prints or logs a line's words.
 """
@@ -63,6 +66,8 @@ from recipeparser.models import MEASURE_FIELDS, StructuredIngredient  # noqa: E4
 
 PAGE = 500
 CHUNK = 100
+#: How deep a recipe's array may be nested: far past any real one, and far short of what Python can walk.
+DEPTH = 100
 ALSO, FOOD, DENSITY, ITEM = 1, 2, 5, 6
 CLASSES = (ALSO, FOOD, DENSITY, ITEM)
 _FOOD_FIELDS = ("measure_food", "measure_form")
@@ -84,7 +89,7 @@ def parse(text: str) -> Any:
     return json.loads(text, parse_float=Decimal, parse_int=int, parse_constant=_no_constant)
 
 
-def dump(value: Any) -> str:
+def dump(value: Any, room: int = DEPTH) -> str:
     """
     ``value`` as ASCII JSON, spaced as Postgres spaces jsonb. A ``Decimal`` is its own digits, with no exponent
     where Postgres writes none, so an array ``parse`` read is the same array to the last digit.
@@ -100,12 +105,14 @@ def dump(value: Any) -> str:
         return format(value, "f") if exponent <= 0 else str(value)
     if isinstance(value, float):
         return json.dumps(value, allow_nan=False)
+    if room <= 0:
+        raise ValueError("nested too deep")
     if isinstance(value, list):
-        return "[" + ", ".join(map(dump, value)) + "]"
+        return "[" + ", ".join(dump(held, room - 1) for held in value) + "]"
     if isinstance(value, dict):
         if not all(isinstance(key, str) for key in value):
             raise TypeError("a JSON object's keys are text")
-        return "{" + ", ".join(f"{json.dumps(key)}: {dump(held)}" for key, held in value.items()) + "}"
+        return "{" + ", ".join(f"{json.dumps(key)}: {dump(held, room - 1)}" for key, held in value.items()) + "}"
     raise TypeError(f"{type(value).__name__} is not JSON")
 
 
@@ -140,13 +147,29 @@ def _checked(record: Mapping[str, Any]) -> None:
             raise TypeError(f"{name} must be an integer")
 
 
+#: A row's lines when its text holds what cannot be read and written back.
+UNREADABLE = object()
+
+
+def _lines_of(text: str) -> Any:
+    try:
+        lines = parse(text)
+        dump(lines)
+    except (ValueError, ArithmeticError, RecursionError):  # a number or a nesting past what Python holds
+        return UNREADABLE
+    return lines
+
+
 def read_row(record: Mapping[str, Any]) -> Row:
-    """A row of the snapshot. One of the wrong types raises: every guard is made of these."""
+    """
+    A row of the snapshot. One of the wrong types raises: every guard is made of these. A text that cannot be read
+    is this row's loss alone.
+    """
     text, due = record["text"], record["facts_due"]
     _checked(record)
     if type(due) is not bool or not (text is None or isinstance(text, str)):
         raise TypeError("facts_due must be a boolean and text a string")
-    lines = None if text is None else parse(text)
+    lines = None if text is None else _lines_of(text)
     return Row(record["id"], text, lines, record["body_rev"], record["derived_rev"], due)
 
 
@@ -213,7 +236,7 @@ class Report:
             f"texts unread: {self.unread} of {self.needed} that need an answer",
             f"recipes planned: {self.planned}",
             f"  of them for the flag alone: {self.flag_alone}",
-            f"  of them still due after it: {self.still_due}",
+            f"  of them queued for the worker: {self.still_due}",
         ]
         rows += [f"  lines of class {cls}: {self.lines[cls]}" for cls in CLASSES]
         rows += [f"  a line's figure: {why}: {n}" for why, n in sorted(self.figures.items())]
@@ -351,17 +374,22 @@ def _why_skipped(row: Row) -> Optional[str]:
         return "stale"
     if row.text is None:
         return "no lines"
+    if row.lines is UNREADABLE:
+        return "unreadable"
     if not isinstance(row.lines, list):
         return "not an array"
     try:
         due_dicts(row.lines)
     except ValidationError:
         return "a line the model refuses"
+    if any(not isinstance(line.get("measure_food"), (str, type(None))) for line in row.lines):
+        # The model reads it as null and the rules do not fill it, so the line would be due for ever.
+        return "a food that is not text"
     return None
 
 
 class TooManyUnreadError(ValueError):
-    """More texts were never read than a full plan may queue for the worker."""
+    """More was never read than a full plan may queue for the worker."""
 
 
 def _count_unread(rows: Sequence[Row], replies: Mapping[str, Said], report: Report) -> None:
@@ -375,7 +403,7 @@ def _count_unread(rows: Sequence[Row], replies: Mapping[str, Said], report: Repo
 
 def plan(
     rows: Sequence[Row], replies: Mapping[str, Said], sheet: Sheet, classes: Sequence[int],
-    report: Optional[Report] = None, *, allow_unread: int = 0,
+    report: Optional[Report] = None, *, allow_unread: int = 0, allow_queued: int = 0,
 ) -> List[Change]:
     """
     Each recipe's write, of class 1 alone or of all four. ``replies`` are by ``text_key``, ``sheet`` by key.
@@ -384,7 +412,8 @@ def plan(
 
     Raises:
         TooManyUnreadError: more than one in a hundred of the texts that need an answer were never read, and more
-            than ``allow_unread`` of them: each would be asked by the worker, and paid for.
+            than ``allow_unread`` of them; or more than two in a hundred of the recipes planned would be queued, and
+            more than ``allow_queued`` of them, as one common text could. The worker asks each, and that is paid for.
     """
     if tuple(classes) not in ((ALSO,), CLASSES):
         raise ValueError(f"a plan's classes are {(ALSO,)} or {CLASSES}")
@@ -401,11 +430,6 @@ def plan(
             report.skipped[why] += 1
     if full:
         _count_unread(held, replies, report)
-        if report.unread * 100 > report.needed and report.unread > allow_unread:
-            raise TooManyUnreadError(
-                f"{report.unread} of {report.needed} texts that need an answer were never read, which is more than "
-                f"1%: ask them, or pass --allow-unread {report.unread} to queue their recipes for the worker"
-            )
     changes: List[Change] = []
     for row in held:
         planned = _planned_lines(row.lines, replies, sheet, full, report)
@@ -422,6 +446,18 @@ def plan(
         report.still_due += bool(due)
         for line, new in zip(row.lines, planned, strict=True):
             report.lines.update(_classes_moved(line, new))
+    # Only a full plan counts either of them.
+    over = []
+    if report.unread * 100 > report.needed and report.unread > allow_unread:
+        over.append(f"--allow-unread {report.unread}")
+    if report.still_due * 100 > 2 * report.planned and report.still_due > allow_queued:
+        over.append(f"--allow-queued {report.still_due}")
+    if over:
+        raise TooManyUnreadError(
+            f"{report.unread} of {report.needed} texts that need an answer were never read (the limit is 1%), and "
+            f"{report.still_due} of {report.planned} recipes would be queued for the worker (2%): ask the texts, or "
+            f"pass {' '.join(over)}"
+        )
     return changes
 
 
@@ -453,24 +489,12 @@ def _jsonb(text: str) -> str:
     return f"{_quote(text)}::jsonb"
 
 
-def _flag(value: bool) -> str:
-    return "true" if value else "false"
-
-
 def _id(change: Change, of: str = "") -> str:
     return f"{of}id = {_quote(change.id)}::uuid"
 
 
 def _hash_is(value: str, of: str = "") -> str:
     return f"md5({of}structured_ingredients::text) = {value}"
-
-
-def _guard(c: Change, of: str = "") -> str:
-    """The row as it was read: its array, its revisions, and not queued."""
-    return (
-        f"{_id(c, of)} and {_hash_is(_quote(c.md5), of)} and {of}body_rev = {c.body_rev} "
-        f"and {of}derived_rev = {c.derived_rev} and not {of}facts_due"
-    )
 
 
 def _count(matches: Sequence[str], name: str) -> str:
@@ -485,54 +509,72 @@ def chunks(changes: Sequence[Change]) -> List[Sequence[Change]]:
     return [changes[n : n + CHUNK] for n in range(0, len(changes), CHUNK)]
 
 
-def _transaction(statements: Sequence[str], matches: Sequence[str], commit: bool) -> str:
+def _transaction(statements: Sequence[str], matches: Sequence[str], commit: bool, note: str = "") -> str:
+    """
+    ``matches`` are what each row holds once written; that this transaction wrote it is asked of each, because a row
+    it left may hold the same.
+    """
+    here = [f"{match} and r.xmin = pg_current_xact_id()::xid" for match in matches]
     return (
-        "begin;\n\n" + "\n".join(statements) + "\n\n-- changed should equal planned; a shortfall is rows that moved.\n"
-        + _count(matches, "changed") + f"\n{'commit' if commit else 'rollback'};\n"
+        f"begin;\nset local standard_conforming_strings = on;\n{note}\n" + "\n".join(statements)
+        + "\n\n-- changed should equal planned; a shortfall is rows that moved.\n"
+        + _count(here, "changed") + f"\n{'commit' if commit else 'rollback'};\n"
     )
 
 
-def _write(c: Change) -> str:
-    sets = [f"structured_ingredients = {_jsonb(c.written)}"] if c.moves_lines else []
-    if c.facts_due is not None:
-        sets.append(f"facts_due = {_flag(c.facts_due)}")
-    return f"update public.recipes set {', '.join(sets)}\n where {_guard(c)};"
+def _update(c: Change, text: str, due: Optional[bool], where: str) -> str:
+    """``text`` as the array where the change moves it, and ``due`` as the flag where it writes that."""
+    sets = [f"structured_ingredients = {_jsonb(text)}"] if c.moves_lines else []
+    if due is not None:
+        sets.append(f"facts_due = {'true' if due else 'false'}")
+    return f"update public.recipes set {', '.join(sets)}\n where {where};"
 
 
-def _written(c: Change, of: str = "") -> str:
-    """The row holds the array that was written, by the database's own text of it."""
-    return f"{_id(c, of)} and {_hash_is(f'md5({_jsonb(c.written)}::text)', of)}"
+def _revisions(c: Change, of: str, due: bool) -> str:
+    flag = f"{of}facts_due" if due else f"not {of}facts_due"
+    return f"{of}body_rev = {c.body_rev} and {of}derived_rev = {c.derived_rev} and {flag}"
 
 
-def _as_written(c: Change) -> str:
-    """
-    ``_written``, with the revisions and the flag its write leaves: where the flag alone is written the array was
-    there before, and says nothing of whether the row was.
-    """
-    flag = "r.facts_due" if c.facts_due else "not r.facts_due"
-    return f"{_written(c, 'r.')} and r.body_rev = {c.body_rev} and r.derived_rev = {c.derived_rev} and {flag}"
+def _as_written(c: Change, of: str = "") -> str:
+    """The row as its write left it: the array, by the database's own text of it, the revisions and the flag."""
+    array = _hash_is(f"md5({_jsonb(c.written)}::text)", of)
+    return f"{_id(c, of)} and {array} and {_revisions(c, of, bool(c.facts_due))}"
+
+
+def _as_read(c: Change, of: str = "") -> str:
+    """The row as it was read: its array, its revisions, and not queued."""
+    return f"{_id(c, of)} and {_hash_is(_quote(c.md5), of)} and {_revisions(c, of, False)}"
 
 
 def render_sql(changes: Sequence[Change], commit: bool) -> str:
     """The writes: each hundred a transaction of its own, ending in ROLLBACK unless ``commit``."""
     return "\n".join(
-        _transaction([_write(c) for c in part], [_as_written(c) for c in part], commit) for part in chunks(changes)
+        _transaction(
+            [_update(c, c.written, c.facts_due, _as_read(c)) for c in part],
+            [_as_written(c, "r.") for c in part],
+            commit,
+        )
+        for part in chunks(changes)
     )
 
 
 def guards_sql(changes: Sequence[Change]) -> str:
     """Read-only: how many of the planned rows would pass their guard now."""
-    return _count([_guard(c, "r.") for c in changes], "pass")
+    return _count([_as_read(c, "r.") for c in changes], "pass")
 
 
 def render_undo(record: Sequence[Change], commit: bool = False) -> str:
-    """The way back: each row that still holds what was written gets its first text, and is not queued."""
+    """
+    The way back: each row still as its write left it gets its first text, and is not queued where the write said
+    whether it was. Undo the newest of several passes first: a row a newer one wrote is left.
+    """
+    note = "-- The newest pass is undone first: this leaves a row that a newer one wrote.\n"
     return "\n".join(
         _transaction(
-            [f"update public.recipes set structured_ingredients = {_jsonb(c.before)}, facts_due = false\n"
-             f" where {_written(c)};" for c in part],
-            [f"{_id(c, 'r.')} and {_hash_is(_quote(c.md5), 'r.')} and not r.facts_due" for c in part],
+            [_update(c, c.before, None if c.facts_due is None else False, _as_written(c)) for c in part],
+            [_as_read(c, "r.") for c in part],
             commit,
+            note,
         )
         for part in chunks(record)
     )

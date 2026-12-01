@@ -11,7 +11,7 @@ import logging
 import re
 from typing import Any, Dict, List, Optional, Set
 
-from recipeparser.core.count_tokens import MEASURE_NUM, measure_value
+from recipeparser.core.count_tokens import measure_value
 from recipeparser.core.fat_tokens import (
     TEMP_PREFIX,
     TOKEN_RE,
@@ -19,7 +19,6 @@ from recipeparser.core.fat_tokens import (
     is_special_id,
     is_temp_id,
     parse_temp_value,
-    unit_key,
 )
 from recipeparser.core.headings import heading_name
 from recipeparser.core.measure_facts import (
@@ -27,6 +26,7 @@ from recipeparser.core.measure_facts import (
     _LEADING_COUNT_RE,
     _bracketed_size,
     _size_value,
+    added_amount,
     settle_measures,
     work_out,
     writes_measure,
@@ -227,16 +227,6 @@ def _validate_fat_tokens(refinement: CayenneRefinement) -> None:
                 )
 
 
-# "…, plus 100g extra for the coriander cream": a second figure the line adds to its first (F-685).
-_PLUS_EXTRA_RE = re.compile(
-    rf"\bplus\s+(?:an?\s+)?(?:extra\s+|additional\s+|another\s+|further\s+)?(?P<num>{MEASURE_NUM})"
-    r"(?:\s*(?P<unit>[a-zA-Z]+\.?))?",
-    re.IGNORECASE,
-)
-_COUNT_EXTRA_WORDS = {"to", "for", "more", "extra", "additional", "as", "if", "in", "on"}
-_LEADING_NUM_RE = re.compile(rf"^\s*(?P<num>{MEASURE_NUM})")
-
-
 def _sum_extra_amounts(refinement: CayenneRefinement) -> List[StructuredIngredient]:
     """
     F-685, in place. A line that adds a second amount to its first, "60g coconut cream, plus 100g
@@ -252,20 +242,10 @@ def _sum_extra_amounts(refinement: CayenneRefinement) -> List[StructuredIngredie
     for ing in refinement.structured_ingredients:
         if ing.kind == "heading" or ing.amount is None or ing.amount <= 0:
             continue
-        line = ing.fallback_string or ""
-        lead = _LEADING_NUM_RE.match(line)
-        if not lead or abs(measure_value(lead.group("num")) - ing.amount) > 1e-6:
+        added = added_amount(ing.fallback_string or "", ing.unit)
+        if added is None or abs(measure_value(added[0]) - ing.amount) > 1e-6:
             continue
-        extra = _PLUS_EXTRA_RE.search(line, lead.end())
-        if not extra:
-            continue
-        written = extra.group("unit")
-        if ing.unit is None:
-            # A count's extra is a bare number: "plus 1 to serve", never "plus 1 yolk" of 2 eggs.
-            if written is not None and written.lower().rstrip(".") not in _COUNT_EXTRA_WORDS:
-                continue
-        elif written is None or unit_key(written) != unit_key(ing.unit):
-            continue
+        extra = added[1]
         before = ing.amount
         ing.amount = round(before + measure_value(extra.group("num")), 6)
         if ing.converted_amount is not None:

@@ -24,6 +24,7 @@ from pydantic import ValidationError
 
 from recipeparser import config
 from recipeparser.core.count_tokens import MEASURE_NUM, WORDS, count_value, measure_value
+from recipeparser.core.fat_tokens import unit_key
 from recipeparser.core.numbers import written_measures
 from recipeparser.core.unit_kinds import (
     IRREGULAR_PLURALS,
@@ -265,9 +266,36 @@ _EXTRA = re.compile(
     rf"|\band\s+(?P<more>{MEASURE_NUM})\s+extra\b",
     re.IGNORECASE,
 )
+# "…, plus 100g extra for the coriander cream": a second figure the line adds to its first (F-685).
+_PLUS_EXTRA_RE = re.compile(
+    rf"\bplus\s+(?:an?\s+)?(?:extra\s+|additional\s+|another\s+|further\s+)?(?P<num>{MEASURE_NUM})"
+    r"(?:\s*(?P<unit>[a-zA-Z]+\.?))?",
+    re.IGNORECASE,
+)
+_COUNT_EXTRA_WORDS = {"to", "for", "more", "extra", "additional", "as", "if", "in", "on"}
+_LEADING_NUM_RE = re.compile(rf"^\s*(?P<num>{MEASURE_NUM})")
 _WORD_LEADS = re.compile(rf"\s*({_WORD_FIGURE})", re.IGNORECASE)
 _DOZEN = re.compile(r"\bdoz(?:en)?s?\b", re.IGNORECASE)
 _DOZEN_LEADS = re.compile(r"\s*(a|\d{1,2}|[a-z-]+)\s+doz(?:en)?\b", re.IGNORECASE)
+
+
+def added_amount(line: str, unit: Optional[str]) -> Optional[Tuple[str, "re.Match[str]"]]:
+    """
+    The figure a line opens with, and the second one it adds to that in the same unit (group ``num``), for a line
+    whose amount REFINE sums: "60g coconut cream, plus 100g extra", "2 lemons, plus 1 to serve".
+    """
+    lead = _LEADING_NUM_RE.match(line)
+    extra = _PLUS_EXTRA_RE.search(line, lead.end()) if lead else None
+    if lead is None or extra is None:
+        return None
+    written = extra.group("unit")
+    if unit is None:
+        # A count's extra is a bare number: "plus 1 to serve", never "plus 1 yolk" of 2 eggs.
+        if written is not None and written.lower().rstrip(".") not in _COUNT_EXTRA_WORDS:
+            return None
+    elif written is None or unit_key(written) != unit_key(unit):
+        return None
+    return lead.group("num"), extra
 
 
 def _unit_words(text: Optional[str]) -> list[str]:
@@ -513,6 +541,34 @@ def work_out(line: StructuredIngredient) -> None:
         setattr(line, name, value)
 
 
+def _summed_amount(line: StructuredIngredient) -> Optional[float]:
+    """
+    What REFINE makes of the amount of a line it sums, None for any other line. The stored amount is the figure the
+    line opens with, from before REFINE summed any, or that and what the line adds.
+    """
+    added = added_amount(line.fallback_string, line.unit)
+    if added is None or line.amount is None:
+        return None
+    try:
+        lead, more = measure_value(added[0]), measure_value(added[1].group("num"))
+    except ZeroDivisionError:
+        return None
+    both = round(lead + more, 6)
+    return both if any(abs(line.amount - amount) <= 1e-6 for amount in (lead, both)) else None
+
+
+def _settled_second_measure(line: StructuredIngredient) -> dict[str, object]:
+    """
+    ``_second_measure`` as REFINE leaves a new line's: where it sums the amount, read with the sum and with no pair
+    of the writer's, and only each item's kept (``settle_measures``).
+    """
+    both = _summed_amount(line)
+    if both is None:
+        return _second_measure(line)
+    fields = _second_measure(line.model_copy(update={"amount": both, "is_ai_converted": True}))
+    return fields if fields["also_each"] == "each" else {}
+
+
 def _askable(line: StructuredIngredient) -> bool:
     if line.kind != "ingredient" or line.amount is None:
         return False
@@ -608,9 +664,10 @@ def apply_facts(
     keep_own: bool,
 ) -> dict[str, object]:
     """
-    A stored line as the backfill writes it. It gains its writer's second measure where it has none, the food of
-    ``answer`` where it has none or an empty one, with that food the answer's form, and the answer's each-or-total
-    beside a second measure that does not say it. A form is its food's, so a line that keeps its food takes none.
+    A stored line as the backfill writes it. It gains its writer's second measure where it has none, as a new import
+    would store it (``_settled_second_measure``), the food of ``answer`` where it has none or an empty one, with that
+    food the answer's form, and the answer's each-or-total beside a second measure that does not say it. A form is
+    its food's, so a line that keeps its food takes none.
     ``figure``, its key's, replaces its own; none leaves it as read, and the answer's own figure is not written.
     With ``keep_own``, for a line whose words write a size, the key's is not written and the answer's own fills a
     null.
@@ -628,7 +685,7 @@ def apply_facts(
     except ValidationError:
         return out
     if all(line.get(name) is None for name in _ALSO):
-        out.update({name: value for name, value in _second_measure(read).items() if value is not None})
+        out.update({name: value for name, value in _settled_second_measure(read).items() if value is not None})
     if answer is None or not _askable(read):
         return out
     mine = "g_each" if line_kind(read.unit) is None else "g_per_ml"
