@@ -282,7 +282,31 @@ def test_two_amounts_that_differ_are_of_two_things(amount: float, said: Any, key
 
 def test_a_dozen_eggs_counted_as_one_and_as_twelve() -> None:
     assert fact_key(_line("1 dozen eggs", 12, None), "eggs", None, "dozen", 1) is None
-    assert fact_key(_line("1 dozen eggs", 1, None), "eggs", None, "dozen", 1) == FactKey("item", "egg", None, "dozen")
+    key = fact_key(_line("1 dozen eggs", 1, "dozen"), "eggs", None, "dozen", 1)
+    assert key == FactKey("item", "egg", None, "dozen")
+
+
+@pytest.mark.parametrize(
+    "said",
+    ["dozen", "Dozens", "doz.", "doz", "dz", "dz.", "half dozen", "half-dozen", "pair", "Pairs", "pr", "prs.", "score",
+     "scores", "large pair"],
+)
+@pytest.mark.parametrize("unit", [None, "", " "])
+@pytest.mark.parametrize(("amount", "reply"), [(12, 12), (1, 1), (12, None), (12, 1)])
+def test_a_reply_that_counts_by_the_dozen_is_of_no_line_that_does_not(
+    said: str, unit: Optional[str], amount: float, reply: Optional[float]
+) -> None:
+    # Whether its figure is of one or of the dozen, no amount says: a stored 12 may be the dozen's own.
+    assert fact_key(_line("12 eggs", amount, unit), "eggs", None, said, reply) is None
+
+
+def test_a_stored_dozen_is_a_count_word_and_a_food_named_like_one_is_no_tally() -> None:
+    assert fact_key(_line("2 pairs kippers", 2, "pairs"), "kippers", None, None) == FactKey(
+        "item", "kipper", None, "pair"
+    )
+    assert fact_key(_line("2 pears", 2, None), "pears", None, "pears") == FactKey("item", "pear", None, "")
+    assert fact_key(_line("2 cloves garlic", 2, None), "garlic", None, "cloves", 2) is not None
+    assert fact_key(_line("1 cup eggs", 1, "cup"), "eggs", None, "dozen") is not None  # a density counts nothing
 
 
 @pytest.mark.parametrize("unit", [5, True, [], {}, 1.5, "\ud800", "\x00", "clove\x00"])

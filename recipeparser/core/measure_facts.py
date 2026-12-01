@@ -659,6 +659,8 @@ _HYPHENS = re.compile(r"[-‐‑]+")
 _SIZE_PARTS = frozenset(part for size in SIZE_WORDS for part in _HYPHENS.sub(" ", size).split())
 #: What may stand after a food and end it, so that no word after it is what the line counts.
 _AFTER_A_FOOD = frozenset({"for", "plus", "to", "with", ",", ";", ":", ".", "–", "—"})
+#: A unit that is a number of things: a reply's figure may be of one of them or of them all.
+_TALLIES = frozenset({"dozen", "doz", "dz", "pair", "pr", "score"})
 #: How far apart two figures of one amount may be: a third stored as 0.33.
 _SAME_AMOUNT = 0.02
 
@@ -768,7 +770,8 @@ def fact_key(
     count word but part of the form. A reply's unit that is no text, or amount that is no number, is null. None
     for a heading, a line with no amount or one of no food, and for a counted line whose answer may not be of what
     the line counts: its two units are different words or sizes, or either is a measure's, its two amounts differ,
-    or it has no count word and its own words may count something else (``_counts_its_food``).
+    its stored unit is null and the reply's is a dozen, a pair or a score, or it has no count word and its own words
+    may count something else (``_counts_its_food``).
     """
     name = _key_name(food)
     if line.kind == "heading" or line.amount is None or not line.amount > 0 or not name:
@@ -778,8 +781,11 @@ def fact_key(
     amount = _as_number(reply_amount)
     if amount is not None and not math.isclose(amount, line.amount, rel_tol=_SAME_AMOUNT):
         return None
-    units = [unit for unit in (line.unit, measure_text(reply_unit)) if unit and unit.strip()]
-    words = {_key_count_word(unit, food) for unit in units}
+    said = measure_text(reply_unit)
+    if not (line.unit or "").strip() and _TALLIES.intersection(_words(_key_text(said or ""))):
+        return None
+    units = [unit for unit in (line.unit, said) if unit and unit.strip()]
+    words ={_key_count_word(unit, food) for unit in units}
     sizes = {size for unit in units if (size := _key_size(unit)) is not None}
     if len(words) > 1 or len(sizes) > 1 or any(line_kind(unit) is not None for unit in units):
         return None
