@@ -16,8 +16,9 @@ from recipeparser import gemini, usage
 from recipeparser.adapters import facts_worker
 from recipeparser.adapters.facts_worker import FactsWorker
 from recipeparser.core import stored_facts
+from recipeparser.core.regen import build_update
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
-from recipeparser.models import MEASURE_FIELDS, RecipeExtraction
+from recipeparser.models import MEASURE_FIELDS, CayenneRefinement, RecipeExtraction, StructuredIngredient
 
 CLAIM = "2026-12-01T10:00:00.123456+00:00"
 NEWER = "2026-12-01T10:06:00.654321+00:00"
@@ -315,6 +316,55 @@ def test_a_lost_guard_writes_releases_and_fails_nothing(moved: Dict[str, Any], d
     assert _worker(fake).run_once() is False
     assert fake.table_rows == now
     assert len(_updates(fake)) == 1 and _failed(fake) == []
+
+
+def _regenerated(text: str, rev: int, amount: Optional[float] = 1.0) -> Dict[str, Any]:
+    """What RegenWorker's own update writes of a recipe whose one line is now this."""
+    line = StructuredIngredient(id="ing_01", kind="ingredient", name="n", amount=amount, unit="cup" if amount else None,
+                                fallback_string=text)
+    ref = CayenneRefinement(title="t", base_servings=None, structured_ingredients=[line], tokenized_directions=[])
+    return build_update(ref, [0.1], read_rev=rev)
+
+
+def test_a_regeneration_while_the_calls_run_is_not_overwritten_and_is_asked_afterwards() -> None:
+    fake, asked = FakeSupabase(_row()), []
+
+    def ask(lines: Any, client: Any) -> Any:
+        asked.append([x.line for x in lines])
+        if len(asked) == 1:  # the cook's edit, and the regeneration that follows it
+            fake.table_rows[0].update(body_rev=5)
+            fake.table_rows[0].update(copy.deepcopy(_regenerated("1 cup rye flour", 5)))
+        return _answers(lines, client)
+
+    assert _worker(fake, ask).run_once() is False
+    row = fake.table_rows[0]
+    assert [x["fallback_string"] for x in row["structured_ingredients"]] == ["1 cup rye flour"]
+    assert row["structured_ingredients"][0]["measure_food"] is None
+    assert row["facts_due"] is True and row["facts_claimed_at"] is None  # the claim is void, and it waits
+    assert _failed(fake) == []
+
+    row["facts_claimed_at"] = NEWER  # the next poll's claim
+    fake.claimed = copy.deepcopy(fake.table_rows)
+    assert _worker(fake, ask).run_once() is True
+    assert asked == [["1 cup flour"], ["1 cup rye flour"]]
+    assert row["structured_ingredients"][0]["measure_food"] == "flour"
+    assert row["facts_due"] is False and row["facts_claimed_at"] is None
+
+
+@pytest.mark.parametrize("also_moved", ["derived_rev", "facts_claimed_at"])
+def test_either_half_of_a_regenerations_mark_alone_stops_the_write(also_moved: str) -> None:
+    """A regeneration of the same body (a cook's Retry) moves no body_rev: each other mark must hold by itself."""
+    fake = FakeSupabase(_row())
+    regenerated = _regenerated("1 cup rye flour", 5)
+    fake.table_rows[0][also_moved] = regenerated[also_moved]
+    assert _worker(fake).run_once() is False
+    assert fake.table_rows[0]["structured_ingredients"] == [_line()]
+
+
+def test_a_regeneration_whose_lines_have_no_amount_is_not_asked() -> None:
+    fake = FakeSupabase(_row())
+    fake.table_rows[0].update(_regenerated("Flour, for dusting", 4, None))
+    assert fake.table_rows[0]["facts_due"] is False and fake.table_rows[0]["facts_claimed_at"] is None
 
 
 def test_one_lost_row_does_not_make_a_poll_that_wrote_idle() -> None:

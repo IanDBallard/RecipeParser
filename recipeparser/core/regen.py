@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Mapping, Optional, Set, Tuple
 
 from recipeparser.core.count_tokens import scalable_counts
 from recipeparser.core.fat_tokens import TOKEN_RE, is_pan_id, strip_fat_tokens
-from recipeparser.core.measure_facts import dump_lines
+from recipeparser.core.measure_facts import due, dump_lines
 from recipeparser.core.pans import check_pan_tokens
 from recipeparser.core.yields import check_yield
 from recipeparser.models import CayenneRefinement, RecipeExtraction, StructuredIngredient, TokenizedDirection
@@ -204,8 +204,8 @@ def build_update(
         "derived_error": None,
         "derived_attempts": 0,
         "claimed_at": None,
-        # REFINE has just answered for these lines: they leave the facts queue, and a claim on it is void.
-        "facts_due": False,
+        # REFINE answers no measure fact, so these lines are queued for them; a claim on the old lines is void.
+        "facts_due": due(refinement.structured_ingredients),
         "facts_claimed_at": None,
         "source_uom_system_detected": refinement.source_uom_system_detected,
         "source_uom_system_evidence": refinement.source_uom_system_evidence,
