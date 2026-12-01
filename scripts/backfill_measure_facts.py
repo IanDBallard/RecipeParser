@@ -50,7 +50,8 @@ and left unread, in smaller batches each time, so a text that can never be read 
 ``sheet`` takes a key's figure from its different texts, one vote each: a reply's answer, or where a text has none the
 worker's on its lines. On a later pass give it ``--written``, or a line the worker answered votes with what the backfill
 wrote on it, and its key's figure may move with every pass. The owner writes ``owner_value`` and nothing else (a sort
-and the flags aside): a number, or "none", which gives the key no figure and leaves each of its lines its own answer.
+and the flags aside): a number, or "none", which gives the key no figure: none is written on its lines, and one
+stored is left as it is.
 
 The SQL is pure ASCII, so it survives any shell or code page. A verification shortfall is rows that moved since the
 snapshot: they were left alone. Nothing here prints or logs a line's words.
@@ -425,16 +426,13 @@ def _keyed(line: Mapping[str, Any], replies: Mapping[str, Said]) -> _Keyed:
 def _planned_line(
     line: Mapping[str, Any], replies: Mapping[str, Said], sheet: Sheet, report: Report
 ) -> Dict[str, Any]:
-    """A stored line as the full plan writes it. A key the sheet holds as None has no figure by the owner's word: its
-    lines keep their own answers, as one with no key does."""
+    """A stored line as the full plan writes it."""
     this = _keyed(line, replies)
     if not this.settled:
         report.figures["not answered"] += this.asked
         return this.named
-    own, figure = this.why_own, None
-    if own is None and this.key is not None and this.key in sheet:
-        figure = sheet[this.key]
-        own = "its key's is none" if figure is None else None
+    own = this.why_own
+    figure = sheet.get(this.key) if own is None and this.key is not None else None
     report.figures[f"its own, {own}" if own else "its key has none" if figure is None else "its key's"] += 1
     return apply_facts(line, this.answer, figure=figure, keep_own=own is not None)
 
@@ -1218,7 +1216,7 @@ def ask(
 #: A density key is its volume answers' where it has so many texts of them, and a key of so many lines needs them too.
 ENOUGH_TEXTS = 3
 MANY_LINES = 20
-#: The highest answer over the lowest that is worth a look.
+#: The highest answer over the lowest, or a seed over the median or the median over it, that is worth a look.
 SPREAD = 1.5
 #: How far the median may be under its own answers on the cup rows, and on how many rows that is a comparison.
 WORSE = 0.05
@@ -1429,6 +1427,8 @@ def _row_of(key: FactKey, tally: _Tally, seed: Optional[float]) -> Tuple[SheetRo
     )
     if row.low is not None and row.high is not None and row.high > SPREAD * row.low:
         row.flags.append("spread")
+    if seed is not None and median is not None and max(seed, median) > SPREAD * min(seed, median):
+        row.flags.append("far from fdc")
     if row.texts < ENOUGH_TEXTS and row.lines >= MANY_LINES:
         row.flags.append("few texts")
     if len(tally.states) > 1:
@@ -1764,7 +1764,7 @@ def take_overrides(rows: Sequence[SheetRow], overrides: Sequence[SheetRow]) -> N
 
 
 def figures(rows: Sequence[SheetRow]) -> Dict[FactKey, Optional[float]]:
-    """What a plan writes by key: None where the owner's value is none. A key with no figure is not in it."""
+    """What a plan writes by key: None, so nothing, where the owner said none. A key with no figure is not in it."""
     found: Dict[FactKey, Optional[float]] = {}
     for row in rows:
         if _is_none(row.owner_value):
@@ -2012,7 +2012,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     make.add_argument(
         "--sheet", type=Path,
         help="The sheet, built from this snapshot and these replies. Its owner_value wins over its figure; \"none\" "
-        "there gives the key no figure, and each of its lines keeps its own answer.",
+        "there gives the key no figure: none is written on its lines, and one stored is left as it is.",
     )
     make.add_argument("--allow-unread", type=_not_below_nothing, help="How many texts may be unread past 1%%.")
     make.add_argument("--allow-queued", type=_not_below_nothing, help="How many recipes may be queued past 2%%.")

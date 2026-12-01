@@ -655,12 +655,10 @@ def test_lines_of_one_text_are_one_reply() -> None:
     assert _one(_line("2  CUPS flour", 2, "cups"), REPLIES, SHEET)["g_per_ml"] == 0.53
 
 
-def test_a_key_the_owner_set_to_none_leaves_each_line_its_own_answer() -> None:
+def test_a_key_the_owner_set_to_none_leaves_the_figure() -> None:
     stored = _line("2 cups flour", 2, "cups", measure_food="flour", g_per_ml=0.6)
     assert _one(stored, {}, {FLOUR: None}) == {}
-    assert _one(_line("2 cups flour", 2, "cups"), REPLIES, {FLOUR: None}) == {
-        "measure_food": "flour", "g_per_ml": 0.9
-    }
+    assert _one(_line("2 cups flour", 2, "cups"), REPLIES, {FLOUR: None}) == {"measure_food": "flour"}
 
 
 # ---------------------------------------------------------------------------

@@ -378,6 +378,19 @@ def test_a_seed_is_the_rows_figure_and_its_median_stays() -> None:
     assert mod.figures([row]) == {ZAB: 50}
 
 
+@pytest.mark.parametrize(
+    ("answer", "far"), [(75.0, False), (75.1, True), (33.4, False), (33.3, True), (50.0, False)]
+)
+def test_a_seed_over_one_and_a_half_times_from_the_keys_median_is_flagged(answer: float, far: bool) -> None:
+    built = _build(*_zabs(answer), SIZES)
+    assert _only(built).flags == (["far from fdc"] if far else [])
+    assert ("keys flagged, far from fdc: 1" in built.text()) is far
+
+
+def test_only_a_seeded_key_can_be_far_from_a_seed() -> None:
+    assert _only(_build(*_zabs(900.0))).flags == []
+
+
 def test_a_key_with_no_answer_is_seeded_too_and_is_not_flagged_for_it() -> None:
     row = _only(_build(*_zabs(None), SIZES))
     assert (row.median, row.figure, row.flags) == (None, 50, [])
@@ -779,15 +792,27 @@ def test_a_key_with_no_figure_is_not_in_the_plans_figures() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_a_key_the_owner_set_to_none_leaves_each_line_its_own_answer() -> None:
-    lines, replies = _cups(0.5, 0.9)
-    stored = _worker("1 full cup glorp", 0.7)
-    row = _row(*lines, stored)
+def test_a_key_the_owner_set_to_none_writes_no_figure_and_leaves_a_stored_one() -> None:
+    lines, _ = _cups(0.5, 0.9)
+    said = {f"{n} cup glorp": _reply("glorp", "cup", n, g_per_ml=0.5, form="cup") for n in (1, 2)}
+    replies, key = _by_text(said), FactKey("density", "glorp", "cup", "")
+    stored = _worker("1 full cup glorp", 0.7, measure_form="cup")
+    row = _row(*lines, stored, {**lines[0], "g_per_ml": 0.8})
     report = mod.Report()
-    changes = mod.plan([row], replies, {GLORP: None}, CLASSES, report)
-    assert [float(line["g_per_ml"]) for line in json.loads(changes[0].written)] == [0.5, 0.9, 0.7]
-    assert report.figures == Counter({"its own, its key's is none": 3})
-    assert _planned([_after(row, changes)], replies, {GLORP: None}) == []
+    changes = mod.plan([row], replies, {key: None}, CLASSES, report)
+    written = json.loads(changes[0].written)
+    assert [line["g_per_ml"] for line in written] == [None, None, 0.7, 0.8]
+    assert {(line["measure_food"], line["measure_form"]) for line in written} == {("glorp", "cup")}
+    assert report.figures == Counter({"its key has none": 4})
+    assert _planned([_after(row, changes)], replies, {key: None}) == []
+
+
+def test_lines_that_keep_their_own_answer_keep_it_beside_a_key_of_none() -> None:
+    sized, keyless = "1 tub zab, 400 g", "2 cloves zab"
+    said = {sized: _reply("zab", "tub", 1, g_each=400.0), keyless: _reply("zab", None, 2, g_each=3.0)}
+    none = {FactKey("item", "zab", None, word): None for word in ("", "tub", "clove")}
+    [change] = _planned([_row(_line(sized, 1, "tub"), _line(keyless, 2, None))], _by_text(said), none)
+    assert [line["g_each"] for line in json.loads(change.written)] == [400.0, 3.0]
 
 
 def test_a_line_not_asked_has_no_figure_whatever_its_text_was_answered() -> None:
@@ -882,7 +907,7 @@ def test_a_sheet_is_built_and_a_plan_is_made_of_it(files: Files, capsys: Out) ->
     assert "a line's figure: its key's: 3" in said and "glorp" not in said
 
 
-@pytest.mark.parametrize(("value", "figures"), [("0.7", [0.7] * 3), ("none", [0.5, 0.6, 0.9])])
+@pytest.mark.parametrize(("value", "figures"), [("0.7", [0.7] * 3), ("none", [None] * 3)])
 def test_the_owners_value_in_the_sheet_is_what_is_planned(files: Files, value: str, figures: List[float]) -> None:
     files.sheet()
     files.edit(value)
@@ -1064,4 +1089,4 @@ def test_the_help_says_what_none_is(capsys: Out) -> None:
         mod.main(["plan", "--help"])
     assert caught.value.code == 0
     said = " ".join(capsys.readouterr().out.split())
-    assert '"none" there gives the key no figure, and each of its lines keeps its own answer' in said
+    assert '"none" there gives the key no figure: none is written on its lines, and one stored is left' in said
