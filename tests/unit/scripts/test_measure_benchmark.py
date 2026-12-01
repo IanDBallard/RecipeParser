@@ -311,7 +311,7 @@ def test_a_fact_the_checks_drop_is_no_answer(tmp_path: Path) -> None:
     assert answers(json.loads((tmp_path / "r.json").read_text(encoding="utf-8")), cases(TRUTH)) == {}
 
 
-@pytest.mark.parametrize("error", [DailyQuotaExhaustedError(None), RuntimeError("gone")])
+@pytest.mark.parametrize("error", [DailyQuotaExhaustedError(None), RuntimeError("gone"), ValueError("a refused call")])
 def test_a_run_that_stops_writes_what_it_has_as_partial(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception
 ) -> None:

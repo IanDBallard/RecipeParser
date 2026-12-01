@@ -155,19 +155,81 @@ def test_the_text_is_matched_among_lines_not_yet_claimed() -> None:
     assert _density(ask_lines(_lines("1 cup flour", "1 cup flour"), client)) == {100: 0.5, 101: 0.6}
 
 
-def test_a_line_index_wins_over_the_row_s_text() -> None:
-    client = _Client([_row(0.5, 0, "1 cup honey"), _row(1.4, 1, "1 cup flour")])
+FOUR = ("1 cup flour", "1 cup honey", "1 cup salt", "1 cup oats")
+OF_FOUR = {100: 0.5, 101: 1.4, 102: 1.2, 103: 0.4}
+
+
+def _of_four(*line_index: Any) -> Rows:
+    """A row for each of ``FOUR``, its text right, under the given indexes."""
+    return [_row(OF_FOUR[100 + n], index, FOUR[n]) for n, index in enumerate(line_index)]
+
+
+def _said(caplog: pytest.LogCaptureFixture) -> List[str]:
+    return [f"{r.levelname} {r.getMessage()}" for r in caplog.records if r.name == "recipeparser.core.stored_facts"]
+
+
+@pytest.mark.parametrize(
+    ("indexes", "conflicts"),
+    [((1, 0, 3, 2), 4), ((1, 2, 3, 0), 4), ((1, 2, 3, 4), 3), ((0, 1, 3, 2), 2), ((0, 0, 0, 0), 3)],
+)
+def test_the_text_wins_over_an_index_that_names_another_line(
+    indexes: Any, conflicts: int, caplog: pytest.LogCaptureFixture
+) -> None:
+    client = _Client(_of_four(*indexes))
+    with caplog.at_level("INFO", logger="recipeparser.core.stored_facts"):
+        assert _density(ask_lines(_lines(*FOUR), client)) == OF_FOUR
+    assert _said(caplog) == [f"INFO Measures: {conflicts} rows of a batch of 4 name one line and repeat another"]
+
+
+def test_conflicts_are_logged_once_for_a_batch_s_two_calls(caplog: pytest.LogCaptureFixture) -> None:
+    client = _Client(_of_four(1, 0), [_row(0.4, 0, "1 cup oats"), _row(1.2, 1, "1 cup salt")])
+    with caplog.at_level("INFO", logger="recipeparser.core.stored_facts"):
+        assert _density(ask_lines(_lines(*FOUR), client)) == OF_FOUR
+    assert _said(caplog) == ["INFO Measures: 4 rows of a batch of 4 name one line and repeat another"]
+
+
+def test_rows_that_agree_are_not_logged(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level("INFO", logger="recipeparser.core.stored_facts"):
+        ask_lines(_lines(*FOUR), _Client([*_of_four(0, 1, None), _row(0.4, 3, "oats, a cup")]))
+    assert _said(caplog) == []
+
+
+def test_a_text_of_no_line_keeps_a_good_index() -> None:
+    client = _Client([_row(1.4, 1, "honey, 1 cup"), _row(0.5, 0, ["1 cup flour"])])
     assert _density(ask_lines(_lines("1 cup flour", "1 cup honey"), client)) == {100: 0.5, 101: 1.4}
 
 
-def test_the_first_of_two_rows_for_a_line_counts() -> None:
-    client = _Client([_row(0.5, 0, "1 cup flour"), _row(0.9, 0, "1 cup flour"), _row(0.8, None, "1 cup flour")])
-    assert _density(ask_lines(_lines("1 cup flour"), client)) == {100: 0.5}
+def test_an_earlier_text_does_not_claim_a_line_a_later_row_names_by_both() -> None:
+    client = _Client([_row(0.9, None, "1 cup flour"), _row(0.8, 1, "1 cup flour"), _row(0.5, 0, "1 cup flour")], [])
+    assert _density(ask_lines(_lines("1 cup flour", "1 cup honey"), client)) == {100: 0.5}
 
 
-def test_a_second_row_of_a_line_index_is_its_text_s_where_that_is_another_line() -> None:
-    client = _Client([_row(0.5, 0, "1 cup flour"), _row(1.4, 0, "1 cup honey")])
-    assert _density(ask_lines(_lines("1 cup flour", "1 cup honey"), client)) == {100: 0.5, 101: 1.4}
+def test_of_two_identical_lines_an_index_decides_and_else_the_first_unclaimed() -> None:
+    same = _lines("1 cup flour", "1 cup honey", "1 cup flour")
+    both = [_row(0.7, 2, "1 cup flour"), _row(1.4, 1, "1 cup honey"), _row(0.5, 0, "1 cup flour")]
+    assert _density(ask_lines(same, _Client(both))) == {100: 0.5, 101: 1.4, 102: 0.7}
+    one = [_row(0.5, None, "1 cup flour"), _row(0.7, 1, "1 cup flour"), _row(1.4, None, "1 cup honey")]
+    assert _density(ask_lines(same, _Client(one))) == {100: 0.5, 101: 1.4, 102: 0.7}
+
+
+@pytest.mark.parametrize(
+    "late",
+    [
+        _row(0.9, 0, "1 cup flour"),
+        _row(0.9, None, "1 cup flour"),
+        _row(0.9, 1, "1 cup flour"),  # its index is free, and its text is a line already answered
+        _row(0.9, 0, "something else"),
+        _row(0.9, 0),
+    ],
+)
+def test_a_row_of_a_line_already_claimed_is_dropped(late: Dict[str, Any]) -> None:
+    client = _Client([_row(0.5, 0, "1 cup flour"), late], [])
+    assert _density(ask_lines(_lines("1 cup flour", "1 cup honey"), client)) == {100: 0.5}
+
+
+def test_a_second_agreeing_row_does_not_take_the_other_identical_line() -> None:
+    client = _Client([_row(0.5, 0, "1 cup flour"), _row(0.9, 0, "1 cup flour")], [])
+    assert _density(ask_lines(_lines("1 cup flour", "1 cup flour"), client)) == {100: 0.5}
 
 
 def test_a_row_that_is_not_one_is_passed_over() -> None:

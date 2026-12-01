@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Dict, List, Mapping, Optional, Sequence, TypeVar
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple, TypeVar
 
 from recipeparser import gemini
 from recipeparser.config import GEMINI_MODEL
@@ -94,10 +94,11 @@ def ask_lines(
     """
     found: Dict[int, Dict[str, object]] = {}
     for batch in batches(lines, BATCH):
-        unanswered = batch
+        unanswered, conflicts = batch, 0
         for _ in range(2):
-            rows = ask_batch([asked.line for asked in unanswered], client, limiter=limiter)
-            matched = _matched(unanswered, rows or [])
+            texts = [asked.line for asked in unanswered]
+            matched, differing = match_rows(texts, ask_batch(texts, client, limiter=limiter) or [])
+            conflicts += differing
             for place, row in matched.items():
                 found[unanswered[place].index] = gemini.read_measures(row)
             unanswered = [asked for place, asked in enumerate(unanswered) if place not in matched]
@@ -105,24 +106,36 @@ def ask_lines(
                 break
         else:
             log.warning("Measures: %d of %d lines have no answer", len(unanswered), len(batch))
+        if conflicts:
+            log.info("Measures: %d rows of a batch of %d name one line and repeat another", conflicts, len(batch))
     return found
 
 
-def _matched(batch: Sequence[StoredLine], rows: Sequence[Any]) -> Dict[int, Dict[str, Any]]:
-    """The first row of each line, by the line's place in ``batch``. A row's own place says nothing."""
+def match_rows(lines: Sequence[str], rows: Sequence[Any]) -> Tuple[Dict[int, Dict[str, Any]], int]:
+    """The row of each line, by the line's place in ``lines``, and how many rows name one line and repeat another.
+
+    Rows whose ``line_index`` and ``fallback_string`` agree claim their line first. Then, in the reply's order, a
+    row that repeats a line's text exactly is that line's, whatever its index; any other is the line's its index
+    names. A row of a line already claimed is dropped, and a row's own place in the reply says nothing.
+    """
     claimed: Dict[int, Dict[str, Any]] = {}
+    rest: List[Tuple[List[int], Dict[str, Any]]] = []
+    conflicts = 0
     for row in rows:
-        if isinstance(row, dict):
-            place = _place(row, batch, claimed)
-            if place is not None:
-                claimed[place] = row
-    return claimed
-
-
-def _place(row: Mapping[str, Any], batch: Sequence[StoredLine], claimed: Mapping[int, object]) -> Optional[int]:
-    """The unclaimed line a row is of: its ``line_index``, else the first whose text it repeats exactly."""
-    n = row.get("line_index")
-    if isinstance(n, int) and not isinstance(n, bool) and 0 <= n < len(batch) and n not in claimed:
-        return n
-    text = row.get("fallback_string")
-    return next((p for p, asked in enumerate(batch) if p not in claimed and asked.line == text), None)
+        if not isinstance(row, dict):
+            continue
+        n, text = row.get("line_index"), row.get("fallback_string")
+        named = n if isinstance(n, int) and not isinstance(n, bool) and 0 <= n < len(lines) else None
+        repeated = [place for place, line in enumerate(lines) if line == text]
+        if named is None:
+            rest.append((repeated, row))
+        elif named in repeated:
+            claimed.setdefault(named, row)
+        else:
+            conflicts += bool(repeated)
+            rest.append((repeated or [named], row))
+    for places, row in rest:
+        place = next((p for p in places if p not in claimed), None)
+        if place is not None:
+            claimed[place] = row
+    return claimed, conflicts
