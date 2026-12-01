@@ -1,4 +1,4 @@
-"""The measure rules, what REFINE sends of them, and their recorded score (Cayenne's measure facts design)."""
+"""The measure rules, what the facts ask sends of them, and their recorded score (Cayenne's measure facts design)."""
 
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ def _sha(text: str) -> str:
     ],
 )
 def test_the_prompts_are_byte_identical_to_the_ones_scored(host: Any, measures: bool, sha: str) -> None:
-    # Taken before the three paragraphs became constants and REFINE asked: the runs' ask, and "today"'s.
+    # Taken before the three paragraphs became constants: the runs' ask, and REFINE's own ("today"'s).
     raw = RecipeExtraction(name="Pantry", ingredients=["1 cup flour", "2 onions"], directions=["Put everything away."])
     assert _sha(gemini.build_refine_prompt(raw, host, measures=measures)) == sha
 
@@ -71,7 +71,7 @@ def test_refines_schema_is_byte_identical_to_the_one_before_the_lines_held_facts
     )
 
 
-def test_the_schema_refine_sends_is_byte_identical_to_the_one_scored() -> None:
+def test_the_facts_asks_schema_is_byte_identical_to_the_one_scored() -> None:
     assert _sha(json.dumps(gemini.refine_measures_schema())) == (
         "c6f00157f80c6ca9ee3586745bd50acc8099cd9bc811bcc9b5bf397dfaf95916"
     )

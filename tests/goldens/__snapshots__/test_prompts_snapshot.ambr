@@ -494,33 +494,6 @@
      - In "yield_spec", INGREDIENTS is the structured_ingredients list you output: count every entry in it,
        headings included, from 1.
   
-  6. MEASURES:
-     - "measure_food": the food the line measures, in the line's own words, without its amount, its unit,
-       its size or how it is cut or kept: "1 cup sliced almonds" -> "almonds"; "2 large onions, diced" ->
-       "onions"; "1 tbsp lemon zest" -> "lemon zest". Copy words from the line; never use a word it does not write.
-     - "measure_form": the line's own words for how the food is cut, kept, packed or sized, when that changes
-       what it weighs: "sliced", "melted", "packed", "large". Null for the food as it is bought.
-     - "also_each": for a line that counts things and also states a measure. "each" when that measure is one
-       item's ("2 (5-pound) chickens"), "total" when it is all of them together ("2 onions, about 300 g in
-       all"), "unknown" when the words do not settle it. Null for a line with no second measure, and for a
-       line measured by weight or volume.
-     - "g_per_ml": for EVERY line measured by weight or volume, the grams in one millilitre of the food in the
-       form the line gives it, as a cook fills a measure with it: spooned, not pressed down, unless the line
-       says "packed". Liquids too. Work it out from what you know of that food, not from a food like it:
-       flours, sugars, nuts and cheeses differ from one another, and so do a food's forms. Give the figure USDA
-       FoodData Central's household measures come to. Water's is 1, and a cut, leafy, flaky or powdered food has
-       air in it. It is always the grams in ONE millilitre, never the grams in a cup or a spoon. Null for a line
-       that counts things.
-     - "g_each": for EVERY line that counts things and states how many, the grams of ONE of what it counts, in
-       the form and size the line gives: one onion for "2 onions", one clove for "3 cloves garlic", one slice
-       for "4 slices bread". The edible part as a recipe uses it. Give the weight USDA FoodData Central gives for
-       one of that size, which is often lighter than one from a shop, and a leaf, sprig or slice is light. Give it
-       as exactly as you know it, with decimals for a small thing; do not round it to a multiple of 5 or 10.
-       Null for a line measured by weight or
-       volume, for a line with no amount, and where a weight makes no sense ("1 pinch salt", "1 recipe pastry").
-     - An unsure figure is better than none: give your best estimate, and never answer null only because you
-       are unsure.
-  
   SOURCE HOST: none
   
   RAW RECIPE:
@@ -784,33 +757,6 @@
      - In "yield_spec", INGREDIENTS is the structured_ingredients list you output: count every entry in it,
        headings included, from 1.
   
-  6. MEASURES:
-     - "measure_food": the food the line measures, in the line's own words, without its amount, its unit,
-       its size or how it is cut or kept: "1 cup sliced almonds" -> "almonds"; "2 large onions, diced" ->
-       "onions"; "1 tbsp lemon zest" -> "lemon zest". Copy words from the line; never use a word it does not write.
-     - "measure_form": the line's own words for how the food is cut, kept, packed or sized, when that changes
-       what it weighs: "sliced", "melted", "packed", "large". Null for the food as it is bought.
-     - "also_each": for a line that counts things and also states a measure. "each" when that measure is one
-       item's ("2 (5-pound) chickens"), "total" when it is all of them together ("2 onions, about 300 g in
-       all"), "unknown" when the words do not settle it. Null for a line with no second measure, and for a
-       line measured by weight or volume.
-     - "g_per_ml": for EVERY line measured by weight or volume, the grams in one millilitre of the food in the
-       form the line gives it, as a cook fills a measure with it: spooned, not pressed down, unless the line
-       says "packed". Liquids too. Work it out from what you know of that food, not from a food like it:
-       flours, sugars, nuts and cheeses differ from one another, and so do a food's forms. Give the figure USDA
-       FoodData Central's household measures come to. Water's is 1, and a cut, leafy, flaky or powdered food has
-       air in it. It is always the grams in ONE millilitre, never the grams in a cup or a spoon. Null for a line
-       that counts things.
-     - "g_each": for EVERY line that counts things and states how many, the grams of ONE of what it counts, in
-       the form and size the line gives: one onion for "2 onions", one clove for "3 cloves garlic", one slice
-       for "4 slices bread". The edible part as a recipe uses it. Give the weight USDA FoodData Central gives for
-       one of that size, which is often lighter than one from a shop, and a leaf, sprig or slice is light. Give it
-       as exactly as you know it, with decimals for a small thing; do not round it to a multiple of 5 or 10.
-       Null for a line measured by weight or
-       volume, for a line with no amount, and where a weight makes no sense ("1 pinch salt", "1 recipe pastry").
-     - An unsure figure is better than none: give your best estimate, and never answer null only because you
-       are unsure.
-  
   SOURCE HOST: taste.com.au
   
   RAW RECIPE:
@@ -1010,18 +956,6 @@
       }),
       'StructuredIngredient': dict({
         'properties': dict({
-          'also_each': dict({
-            'anyOf': list([
-              dict({
-                'type': 'string',
-              }),
-              dict({
-                'type': 'null',
-              }),
-            ]),
-            'description': '"each", "total" or "unknown" for a counted line with a second measure.',
-            'title': 'Also Each',
-          }),
           'amount': dict({
             'anyOf': list([
               dict({
@@ -1066,30 +1000,6 @@
             'title': 'Fallback String',
             'type': 'string',
           }),
-          'g_each': dict({
-            'anyOf': list([
-              dict({
-                'type': 'number',
-              }),
-              dict({
-                'type': 'null',
-              }),
-            ]),
-            'description': 'Grams of one of what the line counts.',
-            'title': 'G Each',
-          }),
-          'g_per_ml': dict({
-            'anyOf': list([
-              dict({
-                'type': 'number',
-              }),
-              dict({
-                'type': 'null',
-              }),
-            ]),
-            'description': "The food's density, for a line measured by weight or volume.",
-            'title': 'G Per Ml',
-          }),
           'id': dict({
             'description': 'Unique ID for cross-linking, e.g., "ing_01"',
             'title': 'Id',
@@ -1122,30 +1032,6 @@
             'default': None,
             'description': '0-based index of the raw ingredient line this entry was parsed from. Every line, heading or ingredient, yields exactly one entry. null only when the entry is not tied to a single line.',
             'title': 'Line Index',
-          }),
-          'measure_food': dict({
-            'anyOf': list([
-              dict({
-                'type': 'string',
-              }),
-              dict({
-                'type': 'null',
-              }),
-            ]),
-            'description': "The food the line measures, in the line's own words.",
-            'title': 'Measure Food',
-          }),
-          'measure_form': dict({
-            'anyOf': list([
-              dict({
-                'type': 'string',
-              }),
-              dict({
-                'type': 'null',
-              }),
-            ]),
-            'description': "The line's own words for a cut, state, packing or size that changes the weight.",
-            'title': 'Measure Form',
           }),
           'name': dict({
             'description': 'Core name, e.g., "flour".',
@@ -1188,11 +1074,6 @@
           'kind',
           'name',
           'fallback_string',
-          'measure_food',
-          'measure_form',
-          'also_each',
-          'g_per_ml',
-          'g_each',
         ]),
         'title': 'StructuredIngredient',
         'type': 'object',

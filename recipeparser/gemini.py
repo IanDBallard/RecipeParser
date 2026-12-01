@@ -1225,9 +1225,9 @@ _CONVERSION_RULE = """\
      Sizes for older British measures: gill = 142 ml (a US gill = 118 ml); teacup = 142 ml; breakfast cup = 227 ml; dessertspoon = 10 ml; stone = 14 lb; dram = 1/16 oz (a weight)."""  # noqa: E501 -- prompt text: wrapping it changes what the model reads
 
 
-# The measure rules (Cayenne's measure facts design, 2026-11-29), which REFINE asks of every recipe. A change
-# to them, or to the three above, needs a recorded score (config/architecture/measure_benchmark.json).
-# They state no unit's size.
+# The measure rules (Cayenne's measure facts design, 2026-11-29): the facts ask's (core.stored_facts), never
+# REFINE's own, whose detected system they cost. A change to them, or to the three above, needs a recorded score
+# (config/architecture/measure_benchmark.json). They state no unit's size.
 _MEASURE_RULES = """\
    - "measure_food": the food the line measures, in the line's own words, without its amount, its unit,
      its size or how it is cut or kept: "1 cup sliced almonds" -> "almonds"; "2 large onions, diced" ->
@@ -1257,7 +1257,7 @@ _MEASURE_RULES = """\
 
 
 class MeasureAnswer(BaseModel):
-    """The facts REFINE answers for one line beside its fields, each asked for and null when it has none."""
+    """What the facts ask adds to REFINE's fields for one line, each asked for and null when it has none."""
 
     measure_food: Optional[str] = Field(description="The food the line measures, in the line's own words.")
     measure_form: Optional[str] = Field(
@@ -1296,8 +1296,8 @@ def build_refine_prompt(
     ``SOURCE HOST`` sits before ``RAW RECIPE:`` because the golden replay keys a refine call by the
     text after that marker (tests/goldens/golden_client.py).
 
-    ``measures`` adds the measure rules and nothing else. REFINE asks with them; the plain prompt is for the
-    measure benchmark's "today" runs.
+    ``measures`` adds the measure rules and nothing else. REFINE asks without them; only the facts ask
+    (core.stored_facts) sends them.
     """
     measure_rules = f"\n\n6. MEASURES:\n{_MEASURE_RULES}" if measures else ""
     return f"""
@@ -1396,7 +1396,7 @@ RAW RECIPE:
 
 def refine_json_schema() -> dict:
     """
-    The schema of REFINE's plain prompt: CayenneRefinement's, with additionalProperties
+    The schema REFINE's reply is held to: CayenneRefinement's, with additionalProperties
     stripped (the Gemini API rejects response_schema when Pydantic emits them for Dict
     types) and without ``grid_categories``, whose description asked the model to
     classify against axes the prompt no longer gives it (Cayenne Fix Roadmap F-246).
@@ -1412,7 +1412,7 @@ def refine_json_schema() -> dict:
 
 
 def refine_measures_schema() -> dict:
-    """The schema REFINE's reply is held to: ``refine_json_schema`` with the fact fields on each ingredient."""
+    """The facts ask's schema: ``refine_json_schema`` with the fact fields on each ingredient."""
     json_schema = refine_json_schema()
     facts = _schema_for_gemini(MeasureAnswer)
     line = json_schema["$defs"]["StructuredIngredient"]
@@ -1452,11 +1452,11 @@ def refine_recipe_for_cayenne(
     """
     Post-processing pass to convert raw text recipe into high-fidelity Cayenne data.
 
-    Combines Fat Token generation, UOM conversion and the measure facts into a single
-    LLM call (Pass 2). The facts are as the reply gave them: refine() works out what is
-    stored. It no longer categorises: offered every axis at once, the model filled an
-    empty axis with the nearest ingredient (Cayenne Fix Roadmap F-246), so the TAG
-    stage asks one axis per call.
+    Combines Fat Token generation and UOM conversion into a single LLM call
+    (Pass 2). It no longer categorises: offered every axis at once, the model
+    filled an empty axis with the nearest ingredient (Cayenne Fix Roadmap F-246),
+    so the TAG stage asks one axis per call. It does not ask the measure facts: a
+    reply that carries one has it dropped by refine().
 
     Args:
         raw_recipe:        The raw RecipeExtraction object from Pass 1.
@@ -1479,8 +1479,8 @@ def refine_recipe_for_cayenne(
         message names the recipe and the parse error is its cause.
     """
     schema = CayenneRefinement
-    prompt = build_refine_prompt(raw_recipe, source_host, measures=True)
-    json_schema = refine_measures_schema()
+    prompt = build_refine_prompt(raw_recipe, source_host)
+    json_schema = refine_json_schema()
     response = _call_with_retry(
         client,
         model=GEMINI_MODEL,
@@ -1500,12 +1500,11 @@ def refine_recipe_for_cayenne(
         raw_data = json.loads(response.text)
         # REFINE asks for no tags (F-246); a reply that carries some anyway, or a
         # recording made before the change, must not leak them past the TAG stage.
-        refinement = schema.model_validate(raw_data).model_copy(update={"grid_categories": {}})
+        return schema.model_validate(raw_data).model_copy(update={"grid_categories": {}})
     except ValueError as e:  # json.JSONDecodeError and pydantic's ValidationError
         name = getattr(raw_recipe, "name", None) or "a recipe"
         log.error("Cayenne refinement reply for '%s' could not be parsed: %s", name, e)
         raise ValueError(f"Cayenne refinement reply for '{name}' could not be parsed: {e}") from e
-    return refinement
 
 
 def build_mentions_prompt(ingredients: List[StructuredIngredient], steps: List[str]) -> str:

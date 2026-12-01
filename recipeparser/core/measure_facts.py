@@ -457,8 +457,8 @@ def facts_of(
 ) -> LineFacts:
     """
     ``check_facts`` with the second measure, for an answer about to be stored. A ``raw`` that does not
-    name the food leaves it null, so the line stays due; the fallback to the line's own text is for an
-    answer that named one. The answer's each-or-total fills what the words do not settle.
+    name the food leaves it null, which ``fill_dicts`` settles as none; the fallback to the line's own text is
+    for an answer that named one. The answer's each-or-total fills what the words do not settle.
     """
     checked = check_facts(line, unit, amount, raw)
     for name in ("form", "g_per_ml", "g_each"):
@@ -479,29 +479,25 @@ def facts_of(
     )
 
 
+def _second_measure(line: StructuredIngredient) -> dict[str, object]:
+    """Every one of these fields for a line no answer is at hand for: its writer's second measure, and null facts."""
+    fields: dict[str, object] = dict.fromkeys(MEASURE_FIELDS)
+    if line.kind != "heading":
+        pair = (line.converted_amount, line.converted_unit, line.is_ai_converted)
+        also = also_measure(line.fallback_string, line.unit, line.amount, pair)
+        if also is not None:
+            fields.update(also_amount=also[0], also_unit=also[1], also_each=also[2])
+    return fields
+
+
 def work_out(line: StructuredIngredient) -> None:
     """
-    All of these fields on a line REFINE has just parsed, in place, once its amount and pair are final: each
-    from the reply's answer checked against the line's own words, so a fact not answered is null whatever the
-    reply held. The food counts as answered when the reply's row names it, even as null; which rows do is what
-    ``model_fields_set`` keeps of a parse, so this reads a line once, before anything has set its food.
+    All of these fields on a line REFINE has just parsed, in place, once its amount and pair are final: the
+    second measure the line's own words and its pair give, and no fact. REFINE asks for none, so one its reply
+    carries is dropped, the second measure's each-or-total with it.
     """
-    if line.kind == "heading":
-        settle_measures(line)
-        return
-    raw: dict[str, object] = {
-        "form": line.measure_form,
-        "also_each": line.also_each,
-        "g_per_ml": line.g_per_ml,
-        "g_each": line.g_each,
-    }
-    if "measure_food" in line.model_fields_set:
-        raw["food"] = line.measure_food
-    pair = (line.converted_amount, line.converted_unit, line.is_ai_converted)
-    facts = facts_of(line.fallback_string, line.unit, line.amount, raw, pair)
-    line.also_amount, line.also_unit, line.also_each = facts.also_amount, facts.also_unit, facts.also_each
-    line.g_per_ml, line.g_each = facts.g_per_ml, facts.g_each
-    line.measure_food, line.measure_form = facts.food, facts.form
+    for name, value in _second_measure(line).items():
+        setattr(line, name, value)
 
 
 def _is_due(line: StructuredIngredient) -> bool:
@@ -600,8 +596,8 @@ def settle_measures(line: StructuredIngredient) -> None:
 def from_old_pair(line: Mapping[str, object]) -> dict[str, object]:
     """
     An archive's line with these fields, every other key as read. A line that holds any of them is
-    read as it is. On one that holds none, from before them or before REFINE was asked and wrote them null,
-    the writer's pair becomes the second measure, with no each-or-total where the words do not settle it,
+    read as it is. On one that holds none, from before them or whose writer wrote them all null, the writer's
+    pair becomes the second measure, with no each-or-total where the words do not settle it,
     and the AI's pair becomes nothing. Nobody has answered for such a line, so its food stays null. A line
     the model refuses is left for it to refuse.
     """
@@ -612,13 +608,7 @@ def from_old_pair(line: Mapping[str, object]) -> dict[str, object]:
         read = StructuredIngredient.model_validate(out)
     except ValidationError:
         return out
-    also = None
-    if read.kind != "heading":
-        pair = (read.converted_amount, read.converted_unit, read.is_ai_converted)
-        also = also_measure(read.fallback_string, read.unit, read.amount, pair)
-    out.update(dict.fromkeys(MEASURE_FIELDS))
-    if also is not None:
-        out.update(also_amount=also[0], also_unit=also[1], also_each=also[2])
+    out.update(_second_measure(read))
     return out
 
 

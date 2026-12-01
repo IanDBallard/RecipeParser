@@ -279,9 +279,10 @@ def _sum_extra_amounts(refinement: CayenneRefinement) -> List[StructuredIngredie
 
 def _work_out_measures(refinement: CayenneRefinement, summed: List[StructuredIngredient]) -> None:
     """
-    Every line's second measure and facts, in place, from the reply and the line's own words. ``summed`` are
-    the lines _sum_extra_amounts changed: the words are read again here, so their second measure is settled
-    again, and one that is not each item's does not match the total.
+    Every line's second measure, in place, from its own words and its pair; a fact the reply carries is
+    dropped (the facts worker asks for them). ``summed`` are the lines _sum_extra_amounts changed: the words
+    are read again here, so their second measure is settled again, and one that is not each item's does not
+    match the total.
     """
     for ing in refinement.structured_ingredients:
         work_out(ing)
@@ -613,7 +614,9 @@ def refine(
       - Fat Token injection into direction text
       - The writer's second measure, else a g/ml conversion (flagged as is_ai_converted),
         and the detected source system with its evidence (D3, D5)
-      - The measure facts, checked against each line's own words (core.measure_facts)
+
+    Code then works out each line's second measure (core.measure_facts). The AI's measure facts are not
+    asked here: adapters.facts_worker asks them once the recipe is stored.
 
     It does not categorise: the pipeline's TAG stage tags one axis per call
     (Cayenne Fix Roadmap F-246).

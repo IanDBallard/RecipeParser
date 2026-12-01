@@ -127,8 +127,8 @@ class RecipeList(BaseModel):
 # --- Cayenne Specific Models ---
 
 # The measure facts on a line (Cayenne's measure facts design, 2026-11-29): the writer's second measure,
-# the AI's facts, and the food and form they are of. REFINE is not asked for them through the model:
-# refine_json_schema() leaves them out, and refine_measures_schema() adds those the AI answers.
+# the AI's facts, and the food and form they are of. REFINE is not asked for them: refine_json_schema()
+# leaves them out, and the facts ask's refine_measures_schema() adds those the AI answers.
 MEASURE_FIELDS = ("also_amount", "also_unit", "also_each", "g_per_ml", "g_each", "measure_food", "measure_form")
 EachOrTotal = Literal["each", "total", "unknown"]
 
