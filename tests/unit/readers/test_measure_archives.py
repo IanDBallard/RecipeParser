@@ -184,7 +184,7 @@ def _checked(line: Dict[str, Any]) -> Dict[str, Any]:
     [
         {"g_per_ml": 99}, {"g_per_ml": -1}, {"g_per_ml": 0}, {"g_each": 50}, {"also_amount": 60},
         {"also_amount": 60, "also_unit": " "}, {"also_amount": -1, "also_unit": "g"}, {"also_unit": "g"},
-        {"also_each": "each"}, {"measure_food": 3}, {"measure_food": ""}, {"measure_food": "butter"},
+        {"also_each": "each"}, {"measure_food": 3}, {"measure_food": " "}, {"measure_food": "butter"},
         {"measure_form": "melted"},
     ],
 )
@@ -198,6 +198,14 @@ def test_a_figure_that_is_not_finite_is_null_and_so_is_a_fact_on_a_line_with_no_
     drop_bad_facts(line, {})
     assert (line.g_per_ml, line.also_amount, line.also_unit) == (None, None, None)
     assert _checked(_new("Cup of flour", None, "cup", g_per_ml=0.5)) == {}
+
+
+def test_a_line_settled_with_no_food_stays_settled(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO, logger="recipeparser.core.measure_facts")
+    line = _new("1 cup flour", 1, "cup", measure_food="")
+    assert _checked(line) == {"measure_food": ""}
+    assert not due([StructuredIngredient.model_validate(line)]) and not caplog.records
+    assert _checked({**line, "kind": "heading"}) == {}
 
 
 def test_a_heading_holds_nothing() -> None:
@@ -303,7 +311,11 @@ LONG = ("1 g each " * 12_000)[:100_000]
 MARKS = "a" + "\u0301\u0323" * 50_000
 
 
-@pytest.mark.parametrize("text", [LONG, "1 " * 50_000, "(1 g " * 20_000, "flour " * 17_000, MARKS])
+# Short ids: pytest puts an id in an environment variable, and Windows holds 32,767 characters of one.
+@pytest.mark.parametrize(
+    "text", [LONG, "1 " * 50_000, "(1 g " * 20_000, "flour " * 17_000, MARKS],
+    ids=["each", "ones", "brackets", "words", "marks"],
+)
 def test_a_very_long_line_restores_at_once(tmp_path: Path, text: str) -> None:
     lines = [
         _old(text, 2, None, (1, "g", False)),
@@ -317,10 +329,10 @@ def test_a_very_long_line_restores_at_once(tmp_path: Path, text: str) -> None:
     assert [_facts(x) for x in got] == [{}, {"g_per_ml": 0.5}, {}]
     assert [{k: x[k] for k in lines[0]} for x in got] == [{k: x[k] for k in lines[0]} for x in lines]
     read = chunk.pre_parsed.structured_ingredients
-    assert [due([x]) for x in read] == [True, True, False]
+    assert not due(read)  # never asked, so nothing waits for an answer
 
 
-@pytest.mark.parametrize("huge", ["cup " * 250_000, MARKS])
+@pytest.mark.parametrize("huge", ["cup " * 250_000, MARKS], ids=["cups", "marks"])
 @pytest.mark.parametrize("name", ["unit", "converted_unit", "also_unit", "measure_food", "measure_form"])
 def test_a_very_long_word_on_a_short_line_restores_at_once(tmp_path: Path, name: str, huge: str) -> None:
     for line in (_old("1 (5 g) flour", 1, None, (5, "g", False)), _new("1 flour", 1, None, also_amount=5)):
@@ -351,16 +363,15 @@ def test_an_old_archives_measure_its_line_does_not_write_is_logged_without_its_w
 
 
 @pytest.mark.parametrize("key", ["id", "measure_food"])
-def test_an_archives_words_are_logged_escaped_and_short(
+def test_an_archives_words_are_never_logged(
     tmp_path: Path, key: str, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.INFO, logger="recipeparser.core.measure_facts")
-    words = "x\nINFO forged " + "y" * 1500
+    words = "x\nINFO forged secret"
     new = _new("2 limes", 2, None, **{"measure_food": words, "g_each": -1, **({"id": words} if key == "id" else {})})
     _restored(tmp_path, [new])
     logged = [r.getMessage() for r in caplog.records if r.name == "recipeparser.core.measure_facts"]
-    assert any("x\\nINFO forged" in m for m in logged)
-    assert all("\n" not in m and len(m) < 300 for m in logged)
+    assert logged == [f"measure_facts: dropped an archive's {name}." for name in ("g_each", "measure_food")]
 
 
 # ---------------------------------------------------------------------------
@@ -407,13 +418,20 @@ def test_a_damaged_archives_facts_are_dropped_and_the_recipe_is_inserted(
     assert (sink.recipe_count, sink.skipped_count) == (1, 0)
     logged = [r.getMessage() for r in caplog.records if r.name == "recipeparser.core.measure_facts"]
     for name in ("g_per_ml", "g_each", "also_amount", "measure_food"):
-        assert any(name in m and "ing_09" in m for m in logged), name
+        assert f"measure_facts: dropped an archive's {name}." in logged
 
 
 def test_a_restore_with_an_answer_for_every_line_is_not_queued(live: None, tmp_path: Path) -> None:
     _, (row,) = _import(_read(tmp_path, [_new("1 cup flour", 1, "cup", measure_food="flour"), _new("Salt")]))
     assert row["facts_due"] is False
     assert "facts_claimed_at" not in row
+
+
+def test_a_restore_is_not_queued_for_a_line_nobody_will_ask_about(live: None, tmp_path: Path) -> None:
+    lines = [_old(LONG, 1, "cup"), _old("flour" + " " * 10_000, 1, "cup"), _old(" ", 1, "cup")]
+    _, (row,) = _import(_read(tmp_path, lines))
+    assert row["facts_due"] is False
+    assert [_facts(x) for x in row["structured_ingredients"]] == [{}, {}, {}]
 
 
 def test_an_old_archive_with_an_embedding_makes_no_ai_call(live: None, tmp_path: Path) -> None:

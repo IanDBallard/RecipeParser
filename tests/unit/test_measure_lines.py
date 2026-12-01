@@ -9,7 +9,7 @@ from typing import Any, Dict, Optional, Tuple
 
 import pytest
 
-from recipeparser import gemini
+from recipeparser import config, gemini
 from recipeparser.core import measure_facts
 from recipeparser.core.measure_facts import (
     LineFacts,
@@ -390,6 +390,28 @@ def test_what_is_not_due() -> None:
     assert due([_line("1 cup flour", 1, "cup", measure_food="flour"), _line("2 eggs", 2, None)])
 
 
+@pytest.mark.parametrize(
+    ("text", "unit", "waits"),
+    [
+        ("1 cup flour".ljust(config.MEASURE_LINE_CHARS, "x"), "cup", True),
+        ("1 cup flour".ljust(config.MEASURE_LINE_CHARS + 1, "x"), "cup", False),
+        # A run of spaces is read as one, but the model would be sent them all.
+        ("1 cup flour".ljust(config.MEASURE_LINE_CHARS + 1), "cup", False),
+        ("1 cup flour", "x" * config.MEASURE_LINE_CHARS, True),
+        ("1 cup flour", "x" * (config.MEASURE_LINE_CHARS + 1), False),
+        ("", "cup", False),
+        (" \n", "cup", False),
+    ],
+    ids=["at the limit", "over it", "over it in spaces", "unit at it", "unit over it", "blank", "spaces"],
+)
+def test_a_line_whose_answer_could_hold_no_food_is_not_due(text: str, unit: str, waits: bool) -> None:
+    stored = _stored(text, 1, unit)
+    assert due([_line(text, 1, unit)]) is waits
+    assert bool(due_dicts([stored])) is waits
+    if not waits:
+        assert fill_dicts([stored], {0: ANSWERED}) == [stored]
+
+
 FACTS = LineFacts("limes", "large", None, 67.0, "total", 60, "ml")
 
 
@@ -557,6 +579,22 @@ def test_a_fact_the_serialiser_would_refuse_is_dropped_and_never_stored(monkeypa
     bare = {k: v for k, v in stored.items() if k not in MEASURE_FIELDS}
     assert fill_dicts([stored], {0: ANSWERED}) == [{**stored, "measure_food": "flour"}]
     assert fill_dicts([bare], {0: ANSWERED}) == [{**bare, "measure_food": "flour"}]
+
+
+@pytest.mark.parametrize("ending", ["\x00", "\ud800"])
+def test_a_word_no_database_can_hold_is_never_stored(ending: str) -> None:
+    stored = _stored("1 cup sifted flour", 1, "cup")
+    answer = {**ANSWERED, "food": f"flour{ending}", "form": f"sifted{ending}"}
+    assert fill_dicts([stored], {0: answer}) == [{**stored, "measure_food": "sifted flour", "g_per_ml": 0.53}]
+
+
+@pytest.mark.parametrize("answer", [{}, {"form": "x", "g_per_ml": None}])
+def test_a_line_answered_with_no_food_is_settled_and_never_filled_again(answer: Dict[str, object]) -> None:
+    stored = _stored("1 cup flour", 1, "cup")
+    (settled,) = fill_dicts([stored], {0: answer})
+    assert settled == {**stored, "measure_food": ""}
+    assert due_dicts([settled]) == {}
+    assert fill_dicts([settled], {0: ANSWERED}) == [settled]
 
 
 def test_a_second_measure_in_an_answer_is_never_stored() -> None:

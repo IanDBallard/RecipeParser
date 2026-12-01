@@ -12,12 +12,12 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from recipeparser import usage
+from recipeparser import gemini, usage
 from recipeparser.adapters import facts_worker
 from recipeparser.adapters.facts_worker import FactsWorker
 from recipeparser.core import stored_facts
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
-from recipeparser.models import MEASURE_FIELDS
+from recipeparser.models import MEASURE_FIELDS, RecipeExtraction
 
 CLAIM = "2026-12-01T10:00:00.123456+00:00"
 NEWER = "2026-12-01T10:06:00.654321+00:00"
@@ -214,11 +214,64 @@ def test_a_row_with_a_line_still_due_is_held_for_a_day_by_the_same_write() -> No
     assert _failed(fake) == []
 
 
-def test_an_answer_that_does_not_name_the_food_leaves_its_line_due() -> None:
+NO_FOOD: Dict[str, object] = {"form": None, "g_per_ml": 0.53}
+
+
+def test_an_answer_that_does_not_name_the_food_is_still_an_answer() -> None:
+    """Its line has been asked and has no food, which is stored as none: the recipe does not wait for ever."""
     fake = FakeSupabase(_row())
-    _worker(fake, lambda lines, client: {0: {"form": None, "g_per_ml": 0.53}}).run_once()
+    assert _worker(fake, lambda lines, client: {0: dict(NO_FOOD)}).run_once() is True
     row = fake.table_rows[0]
-    assert row["facts_due"] is True and row["structured_ingredients"][0]["g_per_ml"] == 0.53
+    assert row["facts_due"] is False and row["facts_claimed_at"] is None
+    (line,) = row["structured_ingredients"]
+    assert line["g_per_ml"] == 0.53 and line["measure_food"] == ""
+
+
+def test_a_line_whose_calls_failed_holds_a_recipe_whose_other_line_is_settled() -> None:
+    fake, asked = FakeSupabase(_row(_line(), _line("1 cup honey"), _line("1 cup salt"))), []
+
+    def ask(lines: Any, client: Any) -> Dict[int, Dict[str, object]]:
+        asked.append([x.index for x in lines])
+        return {0: dict(NO_FOOD), 1: {}} if len(asked) == 1 else {}
+
+    _worker(fake, ask).run_once()
+    row = fake.table_rows[0]
+    assert row["facts_due"] is True and row["facts_claimed_at"] not in (None, CLAIM)
+    fake.claimed = copy.deepcopy(fake.table_rows)  # a day on
+    _worker(fake, ask).run_once()
+    assert asked == [[0, 1, 2], [2]]  # the settled lines are not paid for again
+
+
+def test_a_line_given_up_is_stored_settled_with_no_facts(caplog: pytest.LogCaptureFixture) -> None:
+    fake = FakeSupabase(_row(_line("1 cup secret sauce"), _line(), _line("1 cup salt")))
+    with caplog.at_level("INFO"):
+        assert _worker(fake, lambda lines, client: {0: {}, 1: dict(ANSWER), 2: {}}).run_once() is True
+    row = fake.table_rows[0]
+    assert row["facts_due"] is False and row["facts_claimed_at"] is None
+    assert row["structured_ingredients"][0] == _line("1 cup secret sauce", measure_food="")
+    (ops,) = _updates(fake)
+    assert _filters(ops) == GUARD and _failed(fake) == []
+    said = [r.getMessage() for r in caplog.records if r.name == "recipeparser.adapters.facts_worker"]
+    assert said[-1] == "facts: r1: 3 lines due, 1 answered, 2 given up, 0 still due."
+    assert "secret" not in caplog.text
+
+
+@pytest.mark.parametrize("text", ["1 cup flour " + "x" * 1_000_000, "1 cup flour" + " " * 1_000_000, " "],
+                         ids=["words", "spaces", "blank"])
+def test_a_line_no_answer_can_settle_is_never_asked_and_holds_nothing(text: str) -> None:
+    alone, client = FakeSupabase(_row(_line(text))), _model("flour1")
+    assert FactsWorker(alone, client).run_once() is True
+    assert client.prompts == []
+    assert alone.table_rows[0]["facts_due"] is False and alone.table_rows[0]["facts_claimed_at"] is None
+    assert alone.table_rows[0]["structured_ingredients"] == [_line(text)]
+    fake = FakeSupabase(_row(_line(text), _line(LONG[0])))
+    assert FactsWorker(fake, client).run_once() is True
+    (prompt,) = client.prompts
+    only = RecipeExtraction(name="Pantry", ingredients=[LONG[0]], directions=["Put everything away."])
+    assert prompt == gemini.build_refine_prompt(only, None, measures=True)
+    row = fake.table_rows[0]
+    assert row["facts_due"] is False and row["structured_ingredients"][0] == _line(text)
+    assert row["structured_ingredients"][1]["measure_food"] == "flour1"
 
 
 def test_no_answer_at_all_writes_the_lines_as_read_and_holds_the_row() -> None:
@@ -477,14 +530,16 @@ LONG = [f"{n} cups flour{n}" for n in range(1, 46)]
 def _model(food: Optional[str]) -> Any:
     """A client that answers each call with a row for every line it was sent, or with no row."""
     sent: List[int] = []
+    prompts: List[str] = []
 
     def generate(**kwargs: Any) -> Any:
         texts = [t for t in LONG if repr(t) in kwargs["contents"]]
         sent.append(len(texts))
+        prompts.append(kwargs["contents"])
         rows = [{"fallback_string": t, "measure_food": food, "g_per_ml": 0.53} for t in texts] if food else []
         return SimpleNamespace(text=json.dumps({"structured_ingredients": rows}), usage_metadata=None, candidates=[])
 
-    return SimpleNamespace(models=SimpleNamespace(generate_content=generate), sent=sent)
+    return SimpleNamespace(models=SimpleNamespace(generate_content=generate), sent=sent, prompts=prompts)
 
 
 def _long_recipe() -> FakeSupabase:
@@ -498,10 +553,59 @@ def test_a_recipe_of_45_lines_is_three_calls() -> None:
     assert fake.table_rows[0]["facts_due"] is False
 
 
-def test_a_batch_with_no_row_is_asked_once_more_and_no_more() -> None:
+def test_a_batch_with_no_row_is_asked_once_more_then_given_up() -> None:
     fake, client = _long_recipe(), _model(None)
     assert FactsWorker(fake, client).run_once() is True
     assert client.sent == [15] * 6
+    row = fake.table_rows[0]
+    assert row["facts_due"] is False and row["facts_claimed_at"] is None
+    assert {x["measure_food"] for x in row["structured_ingredients"]} == {""}
+    fake.claimed = copy.deepcopy(fake.table_rows)  # were it claimed again, nothing would be asked
+    FactsWorker(fake, client).run_once()
+    assert len(client.sent) == 6
+
+
+def _replies(*replies: Any) -> Any:
+    """A client that gives each call the next reply: its text, its rows for the lines sent, or an error."""
+    sent: List[int] = []
+    left = list(replies)
+
+    def generate(**kwargs: Any) -> Any:
+        texts = [t for t in LONG if repr(t) in kwargs["contents"]]
+        sent.append(len(texts))
+        reply = left.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        text = reply if isinstance(reply, str) else json.dumps({"structured_ingredients": reply})
+        return SimpleNamespace(text=text, usage_metadata=None, candidates=[])
+
+    return SimpleNamespace(models=SimpleNamespace(generate_content=generate), sent=sent)
+
+
+@pytest.mark.parametrize("again", [ValueError("boom"), "", "not json"], ids=["raises", "empty", "unreadable"])
+def test_a_re_ask_that_fails_gives_nothing_up_and_holds_the_row(again: Any) -> None:
+    fake = FakeSupabase(_row(_line(LONG[0])))
+    FactsWorker(fake, _replies([], again)).run_once()
+    row = fake.table_rows[0]
+    assert row["facts_due"] is True and row["structured_ingredients"] == [_line(LONG[0])]
+    assert row["facts_claimed_at"] not in (None, CLAIM)
+    assert len(_failed(fake)) == isinstance(again, Exception)
+
+
+@pytest.mark.parametrize("third", [ValueError("boom"), "not json"], ids=["raises", "unreadable"])
+def test_one_batch_is_given_up_and_one_that_fails_keeps_the_row_due(third: Any) -> None:
+    fake = _long_recipe()
+    FactsWorker(fake, _replies([], [], third, "not json", "not json", "not json")).run_once()
+    row = fake.table_rows[0]
+    foods = [x["measure_food"] for x in row["structured_ingredients"]]
+    assert foods == ["" if n % 3 == 0 else None for n in range(45)]
+    assert row["facts_due"] is True and row["facts_claimed_at"] not in (None, CLAIM)
+    assert all(_filters(ops) == GUARD for ops in _updates(fake))
+
+
+def test_a_row_held_after_an_unreadable_reply_is_held_for_a_day() -> None:
+    fake = FakeSupabase(_row(_line(LONG[0])))
+    FactsWorker(fake, _replies("not json", "not json")).run_once()
     row = fake.table_rows[0]
     assert row["facts_due"] is True
     assert datetime.datetime.fromisoformat(row["facts_claimed_at"]) > datetime.datetime.now(

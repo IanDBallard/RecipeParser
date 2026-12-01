@@ -7,8 +7,12 @@ current, with their lines as stored. The lines that have an amount and no answer
 core.stored_facts, and what core.measure_facts keeps of the answers is written into the null fields of
 those lines alone. The write is guarded by body_rev, derived_rev, facts_due and the claim's own
 facts_claimed_at, so an edit, a regeneration or a newer claim is never overwritten. It touches no body
-column, so nothing regenerates or re-embeds. A line still unanswered holds the claim for a day, as a
-failure does through facts_failed. run_workers drives run_once exactly as it drives RegenWorker.
+column, so nothing regenerates or re-embeds. A line left without an answer by a reply that could not be read
+holds the claim for a day, as a failure does through facts_failed. A line two readable replies leave out is
+given up: settled with no food, as an answer that names none is, and not asked again. So the lines the model
+skips cost a recipe at most two calls for each batch of twenty, once, and a call that fails is tried again
+once a day. Only the AI pause stops the calls: no per-user import cap covers a restore. run_workers drives
+run_once exactly as it drives RegenWorker.
 """
 from __future__ import annotations
 
@@ -103,7 +107,8 @@ class FactsWorker:
 
     def _fill(self, row: Dict[str, Any], claimed: float) -> bool:
         """
-        Ask for a row's due lines and write the answers; whether anything was written.
+        Ask for a row's due lines and write the answers; whether anything was written. Only a line whose calls
+        failed keeps the row due.
 
         A batch's answers are written before the next is asked for, under the same claim, so a stop part way
         (the quota, a failure, the lease) loses one batch at most. A batch that may not fit in what is left of
@@ -120,7 +125,7 @@ class FactsWorker:
         if not due:  # the recipe changed while it was queued
             return self._write(row, claimed, {"facts_due": False, "facts_claimed_at": None})
         parts = batches([StoredLine(i, x.fallback_string, x.unit, x.amount) for i, x in due.items()], BATCH)
-        filled, answered, slowest, wrote = lines, 0, 0.0, False
+        filled, answered, given_up, slowest, wrote = lines, 0, 0, 0.0, False
         for n, part in enumerate(parts):
             started = self._age(claimed)
             if n and started + slowest >= CLAIM_USABLE_SECONDS:
@@ -128,7 +133,8 @@ class FactsWorker:
                 break
             answers = self._ask(part, self._client)
             slowest = max(slowest, self._age(claimed) - started)
-            answered += len(answers)
+            empty = sum(not answer for answer in answers.values())
+            answered, given_up = answered + len(answers) - empty, given_up + empty
             filled = fill_dicts(filled, answers)
             if answers and n + 1 < len(parts):
                 if not self._write(row, claimed, {"structured_ingredients": filled}):
@@ -147,7 +153,8 @@ class FactsWorker:
             },
         )
         if done:
-            log.info("facts: %s: %d lines due, %d answered, %d still due.", rid, len(due), answered, left)
+            log.info("facts: %s: %d lines due, %d answered, %d given up, %d still due.",
+                     rid, len(due), answered, given_up, left)
         return done or wrote
 
     def _write(self, row: Dict[str, Any], claimed: float, payload: Dict[str, Any]) -> bool:

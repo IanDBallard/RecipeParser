@@ -62,6 +62,12 @@ def test_part_of_a_word_is_not_a_word_of_the_line(line: str, part: str) -> None:
     assert (facts.food, facts.form) == (line.removeprefix("1 cup "), None)
 
 
+@pytest.mark.parametrize("line", ["", "  ", "\n\t"])
+def test_a_line_with_no_words_has_no_food(line: str) -> None:
+    assert check_facts(line, "cup", 1, {"food": None}).food is None
+    assert check_facts(line, "cup", 1, {"food": "flour"}).food is None
+
+
 @pytest.mark.parametrize("bad", ["", "  ", "--", None, 3, ["almond"]])
 def test_a_food_that_is_no_word_falls_back_to_the_line(bad: object) -> None:
     assert check_facts("1 cup sliced almonds", "cup", 1, {"food": bad}).food == "sliced almonds"

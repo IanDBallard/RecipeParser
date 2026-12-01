@@ -294,7 +294,8 @@ MEASURE_G_EACH: tuple[float, float] = (0.01, 20000.0)
 
 # The most characters, runs of space as one, of an ingredient line, or of a unit, food or form on it,
 # whose words the measure facts read. A real line is a few hundred at most; an archive's entry may be
-# 50 MB, and the patterns take time by the square of the length.
+# 50 MB, and the patterns take time by the square of the length. A stored line with more, runs of space
+# counted whole, is never sent to a model.
 MEASURE_LINE_CHARS: int = 2000
 
 # ---------------------------------------------------------------------------
