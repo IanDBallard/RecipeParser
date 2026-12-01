@@ -37,7 +37,8 @@ counted before it is made, re-asks and retries too, so neither is passed: a batc
 dropped. A text left out of two replies is given up only where the model has shown it is well (``ask``). Its exit
 codes: 0 every text has its reply, or none was to be asked (no --live); 2 refused before any call; 3 stopped by a brake
 or the budget; 4 by a quota or a cancel; 5 by three batches in a row with no answer that names a food; 6 every text was
-asked and some are unread; 1 anything else. Whatever it ends with, the same command goes on.
+asked and some are unread; 1 anything else. Run again, the same command asks the texts never tried, then those tried
+and left unread, in smaller batches each time, so a text that can never be read holds up no other for long.
 
 The SQL is pure ASCII, so it survives any shell or code page. A verification shortfall is rows that moved since the
 snapshot: they were left alone. Nothing here prints or logs a line's words.
@@ -53,7 +54,7 @@ import os
 import re
 import sys
 import uuid
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
 from decimal import Decimal
@@ -655,6 +656,7 @@ class RepliesError(Exception):
 TOKENS = ("prompt_tokens", "output_tokens", "thought_tokens")
 _CALL = frozenset({"call", "at"})
 _TOKENS = frozenset({"call", *TOKENS})
+_TRIED = frozenset({"tried"})
 _TEXT = frozenset({"key", "outcome", "answer", "unit", "amount", "state", "call", "day"})
 _KEY = re.compile(r"[0-9a-f]{64}")
 
@@ -688,12 +690,14 @@ DAY = datetime.timedelta(hours=24)
 class Replies:
     """
     A replies file as read: its stamp, what was said of each text by ``text_key``, and the calls and tokens spent.
-    After the stamp a line is of a call (written before it is made, so one that gives nothing is counted too), of a
-    call's tokens, or of a text's reply. A text never read has no line.
+    After the stamp a line is of a batch's texts about to be tried, of a call (both written before it is made, so one
+    that gives nothing is known too), of a call's tokens, or of a text's reply. ``tried`` is how many times each text
+    was, whether or not it was read.
     """
 
     stamp: Mapping[str, Any]
     said: Dict[str, Said] = field(default_factory=dict)
+    tried: "Counter[str]" = field(default_factory=Counter)
     calls: int = 0
     made_at: List[datetime.datetime] = field(default_factory=list)
     tokens: "Counter[str]" = field(default_factory=Counter)
@@ -709,6 +713,13 @@ class Replies:
                 raise ValueError("a call out of its turn")
             self.calls += 1
             self.made_at.append(time)
+        elif keys == _TRIED:
+            tried = record["tried"]
+            if not isinstance(tried, list) or not tried or not all(map(_KEY.fullmatch, tried)):
+                raise ValueError("no texts' keys")
+            if len(set(tried)) < len(tried):
+                raise ValueError("a text tried twice in one batch")
+            self.tried.update(tried)
         elif keys == _TOKENS:
             counts = {name: record[name] for name in TOKENS if record[name] is not None}
             if record["call"] != self.calls or any(type(n) is not int or n < 0 for n in counts.values()):
@@ -862,6 +873,27 @@ class BrakeUnreadError(Exception):
 def ask_order(texts: Mapping[str, T]) -> List[T]:
     """``texts`` shuffled, alike every time, and a text more or less reorders no other: the first of it is a sample."""
     return [texts[key] for key in sorted(texts, key=lambda key: hashlib.sha256(f"{SEED}:{key}".encode()).digest())]
+
+
+def batch_size(tried: int) -> int:
+    """How many texts that were tried so many times share a call: half as many each time, so one that spoils its
+    call's reply is soon alone."""
+    return max(1, BATCH >> tried)
+
+
+def batches_to_ask(texts: Mapping[str, T], replies: Replies) -> List[List[Tuple[str, T]]]:
+    """
+    The texts ``replies`` holds nothing of, by key, in the batches they are asked in: those never tried first, then
+    those tried once and left unread, and so on, each group in ``ask_order``.
+    """
+    groups: Dict[int, List[Tuple[str, T]]] = defaultdict(list)
+    for key, text in ask_order({key: (key, text) for key, text in texts.items() if key not in replies.said}):
+        groups[replies.tried[key]].append((key, text))
+    found: List[List[Tuple[str, T]]] = []
+    for tried, group in sorted(groups.items(), key=lambda item: item[0]):
+        size = batch_size(tried)
+        found += [group[start : start + size] for start in range(0, len(group), size)]
+    return found
 
 
 class CountedClient:
@@ -1047,10 +1079,11 @@ def ask(
     and nothing of that batch is kept. A batch whose call fails is unread, and the third in a row that is not well
     stops it.
 
-    A batch is well when an answer of it names a food. What such a batch gave up, and all of one that is not well, is
-    held back until a later batch is well, so that an outage whose replies read and are empty settles no text. At a
-    clean end, at a brake or at the budget, what a well batch gave up is kept and the rest is unread; where the run
-    stops for anything else all that is held back is unread. An unread text is asked by the next run.
+    A batch is well when an answer of it names a food. What a batch gave up is kept only where half its texts or more
+    were answered with a food, and is held back until a later batch is well; so is all that one which is not well
+    answered. An outage whose replies read and are empty, or nearly so, settles no text. At a clean end, at a brake or
+    at the budget, what was given up and is held back is kept and the rest is unread; where the run stops for anything
+    else all that is held back is unread. An unread text is asked by the next run (``batches_to_ask``).
     """
 
     def kept(row: Dict[str, Any]) -> _Kept:
@@ -1063,18 +1096,17 @@ def ask(
             report.kept(records)
 
     def end(why: str, code: int) -> int:
-        write([record for record, well in held if well])
+        write([record for record in held if record["outcome"] == "given_up"])
         report.why = why
         return code
 
     in_a_row = 0
-    held: List[Tuple[Dict[str, Any], bool]] = []
-    left = ask_order({key: (key, line) for key, line in texts.items() if key not in replies.said})
-    for start in range(0, len(left), BATCH):
-        batch = left[start : start + BATCH]
+    held: List[Dict[str, Any]] = []
+    for batch in batches_to_ask(texts, replies):
         why = client.why_no_room(CALLS_A_BATCH) or brakes.why()
         if why is not None:
             return end(why, STOPPED)
+        journal.append([{"tried": [key for key, _ in batch]}])
         lines = [StoredLine(n, x.fallback_string, x.unit, x.amount) for n, (_, x) in enumerate(batch)]
         found: Mapping[int, Union[_Kept, Mapping[str, object]]] = {}
         try:
@@ -1091,12 +1123,14 @@ def ask(
             report.failed[type(exc).__name__] += 1
         records = [_text_record(key, found[n], replies.calls) for n, (key, _) in enumerate(batch) if n in found]
         report.asked += len(batch)
-        if any(map(_names_food, records)):
-            write([record for record, _ in held] + [r for r in records if r["outcome"] == "answered"])
-            held = [(r, True) for r in records if r["outcome"] == "given_up"]
+        answered = [record for record in records if record["outcome"] == "answered"]
+        foods = sum(map(_names_food, records))
+        if foods:
+            write(held + answered)
+            held = [record for record in records if record["outcome"] == "given_up" and 2 * foods >= len(batch)]
             in_a_row = 0
             continue
-        held += [(record, False) for record in records]
+        held += answered
         in_a_row += 1
         if in_a_row == FAILURES:
             report.why = f"{FAILURES} batches in a row had no answer that names a food"
@@ -1216,14 +1250,14 @@ def _held(path: Path) -> Replies:
 
 
 def _to_ask(args: argparse.Namespace) -> Tuple[Replies, List[Row], Dict[str, StructuredIngredient], int]:
-    """The replies held, the snapshot's rows, the texts they need, and how many of those have no reply."""
+    """The replies held, the snapshot's rows, the texts they need, and how many calls they are, re-asks aside."""
     replies, rows = _held(args.replies), load_rows(args.snapshot)
     if replies.cut:
         print(f"1 cut line, of {replies.cut} bytes, is dropped from the end of the replies file")
     texts = texts_to_ask(rows)
-    left = len(texts.keys() - replies.said.keys())
-    print(f"{left} texts to ask of {len(texts)}: {-(-left // BATCH)} calls, and up to as many again for re-asks")
-    return replies, rows, texts, left
+    left, calls = len(texts.keys() - replies.said.keys()), len(batches_to_ask(texts, replies))
+    print(f"{left} texts to ask of {len(texts)}: {calls} calls, and up to as many again for re-asks")
+    return replies, rows, texts, calls
 
 
 def _ask(args: argparse.Namespace) -> int:
@@ -1235,8 +1269,8 @@ def _ask(args: argparse.Namespace) -> int:
         return DONE
     keys = live_keys(args.env_file)
     with lock(args.replies):
-        replies, rows, texts, left = _to_ask(args)
-        if not left:
+        replies, rows, texts, calls = _to_ask(args)
+        if not calls:
             return DONE
         print(f"project: {keys.project}")
         database = _database(keys.url, keys.database)

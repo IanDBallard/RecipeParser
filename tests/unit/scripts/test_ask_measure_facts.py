@@ -575,25 +575,139 @@ def test_an_outage_that_replies_in_empty_lists_gives_nothing_up(run: Run) -> Non
         assert run.said() == {}
 
 
-def test_a_text_given_up_is_kept_once_a_later_batch_has_an_answer(run: Run) -> None:
-    texts = run.texts(60)
+def test_a_model_that_answers_one_text_in_twenty_gives_nothing_up(
+    run: Run, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run.texts(100)
+    assert run(Model(lambda n, t: [_row(t[0])] if len(t) == 20 else [])) == mod.UNREAD
+    assert len(run.said()) == 5 and {r["outcome"] for r in run.said().values()} == {"answered"}
+    out = capsys.readouterr().out
+    assert "given up: 0" in out and "unread: 95" in out
+
+
+@pytest.mark.parametrize("last", [False, True])
+@pytest.mark.parametrize(("foods", "foodless", "kept"), [(10, 0, True), (9, 0, False), (9, 10, False), (10, 5, True),
+                                                         (19, 0, True)])
+def test_a_text_given_up_is_kept_where_half_its_batch_named_a_food(
+    run: Run, foods: int, foodless: int, kept: bool, last: bool
+) -> None:
+    texts = run.texts(20 if last else 40)
     order = mod.ask_order({mod.text_key(t): t for t in texts})
+    first = order[:20]
     seen: List[int] = []
 
     def behave(n: int, asked: List[str]) -> Any:
         seen.append(len(run.said()))
-        return [] if n <= 2 else _every(asked)  # the first batch is left out whole
+        if not set(asked) <= set(first):
+            return _every(asked)
+        rows = [_row(t) for t in first[:foods]] + [_row(t, measure_food="") for t in first[foods : foods + foodless]]
+        return [r for r in rows if r["fallback_string"] in asked]
 
-    assert run(Model(behave)) == mod.DONE
-    assert seen == [0, 0, 0, 40]  # with the second batch's answers
-    assert {k for k, r in run.said().items() if r["outcome"] == "given_up"} == _of(order[:20])
-    assert all(run.said()[k]["call"] == 2 for k in _of(order[:20]))
+    assert run(Model(behave)) == (mod.DONE if kept else mod.UNREAD)
+    gone = first[foods + foodless :]
+    assert {k for k, r in run.said().items() if r["outcome"] == "given_up"} == (_of(gone) if kept else set())
+    assert len(run.said()) == len(texts) - (0 if kept else len(gone))
+    if not last:
+        assert seen[2] == foods + foodless  # held back until the batch after it is well
 
 
-def test_all_the_batches_held_back_are_kept_by_one_that_is_well(run: Run) -> None:
+def test_a_batch_left_out_whole_is_not_given_up_by_a_later_one(run: Run) -> None:
     texts = run.texts(60)
-    assert run(Model(lambda n, asked: [] if n <= 4 else _every(asked))) == mod.DONE
+    order = mod.ask_order({mod.text_key(t): t for t in texts})
+    assert run(Model(lambda n, asked: [] if n <= 2 else _every(asked))) == mod.UNREAD
+    assert run.said().keys() == _of(order[20:])
+
+
+def test_the_foodless_answers_of_a_batch_are_not_kept_at_the_end(run: Run) -> None:
+    texts = run.texts(40)
+    order = mod.ask_order({mod.text_key(t): t for t in texts})
+    assert run(Model(lambda n, t: [_row(x, measure_food="x" if n == 1 else "") for x in t])) == mod.UNREAD
+    assert run.said().keys() == _of(order[:20])
+
+
+def test_the_foodless_answers_of_two_batches_are_kept_by_one_that_is_well(run: Run) -> None:
+    texts = run.texts(60)
+    assert run(Model(lambda n, t: [_row(x, measure_food="" if n <= 2 else "x") for x in t])) == mod.DONE
     assert run.said().keys() == _of(texts)
+
+
+# ---------------------------------------------------------------------------
+# Texts tried before
+# ---------------------------------------------------------------------------
+
+
+def _stubborn(*places: int) -> Callable[[Run, List[str]], Callable[[int, List[str]], Any]]:
+    def make(run: Run, texts: List[str]) -> Callable[[int, List[str]], Any]:
+        order = mod.ask_order({mod.text_key(t): t for t in texts})
+        odd = {order[n] for n in places}
+        return lambda n, asked: "not json" if odd & set(asked) else _every(asked)
+
+    return make
+
+
+@pytest.mark.parametrize("most", [2, 3, 8, 1000])
+@pytest.mark.parametrize("places", [(0, 20, 40), (0, 1, 2), (5, 25, 119), (19, 20, 21)])
+def test_texts_that_can_never_be_read_starve_no_other(run: Run, places: Any, most: int) -> None:
+    texts = run.texts(123)
+    behave = _stubborn(*places)(run, texts)
+    order = mod.ask_order({mod.text_key(t): t for t in texts})
+    healthy = _of(texts) - _of([order[n] for n in places])
+    before = (0, 0)
+    for _ in range(200):
+        if run.replies.exists() and healthy <= run.said().keys():
+            break
+        assert run(Model(behave), max_calls=most) != mod.DONE
+        now = (len(run.said()), sum(mod.read_replies(run.replies).tried.values()))
+        assert now[0] >= before[0] and now[1] > before[1]
+        before = now
+    assert run.said().keys() == healthy
+
+
+def test_a_text_never_tried_is_asked_before_one_that_was(run: Run) -> None:
+    texts = run.texts(120)
+    order = mod.ask_order({mod.text_key(t): t for t in texts})
+    assert run(Model(lambda n, t: "not json")) == mod.FAILED
+    model = Model()
+    assert run(model) == mod.DONE
+    # Those tried go in halves, each group in the one order.
+    assert model.asked == [order[60:80], order[80:100], order[100:], *[order[n : n + 10] for n in range(0, 60, 10)]]
+
+
+def test_a_text_is_asked_in_smaller_batches_each_time_it_is_left_unread(run: Run) -> None:
+    run.texts(20)
+    sizes = []
+    for _ in range(6):
+        model = Model(lambda n, t: "not json")
+        run(model)
+        sizes.append(max(map(len, model.asked)))
+    assert sizes == [20, 10, 5, 5, 2, 2]  # a run stops at its third batch, so two take one more
+
+
+def test_the_sizes_of_the_batches_of_texts_tried_before() -> None:
+    assert [mod.batch_size(n) for n in (0, 1, 2, 3, 4, 5, 60)] == [20, 10, 5, 2, 1, 1, 1]
+
+
+def test_a_batch_is_in_the_file_as_tried_before_its_call(run: Run) -> None:
+    run.texts(20)
+    seen: List[int] = []
+
+    def behave(n: int, asked: List[str]) -> Any:
+        tried = mod.read_replies(run.replies).tried
+        seen.append(len(tried))
+        assert set(tried.values()) == {1}
+        return TypeError("x")
+
+    with pytest.raises(TypeError):
+        run(Model(behave))
+    assert seen == [20]
+
+
+def test_the_calls_to_come_are_counted_by_the_batches_they_are(run: Run, capsys: pytest.CaptureFixture[str]) -> None:
+    run.texts(45)
+    run(Model(lambda n, t: "not json"), max_calls=3)
+    capsys.readouterr()
+    run(Model(), live=False)
+    assert "45 texts to ask of 45: 4 calls" in capsys.readouterr().out  # 20, 5 and two of 10
 
 
 def test_a_later_batch_that_is_unread_or_fails_keeps_nothing(run: Run) -> None:
@@ -1057,7 +1171,7 @@ def test_three_batches_with_no_answer_in_a_row_stop_the_run(run: Run, reply: Any
 def test_a_batch_with_one_answer_is_no_failure(run: Run) -> None:
     run.texts(100)
     model = Model(lambda n, texts: [_row(texts[0])] if len(texts) == 20 else [])
-    assert run(model) == mod.DONE and len(model.asked) == 10 and len(run.said()) == 100
+    assert run(model) == mod.UNREAD and len(model.asked) == 10
 
 
 @pytest.mark.parametrize("error", [KeyError("x"), TypeError("x"), KeyboardInterrupt()])
@@ -1185,6 +1299,8 @@ BAD: List[Any] = [
     {"call": 2, "at": AT}, {"call": 0, "at": AT}, {"call": True, "at": AT}, {"call": "1", "at": AT},
     {"call": 1, "at": "2026-12-01"}, {"call": 1, "at": "2026-12-01T12:00:00"}, {"call": 1, "at": AT.replace("T", " ")},
     {"call": 1, "at": "2026-12-01T12:00:00+01:00"}, {"call": 1, "at": 5}, {"call": 1}, {**CALL, "x": 1},
+    {"tried": []}, {"tried": "x"}, {"tried": None}, {"tried": [5]}, {"tried": ["a" * 63]}, {"tried": [KEY, KEY]},
+    {"tried": {KEY: 1}}, {"tried": [KEY], "x": 1},
     {**TOKENS, "call": 2}, {**TOKENS, "prompt_tokens": "5"}, {**TOKENS, "prompt_tokens": -1},
     {**TOKENS, "output_tokens": True},
     {**TEXT, "key": "A" * 64}, {**TEXT, "key": "a" * 63}, {**TEXT, "key": "a" * 65},
@@ -1223,10 +1339,12 @@ def test_a_whole_line_that_is_malformed_is_refused_by_its_number(
 def test_good_lines_are_read(run: Run) -> None:
     run(Model(lambda n, texts: []))
     stamp = run.replies.read_bytes().split(b"\n")[0]
-    more = [CALL, TOKENS, TEXT, {**TEXT, "key": "b" * 64, "outcome": "given_up", "answer": {}}]
+    more = [{"tried": [KEY]}, CALL, TOKENS, {"tried": [KEY, "b" * 64]}, TEXT]
+    more += [{**TEXT, "key": "b" * 64, "outcome": "given_up", "answer": {}}]
     run.replies.write_bytes(b"".join(x + b"\n" for x in [stamp, *(json.dumps(r).encode() for r in more)]))
     held = mod.read_replies(run.replies)
     assert held.said == {KEY: Reply({"food": "x"}, None, None), "b" * 64: {}}
+    assert held.tried == {KEY: 2, "b" * 64: 1}
     assert (held.calls, held.made_at, held.tokens["prompt_tokens"]) == (1, [NOON], 5)
 
 
