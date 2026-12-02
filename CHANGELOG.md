@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.55.2] — 2026-12-02
+
+A module past 1,000 lines may not grow (architecture compliance roadmap, Phase 3c). No change to the package's behaviour.
+
+### ✨ Added
+- The `module-size.ratchet` guard: `adapters/api.py` (2,424 lines), `gemini.py` (1,948) and `core/measure_facts.py` (1,115) are recorded in `config/architecture/module_size_ratchet.json` and may not grow; no other module under `recipeparser/` may cross 1,000. It runs on pull requests and before every push, and asks for no split.
+
 ## [9.55.1] — 2026-12-02
 
 Test fixtures only (Cayenne's measure facts, step 4b). No code, prompt, schema or import changes.

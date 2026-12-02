@@ -57,6 +57,21 @@ A handler kept on purpose carries its reason on the `except` line:
 the per-line rule but not the ratchet. A change that adds a broad handler on purpose
 raises that file's count in the baseline itself, so the rise is visible in review.
 
+## Module size
+
+A module past 1,000 lines has usually taken on more than one duty. The modules under
+`recipeparser/` already over that are recorded in
+`config/architecture/module_size_ratchet.json` with their line counts, and none of them may
+grow; no other module may cross 1,000. `acf-check-diff` checks every module, on pull requests
+and before every push (`config/architecture/detectors/module_size.py`). It asks for no split.
+
+- When a recorded module shrinks, lower its record in the same change, so the smaller size is
+  what is held. When it is back at or under 1,000, remove its record; the guard reports a
+  record that is stale.
+- A module that must grow past its record raises the record in the baseline itself, so the
+  rise is visible in review. There is no exemption token.
+- Split by duty, not by length (roadmap Phase 3c).
+
 ## Quota and cancel propagate
 
 `JobCancelledError` and `DailyQuotaExhaustedError` are not failures of one recipe or one
