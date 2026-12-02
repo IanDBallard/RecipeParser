@@ -26,6 +26,8 @@ class _Query:
     def execute(self):
         self.fake.queries.append(self)
         exc = self.fake.raises.get(self.table)
+        if self.ops and self.ops[0][0] == "update":
+            exc = exc or self.fake.raises.get("update:" + self.table)
         if exc is not None:
             raise exc
         if self.ops and self.ops[0][0] == "select":
@@ -38,7 +40,7 @@ class FakeSupabase:
                  raises: Dict[str, Exception] = None):
         self.responses = responses or {}
         self.rpc_responses = rpc_responses or {}
-        # table name (or "rpc:<name>") -> exception to raise from that query's execute().
+        # table name ("update:<table>" for its update alone, or "rpc:<name>") -> exception to raise from that query's execute().
         # Simulates infrastructure failures (APIError, network drop) distinct from an
         # application-level exception raised by refine_fn/embed_fn.
         self.raises = raises or {}
@@ -274,11 +276,12 @@ def test_infrastructure_failure_on_write_back_is_caught_and_recorded():
     fake = FakeSupabase(
         rpc_responses={"claim_stale_recipes": [_row(rev=3)]},
         responses={"recipes": [{"id": "r1"}]},
-        raises={"recipes": RuntimeError("db unreachable")},
+        raises={"update:recipes": RuntimeError("db unreachable")},
     )
     w = _worker(fake)
     assert w.run_once() == 1
-    assert ("regen_failed", {"p_id": "r1", "p_msg": "db unreachable"}) in fake.rpcs
+    assert len([q for q in fake.queries if q.table == "recipes" and q.ops[0][0] == "update"]) == 1
+    assert [p for n, p in fake.rpcs if n == "regen_failed"] == [{"p_id": "r1", "p_msg": "db unreachable"}]
 
 
 def test_regen_failed_rpc_failure_is_logged_not_raised(caplog):

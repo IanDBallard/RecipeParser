@@ -178,7 +178,8 @@ def test_build_update_keeps_the_facts_of_unchanged_lines_and_queues_nothing():
 def test_build_update_queues_a_reworded_line_alone():
     ref = _salt_and_flour_refinement("1 cup bread flour")
     stored = [
-        _salt_line("1 tsp kosher salt", 1, "tsp", "kosher salt", measure_food="kosher salt", g_per_ml=0.55).model_dump(),
+        _salt_line("1 tsp kosher salt", 1, "tsp", "kosher salt", measure_food="kosher salt",
+                   g_per_ml=0.55).model_dump(),
         _salt_line("1 cup flour", 1, "cup", "flour", measure_food="flour", g_per_ml=0.5).model_dump(),
     ]
     payload = build_update(ref, [0.0], 3, stored_lines=stored)

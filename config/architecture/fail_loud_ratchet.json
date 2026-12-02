@@ -14,7 +14,7 @@
     "recipeparser/adapters/job_sink.py": 2,
     "recipeparser/adapters/recat_worker.py": 3,
     "recipeparser/adapters/refusing_hosts.py": 2,
-    "recipeparser/adapters/regen_worker.py": 5,
+    "recipeparser/adapters/regen_worker.py": 4,
     "recipeparser/adapters/search_api.py": 6,
     "recipeparser/adapters/share_worker.py": 7,
     "recipeparser/adapters/shares_api.py": 2,
