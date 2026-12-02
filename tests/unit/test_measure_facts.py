@@ -225,6 +225,40 @@ def test_a_line_with_a_joined_size_still_carries_on_its_exact_text():
     assert (out[0].measure_food, out[0].g_each) == ("tomatoes", 400)
 
 
+@pytest.mark.parametrize(
+    ("before", "after", "unit"),
+    [
+        ("1 14 oz can tomatoes", "1 28 oz can tomatoes", "can"),
+        ("2 8 inch tortillas", "2 10 inch tortillas", None),
+        ("1 14.5 oz can tomatoes", "1 28 oz can tomatoes", "can"),
+    ],
+)
+def test_a_size_written_after_the_amount_carries_nothing(before: str, after: str, unit: Optional[str]):
+    stored = [_line(before, 1, unit, measure_food="tomatoes", g_each=400).model_dump()]
+    out = carry_facts([_line(after, 1, unit)], stored)
+    assert out[0].measure_food is None and out[0].g_each is None
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "unit_before", "unit_after"),
+    [
+        ("1 1/2 cups milk", "1 cup milk", "cups", "cup"),
+        ("1 ½ cups milk", "2 cups milk", "cups", "cups"),
+        ("2-3 tbsp oil", "4 tbsp oil", "tbsp", "tbsp"),
+        ("100g flour", "200g flour", "g", "g"),
+    ],
+)
+def test_a_fraction_or_a_range_is_still_the_amount(before: str, after: str, unit_before: str, unit_after: str):
+    stored = [_line(before, 1, unit_before, measure_food="milk", g_per_ml=1.03).model_dump()]
+    out = carry_facts([_line(after, 1, unit_after)], stored)
+    assert (out[0].measure_food, out[0].g_per_ml) == ("milk", 1.03)
+
+
+def test_one_onion_written_out_made_two_keeps_its_weight():
+    stored = [_line("one onion", 1, None, measure_food="onion", g_each=150).model_dump()]
+    assert carry_facts([_line("two onions", 2, None)], stored)[0].g_each == 150
+
+
 def test_the_amount_control_pluralising_the_unit_keeps_the_facts():
     stored = [_line("1 cup kosher salt", 1, "cup", measure_food="kosher salt", g_per_ml=0.55).model_dump()]
     out = carry_facts([_line("2 cups kosher salt", 2, "cups")], stored)
