@@ -706,6 +706,98 @@ def apply_facts(
 
 
 # ---------------------------------------------------------------------------
+# What a regeneration keeps
+# ---------------------------------------------------------------------------
+
+
+def normalised_text(text: str) -> str:
+    """``text`` as it is compared: NFKC, one space for a run of them, trimmed, case-folded."""
+    return " ".join(unicodedata.normalize("NFKC", text).split()).casefold()
+
+
+def _unit_text(unit: Optional[str]) -> str:
+    return "" if unit is None else normalised_text(unit)
+
+
+def _without_amount(line: StructuredIngredient) -> str:
+    """The line's words once the amount that leads them is removed, compared."""
+    lead = _LEADING_ANY_CASE.match(line.fallback_string)
+    return normalised_text(line.fallback_string[lead.end() :] if lead else line.fallback_string)
+
+
+def _carried(
+    fresh: StructuredIngredient, stored: Mapping[str, object], read: StructuredIngredient
+) -> StructuredIngredient:
+    """``fresh`` with what it keeps of its matched stored line (``stored``, read as ``read``)."""
+    facts = LineFacts(
+        food=read.measure_food,
+        form=read.measure_form,
+        g_per_ml=_as_number(stored.get("g_per_ml")),
+        g_each=_as_number(stored.get("g_each")),
+        also_each=read.also_each,
+    )
+    own = fresh.model_dump()
+    filled = fill_dict(own, facts)
+    _drop_refused(own, fresh, filled)
+    if filled.get("state") is None and read.state is not None:
+        filled["state"] = read.state
+    return StructuredIngredient.model_validate(filled)
+
+
+def carry_facts(
+    fresh: Sequence[StructuredIngredient], stored: Sequence[Mapping[str, object]]
+) -> list[StructuredIngredient]:
+    """
+    REFINE's fresh lines, each a copy with what it keeps of its matched stored line; neither input is changed.
+
+    Only ingredient lines on both sides take part, and a stored line the model refuses takes none. A fresh line
+    matches the first stored line not yet claimed with the same words; those left match on the same words once
+    the leading amount is removed, with the same unit. Either way the two units must measure the same kind of
+    thing: a line REFINE now reads differently is a new line, and is asked again. A stored line is claimed
+    once, by the first fresh line that matches it. A matched line takes the stored food, form, density, weight
+    of one and, beside a second measure of its own, each-or-total, into the fields it has none of, and the
+    stored state where it has none. Its second measure is never carried: code settles it from the new words.
+    """
+    candidates: list[tuple[Mapping[str, object], StructuredIngredient]] = []
+    for row in stored:
+        try:
+            read = StructuredIngredient.model_validate(row)
+        except ValidationError:
+            continue
+        if read.kind == "ingredient":
+            candidates.append((row, read))
+    claimed: set[int] = set()
+
+    def first(line: StructuredIngredient, same: Any) -> Optional[int]:
+        for n, (_, read) in enumerate(candidates):
+            if n not in claimed and line_kind(line.unit) == line_kind(read.unit) and same(read):
+                return n
+        return None
+
+    matched: dict[int, int] = {}
+    ingredients = [i for i, line in enumerate(fresh) if line.kind == "ingredient"]
+    for i in ingredients:
+        text = normalised_text(fresh[i].fallback_string)
+        n = first(fresh[i], lambda read, text=text: normalised_text(read.fallback_string) == text)
+        if n is not None:
+            claimed.add(n)
+            matched[i] = n
+    for i in ingredients:
+        if i in matched:
+            continue
+        line = fresh[i]
+        words, unit = _without_amount(line), _unit_text(line.unit)
+        n = first(line, lambda read: _without_amount(read) == words and _unit_text(read.unit) == unit)
+        if n is not None:
+            claimed.add(n)
+            matched[i] = n
+    return [
+        _carried(line, *candidates[matched[i]]) if i in matched else line.model_copy(deep=True)
+        for i, line in enumerate(fresh)
+    ]
+
+
+# ---------------------------------------------------------------------------
 # What a fact belongs to
 # ---------------------------------------------------------------------------
 

@@ -2,9 +2,20 @@
 
 from __future__ import annotations
 
+from typing import Optional
+
 import pytest
 
-from recipeparser.core.measure_facts import LineFacts, check_facts, line_kind, normalise_food
+from recipeparser.core.measure_facts import (
+    LineFacts,
+    carry_facts,
+    check_facts,
+    due,
+    line_kind,
+    normalise_food,
+    work_out,
+)
+from recipeparser.models import StructuredIngredient
 
 
 def test_density_kept_on_a_volume_line() -> None:
@@ -155,3 +166,87 @@ def test_a_figure_just_under_the_ranges_low_end_is_no_answer() -> None:
     assert check_facts("1 cup flour", "cup", 1, {"g_per_ml": 0.02}).g_per_ml == 0.02
     assert check_facts("2 onions", None, 2, {"g_each": 0.009}).g_each is None
     assert check_facts("2 onions", None, 2, {"g_each": 0.01}).g_each == 0.01
+
+
+# ---------------------------------------------------------------------------
+# What a regeneration keeps (carry_facts)
+# ---------------------------------------------------------------------------
+
+
+def _line(text: str, amount: Optional[float], unit: Optional[str], **facts: object) -> StructuredIngredient:
+    return StructuredIngredient(
+        id="ing_01", kind="ingredient", amount=amount, unit=unit, name=text, fallback_string=text, **facts
+    )
+
+
+def test_an_unchanged_line_keeps_its_facts_and_state():
+    stored = [_line("1 tsp kosher salt", 1, "tsp", measure_food="kosher salt", g_per_ml=0.55, state="solid").model_dump()]
+    out = carry_facts([_line("1 tsp kosher salt", 1, "tsp")], stored)
+    assert (out[0].measure_food, out[0].g_per_ml, out[0].state) == ("kosher salt", 0.55, "solid")
+    assert not due(out)
+
+
+def test_the_amount_control_keeps_the_owners_figure():
+    stored = [_line("1 tsp kosher salt", 1, "tsp", measure_food="kosher salt", g_per_ml=0.55).model_dump()]
+    out = carry_facts([_line("2 tsp kosher salt", 2, "tsp")], stored)
+    assert out[0].g_per_ml == 0.55
+
+
+def test_a_new_amount_with_another_unit_is_a_new_line():
+    stored = [_line("1 tsp kosher salt", 1, "tsp", measure_food="kosher salt", g_per_ml=0.55).model_dump()]
+    out = carry_facts([_line("1 tbsp kosher salt", 1, "tbsp")], stored)
+    assert out[0].measure_food is None and due(out)
+
+
+def test_a_reworded_line_keeps_nothing():
+    stored = [_line("1 cup flour", 1, "cup", measure_food="flour", g_per_ml=0.53).model_dump()]
+    assert carry_facts([_line("1 cup bread flour", 1, "cup")], stored)[0].measure_food is None
+
+
+def test_the_same_text_twice_matches_in_order():
+    a = _line("1 tsp salt", 1, "tsp", measure_food="salt", g_per_ml=1.2).model_dump()
+    b = _line("1 tsp salt", 1, "tsp", measure_food="").model_dump()
+    out = carry_facts([_line("1 tsp salt", 1, "tsp"), _line("1 tsp salt", 1, "tsp")], [a, b])
+    assert [x.measure_food for x in out] == ["salt", ""]
+
+
+def test_a_line_read_with_another_kind_of_unit_is_asked_again():
+    stored = [_line("1 cup onion", 1, "cup", measure_food="onion", g_per_ml=0.6).model_dump()]
+    out = carry_facts([_line("1 cup onion", 1, None)], stored)
+    assert out[0].measure_food is None and out[0].g_per_ml is None
+
+
+def test_a_stored_line_the_model_refuses_carries_nothing_and_the_rest_still_match():
+    good = _line("2 eggs", 2, None, measure_food="egg", g_each=50).model_dump()
+    out = carry_facts([_line("2 eggs", 2, None), _line("1 cup milk", 1, "cup")], [{"kind": 7}, good])
+    assert out[0].g_each == 50 and out[1].measure_food is None
+
+
+def test_a_fresh_fact_is_never_overwritten_and_no_second_measure_is_carried():
+    stored = [
+        _line(
+            "1 cup (120 g) flour", 1, "cup", measure_food="flour", also_amount=120, also_unit="g", also_each="total"
+        ).model_dump()
+    ]
+    fresh = _line("1 cup (120 g) flour", 1, "cup")
+    work_out(fresh)
+    out = carry_facts([fresh], stored)
+    assert (out[0].also_amount, out[0].also_unit) == (fresh.also_amount, fresh.also_unit)
+
+
+def test_a_heading_takes_no_part():
+    stored = [_line("1 tsp salt", 1, "tsp", measure_food="salt").model_dump()]
+    heading = _line("1 tsp salt", 1, "tsp").model_copy(update={"kind": "heading"})
+    assert carry_facts([heading], stored)[0].measure_food is None
+
+
+def test_no_stored_lines_changes_nothing():
+    fresh = [_line("1 tsp salt", 1, "tsp")]
+    assert carry_facts(fresh, []) == fresh
+
+
+def test_the_inputs_are_not_changed():
+    stored = [_line("1 tsp salt", 1, "tsp", measure_food="salt", g_per_ml=1.2).model_dump()]
+    fresh = [_line("1 tsp salt", 1, "tsp")]
+    carry_facts(fresh, stored)
+    assert fresh[0].measure_food is None and stored[0]["measure_food"] == "salt"

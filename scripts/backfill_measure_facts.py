@@ -149,13 +149,13 @@ from recipeparser.core.measure_facts import (  # noqa: E402
     key_singular,
     line_kind,
     normalise_food,
+    normalised_text,
 )
 from recipeparser.core.rate_limiter import GlobalRateLimiter  # noqa: E402
 from recipeparser.core.stored_facts import (  # noqa: E402
     BATCH,
     Reply,
     StoredLine,
-    _normalised,
     ask_lines,
     read_reply,
 )
@@ -370,7 +370,7 @@ class Report:
 
 def text_key(text: str) -> str:
     """What a line's text is held by: a hash of it as rows are matched (NFKC, single spaces, case folded)."""
-    return hashlib.sha256(_normalised(text).encode("utf-8")).hexdigest()
+    return hashlib.sha256(normalised_text(text).encode("utf-8")).hexdigest()
 
 
 _MEASURE_WORDS = "|".join(re.escape(w) for w in sorted(VOLUME_WORDS | WEIGHT_WORDS, key=len, reverse=True))
