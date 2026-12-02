@@ -53,8 +53,8 @@ _NO_FOOD = ""
 _ALSO = ("also_amount", "also_unit", "also_each")
 #: A line's leading amount: "2", "1 1/2", "2 to 3", "2–3", "two", "a".
 _LEADING = re.compile(rf"^\s*{_ONE}(?:\s*(?:-|–|—|\bto\b|\bor\b)\s*{_ONE})?\s*")
-#: A run of figures with spaces between them, as ``_ONE`` reads one: "1 1/2", "1 14".
-_RUN_OF_FIGURES = re.compile(rf"\s*{_RUN}(?:\s+{_RUN})+")
+#: A run of figures with spaces between them, as ``_ONE`` reads one: "1 1/2", "1 14"; a lead may hold two, a range.
+_RUN_OF_FIGURES = re.compile(rf"{_RUN}(?:\s+{_RUN})*")
 #: A whole number or a decimal, and no fraction: in a run after its first figure, a size ("1 14 oz can").
 _WHOLE_OR_DECIMAL = re.compile(r"\d[\d.,]*")
 #: A figure at the end of what ``_LEADING`` took.
@@ -738,17 +738,17 @@ def _without_amount(line: StructuredIngredient) -> Optional[tuple[str, ...]]:
     The line's words once the amount that leads them is removed, compared: the leading word, where the line has a
     unit, and the last word singular (``key_singular``), as the amount control writes "2 cups" of "1 cup" and "2
     onions" of "1 onion". None where a figure is joined to the word after it ("2 8-inch", "1 14-ounce"), or where a
-    figure after the first of a run is a whole number or a decimal ("1 14 oz can", "2 8 inch"): that is a size, not
-    an amount, and such a line matches on its whole text alone. A fraction after a figure ("1 1/2", "1 ½") is the
-    amount's.
+    figure after the first of a run, at either end of a range, is a whole number or a decimal ("1 14 oz can", "2 to
+    3 8 inch"): that is a size, not an amount, and such a line matches on its whole text alone. A fraction after a
+    figure ("1 1/2", "1 ½") is the amount's.
     """
     text = line.fallback_string
     lead = _LEADING_ANY_CASE.match(text)
     rest = text[lead.end() :] if lead else text
     if lead and _JOINS.match(rest):
         return None
-    run = _RUN_OF_FIGURES.match(lead[0]) if lead else None
-    if run and any(_WHOLE_OR_DECIMAL.fullmatch(figure) for figure in run[0].split()[1:]):
+    runs = _RUN_OF_FIGURES.finditer(lead[0]) if lead else ()
+    if any(_WHOLE_OR_DECIMAL.fullmatch(figure) for run in runs for figure in run[0].split()[1:]):
         return None
     words = normalised_text(rest).split()
     if words and line.unit is not None:

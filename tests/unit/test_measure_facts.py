@@ -231,6 +231,9 @@ def test_a_line_with_a_joined_size_still_carries_on_its_exact_text():
         ("1 14 oz can tomatoes", "1 28 oz can tomatoes", "can"),
         ("2 8 inch tortillas", "2 10 inch tortillas", None),
         ("1 14.5 oz can tomatoes", "1 28 oz can tomatoes", "can"),
+        ("1-2 14 oz cans tomatoes", "1-2 28 oz cans tomatoes", "cans"),
+        ("2 to 3 8 inch tortillas", "2 to 3 10 inch tortillas", None),
+        ("1 1/2 - 2 14 oz cans tomatoes", "1 1/2 - 2 28 oz cans tomatoes", "cans"),
     ],
 )
 def test_a_size_written_after_the_amount_carries_nothing(before: str, after: str, unit: Optional[str]):
@@ -245,6 +248,7 @@ def test_a_size_written_after_the_amount_carries_nothing(before: str, after: str
         ("1 1/2 cups milk", "1 cup milk", "cups", "cup"),
         ("1 ½ cups milk", "2 cups milk", "cups", "cups"),
         ("2-3 tbsp oil", "4 tbsp oil", "tbsp", "tbsp"),
+        ("2 - 3 tbsp oil", "4 tbsp oil", "tbsp", "tbsp"),
         ("100g flour", "200g flour", "g", "g"),
     ],
 )
@@ -252,6 +256,11 @@ def test_a_fraction_or_a_range_is_still_the_amount(before: str, after: str, unit
     stored = [_line(before, 1, unit_before, measure_food="milk", g_per_ml=1.03).model_dump()]
     out = carry_facts([_line(after, 1, unit_after)], stored)
     assert (out[0].measure_food, out[0].g_per_ml) == ("milk", 1.03)
+
+
+def test_a_range_of_eggs_made_one_amount_keeps_its_weight():
+    stored = [_line("1 or 2 eggs", 1, None, measure_food="egg", g_each=50).model_dump()]
+    assert carry_facts([_line("3 eggs", 3, None)], stored)[0].g_each == 50
 
 
 def test_one_onion_written_out_made_two_keeps_its_weight():
