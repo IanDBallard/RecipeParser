@@ -32,7 +32,7 @@ def test_the_cases_cover_what_the_brief_names() -> None:
     names = {case["name"] for case in CASES["cases"]}
     assert len(names) == len(CASES["cases"])
     each = [c["line"]["also_each"] for c in CASES["cases"] if "count" in c["name"]]
-    assert {"each", "total", None} <= set(each)
+    assert {"each", "total", "unknown"} <= set(each)
 
 
 def test_unit_kinds_has_no_recipeparser_only_word() -> None:

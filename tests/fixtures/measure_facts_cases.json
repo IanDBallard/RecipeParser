@@ -118,7 +118,7 @@
 				"line_index": 4,
 				"also_amount": 1,
 				"also_unit": "kg",
-				"also_each": null,
+				"also_each": "unknown",
 				"g_per_ml": null,
 				"g_each": 250,
 				"measure_food": "quince",
