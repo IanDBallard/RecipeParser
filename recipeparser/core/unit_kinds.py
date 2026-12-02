@@ -24,6 +24,8 @@ VOLUME_WORDS = frozenset({
     "dessertspoonfuls", "dessert spoon", "dessert spoons", "dssp", "dstspn", "teacupfuls", "tea cup",
     "tea cups", "breakfast cupful", "breakfastcup", "breakfastcupful", "breakfastcupfuls",
     "tsp", "teaspoon", "teaspoons", "tbsp", "tablespoon", "tablespoons", "tbs", "cup", "cups",
+    # Cookbook shorthand ("2 Tb butter", "1 c sugar"); a bare t is not here: folded, it is either spoon.
+    "tb", "c",
     "fl oz", "fluid ounce", "fluid ounces", "pint", "pints", "pt", "quart", "quarts", "qt",
     "gallon", "gallons", "gal", "ml", "millilitre", "millilitres", "milliliter", "milliliters",
     "cl", "dl", "l", "litre", "litres", "liter", "liters", "gill", "gills", "teacup", "teacups",

@@ -70,6 +70,7 @@
 		"quarts",
 		"tablespoon",
 		"tablespoons",
+		"tb",
 		"tbl",
 		"tbs",
 		"tbsp",
@@ -116,7 +117,6 @@
 	],
 	"recipeparser_only": {
 		"breakfast cupful": "A spaced spelling of breakfastcupful in refine's volume words; units.ts has only the closed one.",
-		"c": "fat_tokens reads it as cup when comparing a mention's unit with its line's; units.ts has no c.",
 		"gr": "fat_tokens reads it as g when comparing a mention's unit with its line's; units.ts has gm and gms, not gr.",
 		"tbl": "fat_tokens reads it as tbsp when comparing a mention's unit with its line's; units.ts has tbs, not tbl."
 	}

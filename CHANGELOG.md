@@ -5,6 +5,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.53.3] — 2026-12-02
+
+### 🐛 Fixed
+- Recipes written in "Tb" (tablespoon) or "c" (cup) now convert: "2 Tb butter" is read as a measure, not as a count of two.
+
 ## [9.53.2] — 2026-12-01
 
 ### 🐛 Fixed
