@@ -121,7 +121,7 @@ def test_c_is_a_cup_when_a_mention_is_matched_to_its_line(unit: str) -> None:
 
 
 def test_every_word_the_fixture_lists_is_one_cayenne_knows() -> None:
-    """Cayenne's units.ts is to know tbl (tablespoon), gr (gram) and breakfast cupful, so none is RecipeParser's alone."""
+    """Cayenne's units.ts is to know tbl (tablespoon), gr (gram) and breakfast cupful; none is RecipeParser's alone."""
     assert UNIT_KINDS["recipeparser_only"] == {}
     assert {"tbl", "breakfast cupful"} <= VOLUME
     assert "gr" in WEIGHT
