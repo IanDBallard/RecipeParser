@@ -180,7 +180,9 @@ def _line(text: str, amount: Optional[float], unit: Optional[str], **facts: obje
 
 
 def test_an_unchanged_line_keeps_its_facts_and_state():
-    stored = [_line("1 tsp kosher salt", 1, "tsp", measure_food="kosher salt", g_per_ml=0.55, state="solid").model_dump()]
+    stored = [
+        _line("1 tsp kosher salt", 1, "tsp", measure_food="kosher salt", g_per_ml=0.55, state="solid").model_dump()
+    ]
     out = carry_facts([_line("1 tsp kosher salt", 1, "tsp")], stored)
     assert (out[0].measure_food, out[0].g_per_ml, out[0].state) == ("kosher salt", 0.55, "solid")
     assert not due(out)
@@ -225,13 +227,19 @@ def test_a_stored_line_the_model_refuses_carries_nothing_and_the_rest_still_matc
 def test_a_fresh_fact_is_never_overwritten_and_no_second_measure_is_carried():
     stored = [
         _line(
-            "1 cup (120 g) flour", 1, "cup", measure_food="flour", also_amount=120, also_unit="g", also_each="total"
+            "1 cup (120 g) flour", 1, "cup", measure_food="flour", also_amount=999, also_unit="kg", also_each="total"
         ).model_dump()
     ]
     fresh = _line("1 cup (120 g) flour", 1, "cup")
     work_out(fresh)
     out = carry_facts([fresh], stored)
     assert (out[0].also_amount, out[0].also_unit) == (fresh.also_amount, fresh.also_unit)
+
+
+def test_a_fresh_food_survives_a_different_stored_one():
+    stored = [_line("1 tsp salt", 1, "tsp", measure_food="y", g_per_ml=1.2).model_dump()]
+    out = carry_facts([_line("1 tsp salt", 1, "tsp", measure_food="x")], stored)
+    assert out[0].measure_food == "x"
 
 
 def test_a_heading_takes_no_part():
