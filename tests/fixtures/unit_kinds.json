@@ -1,5 +1,5 @@
 {
-	"about": "The unit words RecipeParser reads, by what they measure (Cayenne measure facts design, P3). tests/unit/test_unit_kinds.py keeps RecipeParser's lists inside it; from step 4 Cayenne's CI compares it with units.ts. Spelling is as units.ts normalise() leaves it. A word in recipeparser_only is one units.ts does not know, with the reason; step 4 adds it there or drops it.",
+	"about": "The unit words RecipeParser reads, by what they measure (Cayenne measure facts design, P3). tests/unit/test_unit_kinds.py keeps RecipeParser's lists inside it, and Cayenne's CI compares this file with its copy. Cayenne's units.ts is to know every word listed, tbl, gr and breakfast cupful included. Spelling is as units.ts normalise() leaves it. recipeparser_only holds a word units.ts does not know, with the reason, and is empty.",
 	"volume": [
 		"breakfast cup",
 		"breakfast cupful",
@@ -115,9 +115,5 @@
 		"stone",
 		"stones"
 	],
-	"recipeparser_only": {
-		"breakfast cupful": "A spaced spelling of breakfastcupful in refine's volume words; units.ts has only the closed one.",
-		"gr": "fat_tokens reads it as g when comparing a mention's unit with its line's; units.ts has gm and gms, not gr.",
-		"tbl": "fat_tokens reads it as tbsp when comparing a mention's unit with its line's; units.ts has tbs, not tbl."
-	}
+	"recipeparser_only": {}
 }

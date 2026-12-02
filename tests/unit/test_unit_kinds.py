@@ -120,11 +120,11 @@ def test_c_is_a_cup_when_a_mention_is_matched_to_its_line(unit: str) -> None:
     assert _UNIT_ALIASES.get(unit.lower().rstrip(".")) == "cup"
 
 
-def test_recipeparsers_own_words_are_in_the_fixture_with_a_reason() -> None:
-    own = UNIT_KINDS["recipeparser_only"]
-    assert set(own) == {"breakfast cupful", "tbl", "gr"}
-    assert set(own) <= VOLUME | WEIGHT
-    assert all(reason.strip() and "\n" not in reason for reason in own.values())
+def test_every_word_the_fixture_lists_is_one_cayenne_knows() -> None:
+    """Cayenne's units.ts is to know tbl (tablespoon), gr (gram) and breakfast cupful; none is RecipeParser's alone."""
+    assert UNIT_KINDS["recipeparser_only"] == {}
+    assert {"tbl", "breakfast cupful"} <= VOLUME
+    assert "gr" in WEIGHT
 
 
 def test_the_leaf_imports_no_other_recipeparser_module() -> None:

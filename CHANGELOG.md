@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.55.1] — 2026-12-02
+
+Test fixtures only (Cayenne's measure facts, step 4b). No code, prompt, schema or import changes.
+
+### ✨ Added
+- `tests/fixtures/measure_facts_cases.json`: invented ingredient lines as stored, which Cayenne copies byte for byte. Each side parses every case, and the keys of each line must equal the model's declared fields, so a field added on one side fails on both (rule M8).
+
+### 🔄 Changed
+- `tests/fixtures/unit_kinds.json`: `recipeparser_only` is empty, because Cayenne's `units.ts` takes `tbl`, `gr` and `breakfast cupful`. The three stay in their kind lists.
+
 ## [9.55.0] — 2026-12-02
 
 A regeneration keeps the facts of the lines it did not change (Cayenne's measure facts, step 4a). No prompt or schema change.

@@ -10,6 +10,10 @@ tests/fixtures/yield_kinds.json text eol=lf
 # The servings source cases are one file kept in two repositories (Cayenne cayenne-web/tests/fixtures/); a test pins its SHA-256, so keep it LF in both.
 tests/fixtures/servings_source_cases.json text eol=lf
 
+# The measure facts cases and the unit kinds are one file each kept in two repositories (Cayenne cayenne-web/tests/fixtures/); Cayenne's CI compares them byte for byte, so keep them LF in both.
+tests/fixtures/measure_facts_cases.json text eol=lf
+tests/fixtures/unit_kinds.json text eol=lf
+
 # Git hooks are POSIX shell scripts; keep them LF on every checkout.
 .githooks/* text eol=lf
 # Generated (scripts/ci/lock_requirements.py); uv writes LF.
