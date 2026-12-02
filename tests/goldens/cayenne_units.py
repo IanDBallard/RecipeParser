@@ -1,8 +1,7 @@
 """The unit words Cayenne's registry parses (imperial measures spec, Testing).
 
 REFINE writes a recipe's unit as the writer's word; Cayenne renders it only if units.ts knows it.
-tests/fixtures/unit_kinds.json holds them; from step 4 of the measure facts
-design Cayenne's CI compares it with units.ts.
+tests/fixtures/unit_kinds.json holds them, and Cayenne's CI compares it with units.ts (measure facts design, P3).
 """
 from __future__ import annotations
 
@@ -15,9 +14,9 @@ _UNIT_KINDS = Path(__file__).resolve().parents[1] / "fixtures" / "unit_kinds.jso
 
 
 def known_unit_words() -> Set[str]:
-    """Every unit word in the fixture but the ones only RecipeParser reads."""
+    """Every unit word in the fixture."""
     data = json.loads(_UNIT_KINDS.read_text(encoding="utf-8"))
-    return {*data["volume"], *data["weight"]} - set(data["recipeparser_only"])
+    return {*data["volume"], *data["weight"]}
 
 
 def normalise(unit: str) -> str:
