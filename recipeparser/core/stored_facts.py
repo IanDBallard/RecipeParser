@@ -13,11 +13,11 @@ import json
 import logging
 import unicodedata
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, TypeVar
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Sequence, TypeVar, Union, overload
 
 from recipeparser import gemini
 from recipeparser.config import GEMINI_MODEL
-from recipeparser.models import RecipeExtraction
+from recipeparser.models import RecipeExtraction, measure_number, measure_text
 
 if TYPE_CHECKING:
     from recipeparser.core.rate_limiter import GlobalRateLimiter
@@ -25,6 +25,8 @@ if TYPE_CHECKING:
 log = logging.getLogger(__name__)
 
 T = TypeVar("T")
+#: What a line given up has in place of what ``read`` makes of a row: an empty dict, whatever ``read`` is.
+GivenUp = Dict[str, object]
 
 #: Lines in one call, and which of them share one, as config/architecture/measure_benchmark.json records:
 #: a change to either needs a new score.
@@ -40,6 +42,26 @@ class StoredLine:
     line: str
     unit: Optional[str]
     amount: Optional[float]
+
+
+@dataclass(frozen=True)
+class Reply:
+    """What one line's row said: its answer, as ``gemini.read_measures`` reads it, and the row's own unit and
+    amount, each null when it is no text or no number."""
+
+    answer: Mapping[str, object]
+    unit: Optional[str]
+    amount: Optional[float]
+
+    def __post_init__(self) -> None:
+        number = measure_number(self.amount)
+        object.__setattr__(self, "unit", measure_text(self.unit))
+        object.__setattr__(self, "amount", None if number is None else float(number))
+
+
+def read_reply(row: Dict[str, Any]) -> Reply:
+    """A row as a ``Reply``, for ``ask_lines``; a value of any JSON type is read and none raises."""
+    return Reply(gemini.read_measures(row), row.get("unit"), row.get("amount"))
 
 
 def batches(asked: Sequence[T], size: int) -> List[List[T]]:
@@ -83,13 +105,34 @@ def ask_batch(
     return rows
 
 
+@overload
+def ask_lines(
+    lines: Sequence[StoredLine], client: Any, *, limiter: Optional["GlobalRateLimiter"] = None
+) -> Dict[int, Dict[str, object]]: ...
+
+
+@overload
 def ask_lines(
     lines: Sequence[StoredLine],
     client: Any,
     *,
     limiter: Optional["GlobalRateLimiter"] = None,
-) -> Dict[int, Dict[str, object]]:
-    """Each line's answer by its ``index``, as ``gemini.read_measures`` reads it.
+    read: Callable[[Dict[str, Any]], T],
+) -> Dict[int, Union[T, GivenUp]]: ...
+
+
+def ask_lines(
+    lines: Sequence[StoredLine],
+    client: Any,
+    *,
+    limiter: Optional["GlobalRateLimiter"] = None,
+    read: Callable[[Dict[str, Any]], Any] = gemini.read_measures,
+) -> Dict[int, Any]:
+    """Each line's answer by its ``index``, as ``read`` reads its row; an empty dict (``GivenUp``) for a line given up.
+
+    ``read`` decides what is kept of a row and nothing else: which row is a line's, the re-ask and the
+    give-up do not depend on it. It should read any row: a ``read`` that raises loses that call's answers, paid
+    for, because it raises out of here, and with them any of the batches asked before it here.
 
     The lines of a call that come back with no row are asked once more, in one call of their own. A line that
     two replies could be read and both left out is given up: its answer is empty. It is left out when no row
@@ -99,7 +142,7 @@ def ask_lines(
     """
     if len({asked.index for asked in lines}) < len(lines):
         raise ValueError("two stored lines have the same index")
-    found: Dict[int, Dict[str, object]] = {}
+    found: Dict[int, Any] = {}
     for batch in batches(lines, BATCH):
         unanswered, dropped, readable = batch, 0, True
         for _ in range(2):
@@ -110,7 +153,7 @@ def ask_lines(
             matched = match_rows(texts, rows)
             dropped += len(rows) - len(matched)
             for place, row in matched.items():
-                found[unanswered[place].index] = gemini.read_measures(row)
+                found[unanswered[place].index] = read(row)
             unanswered = [asked for place, asked in enumerate(unanswered) if place not in matched]
             if not unanswered:
                 break
