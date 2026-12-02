@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.55.3] — 2026-12-02
+
+The AI gate's rate windows are a class of their own (architecture compliance roadmap, Phase 3c). No change to the package's behaviour.
+
+### 🔧 Changed
+- `RateLimiter` (`adapters/rate_limits.py`) holds the in-process windows: embeds per minute, searches and finds per hour and per day. `AiGate` keeps the pause, the allowance and the recipe cap read from the database, and its `check()` asks the limiter after them, with the same refusals in the same order. Its constructor takes the same arguments.
+
 ## [9.55.2] — 2026-12-02
 
 A module past 1,000 lines may not grow (architecture compliance roadmap, Phase 3c). No change to the package's behaviour.

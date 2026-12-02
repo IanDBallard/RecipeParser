@@ -309,7 +309,7 @@ def test_look_422_without_gaps(change: dict[str, Any]) -> None:
     client = FakeAnthropic([])
     tc, _ = _app(client=client, gate=gate)
     assert _post(tc, {**BODY, **change}).status_code == 422
-    assert client.calls == [] and len(gate._search_hour[SUB]) == 0  # no slot spent
+    assert client.calls == [] and len(gate.limits._search_hour[SUB]) == 0  # no slot spent
 
 
 @pytest.mark.parametrize(
@@ -345,7 +345,7 @@ def test_not_configured_503() -> None:
     tc, _ = _app(db=None, gate=gate)
     resp = _post(tc)
     assert (resp.status_code, resp.json()["detail"]) == (503, "Searching more deeply isn't available right now.")
-    assert len(gate._search_hour[SUB]) == 0
+    assert len(gate.limits._search_hour[SUB]) == 0
 
 
 def test_paused_503() -> None:
@@ -360,7 +360,7 @@ def test_look_spends_one_search_slot() -> None:
     gate = AiGate(lambda: _supabase())
     tc, _ = _app(gate=gate)
     assert _post(tc).status_code == 200
-    assert len(gate._search_hour[SUB]) == 1
+    assert len(gate.limits._search_hour[SUB]) == 1
 
 
 def test_looks_share_the_search_rate_limit() -> None:
@@ -534,7 +534,7 @@ def test_web_scope_spends_one_search_slot() -> None:
     gate = AiGate(lambda: _supabase())
     tc, _ = _app(gate=gate)
     assert _post(tc, WEB).status_code == 200
-    assert len(gate._search_hour[SUB]) == 1
+    assert len(gate.limits._search_hour[SUB]) == 1
 
 
 def test_blocked_hosts_mark_candidates(monkeypatch: pytest.MonkeyPatch) -> None:

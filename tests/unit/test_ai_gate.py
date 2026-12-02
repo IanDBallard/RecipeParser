@@ -227,9 +227,9 @@ def test_search_retry_after_header() -> None:
     clock.t = 0.4
     with pytest.raises(HTTPException) as e:
         gate.check("u1", search=True)
-    seconds = gate.search_retry_after("u1")
+    seconds = gate.limits.search_retry_after("u1")
     assert e.value.headers["Retry-After"] == str(math.ceil(seconds)) == "3600"
-    assert gate.search_retry_after("nobody") == 0
+    assert gate.limits.search_retry_after("nobody") == 0
 
 
 def test_search_when_wording() -> None:

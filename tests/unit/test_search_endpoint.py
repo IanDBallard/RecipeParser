@@ -208,7 +208,7 @@ def test_not_configured_503() -> None:
     tc, _ = _app(db=None, gate=gate)
     resp = tc.post("/search/ask", json=BODY, headers=AUTH)
     assert (resp.status_code, resp.json()["detail"]) == (503, "Searching more deeply isn't available right now.")
-    assert gate.search_retry_after(SUB) == 0 and len(gate._search_hour[SUB]) == 0  # no slot spent
+    assert gate.limits.search_retry_after(SUB) == 0 and len(gate.limits._search_hour[SUB]) == 0  # no slot spent
 
 
 def test_rate_limited_429_before_stream() -> None:
@@ -270,7 +270,7 @@ def test_oversize_previous_answer_422() -> None:
     resp = tc.post("/search/ask", json={**BODY, "previous": previous}, headers=AUTH)
     assert resp.status_code == 422
     assert client.calls == 0
-    assert len(gate._search_hour[SUB]) == 0  # no slot spent
+    assert len(gate.limits._search_hour[SUB]) == 0  # no slot spent
 
 
 # -- the stream -----------------------------------------------------------------------------------
@@ -488,7 +488,7 @@ def test_disconnect_sets_cancel() -> None:
             t.join(5)
             assert not t.is_alive()
     assert client.calls == 1  # stopped before its next model call
-    assert len(gate._search_hour[SUB]) == 1  # the slot stays spent
+    assert len(gate.limits._search_hour[SUB]) == 1  # the slot stays spent
 
 
 # -- the real app ---------------------------------------------------------------------------------
