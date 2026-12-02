@@ -151,6 +151,45 @@ def test_build_update_refuses_a_line_the_serialiser_refuses():
         build_update(ref, [0.1] * 3, read_rev=1)
 
 
+def _salt_line(text, amount, unit, name, **facts):
+    return StructuredIngredient(id="ing_01", kind="ingredient", name=name, amount=amount, unit=unit,
+                                fallback_string=text, line_index=0, **facts)
+
+
+def _salt_and_flour_refinement(flour_text):
+    ref = _two_tin_refinement()
+    ref.structured_ingredients = [
+        _salt_line("1 tsp kosher salt", 1, "tsp", "kosher salt"),
+        _salt_line(flour_text, 1, "cup", "flour").model_copy(update={"id": "ing_02", "line_index": 1}),
+    ]
+    return ref
+
+
+def test_build_update_keeps_the_facts_of_unchanged_lines_and_queues_nothing():
+    ref = _two_tin_refinement()
+    ref.structured_ingredients = [_salt_line("1 tsp kosher salt", 1, "tsp", "kosher salt")]
+    stored = [_salt_line("1 tsp kosher salt", 1, "tsp", "kosher salt", measure_food="kosher salt",
+                         g_per_ml=0.55).model_dump()]
+    payload = build_update(ref, [0.0], 3, stored_lines=stored)
+    assert payload["structured_ingredients"][0]["g_per_ml"] == 0.55
+    assert payload["facts_due"] is False
+
+
+def test_build_update_queues_a_reworded_line_alone():
+    ref = _salt_and_flour_refinement("1 cup bread flour")
+    stored = [
+        _salt_line("1 tsp kosher salt", 1, "tsp", "kosher salt", measure_food="kosher salt", g_per_ml=0.55).model_dump(),
+        _salt_line("1 cup flour", 1, "cup", "flour", measure_food="flour", g_per_ml=0.5).model_dump(),
+    ]
+    payload = build_update(ref, [0.0], 3, stored_lines=stored)
+    assert payload["facts_due"] is True
+    assert [line["measure_food"] for line in payload["structured_ingredients"]] == ["kosher salt", None]
+
+
+def test_build_update_without_stored_lines_queues_as_before():
+    assert build_update(_salt_and_flour_refinement("1 cup flour"), [0.0], 3)["facts_due"] is True
+
+
 def test_strip_fat_tokens_drops_the_use_field():
     assert strip_fat_tokens("Add about {{ing_02|1/2 cup (60 g)|0.5 cup}} flour; add more {{ing_02|flour|none}}.") == \
         "Add about 1/2 cup (60 g) flour; add more flour."

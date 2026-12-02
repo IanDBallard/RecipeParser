@@ -10,11 +10,11 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Any, Dict, List, Mapping, Optional, Set, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 from recipeparser.core.count_tokens import scalable_counts
 from recipeparser.core.fat_tokens import TOKEN_RE, is_pan_id, strip_fat_tokens
-from recipeparser.core.measure_facts import due, dump_lines
+from recipeparser.core.measure_facts import carry_facts, due, dump_lines
 from recipeparser.core.pans import check_pan_tokens
 from recipeparser.core.yields import check_yield
 from recipeparser.models import CayenneRefinement, RecipeExtraction, StructuredIngredient, TokenizedDirection
@@ -141,6 +141,7 @@ def build_update(
     current_pans: Optional[List[Any]] = None,
     yields: Optional[Set[int]] = None,
     current_yield: Optional[Dict[str, Any]] = None,
+    stored_lines: Sequence[Mapping[str, Any]] = (),
 ) -> Dict[str, Any]:
     """
     The conditional write-back payload (spec 5.5).  Title, base_servings and
@@ -164,6 +165,12 @@ def build_update(
     Accepted race, not guarded, for the yield too: a yield edit the cook has made that has not synced
     when regen reads, or a failed read of the row's yield_spec, leaves `current_yield` without the
     cook's edit, and REFINE's yield overwrites it.
+
+    The row's stored lines (``stored_lines``) keep what was learned about their food: a fresh line that
+    matches a stored one (``carry_facts``) is written with that line's facts and state, and ``facts_due``
+    queues only the lines left without. Without stored lines every line is queued, as before.
+    Accepted race, not guarded: a facts write between the worker's read of the row and this update is
+    overwritten by the read's carried facts; the line is the same, so at most it is asked again.
 
     Raises:
         MeasureFactsError: a line ``dump_lines`` refuses; the worker records it through ``regen_failed``.
@@ -195,8 +202,9 @@ def build_update(
     # The counts the method writes scale (Cayenne scaling text audit): yield counts against the row's
     # own yield, which the worker reads; without it (a failed read) only the ingredient counts.
     directions = scalable_counts(directions, refinement.structured_ingredients, yields or set())
+    carried = carry_facts(refinement.structured_ingredients, stored_lines)
     return {
-        "structured_ingredients": dump_lines(refinement.structured_ingredients),
+        "structured_ingredients": dump_lines(carried),
         "tokenized_directions": [d.model_dump() for d in directions],
         "embedding": list(embedding),
         "derived_rev": read_rev,
@@ -204,8 +212,8 @@ def build_update(
         "derived_error": None,
         "derived_attempts": 0,
         "claimed_at": None,
-        # REFINE answers no measure fact, so these lines are queued for them; a claim on the old lines is void.
-        "facts_due": due(refinement.structured_ingredients),
+        # REFINE answers no measure fact: lines that kept none are queued; a claim on the old lines is void.
+        "facts_due": due(carried),
         "facts_claimed_at": None,
         "source_uom_system_detected": refinement.source_uom_system_detected,
         "source_uom_system_evidence": refinement.source_uom_system_evidence,
