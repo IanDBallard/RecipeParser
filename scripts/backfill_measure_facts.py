@@ -57,6 +57,8 @@ every record so far, and so does its undo. Here -s is its pass's:
     python scripts/backfill_measure_facts.py undo <r>/record-1.jsonl ... <r>/record-s.jsonl --out <r>/undo-s --commit
     # then guards-001.sql, dry-s/001.sql, and sql-s/001.sql and the rest, one file at a time, as in 8
 
+It runs again, from a new snapshot (-s numbered on), until a plan has no recipe.
+
 Without ON_ERROR_STOP psql goes on after a failed statement. No savepoint and no ON_ERROR_ROLLBACK: a chunk is one
 transaction, and the verification asks which rows this one wrote. A chunk that fails, or is a deadlock's victim, has
 written nothing: run the same file again. A row that a file run twice has written is left, by its guard.
@@ -532,13 +534,10 @@ def _planned_lines(
 def _planned_state(line: Mapping[str, Any], replies: Replies, report: Report) -> Dict[str, Any]:
     """
     A stored line as class 3 writes it: as read, with the state its text's reply gave where ``held_state`` takes it.
-    A line the model refuses is as read. A line that could take a state and whose text has no answered reply is
-    counted, as "state: no reply".
+    A line that could take a state and whose text has no answered reply is counted, as "state: no reply". A row
+    with a line the model refuses never comes here (``_why_skipped``), so such a line raises.
     """
-    try:
-        read = StructuredIngredient.model_validate(line)
-    except ValidationError:
-        return dict(line)
+    read = StructuredIngredient.model_validate(line)
     text = text_key(read.fallback_string)
     state = held_state(read, replies.states.get(text))
     if state is not None:

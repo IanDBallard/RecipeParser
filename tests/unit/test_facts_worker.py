@@ -182,6 +182,16 @@ def test_only_due_lines_are_asked_and_only_their_null_fields_written() -> None:
     assert written[4] == {**before[4], "measure_food": "flour", "g_per_ml": 0.53}
 
 
+def test_the_replys_state_is_written_into_a_due_line_with_none() -> None:
+    def ask(lines: Any, client: Any) -> Dict[int, Dict[str, object]]:
+        return {line.index: {**ANSWER, "food": "milk", "g_per_ml": 1.03, "state": "liquid"} for line in lines}
+
+    fake = FakeSupabase(_row(_line("1 cup milk", state=None)))
+    assert _worker(fake, ask).run_once() is True
+    (written,) = fake.table_rows[0]["structured_ingredients"]
+    assert (written["state"], written["measure_food"], written["g_per_ml"]) == ("liquid", "milk", 1.03)
+
+
 def test_no_second_measure_is_added_whatever_the_words_and_the_pair_give() -> None:
     """Code settled it before the line was stored (REFINE, or the archive reader), and may have dropped it."""
     fake = FakeSupabase(_row(

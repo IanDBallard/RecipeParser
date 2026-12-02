@@ -163,8 +163,9 @@ def build_update(
     yield is re-checked against those tins, so a component keeps its kind
     (Cayenne fits a size when there is no tin or area) and the check runs against the tins the row will hold.
     Accepted race, not guarded, for the yield too: a yield edit the cook has made that has not synced
-    when regen reads, or a failed read of the row's yield_spec, leaves `current_yield` without the
-    cook's edit, and REFINE's yield overwrites it.
+    when regen reads leaves `current_yield` without the cook's edit, and REFINE's yield overwrites it.
+    `current_yield` is None only when the stored yield_spec is not a dict; a failed read fails the
+    regeneration.
 
     The row's stored lines (``stored_lines``) keep what was learned about their food: a fresh line that
     matches a stored one (``carry_facts``) is written with that line's facts and state, and ``facts_due``
@@ -200,7 +201,7 @@ def build_update(
 
         directions = [d.model_copy(update={"text": TOKEN_RE.sub(same_tin, d.text)}) for d in directions]
     # The counts the method writes scale (Cayenne scaling text audit): yield counts against the row's
-    # own yield, which the worker reads; without it (a failed read) only the ingredient counts.
+    # own yield, which the worker reads; where the servings give none, only the ingredient counts.
     directions = scalable_counts(directions, refinement.structured_ingredients, yields or set())
     carried = carry_facts(refinement.structured_ingredients, stored_lines)
     return {

@@ -18,7 +18,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, replace
 from decimal import Decimal
-from typing import Any, Iterator, Literal, Mapping, Optional, Sequence, Tuple, Union, cast
+from typing import Any, Callable, Iterator, Literal, Mapping, Optional, Sequence, Tuple, Union, cast
 
 from pydantic import ValidationError
 
@@ -729,14 +729,24 @@ def normalised_text(text: str) -> str:
     return " ".join(unicodedata.normalize("NFKC", text).split()).casefold()
 
 
-def _unit_text(unit: Optional[str]) -> str:
-    return "" if unit is None else normalised_text(unit)
-
-
-def _without_amount(line: StructuredIngredient) -> str:
-    """The line's words once the amount that leads them is removed, compared."""
-    lead = _LEADING_ANY_CASE.match(line.fallback_string)
-    return normalised_text(line.fallback_string[lead.end() :] if lead else line.fallback_string)
+def _without_amount(line: StructuredIngredient) -> Optional[tuple[str, ...]]:
+    """
+    The line's words once the amount that leads them is removed, compared: the leading word, where the line has a
+    unit, and the last word singular (``key_singular``), as the amount control writes "2 cups" of "1 cup" and "2
+    onions" of "1 onion". None where a figure is joined to the word after it ("2 8-inch", "1 14-ounce"): that is a
+    size, not an amount, and such a line matches on its whole text alone.
+    """
+    text = line.fallback_string
+    lead = _LEADING_ANY_CASE.match(text)
+    rest = text[lead.end() :] if lead else text
+    if lead and _JOINS.match(rest):
+        return None
+    words = normalised_text(rest).split()
+    if words and line.unit is not None:
+        words[0] = key_singular(words[0])
+    if words:
+        words[-1] = key_singular(words[-1])
+    return tuple(words)
 
 
 def _carried(
@@ -766,7 +776,9 @@ def carry_facts(
 
     Only ingredient lines on both sides take part, and a stored line the model refuses takes none. A fresh line
     matches the first stored line not yet claimed with the same words; those left match on the same words once
-    the leading amount is removed, with the same unit. Either way the two units must measure the same kind of
+    the leading amount is removed, with the same unit, the unit and the words compared singular (the amount
+    control writes "2 cups" of "1 cup"). A figure joined to the next word ("2 8-inch tortillas") is a size, not an
+    amount, so such a line matches on its whole text alone. Either way the two units must measure the same kind of
     thing: a line REFINE now reads differently is a new line, and is asked again. A stored line is claimed
     once, by the first fresh line that matches it. A matched line takes the stored food, form, density, weight
     of one and, beside a second measure of its own, each-or-total, into the fields it has none of, and the
@@ -782,7 +794,7 @@ def carry_facts(
             candidates.append((row, read))
     claimed: set[int] = set()
 
-    def first(line: StructuredIngredient, same: Any) -> Optional[int]:
+    def first(line: StructuredIngredient, same: Callable[[StructuredIngredient], bool]) -> Optional[int]:
         for n, (_, read) in enumerate(candidates):
             if n not in claimed and line_kind(line.unit) == line_kind(read.unit) and same(read):
                 return n
@@ -800,8 +812,10 @@ def carry_facts(
         if i in matched:
             continue
         line = fresh[i]
-        words, unit = _without_amount(line), _unit_text(line.unit)
-        n = first(line, lambda read: _without_amount(read) == words and _unit_text(read.unit) == unit)
+        words, unit = _without_amount(line), _unit_words(line.unit)
+        if words is None:
+            continue
+        n = first(line, lambda read: _without_amount(read) == words and _unit_words(read.unit) == unit)
         if n is not None:
             claimed.add(n)
             matched[i] = n

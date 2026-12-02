@@ -207,6 +207,68 @@ def test_a_reworded_line_keeps_nothing():
     assert carry_facts([_line("1 cup bread flour", 1, "cup")], stored)[0].measure_food is None
 
 
+def test_a_size_joined_to_a_word_is_not_an_amount():
+    stored = [_line("2 8-inch tortillas", 2, None, measure_food="tortilla", g_each=40).model_dump()]
+    out = carry_facts([_line("2 10-inch tortillas", 2, None)], stored)
+    assert out[0].measure_food is None and out[0].g_each is None
+
+
+def test_a_can_of_another_size_carries_nothing():
+    stored = [_line("1 14-ounce can tomatoes", 1, "can", measure_food="tomatoes", g_each=400).model_dump()]
+    out = carry_facts([_line("1 28-ounce can tomatoes", 1, "can")], stored)
+    assert out[0].measure_food is None and out[0].g_each is None
+
+
+def test_a_line_with_a_joined_size_still_carries_on_its_exact_text():
+    stored = [_line("1 14-ounce can tomatoes", 1, "can", measure_food="tomatoes", g_each=400).model_dump()]
+    out = carry_facts([_line("1 14-ounce can tomatoes", 1, "can")], stored)
+    assert (out[0].measure_food, out[0].g_each) == ("tomatoes", 400)
+
+
+def test_the_amount_control_pluralising_the_unit_keeps_the_facts():
+    stored = [_line("1 cup kosher salt", 1, "cup", measure_food="kosher salt", g_per_ml=0.55).model_dump()]
+    out = carry_facts([_line("2 cups kosher salt", 2, "cups")], stored)
+    assert out[0].g_per_ml == 0.55
+
+
+def test_a_pound_made_pounds_keeps_its_facts():
+    stored = [_line("1 pound beef", 1, "pound", measure_food="beef", g_per_ml=1.0).model_dump()]
+    out = carry_facts([_line("2 pounds beef", 2, "pounds")], stored)
+    assert (out[0].measure_food, out[0].g_per_ml) == ("beef", 1.0)
+
+
+def test_one_onion_made_two_keeps_its_weight():
+    stored = [_line("1 onion", 1, None, measure_food="onion", g_each=150).model_dump()]
+    out = carry_facts([_line("2 onions", 2, None)], stored)
+    assert out[0].g_each == 150
+
+
+def test_a_reworded_line_with_a_pluralised_unit_keeps_nothing():
+    stored = [_line("1 cup flour", 1, "cup", measure_food="flour", g_per_ml=0.53).model_dump()]
+    assert carry_facts([_line("2 cups bread flour", 2, "cups")], stored)[0].measure_food is None
+
+
+def test_an_amount_only_match_carries_each_beside_the_fresh_second_measure():
+    stored = [
+        _line(
+            "2 cans (14 oz) beans",
+            2,
+            "cans",
+            also_amount=14.0,
+            also_unit="oz",
+            also_each="each",
+            measure_food="beans",
+            g_each=400,
+        ).model_dump()
+    ]
+    fresh = _line("3 cans (14 oz) beans", 3, "cans")
+    work_out(fresh)
+    out = carry_facts([fresh], stored)
+    assert fresh.also_amount is not None and fresh.also_unit is not None and fresh.also_each is None
+    assert (out[0].also_amount, out[0].also_unit) == (fresh.also_amount, fresh.also_unit)
+    assert (out[0].also_each, out[0].g_each) == ("each", 400)
+
+
 def test_the_same_text_twice_matches_in_order():
     a = _line("1 tsp salt", 1, "tsp", measure_food="salt", g_per_ml=1.2).model_dump()
     b = _line("1 tsp salt", 1, "tsp", measure_food="").model_dump()
