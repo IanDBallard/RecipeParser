@@ -396,7 +396,9 @@ class TestAConversionOnACount:
         result, _ = _refine(_refinement(eggs), raw=_raw(line))
         assert result.structured_ingredients[0].converted_amount is None
 
-    @pytest.mark.parametrize("unit", ["tbsps", "Tbsp.", "kilo", "gms", "fl. oz", "qts", "pound"])
+    @pytest.mark.parametrize(
+        "unit", ["tbsps", "Tbsp.", "Tb", "TB", "tb.", "C", "c.", "kilo", "gms", "fl. oz", "qts", "pound"]
+    )
     def test_an_ai_conversion_on_a_measure_spelled_any_registry_way_is_kept(self, unit):
         line = f"2 {unit} butter"
         butter = _line("ing_01", line, 2.0, unit, "butter", converted_amount=28.0, converted_unit="ml",
@@ -584,6 +586,8 @@ class TestAnExtraAmount:
 
     @pytest.mark.parametrize("line,amount,unit,expected", [
         ("2 tbsp olive oil, plus 1 tbsp to serve", 2.0, "tbsp", 3.0),
+        ("2 Tb olive oil, plus 1 tbsp to serve", 2.0, "Tb", 3.0),
+        ("1 c sugar plus 1 cup more", 1.0, "c", 2.0),
         ("1 cup sugar plus 2 tablespoons", 1.0, "cup", 1.0),
         ("1 1/2 cups flour, plus extra for dusting", 1.5, "cups", 1.5),
         ("100g butter, plus 25 grams more", 100.0, "g", 125.0),

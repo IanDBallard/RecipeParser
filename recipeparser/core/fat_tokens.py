@@ -119,7 +119,7 @@ def yield_token(count: int, words: str) -> str:
 # Each word is in tests/fixtures/unit_kinds.json, with the unit it stands for, under one kind.
 _UNIT_ALIASES: Dict[str, str] = {
     "cups": "cup", "c": "cup",
-    "tablespoon": "tbsp", "tablespoons": "tbsp", "tbsps": "tbsp", "tbs": "tbsp", "tbl": "tbsp",
+    "tablespoon": "tbsp", "tablespoons": "tbsp", "tbsps": "tbsp", "tbs": "tbsp", "tbl": "tbsp", "tb": "tbsp",
     "teaspoon": "tsp", "teaspoons": "tsp", "tsps": "tsp",
     "gram": "g", "grams": "g", "gr": "g", "gm": "g",
     "kilogram": "kg", "kilograms": "kg", "kgs": "kg",

@@ -79,6 +79,16 @@ def test_count_word(unit: str | None, food: str, word: str) -> None:
         ("cup", "volume"),
         ("Tbsp.", "volume"),
         ("fl.  oz.", "volume"),
+        # The cookbook spellings of tablespoon and cup: 2,755 stored lines wrote "2 Tb butter".
+        ("Tb", "volume"),
+        ("TB", "volume"),
+        ("tb.", "volume"),
+        ("Tb.", "volume"),
+        ("C", "volume"),
+        ("c.", "volume"),
+        # A bare t is a teaspoon only while its case is kept; folded, it could be either spoon.
+        ("t", None),
+        ("T", None),
         ("g", "weight"),
         ("Pounds", "weight"),
         ("clove", None),
@@ -100,9 +110,19 @@ def test_the_fixture_holds_every_unit_word_by_kind() -> None:
         assert {alias, unit} <= VOLUME or {alias, unit} <= WEIGHT, (alias, unit)
 
 
+@pytest.mark.parametrize("unit", ["Tb", "TB", "tb.", "tbl", "Tbsp."])
+def test_tb_is_a_tablespoon_when_a_mention_is_matched_to_its_line(unit: str) -> None:
+    assert _UNIT_ALIASES.get(unit.lower().rstrip("."), unit.lower().rstrip(".")) == "tbsp"
+
+
+@pytest.mark.parametrize("unit", ["c", "C", "c."])
+def test_c_is_a_cup_when_a_mention_is_matched_to_its_line(unit: str) -> None:
+    assert _UNIT_ALIASES.get(unit.lower().rstrip(".")) == "cup"
+
+
 def test_recipeparsers_own_words_are_in_the_fixture_with_a_reason() -> None:
     own = UNIT_KINDS["recipeparser_only"]
-    assert set(own) == {"breakfast cupful", "c", "tbl", "gr"}
+    assert set(own) == {"breakfast cupful", "tbl", "gr"}
     assert set(own) <= VOLUME | WEIGHT
     assert all(reason.strip() and "\n" not in reason for reason in own.values())
 
