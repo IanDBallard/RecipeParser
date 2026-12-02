@@ -5,6 +5,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.55.0] — 2026-12-02
+
+A regeneration keeps the facts of the lines it did not change (Cayenne's measure facts, step 4a). No prompt or schema change.
+
+### ✨ Added
+- A regeneration keeps the measure facts and the state of a line whose words are the same, and of one whose words are the same but the leading amount, with the same unit, the unit and the words compared singular ("1 cup kosher salt" made "2 cups kosher salt" keeps its facts). A size joined to a word, like "8-inch" or "14-ounce", or written after the amount, like "1 14 oz can", is not an amount: such a line keeps its facts only when its words are all the same. It asks the facts worker about the rest only: the regeneration queues only lines it could not match (Cayenne's measure facts design, step 4, decision 1; `docs/superpowers/specs/2026-12-02-measure-facts-step-4-design.md` in Cayenne). `carry_facts` does the matching, and `build_update` takes the stored lines.
+- The backfill script's class 3: a line with a null state takes the state from its text's stored reply. It is built and tested, and has not been run.
+- The facts worker keeps a reply's state on a due weight or volume line that has none (`held_state`, `gemini.read_measures_and_state`).
+
+### 🐛 Fixed
+- The regeneration worker reads the stored lines and the tins in one read, and that read now fails loud. A failed read is retried through `regen_failed`; before, a failed read of the tins wrote REFINE's tins over the stored ones.
+
+### 🔧 Changed
+- `config/architecture/fail_loud_ratchet.json` holds `regen_worker.py` at 4 broad handlers.
+
 ## [9.54.0] — 2026-12-02
 
 The measure facts of the stored library (Cayenne's measure facts, slice 3): the rules and a one-off script. No prompt, schema or import changes, and nothing runs by itself.

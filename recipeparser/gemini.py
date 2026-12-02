@@ -1283,6 +1283,12 @@ def read_measures(answer: Dict[str, Any]) -> Dict[str, object]:
     }
 
 
+def read_measures_and_state(row: Dict[str, Any]) -> Dict[str, object]:
+    """``read_measures`` and the row's state: "solid" or "liquid", else None."""
+    state = row.get("state")
+    return {**read_measures(row), "state": state if state in ("solid", "liquid") else None}
+
+
 def build_refine_prompt(
     raw_recipe: object,
     source_host: Optional[str],

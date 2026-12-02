@@ -11,12 +11,12 @@ from __future__ import annotations
 
 import json
 import logging
-import unicodedata
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Sequence, TypeVar, Union, overload
 
 from recipeparser import gemini
 from recipeparser.config import GEMINI_MODEL
+from recipeparser.core.measure_facts import normalised_text
 from recipeparser.models import RecipeExtraction, measure_number, measure_text
 
 if TYPE_CHECKING:
@@ -177,13 +177,13 @@ def match_rows(lines: Sequence[str], rows: Sequence[Any]) -> Dict[int, Dict[str,
     """
     places: Dict[str, List[int]] = {}
     for place, line in enumerate(lines):
-        places.setdefault(_normalised(line), []).append(place)
+        places.setdefault(normalised_text(line), []).append(place)
     claimed: Dict[int, Dict[str, Any]] = {}
     for row in rows:
         text = row.get("fallback_string") if isinstance(row, dict) else None
         if not isinstance(text, str):
             continue
-        same = places.get(_normalised(text), [])
+        same = places.get(normalised_text(text), [])
         n = row.get("line_index")
         if isinstance(n, int) and not isinstance(n, bool) and n in same:
             claimed.setdefault(n, row)
@@ -193,7 +193,3 @@ def match_rows(lines: Sequence[str], rows: Sequence[Any]) -> Dict[int, Dict[str,
                 claimed[free] = row
     return claimed
 
-
-def _normalised(text: str) -> str:
-    """``text`` as it is compared: NFKC, one space for a run of them, trimmed, case-folded."""
-    return " ".join(unicodedata.normalize("NFKC", text).split()).casefold()

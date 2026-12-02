@@ -6,7 +6,8 @@ REFINE asks none, so every writer of a recipe's lines marks it facts_due when on
 answer. The queue is the recipes table: claim_due_facts hands back marked rows whose derived data is current,
 with their lines as stored. The lines that have an amount and no answer yet are asked through
 core.stored_facts, and what core.measure_facts keeps of the answers is written into the null fields of
-those lines alone. The write is guarded by body_rev, derived_rev, facts_due and the claim's own
+those lines alone, with the state its reply gives a weight or volume line that has none.
+The write is guarded by body_rev, derived_rev, facts_due and the claim's own
 facts_claimed_at, so an edit, a regeneration or a newer claim is never overwritten. It touches no body
 column, so nothing regenerates or re-embeds.
 
@@ -24,13 +25,14 @@ drives run_once exactly as it drives RegenWorker.
 from __future__ import annotations
 
 import datetime
+import functools
 import logging
 import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Dict, Optional
 
-from recipeparser import usage
+from recipeparser import gemini, usage
 from recipeparser.core.measure_facts import due_dicts, fill_dicts
 from recipeparser.core.stored_facts import BATCH, StoredLine, ask_lines, batches
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
@@ -57,7 +59,9 @@ class FactsWorker:
         supabase: Any,
         gemini_client: Any,
         *,
-        ask_fn: Callable[..., Dict[int, Dict[str, object]]] = ask_lines,
+        ask_fn: Callable[..., Dict[int, Dict[str, object]]] = functools.partial(
+            ask_lines, read=gemini.read_measures_and_state
+        ),
         batch: int = 1,  # no row waits in another's lease
         concurrency: int = 1,
         clock: Callable[[], float] = time.monotonic,

@@ -18,7 +18,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, replace
 from decimal import Decimal
-from typing import Any, Iterator, Literal, Mapping, Optional, Sequence, Tuple, Union, cast
+from typing import Any, Callable, Iterator, Literal, Mapping, Optional, Sequence, Tuple, Union, cast
 
 from pydantic import ValidationError
 
@@ -53,6 +53,10 @@ _NO_FOOD = ""
 _ALSO = ("also_amount", "also_unit", "also_each")
 #: A line's leading amount: "2", "1 1/2", "2 to 3", "2–3", "two", "a".
 _LEADING = re.compile(rf"^\s*{_ONE}(?:\s*(?:-|–|—|\bto\b|\bor\b)\s*{_ONE})?\s*")
+#: A run of figures with spaces between them, as ``_ONE`` reads one: "1 1/2", "1 14"; a lead may hold two, a range.
+_RUN_OF_FIGURES = re.compile(rf"{_RUN}(?:\s+{_RUN})*")
+#: A whole number or a decimal, and no fraction: in a run after its first figure, a size ("1 14 oz can").
+_WHOLE_OR_DECIMAL = re.compile(r"\d[\d.,]*")
 #: A figure at the end of what ``_LEADING`` took.
 _LAST_FIGURE = re.compile(rf"(?:{_FIGURE}|{_WORD_FIGURE})\s*$")
 #: What joins a figure to the word after it, so that it is not the line's amount: "10-ounce", "7-grain", "100%".
@@ -628,6 +632,16 @@ def _drop_refused(stored: Mapping[str, object], read: StructuredIngredient, fill
                 filled.pop(name, None)
 
 
+def held_state(line: StructuredIngredient, said: object) -> Optional[Literal["solid", "liquid"]]:
+    """
+    The state ``said`` gives a line: only a weight or volume line with an amount and no state of its own takes
+    one, and only "solid" or "liquid". A counted line never gains a state, nor does one that has it.
+    """
+    if line.state is not None or line.amount is None or line_kind(line.unit) is None:
+        return None
+    return said if said == "solid" or said == "liquid" else None
+
+
 def fill_dicts(
     lines: Sequence[Mapping[str, object]], answers: Mapping[int, Mapping[str, object]]
 ) -> list[dict[str, object]]:
@@ -635,6 +649,7 @@ def fill_dicts(
     Stored lines with ``answers`` (by a line's place) in the null fields of the lines that are due; every
     other line and key is as read. A fact ``dump_lines`` would refuse is dropped: its field is left as read.
     A line whose answer names no food, or is empty, is settled with none and never due again.
+    The state its answer gives is written into a due weight or volume line with none.
     """
     out = [dict(line) for line in lines]
     for i, line in due_dicts(lines).items():
@@ -643,6 +658,9 @@ def fill_dicts(
         facts = facts_of(line.fallback_string, line.unit, line.amount, answers[i])
         filled = fill_dict(lines[i], facts)
         _drop_refused(lines[i], line, filled)
+        state = held_state(line, answers[i].get("state"))
+        if state is not None:
+            filled["state"] = state
         if filled.get("measure_food") is None:
             filled["measure_food"] = _NO_FOOD
         out[i] = filled
@@ -703,6 +721,117 @@ def apply_facts(
     if out.get("measure_food") is None:
         out["measure_food"] = _NO_FOOD
     return out
+
+
+# ---------------------------------------------------------------------------
+# What a regeneration keeps
+# ---------------------------------------------------------------------------
+
+
+def normalised_text(text: str) -> str:
+    """``text`` as it is compared: NFKC, one space for a run of them, trimmed, case-folded."""
+    return " ".join(unicodedata.normalize("NFKC", text).split()).casefold()
+
+
+def _without_amount(line: StructuredIngredient) -> Optional[tuple[str, ...]]:
+    """
+    The line's words once the amount that leads them is removed, compared: the leading word, where the line has a
+    unit, and the last word singular (``key_singular``), as the amount control writes "2 cups" of "1 cup" and "2
+    onions" of "1 onion". None where a figure is joined to the word after it ("2 8-inch", "1 14-ounce"), or where a
+    figure after the first of a run, at either end of a range, is a whole number or a decimal ("1 14 oz can", "2 to
+    3 8 inch"): that is a size, not an amount, and such a line matches on its whole text alone. A fraction after a
+    figure ("1 1/2", "1 ½") is the amount's.
+    """
+    text = line.fallback_string
+    lead = _LEADING_ANY_CASE.match(text)
+    rest = text[lead.end() :] if lead else text
+    if lead and _JOINS.match(rest):
+        return None
+    runs = _RUN_OF_FIGURES.finditer(lead[0]) if lead else ()
+    if any(_WHOLE_OR_DECIMAL.fullmatch(figure) for run in runs for figure in run[0].split()[1:]):
+        return None
+    words = normalised_text(rest).split()
+    if words and line.unit is not None:
+        words[0] = key_singular(words[0])
+    if words:
+        words[-1] = key_singular(words[-1])
+    return tuple(words)
+
+
+def _carried(
+    fresh: StructuredIngredient, stored: Mapping[str, object], read: StructuredIngredient
+) -> StructuredIngredient:
+    """``fresh`` with what it keeps of its matched stored line (``stored``, read as ``read``)."""
+    facts = LineFacts(
+        food=read.measure_food,
+        form=read.measure_form,
+        g_per_ml=_as_number(stored.get("g_per_ml")),
+        g_each=_as_number(stored.get("g_each")),
+        also_each=read.also_each,
+    )
+    own = fresh.model_dump()
+    filled = fill_dict(own, facts)
+    _drop_refused(own, fresh, filled)
+    if filled.get("state") is None and read.state is not None:
+        filled["state"] = read.state
+    return StructuredIngredient.model_validate(filled)
+
+
+def carry_facts(
+    fresh: Sequence[StructuredIngredient], stored: Sequence[Mapping[str, object]]
+) -> list[StructuredIngredient]:
+    """
+    REFINE's fresh lines, each a copy with what it keeps of its matched stored line; neither input is changed.
+
+    Only ingredient lines on both sides take part, and a stored line the model refuses takes none. A fresh line
+    matches the first stored line not yet claimed with the same words; those left match on the same words once
+    the leading amount is removed, with the same unit, the unit and the words compared singular (the amount
+    control writes "2 cups" of "1 cup"). A figure joined to the next word ("2 8-inch tortillas") is a size, not an
+    amount, so such a line matches on its whole text alone. Either way the two units must measure the same kind of
+    thing: a line REFINE now reads differently is a new line, and is asked again. A stored line is claimed
+    once, by the first fresh line that matches it. A matched line takes the stored food, form, density, weight
+    of one and, beside a second measure of its own, each-or-total, into the fields it has none of, and the
+    stored state where it has none. Its second measure is never carried: code settles it from the new words.
+    """
+    candidates: list[tuple[Mapping[str, object], StructuredIngredient]] = []
+    for row in stored:
+        try:
+            read = StructuredIngredient.model_validate(row)
+        except ValidationError:
+            continue
+        if read.kind == "ingredient":
+            candidates.append((row, read))
+    claimed: set[int] = set()
+
+    def first(line: StructuredIngredient, same: Callable[[StructuredIngredient], bool]) -> Optional[int]:
+        for n, (_, read) in enumerate(candidates):
+            if n not in claimed and line_kind(line.unit) == line_kind(read.unit) and same(read):
+                return n
+        return None
+
+    matched: dict[int, int] = {}
+    ingredients = [i for i, line in enumerate(fresh) if line.kind == "ingredient"]
+    for i in ingredients:
+        text = normalised_text(fresh[i].fallback_string)
+        n = first(fresh[i], lambda read, text=text: normalised_text(read.fallback_string) == text)
+        if n is not None:
+            claimed.add(n)
+            matched[i] = n
+    for i in ingredients:
+        if i in matched:
+            continue
+        line = fresh[i]
+        words, unit = _without_amount(line), _unit_words(line.unit)
+        if words is None:
+            continue
+        n = first(line, lambda read: _without_amount(read) == words and _unit_words(read.unit) == unit)
+        if n is not None:
+            claimed.add(n)
+            matched[i] = n
+    return [
+        _carried(line, *candidates[matched[i]]) if i in matched else line.model_copy(deep=True)
+        for i, line in enumerate(fresh)
+    ]
 
 
 # ---------------------------------------------------------------------------

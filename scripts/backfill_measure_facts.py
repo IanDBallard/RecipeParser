@@ -2,10 +2,11 @@
 One-off (Cayenne's measure facts, step 3): every stored ingredient line with an amount gets its measure facts.
 Design: Cayenne docs/superpowers/specs/2026-11-29-measure-facts-design.md, *The backfill*.
 
-Classes, planned together and reported apart. A plan is of class 1 alone or of all four: a class of the others planned
-by itself loses something a later one could not give back.
+Classes, planned together and reported apart. A plan is of class 1 alone, of 1, 2, 5 and 6, or of class 3 alone: a
+class of 2, 5 and 6 planned by itself loses something a later one could not give back.
     1  the writer's second measure, from the line's own words and pair
     2  the food and form a reply names, and each-or-total beside a stored second measure
+    3  the state a text's stored reply gave, on a weight or volume line with an amount and none
     5  the key's figure on a weight or volume line
     6  the key's figure on a counted line
 
@@ -44,6 +45,20 @@ Each file is new at every pass (here -1 is pass 1's) but replies.jsonl, which th
 
 The campaign ends when a plan has no recipe: ``plan`` then exits 0, whatever is given up or unread.
 
+Class 3 is a campaign of its own, once Cayenne's step 4b is live. It reads the state each text's reply in replies.jsonl
+gave, makes no call and needs no sheet, and a line whose text has no answered reply stays null. Its record goes after
+every record so far, and so does its undo. Here -s is its pass's:
+
+    python scripts/backfill_measure_facts.py snapshot --out <r>/snapshot-s.jsonl --env-file <env>
+    python scripts/backfill_measure_facts.py plan --snapshot <r>/snapshot-s.jsonl --classes 3 \
+        --replies <r>/replies.jsonl --sql <r>/dry-s --record <r>/dry-s.jsonl
+    python scripts/backfill_measure_facts.py plan --snapshot <r>/snapshot-s.jsonl --classes 3 \
+        --replies <r>/replies.jsonl --sql <r>/sql-s --record <r>/record-s.jsonl --commit
+    python scripts/backfill_measure_facts.py undo <r>/record-1.jsonl ... <r>/record-s.jsonl --out <r>/undo-s --commit
+    # then guards-001.sql, dry-s/001.sql, and sql-s/001.sql and the rest, one file at a time, as in 8
+
+It runs again, from a new snapshot (-s numbered on), until a plan has no recipe.
+
 Without ON_ERROR_STOP psql goes on after a failed statement. No savepoint and no ON_ERROR_ROLLBACK: a chunk is one
 transaction, and the verification asks which rows this one wrote. A chunk that fails, or is a deadlock's victim, has
 written nothing: run the same file again. A row that a file run twice has written is left, by its guard.
@@ -56,9 +71,9 @@ one that is there twice, and any that are not in the order of their times. It ca
 or that a dry plan's is there. After the whole campaign was undone and begun again, only the records made since are
 given: an older one's writes are gone.
 
-To delete when the undo window has passed, all in <r>: snapshot-*.jsonl, replies.jsonl and replies.jsonl.lock,
-sheet-*.csv and every copy a spreadsheet made, dry-* and sql-* (folders and records), undo-*, and record-*.jsonl, the
-before-images, last.
+To delete when the undo window has passed, and class 3 is run, all in <r>: snapshot-*.jsonl, replies.jsonl and
+replies.jsonl.lock, sheet-*.csv and every copy a spreadsheet made, dry-* and sql-* (folders and records), undo-*, and
+record-*.jsonl, the before-images, last.
 
 ``ask`` goes on where its replies file ends, and refuses one made with another model, prompt, batch or truth file, one
 another run holds, a model that was not scored, and a database that holds none of the snapshot's recipes. The model's
@@ -145,17 +160,18 @@ from recipeparser.core.measure_facts import (  # noqa: E402
     due_dicts,
     fact_key,
     facts_of,
+    held_state,
     key_or_why,
     key_singular,
     line_kind,
     normalise_food,
+    normalised_text,
 )
 from recipeparser.core.rate_limiter import GlobalRateLimiter  # noqa: E402
 from recipeparser.core.stored_facts import (  # noqa: E402
     BATCH,
     Reply,
     StoredLine,
-    _normalised,
     ask_lines,
     read_reply,
 )
@@ -172,7 +188,7 @@ PAGE = 500
 CHUNK = 100
 #: How deep a recipe's array may be nested: far past any real one, and far short of what Python can walk.
 DEPTH = 100
-ALSO, FOOD, DENSITY, ITEM = 1, 2, 5, 6
+ALSO, FOOD, STATE, DENSITY, ITEM = 1, 2, 3, 5, 6
 CLASSES = (ALSO, FOOD, DENSITY, ITEM)
 _FOOD_FIELDS = ("measure_food", "measure_form")
 COLUMNS = "id,text:structured_ingredients::text,body_rev,derived_rev,facts_due"
@@ -319,7 +335,7 @@ def load_rows(path: Path) -> List[Row]:
 
 @dataclass(frozen=True)
 class Change:
-    """One recipe's planned write. ``facts_due`` is None where the plan does not write the flag (class 1 alone)."""
+    """One recipe's planned write. ``facts_due`` is None where the plan does not write the flag (class 1 or 3)."""
 
     id: str
     before: str
@@ -362,7 +378,8 @@ class Report:
             f"  of them for the flag alone: {self.flag_alone}",
             f"  of them queued for the worker: {self.still_due}",
         ]
-        rows += [f"  lines of class {cls}: {self.lines[cls]}" for cls in CLASSES]
+        shown = (STATE,) if STATE in self.lines else CLASSES  # class 3 is planned alone
+        rows += [f"  lines of class {cls}: {self.lines[cls]}" for cls in shown]
         rows += [f"  a line's figure: {why}: {n}" for why, n in sorted(self.figures.items())]
         rows += [f"recipes skipped, {why}: {n}" for why, n in sorted(self.skipped.items())]
         return "\n".join(rows)
@@ -370,7 +387,7 @@ class Report:
 
 def text_key(text: str) -> str:
     """What a line's text is held by: a hash of it as rows are matched (NFKC, single spaces, case folded)."""
-    return hashlib.sha256(_normalised(text).encode("utf-8")).hexdigest()
+    return hashlib.sha256(normalised_text(text).encode("utf-8")).hexdigest()
 
 
 _MEASURE_WORDS = "|".join(re.escape(w) for w in sorted(VOLUME_WORDS | WEIGHT_WORDS, key=len, reverse=True))
@@ -514,6 +531,23 @@ def _planned_lines(
     return [apply_facts(line, None, figure=None, keep_own=False) for line in lines]
 
 
+def _planned_state(line: Mapping[str, Any], replies: Replies, report: Report) -> Dict[str, Any]:
+    """
+    A stored line as class 3 writes it: as read, with the state its text's reply gave where ``held_state`` takes it.
+    A line that could take a state and whose text has no answered reply is counted, as "state: no reply". A row
+    with a line the model refuses never comes here (``_why_skipped``), so such a line raises.
+    """
+    read = StructuredIngredient.model_validate(line)
+    text = text_key(read.fallback_string)
+    state = held_state(read, replies.states.get(text))
+    if state is not None:
+        report.figures[f"state {state}"] += 1
+        return {**line, "state": state}
+    if held_state(read, "solid") is not None and not isinstance(replies.said.get(text), Reply):
+        report.figures["state: no reply"] += 1
+    return dict(line)
+
+
 def _classes_moved(line: Mapping[str, Any], planned: Mapping[str, Any]) -> List[int]:
     moved = {name for name in MEASURE_FIELDS if line.get(name) is not planned.get(name)}
     added = moved & {"also_amount", "also_unit"}
@@ -524,6 +558,10 @@ def _classes_moved(line: Mapping[str, Any], planned: Mapping[str, Any]) -> List[
     return sorted(found)
 
 
+def _state_moved(line: Mapping[str, Any], planned: Mapping[str, Any]) -> List[int]:
+    return [STATE] if line.get("state") != planned.get("state") else []
+
+
 def _only_facts_move(row: Row, written: str) -> None:
     """The array about to be written, read back, is the one read in every key but the facts', to the digit."""
 
@@ -532,6 +570,16 @@ def _only_facts_move(row: Row, written: str) -> None:
 
     if rest(parse(written)) != rest(row.lines):
         raise RuntimeError(f"recipe {row.id}: the plan moves more than a line's facts")
+
+
+def _only_state_moves(row: Row, written: str) -> None:
+    """The array about to be written, read back, is the one read in every key but ``state``, to the digit."""
+
+    def rest(lines: Sequence[Mapping[str, Any]]) -> List[str]:
+        return [dump({k: v for k, v in line.items() if k != "state"}) for line in lines]
+
+    if rest(parse(written)) != rest(row.lines):
+        raise RuntimeError(f"recipe {row.id}: the plan moves more than a line's state")
 
 
 def _why_skipped(row: Row) -> Optional[str]:
@@ -606,13 +654,15 @@ def _count_unread(rows: Sequence[Row], replies: Mapping[str, Said], report: Repo
 
 
 def plan(
-    rows: Sequence[Row], replies: Mapping[str, Said], sheet: Sheet, classes: Sequence[int],
+    rows: Sequence[Row], replies: Union[Mapping[str, Said], Replies], sheet: Sheet, classes: Sequence[int],
     report: Optional[Report] = None, *, allow_unread: int = 0, allow_given_up: int = 0, allow_queued: int = 0,
 ) -> List[Change]:
     """
-    Each recipe's write, of class 1 alone or of all four. ``replies`` are by ``text_key``, ``sheet`` by key.
-    ``report`` is filled in. Only a full plan writes ``facts_due``: a row with a line never read is queued for the
-    worker, by its flag alone where nothing else of it moves.
+    Each recipe's write, of class 1 alone, of 1, 2, 5 and 6, or of class 3 alone. ``replies`` are by ``text_key``,
+    ``sheet`` by key; class 3 takes the ``Replies`` read, whose states it writes, and no sheet. ``report`` is filled
+    in. Only a full plan writes ``facts_due``: a row with a line never read is queued for the worker, by its flag
+    alone where nothing else of it moves. Class 3 leaves a line whose text has no answered reply as it is, so neither
+    limit below is of it.
 
     Raises:
         TooManyUnreadError: more than one in a hundred of the texts that need an answer were never read or were given
@@ -620,29 +670,38 @@ def plan(
             two in a hundred of the recipes planned would be queued, and more than ``allow_queued`` of them, as one
             common text could. The worker asks each, and that is paid for. A plan of no recipe is never refused.
     """
-    if tuple(classes) not in ((ALSO,), CLASSES):
-        raise ValueError(f"a plan's classes are {(ALSO,)} or {CLASSES}")
-    full = tuple(classes) == CLASSES
+    if tuple(classes) not in ((ALSO,), (STATE,), CLASSES):
+        raise ValueError(f"a plan's classes are {(ALSO,)}, {(STATE,)} or {CLASSES}")
+    full, state = tuple(classes) == CLASSES, tuple(classes) == (STATE,)
+    if state != isinstance(replies, Replies):
+        raise TypeError("class 3, and only class 3, takes the Replies read, for their states")
+    said: Mapping[str, Said] = {} if isinstance(replies, Replies) else replies
     report = Report() if report is None else report
+    if state:
+        report.lines[STATE] += 0  # so that the report is of class 3, whatever it writes
     held = _held_rows(rows, report.skipped)
     if full:
-        _count_unread(held, replies, report)
+        _count_unread(held, said, report)
     changes: List[Change] = []
     for row in held:
-        planned = _planned_lines(row.lines, replies, sheet, full, report)
+        if isinstance(replies, Replies):
+            planned = [_planned_state(line, replies, report) for line in row.lines]
+        else:
+            planned = _planned_lines(row.lines, said, sheet, full, report)
         written = dump(planned)
         due = bool(due_dicts(planned)) if full else None
         change = Change(row.id, row.text or "", row.md5, written, row.body_rev, row.derived_rev, due)
         if not change.moves_lines and not due:
             report.skipped["unchanged"] += 1
             continue
-        _only_facts_move(row, written)
+        (_only_state_moves if state else _only_facts_move)(row, written)
         changes.append(change)
         report.planned += 1
         report.flag_alone += not change.moves_lines
         report.still_due += bool(due)
+        moved = _state_moved if state else _classes_moved
         for line, new in zip(row.lines, planned, strict=True):
-            report.lines.update(_classes_moved(line, new))
+            report.lines.update(moved(line, new))
     # Only a full plan counts either of them.
     over, texts_over = [], (report.unread + report.given_up) * 100 > report.needed
     if texts_over and report.unread > allow_unread:
@@ -922,6 +981,8 @@ class Replies:
 
     stamp: Mapping[str, Any]
     said: Dict[str, Said] = field(default_factory=dict)
+    #: By ``text_key``, the state an answered text's reply gave, where it gave one. Only class 3 reads it.
+    states: Dict[str, str] = field(default_factory=dict)
     tried: "Counter[str]" = field(default_factory=Counter)
     calls: int = 0
     made_at: List[datetime.datetime] = field(default_factory=list)
@@ -975,6 +1036,8 @@ class Replies:
             if [reply.unit, reply.amount] != rest[:2]:
                 raise TypeError("a unit or an amount of the wrong type")
             self.said[key] = reply
+            if isinstance(state, str):
+                self.states[key] = state
         elif record["outcome"] == "given_up" and not answer and rest == [None] * 3:
             self.said[key] = {}
         else:
@@ -2089,12 +2152,12 @@ def _write_sql(files: Sequence[Tuple[str, str]], folder: Path) -> None:
 
 
 def _classes(text: str) -> Tuple[int, ...]:
-    for classes in ((ALSO,), CLASSES):
+    for classes in ((ALSO,), CLASSES, (STATE,)):
         if text == ",".join(map(str, classes)):
             return classes
     raise argparse.ArgumentTypeError(
-        "give 1 or 1,2,5,6. Other classes apart lose something: 2 before 1 loses the each-or-total of a second "
-        "measure that 1 adds, and 2 before 5 and 6 loses a line's own figure, which is taken with its food"
+        "give 1 or 1,2,5,6, or 3 alone. Other classes apart lose something: 2 before 1 loses the each-or-total of a "
+        "second measure that 1 adds, and 2 before 5 and 6 loses a line's own figure, which is taken with its food"
     )
 
 
@@ -2261,8 +2324,25 @@ def _planned_sheet(args: argparse.Namespace) -> Tuple[Mapping[str, Said], Sheet]
     return replies.said, figures(rows)
 
 
+def _stated(path: Path) -> Replies:
+    """Class 3's replies: their states are what it writes. It makes no call, so any model's replies file is read."""
+    with lock(path):
+        try:
+            replies = read_replies(path)
+        except RepliesError as exc:
+            raise RefusedError(str(exc)) from exc
+    if replies.cut:
+        print(f"1 cut line, of {replies.cut} bytes, at the end of the replies file is not read")
+    return replies
+
+
 def _plan_command(args: argparse.Namespace) -> int:
-    replies, sheet = ({}, {}) if args.classes == (ALSO,) else _planned_sheet(args)
+    replies: Union[Mapping[str, Said], Replies]
+    sheet: Sheet
+    if args.classes == (STATE,):
+        replies, sheet = _stated(args.replies), {}
+    else:
+        replies, sheet = ({}, {}) if args.classes == (ALSO,) else _planned_sheet(args)
     report = Report()
     try:
         changes = plan(
@@ -2282,11 +2362,17 @@ def _plan_command(args: argparse.Namespace) -> int:
 
 def _why_not_planned(args: argparse.Namespace) -> Optional[str]:
     """Why ``plan``'s options do not go together."""
-    if args.classes != (ALSO,):
+    if args.classes == CLASSES:
         wanted = args.replies is None or args.sheet is None
         return "--classes 1,2,5,6 needs --replies and --sheet" if wanted else None
-    options = ("replies", "sheet", "allow_unread", "allow_given_up", "allow_queued")
-    extra = ["--" + name.replace("_", "-") for name in options if getattr(args, name) is not None]
+    limits = ("allow_unread", "allow_given_up", "allow_queued")
+    if args.classes == (STATE,):
+        if args.replies is None:
+            return "--classes 3 needs --replies: the state of each text is its reply's"
+        extra = ["--" + name.replace("_", "-") for name in ("sheet", *limits) if getattr(args, name) is not None]
+        why = "--classes 3 reads no sheet, and leaves a line with no reply as it is"
+        return f"{why}: leave out {', '.join(extra)}" if extra else None
+    extra = ["--" + name.replace("_", "-") for name in ("replies", "sheet", *limits) if getattr(args, name) is not None]
     return f"--classes 1 reads no reply and no sheet: leave out {', '.join(extra)}" if extra else None
 
 
@@ -2349,8 +2435,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
     make = subs.add_parser("plan", help="Write the guarded SQL and its record.", allow_abbrev=False)
     make.add_argument("--snapshot", type=Path, required=True)
-    make.add_argument("--classes", type=_classes, required=True, help="1, or 1,2,5,6 with --replies and --sheet.")
-    make.add_argument("--replies", type=Path, help="The replies the sheet was built from.")
+    make.add_argument(
+        "--classes", type=_classes, required=True,
+        help="1, or 1,2,5,6 with --replies and --sheet, or 3 with --replies alone.",
+    )
+    make.add_argument("--replies", type=Path, help="The replies the sheet was built from; for 3, the campaign's.")
     make.add_argument(
         "--sheet", type=Path,
         help="The sheet, built from this snapshot and these replies. Its owner_value wins over its figure; \"none\" "

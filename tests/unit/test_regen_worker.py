@@ -26,8 +26,12 @@ class _Query:
     def execute(self):
         self.fake.queries.append(self)
         exc = self.fake.raises.get(self.table)
+        if self.ops and self.ops[0][0] == "update":
+            exc = exc or self.fake.raises.get("update:" + self.table)
         if exc is not None:
             raise exc
+        if self.ops and self.ops[0][0] == "select":
+            return _Result(self.fake.selected)   # .single() answers one row, a dict
         return _Result(self.fake.responses.get(self.table, []))
 
 
@@ -36,10 +40,12 @@ class FakeSupabase:
                  raises: Dict[str, Exception] = None):
         self.responses = responses or {}
         self.rpc_responses = rpc_responses or {}
-        # table name (or "rpc:<name>") -> exception to raise from that query's execute().
+        # table name ("update:<table>" for its update alone, or "rpc:<name>") -> exception to raise
+        # from that query's execute().
         # Simulates infrastructure failures (APIError, network drop) distinct from an
         # application-level exception raised by refine_fn/embed_fn.
         self.raises = raises or {}
+        self.selected: Dict[str, Any] = {}
         self.queries: List[_Query] = []
         self.rpcs: List[tuple] = []
     def table(self, name):
@@ -271,11 +277,12 @@ def test_infrastructure_failure_on_write_back_is_caught_and_recorded():
     fake = FakeSupabase(
         rpc_responses={"claim_stale_recipes": [_row(rev=3)]},
         responses={"recipes": [{"id": "r1"}]},
-        raises={"recipes": RuntimeError("db unreachable")},
+        raises={"update:recipes": RuntimeError("db unreachable")},
     )
     w = _worker(fake)
     assert w.run_once() == 1
-    assert ("regen_failed", {"p_id": "r1", "p_msg": "db unreachable"}) in fake.rpcs
+    assert len([q for q in fake.queries if q.table == "recipes" and q.ops[0][0] == "update"]) == 1
+    assert [p for n, p in fake.rpcs if n == "regen_failed"] == [{"p_id": "r1", "p_msg": "db unreachable"}]
 
 
 def test_regen_failed_rpc_failure_is_logged_not_raised(caplog):
@@ -475,7 +482,9 @@ def test_regen_reads_the_rows_current_tins_and_keeps_an_edited_one():
         {"pans": cooks}, rpc_responses={"claim_stale_recipes": [_row()]}, responses={"recipes": [{"id": "r1"}]}
     )
     _worker(fake, refine_fn=MagicMock(return_value=_tin_refinement())).run_once()
-    assert _selects(fake, "recipes") == [[("select", ("pans,yield_spec,base_servings,servings_min,servings_max,servings_note",), {}), ("eq", ("id", "r1"), {}), ("single", (), {})]]
+    columns = ("pans,yield_spec,base_servings,servings_min,servings_max,servings_note,"
+               "structured_ingredients")
+    assert _selects(fake, "recipes") == [[("select", (columns,), {}), ("eq", ("id", "r1"), {}), ("single", (), {})]]
     payload = _ops(fake, "recipes")[0][0][1][0]
     assert payload["pans"] == cooks
     assert payload["tokenized_directions"][0]["text"] == "Bake in {{pan_01|two tins}} and a tray."
@@ -499,20 +508,71 @@ def test_regen_keeps_an_edited_yield_but_takes_refines_line_lists():
     assert spec["container"]["pastry"] == "puff" and spec["container"]["component_lines"] == ["ing_01"]
 
 
-def test_a_failed_tin_read_writes_refines_tins_and_logs(caplog):
+def _measured_refinement():
+    r = _refinement()
+    r.structured_ingredients[0].amount, r.structured_ingredients[0].unit = 1, "cup"
+    return r
+
+
+def _stored_salt():
+    return {"id": "ing_01", "kind": "ingredient", "name": "flour", "amount": 1, "unit": "cup",
+            "fallback_string": "1 cup flour", "line_index": 0, "measure_food": "flour", "g_per_ml": 0.5}
+
+
+def test_regen_reads_the_stored_lines_with_the_tins():
+    fake = _TwoTable(
+        {"structured_ingredients": [_stored_salt()]},
+        rpc_responses={"claim_stale_recipes": [_row()]}, responses={"recipes": [{"id": "r1"}]},
+    )
+    _worker(fake, refine_fn=MagicMock(return_value=_measured_refinement())).run_once()
+    select = _selects(fake, "recipes")[0][0]
+    assert select[1][0].endswith(",servings_note,structured_ingredients")
+    payload = _ops(fake, "recipes")[0][0][1][0]
+    assert payload["structured_ingredients"][0]["g_per_ml"] == 0.5
+    assert payload["facts_due"] is False
+
+
+def test_a_failed_read_fails_the_regen_and_writes_nothing():
     fake = _TwoTable(
         {},
         rpc_responses={"claim_stale_recipes": [_row()]},
         responses={"recipes": [{"id": "r1"}]},
-        raises={"select": RuntimeError("boom")},
+        raises={"select": RuntimeError("down")},
     )
-    with caplog.at_level(logging.WARNING, logger="recipeparser.adapters.regen_worker"):
-        _worker(fake, refine_fn=MagicMock(return_value=_tin_refinement())).run_once()
+    _worker(fake, refine_fn=MagicMock(return_value=_tin_refinement())).run_once()
+    assert _ops(fake, "recipes") == []
+    failures = [p for n, p in fake.rpcs if n == "regen_failed"]
+    assert len(failures) == 1 and failures[0]["p_id"] == "r1"
+
+
+def test_stored_lines_that_are_not_a_list_fail_the_regen():
+    fake = _TwoTable(
+        {"structured_ingredients": {"oops": 1}},
+        rpc_responses={"claim_stale_recipes": [_row()]}, responses={"recipes": [{"id": "r1"}]},
+    )
+    _worker(fake).run_once()
+    assert _ops(fake, "recipes") == []
+    assert len([1 for n, _ in fake.rpcs if n == "regen_failed"]) == 1
+
+
+def test_a_row_that_reads_as_no_dict_fails_the_regen():
+    fake = _TwoTable(
+        None, rpc_responses={"claim_stale_recipes": [_row()]}, responses={"recipes": [{"id": "r1"}]},
+    )
+    _worker(fake).run_once()
+    assert _ops(fake, "recipes") == []
+    assert len([1 for n, _ in fake.rpcs if n == "regen_failed"]) == 1
+
+
+def test_null_stored_lines_regenerate_with_nothing_kept():
+    fake = _TwoTable(
+        {"structured_ingredients": None},
+        rpc_responses={"claim_stale_recipes": [_row()]}, responses={"recipes": [{"id": "r1"}]},
+    )
+    _worker(fake, refine_fn=MagicMock(return_value=_measured_refinement())).run_once()
     payload = _ops(fake, "recipes")[0][0][1][0]
-    assert [p["id"] for p in payload["pans"]] == ["pan_01", "pan_02"]
-    assert "{{pan_02|a tray}}" in payload["tokenized_directions"][0]["text"]
+    assert payload["facts_due"] is True
     assert not any(n == "regen_failed" for n, _ in fake.rpcs)
-    assert any("could not read current tins" in r.getMessage() for r in caplog.records)
 
 
 def test_a_non_list_pans_column_is_ignored():
