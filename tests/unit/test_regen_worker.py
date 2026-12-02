@@ -40,7 +40,8 @@ class FakeSupabase:
                  raises: Dict[str, Exception] = None):
         self.responses = responses or {}
         self.rpc_responses = rpc_responses or {}
-        # table name ("update:<table>" for its update alone, or "rpc:<name>") -> exception to raise from that query's execute().
+        # table name ("update:<table>" for its update alone, or "rpc:<name>") -> exception to raise
+        # from that query's execute().
         # Simulates infrastructure failures (APIError, network drop) distinct from an
         # application-level exception raised by refine_fn/embed_fn.
         self.raises = raises or {}
@@ -481,7 +482,9 @@ def test_regen_reads_the_rows_current_tins_and_keeps_an_edited_one():
         {"pans": cooks}, rpc_responses={"claim_stale_recipes": [_row()]}, responses={"recipes": [{"id": "r1"}]}
     )
     _worker(fake, refine_fn=MagicMock(return_value=_tin_refinement())).run_once()
-    assert _selects(fake, "recipes") == [[("select", ("pans,yield_spec,base_servings,servings_min,servings_max,servings_note,structured_ingredients",), {}), ("eq", ("id", "r1"), {}), ("single", (), {})]]
+    columns = ("pans,yield_spec,base_servings,servings_min,servings_max,servings_note,"
+               "structured_ingredients")
+    assert _selects(fake, "recipes") == [[("select", (columns,), {}), ("eq", ("id", "r1"), {}), ("single", (), {})]]
     payload = _ops(fake, "recipes")[0][0][1][0]
     assert payload["pans"] == cooks
     assert payload["tokenized_directions"][0]["text"] == "Bake in {{pan_01|two tins}} and a tray."
