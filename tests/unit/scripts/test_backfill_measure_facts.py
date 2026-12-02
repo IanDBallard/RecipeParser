@@ -27,7 +27,7 @@ from recipeparser.core.stored_facts import Reply
 from recipeparser.models import MEASURE_FIELDS as FACTS
 from recipeparser.models import StructuredIngredient
 from scripts import backfill_measure_facts as mod
-from scripts.backfill_measure_facts import ALSO, CLASSES, DENSITY, FOOD, ITEM, Change, Report, Row
+from scripts.backfill_measure_facts import ALSO, CLASSES, DENSITY, FOOD, ITEM, STATE, Change, Report, Row
 
 NOON = datetime.datetime(2026, 12, 1, 12, tzinfo=datetime.timezone.utc)
 
@@ -832,11 +832,157 @@ def test_an_each_or_total_beside_a_stored_second_measure_is_class_twos() -> None
 
 
 @pytest.mark.parametrize(
-    "classes", [[], [3], [2], [5], [6], [1, 2], [2, 5, 6], [1, 5, 6], [1, 2, 5], [1, 1], [1, 2, 5, 6, 7]]
+    "classes",
+    [
+        [], [2], [5], [6], [1, 2], [2, 5, 6], [1, 5, 6], [1, 2, 5], [1, 1], [1, 2, 5, 6, 7], [1, 3], [3, 3],
+        [1, 2, 3, 5, 6],
+    ],
 )
 def test_a_class_there_is_not_is_refused(classes: Sequence[int]) -> None:
     with pytest.raises(ValueError, match="class"):
         _plan([_row(*ROW)], classes=classes)
+
+
+# ---------------------------------------------------------------------------
+# Class 3: a null state from its text's stored reply
+# ---------------------------------------------------------------------------
+
+
+def _stated(states: Mapping[str, Optional[str]], given_up: Sequence[str] = ()) -> mod.Replies:
+    """Replies whose texts were answered, each with its state (None: the reply gave none), and some given up."""
+    replies = mod.Replies({})
+    for text, state in states.items():
+        replies.said[mod.text_key(text)] = Reply(_answer("x"), None, None)
+        if state is not None:
+            replies.states[mod.text_key(text)] = state
+    for text in given_up:
+        replies.said[mod.text_key(text)] = {}
+    return replies
+
+
+def _but_state(lines: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
+    return [{k: v for k, v in line.items() if k != "state"} for line in lines]
+
+
+def test_class_3_fills_a_null_state_from_its_texts_reply() -> None:
+    report = Report()
+    row = _row(_line("1 cup milk", 1, "cup"))
+    changes = mod.plan([row], _stated({"1 cup milk": "liquid"}), {}, (STATE,), report)
+    assert mod.parse(changes[0].written)[0]["state"] == "liquid"
+    assert changes[0].facts_due is None and report.lines[STATE] == 1
+    assert report.figures == Counter({"state liquid": 1}) and report.planned == 1
+    assert "lines of class 3: 1" in report.text()
+
+
+def test_class_3_moves_nothing_else_and_leaves_a_line_with_no_reply() -> None:
+    report = Report()
+    row = _row(text=mod.dump([_line("1.50 cups milk", Decimal("1.50"), "cups"), _line("200 g flour", 200, "g")]))
+    [change] = mod.plan([row], _stated({"1.50 cups milk": "liquid"}), {}, (STATE,), report)
+    written = mod.parse(change.written)
+    assert [line["state"] for line in written] == ["liquid", None]
+    assert _but_state(written) == _but_state(row.lines)
+    assert mod.dump(_but_state(written)) == mod.dump(_but_state(row.lines))  # to the digit
+    assert report.figures["state: no reply"] == 1 and report.lines[STATE] == 1
+
+
+def test_class_3_counts_a_given_up_text_as_no_reply_and_an_answer_with_no_state_as_neither() -> None:
+    report = Report()
+    row = _row(_line("1 cup milk", 1, "cup"), _line("2 tbsp butter", 2, "tbsp"))
+    assert mod.plan([row], _stated({"2 tbsp butter": None}, given_up=["1 cup milk"]), {}, (STATE,), report) == []
+    assert report.figures == Counter({"state: no reply": 1}) and report.skipped["unchanged"] == 1
+
+
+def test_class_3_never_writes_a_counted_line_or_a_known_state() -> None:
+    report = Report()
+    row = _row(_line("2 eggs", 2, None), _line("1 cup milk", 1, "cup", state="solid"))
+    replies = _stated({"2 eggs": "solid", "1 cup milk": "liquid"})
+    assert mod.plan([row], replies, {}, (STATE,), report) == []
+    assert report.skipped["unchanged"] == 1 and report.lines[STATE] == 0
+
+
+def test_class_3_leaves_a_line_with_no_amount_and_writes_no_fact() -> None:
+    row = _row(_line("milk, to taste", None, "cup"), _line("1 cup flour", 1, "cup"))
+    replies = _stated({"milk, to taste": "liquid", "1 cup flour": "solid"})
+    [change] = mod.plan([row], replies, {}, (STATE,), Report())
+    written = mod.parse(change.written)
+    assert [line["state"] for line in written] == [None, "solid"]
+    assert [{k: line[k] for k in FACTS} for line in written] == [{k: line[k] for k in FACTS} for line in row.lines]
+
+
+def test_class_3_needs_the_replies_states() -> None:
+    with pytest.raises(TypeError, match="class 3"):
+        mod.plan([_row(_line("1 cup milk", 1, "cup"))], {}, {}, (STATE,), Report())
+
+
+def test_class_3_stops_where_more_than_a_state_would_move(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(mod, "_planned_state", lambda line, replies, report: {**line, "name": "y", "state": "solid"})
+    with pytest.raises(RuntimeError, match=f"recipe {ID % 1}: the plan moves more than a line's state"):
+        mod.plan([_row(_line("1 cup milk", 1, "cup"))], _stated({}), {}, (STATE,), Report())
+
+
+def _replies_file(path: Path, *texts: Mapping[str, Any]) -> Path:
+    at = NOON.isoformat()
+    records = [{"model": "x"}, {"call": 1, "at": at}, *texts]
+    path.write_bytes(b"".join(json.dumps(record).encode("ascii") + b"\n" for record in records))
+    return path
+
+
+def _text(text: str, state: Optional[str], outcome: str = "answered") -> Dict[str, Any]:
+    answered = outcome == "answered"
+    return {
+        "key": mod.text_key(text), "outcome": outcome, "answer": _answer("x") if answered else {}, "unit": None,
+        "amount": None, "state": state, "call": 1, "day": "2026-12-01",
+    }
+
+
+def test_replies_keep_each_answered_texts_state(tmp_path: Path) -> None:
+    path = _replies_file(
+        tmp_path / "replies.jsonl", _text("1 cup milk", "liquid"), _text("1 cup flour", None),
+        _text("2 tbsp butter", None, "given_up"),
+    )
+    held = mod.read_replies(path)
+    assert held.states == {mod.text_key("1 cup milk"): "liquid"}
+    assert len(held.said) == 3
+
+
+def _state_argv(tmp_path: Path, *more: str) -> List[str]:
+    snapshot = _snapshot(tmp_path, _row(_line("1 cup milk", 1, "cup")))
+    return ["plan", "--snapshot", str(snapshot), "--classes", "3", "--sql", str(tmp_path / "sql"),
+            "--record", str(tmp_path / "r.jsonl"), *more]
+
+
+@pytest.mark.parametrize(
+    ("more", "why"),
+    [
+        ((), "--classes 3 needs --replies"),
+        (("--replies", "R", "--sheet", "S"), "leave out --sheet"),
+        (("--replies", "R", "--allow-unread", "1"), "leave out --allow-unread"),
+    ],
+)
+def test_class_3_refuses_a_sheet_and_needs_replies(
+    tmp_path: Path, more: Sequence[str], why: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    replies = _replies_file(tmp_path / "replies.jsonl", _text("1 cup milk", "liquid"))
+    sheet = tmp_path / "sheet.csv"
+    sheet.write_text("x", encoding="utf-8")
+    argv = _state_argv(tmp_path, *[{"R": str(replies), "S": str(sheet)}.get(m, m) for m in more])
+    with pytest.raises(SystemExit) as raised:
+        mod.main(argv)
+    assert raised.value.code == 2 and why in capsys.readouterr().err
+    assert not (tmp_path / "r.jsonl").exists() and not (tmp_path / "sql").exists()
+
+
+def test_class_3_plan_command_writes_the_state_and_its_record(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    replies = _replies_file(tmp_path / "replies.jsonl", _text("1 cup milk", "liquid"))
+    assert mod.main(_state_argv(tmp_path, "--replies", str(replies), "--commit")) == 0
+    [change] = mod.read_record(tmp_path / "r.jsonl").changes
+    assert mod.parse(change.written)[0]["state"] == "liquid" and change.facts_due is None
+    sql = (tmp_path / "sql" / "001.sql").read_text("ascii")
+    assert sql == mod.render_sql([change], commit=True) and "facts_due =" not in sql.split("where")[0]
+    said = capsys.readouterr().out
+    assert "lines of class 3: 1" in said and "state liquid: 1" in said and "milk" not in said
 
 
 # ---------------------------------------------------------------------------
@@ -1435,7 +1581,8 @@ def test_the_command_makes_no_full_plan_of_nothing(tmp_path: Path, capsys: pytes
 
 
 @pytest.mark.parametrize(
-    "classes", ["3", "x", "", "2", "5", "6", "1,2", "2,5,6", "1,5,6", "6,5,2,1", "1,1", "01", "1,", "1, 2,5,6"]
+    "classes",
+    ["x", "", "2", "5", "6", "1,2", "2,5,6", "1,5,6", "6,5,2,1", "1,1", "01", "1,", "1, 2,5,6", "1,3", "03", "3,"],
 )
 def test_the_command_refuses_any_other_classes_and_says_why(
     tmp_path: Path, classes: str, capsys: pytest.CaptureFixture[str]
@@ -1783,3 +1930,18 @@ def test_postgres_keeps_a_hostile_text(pg: Any, tmp_path: Path, text: str, where
     assert flour["measure_food"] == "flour"
     assert _pg_undo(pg, changes, tmp_path) == [(1, 1)]
     assert _pg_rows(pg) == first
+
+
+def test_class_3_sql_writes_the_state_and_its_undo_takes_it_back(pg: Any, tmp_path: Path) -> None:
+    text = "[" + json.dumps(_line("1 cup milk", 1, "cup"))[:-1] + ", " + PG_ODD + "}]"
+    pg.execute("insert into public.recipes values (%s, %s::jsonb, 3, 3, false)", (ID % 1, text))
+    first = _pg_rows(pg)
+    changes = mod.plan(list(first.values()), _stated({"1 cup milk": "liquid"}), {}, (STATE,), Report())
+    assert _pg_run(pg, mod.guards_sql(changes)) == [(1, 1)]
+    assert _pg_run(pg, mod.render_sql(changes, commit=True)) == [(1, 1)]
+    held = pg.execute("select structured_ingredients->0->>'state', facts_due from public.recipes").fetchone()
+    assert held == ("liquid", False)
+    assert _pg_rows(pg)[ID % 1].lines == mod.parse(changes[0].written)
+    assert mod.plan(list(_pg_rows(pg).values()), _stated({"1 cup milk": "liquid"}), {}, (STATE,)) == []
+    assert _pg_undo(pg, changes, tmp_path) == [(1, 1)]
+    assert _pg_rows(pg)[ID % 1].text == first[ID % 1].text and _pg_rows(pg) == first
