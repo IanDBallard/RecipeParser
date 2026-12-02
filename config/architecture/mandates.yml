@@ -108,6 +108,25 @@
     roots: [recipeparser, scripts]
     exclude_globs: ["**/tests/**", "**/test_*.py", "**/*_test.py"]
 
+# A module past 1,000 lines has usually taken on more than one duty (roadmap Phase 3c). The modules
+# already over are recorded in the baseline and may not grow; no other may cross the limit. Nothing asks
+# for a split. A host guard, approved and trusted as quota_cancel.py is. No exemption token: a module that
+# must grow raises its record in the baseline, so the rise is visible in review.
+- id: module-size.ratchet
+  title: A module over 1,000 lines may not grow, and no other may cross 1,000
+  severity: BLOCK
+  detection: guard
+  detector: config/architecture/detectors/module_size.py:check
+  languages: python
+  call_sites: [ci, precommit]
+  exemption_tokens: []
+  status: enforced
+  arch_anchor: "## Module size"
+  params:
+    limit: 1000
+    baseline: config/architecture/module_size_ratchet.json
+    roots: [recipeparser]
+
 - id: soft.fail-loud
   title: Failures raise from the RecipeParserError hierarchy; only providers return None on transient API failures
   severity: WARN

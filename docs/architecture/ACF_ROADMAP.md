@@ -141,7 +141,7 @@ injection, since both change the same imports.
 
 | Item | Mechanism | Done when |
 |---|---|---|
-| Module-size ratchet | A host check with each module's line count over 1,000 recorded (today `adapters/api.py` and `gemini.py`): a recorded module may not grow and no other may cross 1,000. It asks for no shrinking | Runs at `ci` and `precommit`. |
+| Module-size ratchet | A host guard (`module-size.ratchet`) with each module's line count over 1,000 recorded in `config/architecture/module_size_ratchet.json` (`adapters/api.py` 2,424, `gemini.py` 1,948, and `core/measure_facts.py` 1,115, which crossed after this item was written): a recorded module may not grow and no other may cross 1,000. It asks for no shrinking | Runs at `ci` and `precommit`. **Done in 9.55.2.** |
 | `AiGate` | The in-process rate windows become their own limiter; the database-backed pause and caps stay; `check()` combines them | The review's finding is gone. |
 | `ShareWorker` | The share and household sweeps become a separate maintenance worker | `ShareWorker` runs `share_accept` jobs only. |
 | `RecipePipeline`'s pictures | The food check, book-photo choice, storing and restore copy, and lost-picture count become a collaborator the pipeline calls once per recipe | `RecipePipeline` only orchestrates stages. |
