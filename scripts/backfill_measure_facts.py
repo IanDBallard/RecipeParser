@@ -1482,9 +1482,12 @@ def truth_items(truth: Mapping[str, Any]) -> Dict[FactKey, float]:
 
 def seeds(truth: Mapping[str, Any]) -> Dict[FactKey, float]:
     """
-    The FoodData Central figure of each item key that takes one: a truth row of its food, form and count word, or,
-    for a key of no form where every row of its food and count word is a size, the row of ``medium``.
+    The FoodData Central figure of each key that takes one, but an egg's. A density key's is the grams per millilitre
+    of a truth row of its food and form, a cup's where there is one (``truth_densities``). An item key's is a truth
+    row of its food, form and count word, or, for a key of no form where every row of its food and count word is a
+    size, the row of ``medium``.
     """
+    densities = {key: figure for key, (_, figure) in truth_densities(truth).items() if not is_egg_key(key)}
     items = {key: figure for key, figure in truth_items(truth).items() if not is_egg_key(key)}
     forms: Dict[FactKey, Dict[Optional[str], float]] = defaultdict(dict)
     for key, figure in items.items():
@@ -1492,7 +1495,7 @@ def seeds(truth: Mapping[str, Any]) -> Dict[FactKey, float]:
     for bare, figures_of in forms.items():
         if set(figures_of) <= set(measure_benchmark.SIZES) and "medium" in figures_of:
             items[bare] = figures_of["medium"]
-    return items
+    return {**densities, **items}
 
 
 def _rounded(value: float) -> float:
@@ -1560,7 +1563,7 @@ def _take_votes(this: _Keyed, key: FactKey, line: Mapping[str, Any], tally: _Tal
 
 @dataclass
 class SheetRow:
-    """A key's row. Its figure is the owner's where he gave one, else FoodData Central's, else the median."""
+    """A key's row. Its figure is the owner's value where one was given, else FoodData Central's, else the median."""
 
     key: FactKey
     lines: int
@@ -1779,17 +1782,17 @@ def _flag_neighbours(
     made: Sequence[SheetRow], kept: Sequence[SheetRow], unmerged: Mapping[FactKey, Set[str]]
 ) -> None:
     """The flags of ``made`` that name another key: a plural not folded, and a food whose last word is a seeded
-    key's."""
-    last: Dict[str, Set[str]] = defaultdict(set)
+    key's of its kind."""
+    last: Dict[Tuple[str, str], Set[str]] = defaultdict(set)
     for row in (*made, *kept):
         if row.source == "fdc":
-            last[row.key.food.split(" ")[-1]].add(row.key.food)
+            last[row.key.kind, row.key.food.split(" ")[-1]].add(row.key.food)
     for row in made:
         key = row.key
         if unmerged.get(key):
             row.flags.append(f"plural: {', '.join(sorted(unmerged[key]))}")
-        seeded = last.get(key.food.split(" ")[-1])
-        if key.kind == "item" and row.source != "fdc" and seeded:
+        seeded = last.get((key.kind, key.food.split(" ")[-1]))
+        if row.source != "fdc" and seeded:
             row.flags.append(f"like seeded: {', '.join(sorted(seeded))}")
 
 
@@ -1917,7 +1920,7 @@ def _row_from(cells: Sequence[str]) -> SheetRow:
     lines, texts, volume_texts, weight_texts = map(int, counts)
     row = SheetRow(
         key, lines, texts, volume_texts, weight_texts, median, low, high, held["source"], fdc,
-        [flag for flag in held["flag"].split("; ") if flag], owner_value,
+        [flag.strip() for flag in held["flag"].split(";") if flag.strip()], owner_value,
     )
     if not _is_none(owner_value):
         try:

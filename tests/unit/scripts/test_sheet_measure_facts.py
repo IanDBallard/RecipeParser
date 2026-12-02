@@ -10,6 +10,7 @@ import io
 import json
 import re
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -389,8 +390,7 @@ def test_the_seed_of_an_item_key(truth: Any, form: Optional[str], word: str, see
 
 
 def test_the_truth_files_own_rows_are_each_the_seed_of_their_key() -> None:
-    seeds = mod.seeds(TRUTH)
-    assert all(key.kind == "item" for key in seeds)
+    seeds = {key: figure for key, figure in mod.seeds(TRUTH).items() if key.kind == "item"}
     assert seeds[FactKey("item", "onion", None, "")] == seeds[FactKey("item", "onion", "medium", "")] == 110
     assert seeds[FactKey("item", "garlic", None, "clove")] == 3
     assert seeds[FactKey("item", "green cabbage", None, "head")] == 908
@@ -473,6 +473,117 @@ def test_a_seeded_name_of_several_words_is_met_by_its_last() -> None:
     b, more = _zabs(60.0, food="blue zab")
     built = _build([*a, *b], {**said, **more}, _items(("red zabs", None, "", 50)))
     assert [row.flags for row in built.rows] == [["like seeded: red zab"], []]
+
+
+# ---------------------------------------------------------------------------
+# FoodData Central's densities
+# ---------------------------------------------------------------------------
+
+
+def _densities(*rows: Tuple[str, Optional[str], str, float], state: str = "solid") -> Dict[str, Any]:
+    found = [{"food": f, "form": form, "state": state, "g_per_ml": g, "from": of} for f, form, of, g in rows]
+    return {"densities": found, "items": []}
+
+
+GLORPS = _densities(("glorps", None, "tbsp", 0.3), ("glorps", None, "cup", 0.5), ("glorps", None, "tsp", 0.2))
+
+
+@pytest.mark.parametrize(
+    ("truth", "form", "seed"),
+    [
+        (GLORPS, None, 0.5),  # the cup's, though a spoon's row comes first
+        (_densities(("glorps", None, "tbsp", 0.3), ("glorps", None, "tsp", 0.2)), None, 0.3),
+        (GLORPS, "ground", None),  # a form the truth's row has not
+        (_densities(("glorps", "ground", "cup", 0.4)), None, None),
+        (_densities(("glorps", "ground", "cup", 0.4)), "ground", 0.4),
+        (_densities(("glorps", None, "cup", 0.5), state="liquid"), None, 0.5),  # the state is not read
+        (NO_TRUTH, None, None),
+    ],
+)
+def test_the_seed_of_a_density_key(truth: Any, form: Optional[str], seed: Optional[float]) -> None:
+    assert mod.seeds(truth).get(FactKey("density", "glorp", form, "")) == seed
+
+
+def test_a_density_seeds_no_item_and_an_item_no_density() -> None:
+    truth = {"densities": GLORPS["densities"], "items": _items(("zab", None, "", 7))["items"]}
+    assert mod.seeds(truth) == {GLORP: 0.5, ZAB: 7}
+
+
+@pytest.mark.parametrize("food", ["egg whites", "egg yolks", "eggs"])
+def test_an_egg_density_is_never_seeded(food: str) -> None:
+    assert mod.seeds(_densities((food, None, "cup", 1.027))) == {}
+
+
+def test_the_truth_files_densities_are_each_the_seed_of_their_key_but_the_eggs() -> None:
+    seeded = {key: figure for key, figure in mod.seeds(TRUTH).items() if key.kind == "density"}
+    truth = mod.truth_densities(TRUTH)
+    eggs = {key for key in truth if mod.is_egg_key(key)}
+    assert {key.food for key in eggs} == {"egg white", "egg yolk"}
+    assert seeded == {key: figure for key, (_, figure) in truth.items() if key not in eggs}
+    assert len(seeded) == len(truth) - 2
+
+
+def test_a_density_seed_is_the_rows_figure_and_its_median_stays() -> None:
+    lines, replies = _cups(0.6, 0.7, 0.8)
+    row = _only(_build(lines, replies, GLORPS))
+    assert (row.source, row.fdc, row.median, row.figure, row.flags) == ("fdc", 0.5, 0.7, 0.5, [])
+    assert "of them seeded: 1" in _build(lines, replies, GLORPS).text()
+
+
+@pytest.mark.parametrize(("answer", "far"), [(0.75, False), (0.7501, True), (0.3334, False), (0.3333, True)])
+def test_a_density_seed_over_one_and_a_half_times_from_its_median_is_flagged(answer: float, far: bool) -> None:
+    assert _only(_build(*_cups(answer), GLORPS)).flags == (["far from fdc"] if far else [])
+
+
+def test_a_seeded_densitys_lines_take_the_seed_in_the_plan() -> None:
+    lines, replies = _cups(0.6, 0.7, 0.8)
+    row = _row(*lines)
+    sheet = mod.figures(mod.build_sheet([row], replies, GLORPS).rows)
+    assert sheet == {GLORP: 0.5}
+    [change] = _planned([row], replies, sheet)
+    assert {line["g_per_ml"] for line in json.loads(change.written)} == {mod.parse("0.5")}
+
+
+def test_an_owners_value_is_the_figure_over_a_density_seed() -> None:
+    row = _only(_build(*_cups(0.6), GLORPS))
+    row.owner_value = "0.45"
+    assert mod.figures([row]) == {GLORP: 0.45}
+    row.owner_value = "none"
+    assert mod.figures([row]) == {GLORP: None}
+
+
+def test_an_unseeded_density_that_shares_a_seeded_ones_last_word_is_named() -> None:
+    a, said = _cups(0.6)
+    b, more = _cups(0.6, food="blue glorp")
+    c, third = _zabs(6.0, food="red glorp")
+    built = _build([*a, *b, *c], {**said, **more, **third}, GLORPS)
+    assert [(row.key.food, row.key.kind, row.flags) for row in built.rows if row.flags] == [
+        ("blue glorp", "density", ["like seeded: glorp"])
+    ]
+
+
+def test_a_previous_sheet_keeps_its_densities_and_a_new_key_is_seeded() -> None:
+    lines, replies = _cups(0.6)
+    blens, more = _cups(0.9, food="blen")
+    dorbs, third = _cups(0.9, food="dorb")
+    old = _sheet_row(GLORP, fdc=0.4, source="fdc", median=0.6, low=0.6, high=0.6)
+    unseeded = _sheet_row(FactKey("density", "dorb", None, ""), median=0.9, low=0.9, high=0.9)
+    truth = _densities(("glorps", None, "cup", 0.5), ("blens", None, "cup", 0.8), ("dorbs", None, "cup", 0.3))
+    built = _build([*lines, *blens, *dorbs], {**replies, **more, **third}, truth, [old, unseeded])
+    assert _of(built, GLORP) == replace(old, lines=1)
+    assert _of(built, unseeded.key) == replace(unseeded, lines=1)
+    new = _of(built, FactKey("density", "blen", None, ""))
+    assert (new.source, new.fdc, new.figure, new.median) == ("fdc", 0.8, 0.8, 0.9)
+
+
+def test_seeding_densities_does_not_change_the_score(monkeypatch: pytest.MonkeyPatch) -> None:
+    built, _ = _scored(4, 1.0, 1.3, 2.0)
+    assert {row.source for row in built.rows} == {"fdc"}
+    monkeypatch.setattr(mod, "seeds", lambda truth: {})
+    unseeded, _ = _scored(4, 1.0, 1.3, 2.0)
+    assert {row.source for row in unseeded.rows} == {"volume"}
+    assert built.scores == unseeded.scores
+    assert [(s.rows, s.right) for s in built.scores] == [(4, 0), (0, 0), (0, 0)]
 
 
 def test_the_commonest_key_is_first_and_ties_go_by_name() -> None:
@@ -712,6 +823,16 @@ def test_a_sheet_reads_back_and_no_cell_is_a_formula(tmp_path: Path, word: str) 
     assert read == rows and {name: made[name] for name in MADE} == MADE
     for cells in _cells_of(path)[1:]:
         assert not any(cell and cell[0] in "=+-@\t\r＝" for cell in cells)
+
+
+@pytest.mark.parametrize("cell", ["spread; few texts", "spread;few texts", " spread ;  few texts ;"])
+def test_the_flags_are_split_at_each_semicolon_and_stripped(tmp_path: Path, cell: str) -> None:
+    path = _written(tmp_path, _sheet_row(flags=["spread", "few texts"]))
+    cells = _cells_of(path)
+    assert cells[2][13] == "spread; few texts"
+    cells[2][13] = cell
+    _save(path, cells)
+    assert mod.read_sheet(path)[1][0].flags == ["spread", "few texts"]
 
 
 def test_a_sheet_is_never_written_over(tmp_path: Path) -> None:

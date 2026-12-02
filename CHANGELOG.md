@@ -10,7 +10,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 The measure facts of the stored library (Cayenne's measure facts, slice 3): the rules and a one-off script. No prompt, schema or import changes, and nothing runs by itself.
 
 ### ✨ Added
-- `scripts/backfill_measure_facts.py`: plans, asks, scores and undoes the backfill of every stored line's measure facts. It writes SQL files and never the database. Its files hold household data and stay outside every repository. It is one-off, and is deleted with `scripts/backfill_f888.py` at release step 5.
+- `scripts/backfill_measure_facts.py`: plans, asks, scores and undoes the backfill of every stored line's measure facts. It writes SQL files and never the database. Its files hold household data and stay outside every repository. It is one-off, and is deleted with `scripts/backfill_f888.py` at release step 5. Its sheet starts a density key from FoodData Central's grams per millilitre where a truth row has the key's food and form, as it does an item key, and never an egg's.
 - `core/measure_facts.py`: the key a fact belongs to (a food, its form and what is counted), and the backfill's write. `core/stored_facts.py`: `ask_lines` takes a reader of the rows. The facts worker's calls do not change.
 
 ### 🐛 Fixed
