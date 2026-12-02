@@ -628,6 +628,16 @@ def _drop_refused(stored: Mapping[str, object], read: StructuredIngredient, fill
                 filled.pop(name, None)
 
 
+def held_state(line: StructuredIngredient, said: object) -> Optional[Literal["solid", "liquid"]]:
+    """
+    The state ``said`` gives a line: only a weight or volume line with an amount and no state of its own takes
+    one, and only "solid" or "liquid". A counted line never gains a state, nor does one that has it.
+    """
+    if line.state is not None or line.amount is None or line_kind(line.unit) is None:
+        return None
+    return said if said == "solid" or said == "liquid" else None
+
+
 def fill_dicts(
     lines: Sequence[Mapping[str, object]], answers: Mapping[int, Mapping[str, object]]
 ) -> list[dict[str, object]]:
@@ -635,6 +645,7 @@ def fill_dicts(
     Stored lines with ``answers`` (by a line's place) in the null fields of the lines that are due; every
     other line and key is as read. A fact ``dump_lines`` would refuse is dropped: its field is left as read.
     A line whose answer names no food, or is empty, is settled with none and never due again.
+    The state its answer gives is written into a due weight or volume line with none.
     """
     out = [dict(line) for line in lines]
     for i, line in due_dicts(lines).items():
@@ -643,6 +654,9 @@ def fill_dicts(
         facts = facts_of(line.fallback_string, line.unit, line.amount, answers[i])
         filled = fill_dict(lines[i], facts)
         _drop_refused(lines[i], line, filled)
+        state = held_state(line, answers[i].get("state"))
+        if state is not None:
+            filled["state"] = state
         if filled.get("measure_food") is None:
             filled["measure_food"] = _NO_FOOD
         out[i] = filled

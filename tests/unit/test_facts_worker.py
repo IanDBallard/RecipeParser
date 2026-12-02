@@ -818,3 +818,11 @@ def test_a_recipe_always_too_slow_is_paid_for_at_most_once_a_day(takes: float, b
         fake.now += 60
     assert len(paid) == 3  # it is tried again, a day on
     assert all(later - earlier >= 86400 for earlier, later in zip(paid, paid[1:]))
+
+
+def test_the_default_ask_reads_the_rows_state():
+    ask = FactsWorker(MagicMock(), MagicMock())._ask
+    assert ask.func is stored_facts.ask_lines
+    assert ask.keywords["read"] is gemini.read_measures_and_state
+    assert gemini.read_measures_and_state({"measure_food": "milk", "state": "liquid"})["state"] == "liquid"
+    assert gemini.read_measures_and_state({"state": "frozen"})["state"] is None

@@ -11,6 +11,8 @@ from recipeparser.core.measure_facts import (
     carry_facts,
     check_facts,
     due,
+    fill_dicts,
+    held_state,
     line_kind,
     normalise_food,
     work_out,
@@ -258,3 +260,24 @@ def test_the_inputs_are_not_changed():
     fresh = [_line("1 tsp salt", 1, "tsp")]
     carry_facts(fresh, stored)
     assert fresh[0].measure_food is None and stored[0]["measure_food"] == "salt"
+
+
+def test_held_state_takes_a_reply_on_a_volume_line_with_none():
+    assert held_state(_line("1 cup milk", 1, "cup"), "liquid") == "liquid"
+
+
+def test_held_state_never_on_a_counted_line_a_known_state_or_another_word():
+    assert held_state(_line("2 eggs", 2, None), "solid") is None
+    assert held_state(_line("1 cup milk", 1, "cup", state="solid"), "liquid") is None
+    assert held_state(_line("1 cup milk", 1, "cup"), "gas") is None
+
+
+def test_fill_dicts_writes_the_replys_state_into_a_due_line_with_none():
+    lines = [_line("1 cup milk", 1, "cup").model_dump()]
+    out = fill_dicts(lines, {0: {"food": "milk", "g_per_ml": 1.03, "state": "liquid"}})
+    assert out[0]["state"] == "liquid"
+
+
+def test_fill_dicts_leaves_a_given_up_lines_state():
+    out = fill_dicts([_line("1 cup milk", 1, "cup").model_dump()], {0: {}})
+    assert out[0]["state"] is None and out[0]["measure_food"] == ""
