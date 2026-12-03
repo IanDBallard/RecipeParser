@@ -1,7 +1,7 @@
 # Ingest job queue and quota deferral — design
 
 Date: 2026-12-03
-Status: Draft v2 (revised 2026-12-03)
+Status: Draft v3 (revised 2026-12-03)
 Scope: RecipeParser API (`adapters/ingest_api.py`, `adapters/ingest_jobs.py`,
 `adapters/jobs_api.py`, `adapters/job_records.py`, `core/quota_wait.py`,
 `core/job_signal.py`). Cayenne schema unchanged (`ingestion_jobs.kind` default
@@ -34,7 +34,7 @@ Resume-after-restart for file uploads is out of scope.
 | D1 | Queue of record | `ingestion_jobs` rows. Submit inserts `kind=ingest`, `status=pending`, `params`; 202. The pipeline starts only after a claim. |
 | D2 | Run cap | One process-wide `threading.Lock` (`heavy_slot`): ingest (the whole claimed job, including quota wait), regen, recategorise, facts, embed. Share-copy and maintenance do not take the slot. The ingest dispatcher acquires it with `await asyncio.to_thread(heavy_slot.acquire)`, never by calling `acquire()` on the event loop. Gemini workers call `acquire(False)` inside `run_once` (already on a worker thread). |
 | D3 | Restart | Claim `pending` whose payload is still runnable (URL/text, or a file whose temp path exists). Do **not** reclaim stale `running` ingest (no cursor; a re-run would duplicate recipes). Liveness still interrupts abandoned `running` ingest. The ingest claim copies only RecatWorker's pending select + CAS on `id` and `status=pending`; it does not copy the stale-running select. |
-| D4 | Daily quota | Install `QuotaWait` on the API (CLI-style). Status stays `running`. After 24 hours with no success, `DailyQuotaExhaustedError` as today. |
+| D4 | Daily quota | `IngestJobs.run` installs `QuotaWait` and clears it in `finally` (the CLI's per-run install, not a process-lifetime one). `wait` sleeps only when `wait_when()` is true: context unset, or `action == "import"`. Any other action raises `DailyQuotaExhaustedError` without sleeping. `gemini.py` is not edited. Status stays `running`. After 24 hours with no success, `DailyQuotaExhaustedError` as today. |
 | D5 | Cook-visible wait | Queued = `pending` (same as recategorise). Quota wait = `running` plus `error_message` and `error_reason.code=quota_wait`. No new status, no new stage. |
 | D6 | Control | GET reads the caller's row through `_owned_job_row`. Cancel of `pending` is a row write (claim CAS then fails). Pause/resume only once claimed. |
 | D7 | Durability this spec does not add | No Supabase Storage for uploads. File bytes stay on this VM's temp path in `params`. Idempotency stays in-process. |
@@ -49,7 +49,15 @@ They **do not** call `asyncio.create_task(ingest.run)` and **do not** call
 The upload is still copied to a temp file before the insert (readers take a
 path). Then `JobRecords.create` inserts. A failed insert **raises**; the
 endpoint maps it to HTTP 503 (the recategorise contract at
-`jobs_api.py:197-205`). A 202 with no row is forbidden: the row is the queue.
+`jobs_api.py:197-205`, an `except Exception` that logs and raises). Copying
+that handler into `ingest_api.py` adds its first broad handler: the file is
+absent from `fail_loud_ratchet.json`, and the same change raises its baseline
+count (fail-loud ratchet: a deliberate new handler raises the file's count
+in the baseline). Removing `JobRecords.create`'s swallow (`job_records.py:69`,
+baseline 5 at `fail_loud_ratchet.json`) lowers that file's count; regenerate
+its baseline in the same change. A 202 with no row is forbidden: the row is
+the queue.
+
 If the insert fails after the temp file was created, delete the file. When no
 Supabase client is configured, `create` still skips the insert (tests /
 desktop), as today.
@@ -68,6 +76,15 @@ File `path` is `Path(tmp_path).as_posix()` before JSON (POSIX paths: JSON
 serialization uses forward slashes). `source_hint` is unchanged (URL,
 filename). Exactly one of `url`, `text`, or `path` is present. Claim and
 wait-field writes use `utc_timestamp()` (one clock).
+
+Today `JobRecords.create` writes `source_hint` and `status=running` and does
+not write `params` (`job_records.py:54-67`). `POST /jobs` passes
+`source_hint=body.url or None` (`ingest_api.py:189`), so a URL is already on
+the row and pasted text is not. The temp path lives only in the request
+closure. `params` already stores recategorise `category_ids`
+(`jobs_api.py:191`). This insert writes the runnable `url`, `text`, or `path`
+there so the dispatcher rebuilds the read from the row. `source_hint` stays
+the display hint.
 
 ## 4. Dispatcher and heavy slot
 
@@ -129,25 +146,50 @@ double-claim.
 
 ## 5. Quota wait
 
-Lifespan installs `quota_wait.QuotaWait` (the CLI already does; the server
-has been `None` so a hours-long sleep would look dead to liveness).
+`IngestJobs.run` installs `QuotaWait` for the claimed run and clears it with
+`quota_wait.install(None)` in a `finally`, including cancel and error, before
+the dispatcher releases `heavy_slot`. That is the CLI's shape (`cli.py:238`
+installs, `cli.py:248` clears in `finally`): one run, not the process
+lifetime. `install` stores one process-wide policy (`quota_wait.py:105-113`).
+A lifetime install would put the hours-long sleep on whatever Gemini caller
+is inside `run_workers`' `asyncio.to_thread` (`regen_worker.py:249`), and
+share and maintenance would stop ticking. Regen already releases its claim
+and ends the poll on `DailyQuotaExhaustedError` (`regen_worker.py:151`).
 
-When `_with_backoff` sees a daily-quota 429, it calls `policy.wait` instead of
-raising. `QuotaWait.__init__` already takes injectable `sleep` (`quota_wait.py:44`).
-On the server, that `sleep` is a loop of `job_signal.sleep(~30 s)`
-(`job_signal.py:135-141`). `JobSignal.wait` already touches before and after
-and raises `JobCancelledError` on cancel (`job_signal.py:85-96`). A single
-`time.sleep` of hours would trip the 10-minute stall check and would delay
-cancel until the quota reset. Do not add a second wait primitive.
+`gemini.py` is recorded at 1948 lines and is not edited. `_with_backoff`
+already calls `policy.wait` when a policy is installed and raises
+`DailyQuotaExhaustedError` when `current()` is None (`gemini.py:411-414`).
+
+`QuotaWait.__init__` already takes injectable `sleep` (`quota_wait.py:44`).
+It gains `wait_when: Callable[[], bool] | None`. `None` means always wait:
+the CLI sets no `usage.ai_context` (it never calls `usage.attributed`) and
+leaves `wait_when` unset. The API passes a `wait_when` that reads
+`usage.ai_context` (`usage.py:42`) and returns true only when that context
+is unset or `action == "import"`. Any other action raises
+`DailyQuotaExhaustedError` at once: no `on_pause`, no sleep. Picture,
+search, and classify set their own actions, so they do not sleep on the
+policy an ingest run has installed. On the server, `sleep` is a loop of
+`job_signal.sleep(config.QUOTA_WAIT_CHUNK_SECS)` with that constant set to
+30 (`job_signal.py:135-141`). Tuneable timeouts live in `config.py`
+(`GEMINI.md`, Development Conventions, Configuration). `JobSignal.wait`
+already touches before and after and raises `JobCancelledError` on cancel
+(`job_signal.py:85-96`). A single `time.sleep` of hours would trip the
+10-minute stall check and would delay cancel until the quota reset. Do not
+add a second wait primitive.
 
 `QuotaWait` stays I/O-free (`core/`; layer imports: core never imports
-adapters). The API installs it with two callbacks that write the **currently
-claimed** ingest row. Job id comes from `usage.ai_context` when
-`action == "import"` (`usage.py:42`, `ingest_jobs.py:310`). Do not add a
-third ContextVar. Recat also sets a `job_id`; gate the wait-field writes on
-`action == "import"`. A failed write is logged and must not abort the wait
-(same as the CLI's `on_pause` handler at `quota_wait.py:85-88`). Do not add a
-new broad `except` in `quota_wait.py`.
+adapters). `wait_when`, `on_pause`, and `on_resume` are callables the API
+passes in; `quota_wait.py` does not import `usage` or adapters. The
+callbacks write the **currently claimed** ingest row. Job id comes from
+`usage.ai_context` when `action == "import"` (`usage.py:42`,
+`ingest_jobs.py:310`). Do not add a third ContextVar. Recat also sets a
+`job_id`; the wait-field writes run only for `action == "import"`, which
+`wait_when` already requires before `on_pause`. A failed write is logged
+and must not abort the wait (same as the CLI's `on_pause` handler at
+`quota_wait.py:85-88`). Do not add a new broad `except` in `quota_wait.py`
+(its fail-loud baseline stays 1). The module docstring (`quota_wait.py:11-12`)
+and `install`'s docstring (`quota_wait.py:106`) currently say the server
+never installs a policy; both are updated to the per-run install.
 
 `QuotaWait` grows an `on_resume` callback analogous to `on_pause`.
 `succeeded()` (`quota_wait.py:93-99`) invokes it after clearing episode
@@ -237,24 +279,24 @@ are the ratchet's `line_count` (byte newlines):
 |---|---|---|
 | `adapters/api.py` | 600 | Lifespan starts the dispatcher task (the liveness pattern). Stays under 1,000. |
 | `adapters/ingest_api.py` | 289 | Submit writes pending+params; drops `create_task` / `register`. Stays under 1,000. |
-| `adapters/ingest_jobs.py` | 429 | Dispatcher loop + claim + lock. Stays under 1,000. No new `ingest_worker.py`. |
+| `adapters/ingest_jobs.py` | 429 | Dispatcher loop, claim, lock, and the run-scoped `QuotaWait` install/clear. Stays under 1,000. No new `ingest_worker.py`. |
 | `adapters/jobs_api.py` | 311 | GET via `_owned_job_row`. Stays under 1,000. |
-| `core/quota_wait.py` | 113 | `on_resume`; `succeeded()` calls it. Stays under 1,000. |
+| `core/quota_wait.py` | 113 | `on_resume` and `wait_when`; `succeeded()` calls `on_resume`. Stays under 1,000. `gemini.py` is not edited. |
 
 | Piece | Where |
 |---|---|
 | `heavy_slot` | New small adapter module, imported by the dispatcher and the four Gemini workers |
 | Pending claim helper | New small adapter function, parameterized by `kind`; Recat, Share, and ingest call it |
-| Dispatcher | `IngestJobs` in `adapters/ingest_jobs.py`, started from API lifespan |
-| Row insert | `JobRecords.create`: `pending`, `kind=ingest`, `params`; raise on failure |
-| `QuotaWait` on the server | Lifespan `install`; `sleep=job_signal.sleep` loop; `on_pause` / `on_resume` write and clear the wait fields (no I/O in `core/quota_wait.py`) |
+| Dispatcher | `IngestJobs` in `adapters/ingest_jobs.py`, started from API lifespan. Class cohesion says a class that mixes orchestration and I/O should be split; this loop only claims and calls `run`, which already lives on `IngestJobs`. No second module. |
+| Row insert | `JobRecords.create`: `pending`, `kind=ingest`, `params`; raise on failure. The swallow at `job_records.py:69` goes away and that file's fail-loud baseline falls. The 503 handler added on `ingest_api.py` raises that file's baseline. |
+| `QuotaWait` on a claimed ingest | `IngestJobs.run` installs and clears in `finally`. `wait_when` is true only for an unset context or `action == "import"`. `sleep` loops `job_signal.sleep(QUOTA_WAIT_CHUNK_SECS)`. `on_pause` / `on_resume` write and clear the wait fields. No I/O in `core/quota_wait.py`. |
 | Liveness | `reap_stale_ingests`: drop `pending` from the status filter |
 | Control | `jobs_api.py`: GET from `_owned_job_row`; pause 409 if not claimed |
-| Adapter contracts | `ARCHITECTURE.md` §10 (including the POST `/jobs` BackgroundTask diagram at line 636): submit no longer starts the pipeline |
-| Ingestion job status | `ARCHITECTURE.md` §12 and `README.md` job table: GET reads the row, not only the in-memory registry |
+| Adapter contracts | `ARCHITECTURE.md` §10 line 636 (POST `/jobs` BackgroundTask diagram) and lines 648-651 (GET answers from the in-memory registry; a finished job is 404). `README.md` line 285. `GEMINI.md` line 140 (fire-and-forget BackgroundTask). |
+| Ingestion job status | `ARCHITECTURE.md` §12 starts at line 684 and describes the PowerSync observer. It does not mention GET. No GET edit there. |
 
 `RecipePipeline` and the readers do not change. Gemini's daily-quota branch
-already defers to `quota_wait.current()`.
+already defers to `quota_wait.current()` and is not edited.
 
 ## 9. Tests
 
@@ -266,9 +308,14 @@ already defers to `quota_wait.current()`.
 - Dispatcher acquires `heavy_slot` via `asyncio.to_thread` and holds it for
   the whole run including quota wait; regen/recat/facts/embed skip that poll;
   share/maintenance still tick (their `run_once` still runs).
-- Quota: wait sentence and `error_reason.code=quota_wait`; `job_signal.sleep`
-  used; success clears both fields via `on_resume`; cancel during wait ends
-  `cancelled`; 24 h give-up still `error` with the used-up sentence.
+- Quota, ingest only: the run installs `QuotaWait` and clears it in `finally`;
+  wait sentence and `error_reason.code=quota_wait`; `job_signal.sleep` of
+  `QUOTA_WAIT_CHUNK_SECS`; success clears both fields via `on_resume`; cancel
+  during wait ends `cancelled`; 24 h give-up still `error` with the used-up
+  sentence. A daily-quota 429 in regen, recat, facts, embed, picture, search,
+  or classify raises `DailyQuotaExhaustedError` and does not sleep, including
+  while an ingest policy is installed. The CLI, with `wait_when` left `None`,
+  still waits.
 - Reaper does not end `pending` ingest. Stale `running` ingest is interrupted
   and never re-run. Ingest claim does not select stale `running`.
 - Restart: pending URL/text is claimed; pending file whose path is gone gets
@@ -278,7 +325,8 @@ already defers to `quota_wait.current()`.
 - Pause on `pending` is 409.
 
 Existing "the server never waits for the quota" ingest tests are reversed:
-with the policy installed, the job waits.
+with the policy installed for that run, the ingest job waits. Tests that a
+regen, recat, facts, or embed poll raises `DailyQuotaExhaustedError` stay.
 
 Census for the fire-and-forget start this design removes (re-run before the
 deletion task):
