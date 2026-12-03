@@ -227,3 +227,74 @@ def test_a_blocked_live_write_skips_the_quota_wait_writes_before_building_a_clie
         rows.clear_quota_wait("job-9")
     assert built == []
     assert sum("job-9" in r.getMessage() for r in caplog.records) == 2
+
+def test_a_probe_that_raises_once_does_not_end_serve(monkeypatch):
+    slept = []
+
+    async def _sleep(seconds):
+        slept.append(seconds)
+
+    monkeypatch.setattr("recipeparser.adapters.ingest_jobs.asyncio.sleep", _sleep)
+
+    class _FlakySb:
+        def __init__(self):
+            self.probes = 0
+
+        def table(self, _name):
+            self.probes += 1
+            if self.probes == 1:
+                raise RuntimeError("database down")
+            return _Q([[]])
+
+    sb = _FlakySb()
+    jobs = _jobs(sb, [])
+    jobs._stop = _Stop()
+    asyncio.run(jobs.serve(jobs._stop))
+    assert sb.probes == 2
+    assert slept == [10]
+    assert not heavy_slot.locked()
+
+
+def test_a_claim_that_raises_releases_the_slot_before_the_backoff(monkeypatch):
+    held_while_sleeping = []
+
+    async def _sleep(_seconds):
+        held_while_sleeping.append(heavy_slot.locked())
+
+    monkeypatch.setattr("recipeparser.adapters.ingest_jobs.asyncio.sleep", _sleep)
+    calls = []
+
+    def _claim(sb, kind, extra=None):
+        calls.append(kind)
+        if len(calls) == 1:
+            raise RuntimeError("database down")
+        return None
+
+    monkeypatch.setattr("recipeparser.adapters.ingest_jobs.claim_pending", _claim)
+    jobs = _jobs(_Sb([[{"id": "a"}], []]), [])
+    jobs._stop = _Stop()
+    asyncio.run(jobs.serve(jobs._stop))
+    assert held_while_sleeping == [False]
+    assert not heavy_slot.locked()
+
+
+def test_a_claimed_row_with_the_gate_flag_runs_with_gate_after_read(monkeypatch):
+    row = {"id": "p1", "user_id": "u", "status": "pending", "kind": "ingest",
+           "params": {"url": "https://example.com/a", "gate_after_read": True}}
+    plain = {"id": "p2", "user_id": "u", "status": "pending", "kind": "ingest",
+             "params": {"url": "https://example.com/b"}}
+    claims = [row, plain]
+    monkeypatch.setattr(
+        "recipeparser.adapters.ingest_jobs.claim_pending",
+        lambda sb, kind, extra=None: claims.pop(0),
+    )
+    seen = {}
+    jobs = _jobs(_Sb([[{"id": "p1"}], [{"id": "p2"}], []]), [])
+
+    async def _run(job_id, *args, **kwargs):
+        seen[job_id] = kwargs["gate_after_read"]
+
+    jobs.run = _run
+    jobs._stop = _Stop()
+    asyncio.run(jobs.serve(jobs._stop))
+    assert seen == {"p1": True, "p2": False}

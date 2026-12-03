@@ -192,11 +192,15 @@ def build_router(
                 )
             job_id = str(uuid.uuid4())
 
+            params = {"path": Path(tmp_path).as_posix(), "filename": filename, "reader": reader_tag}
+            if gate_after_read:
+                # The endpoint deferred the AI gate to the job: the dispatcher runs it after the read.
+                params["gate_after_read"] = True
             _queue(
                 job_id,
                 user_id,
                 filename or None,
-                {"path": Path(tmp_path).as_posix(), "filename": filename, "reader": reader_tag},
+                params,
                 tmp_path,
             )
             slot.done({"job_id": job_id})

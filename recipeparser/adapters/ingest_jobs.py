@@ -613,44 +613,54 @@ class IngestJobs:
         ingest is not reclaimed here: it has no cursor, and the reaper ends it.
         """
         while not stop.is_set():
-            sb = self._service_client()
-            if sb is None:
-                await asyncio.sleep(10)
-                continue
-            pending = (
-                sb.table("ingestion_jobs").select("id")
-                .eq("kind", "ingest").eq("status", "pending")
-                .limit(1).execute().data or []
-            )
-            if not pending:
-                try:
-                    await asyncio.wait_for(stop.wait(), timeout=10)
-                except asyncio.TimeoutError:
-                    pass
-                continue
-            await asyncio.to_thread(heavy_slot.acquire)
             try:
-                job = await asyncio.to_thread(claim_pending, sb, "ingest")
-                if job is None:
-                    continue
-                params = dict(job.get("params") or {})
-                path = params.get("path")
-                if path and not Path(path).is_file():
-                    await asyncio.to_thread(
-                        self._job_rows.finalize, job["id"],
-                        {"status": "error", "stage": "ERROR", "error_message": INTERRUPTED_MESSAGE,
-                         "updated_at": utc_timestamp()},
-                    )
-                    continue
-                controller = self.register(job["id"], job["user_id"])
-                pictures: List[Tuple[Optional[str], str]] = []
-                await self.run(
-                    job["id"], job["user_id"], controller,
-                    self.build_read(params, pictures),
-                    params.get("url") or params.get("filename"),
-                    "Job",
-                    url_host=host_of(params["url"]) if params.get("url") else None,
-                    pictures_lost=pictures,
+                await self._serve_once(stop)
+            except Exception:  # noqa: BLE001  # fail-loud.bare-except-ok: logged, then the dispatcher retries  # fail-loud.quota-cancel-ok: the poll and the claim are database calls, and run already catches a quota stop and a cancel
+                logger.exception("Ingest dispatcher: an iteration failed; trying again in 10 s.")
+                # Here, after ``_serve_once``'s ``finally`` has released ``heavy_slot``.
+                await asyncio.sleep(10)
+
+    async def _serve_once(self, stop: asyncio.Event) -> None:
+        """One pass of ``serve``: wait for a pending ingest, or claim and run one."""
+        sb = self._service_client()
+        if sb is None:
+            await asyncio.sleep(10)
+            return
+        pending = (
+            sb.table("ingestion_jobs").select("id")
+            .eq("kind", "ingest").eq("status", "pending")
+            .limit(1).execute().data or []
+        )
+        if not pending:
+            try:
+                await asyncio.wait_for(stop.wait(), timeout=10)
+            except asyncio.TimeoutError:
+                pass
+            return
+        await asyncio.to_thread(heavy_slot.acquire)
+        try:
+            job = await asyncio.to_thread(claim_pending, sb, "ingest")
+            if job is None:
+                return
+            params = dict(job.get("params") or {})
+            path = params.get("path")
+            if path and not Path(path).is_file():
+                await asyncio.to_thread(
+                    self._job_rows.finalize, job["id"],
+                    {"status": "error", "stage": "ERROR", "error_message": INTERRUPTED_MESSAGE,
+                     "updated_at": utc_timestamp()},
                 )
-            finally:
-                heavy_slot.release()
+                return
+            controller = self.register(job["id"], job["user_id"])
+            pictures: List[Tuple[Optional[str], str]] = []
+            await self.run(
+                job["id"], job["user_id"], controller,
+                self.build_read(params, pictures),
+                params.get("url") or params.get("filename"),
+                "Job",
+                gate_after_read=bool(params.get("gate_after_read")),
+                url_host=host_of(params["url"]) if params.get("url") else None,
+                pictures_lost=pictures,
+            )
+        finally:
+            heavy_slot.release()

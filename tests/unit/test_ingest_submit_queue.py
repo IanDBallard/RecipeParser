@@ -68,3 +68,26 @@ def test_a_failed_insert_is_503(client, monkeypatch):
     response = client.post("/jobs", json={"url": "https://example.com/r"})
     assert response.status_code == 503
     assert api._active_jobs == {}
+
+
+
+def test_a_paprikarecipes_submit_stores_the_deferred_gate_flag(client, monkeypatch, tmp_path):
+    from recipeparser.adapters import ingest_api
+    monkeypatch.setattr(ingest_api.tempfile, "tempdir", str(tmp_path))
+    sb = _InsertSb()
+    monkeypatch.setattr(api, "_get_supabase_service_client", lambda: sb)
+    response = client.post("/jobs/file", files={"file": ("lib.paprikarecipes", b"x", "application/octet-stream")})
+    assert response.status_code == 202
+    params = sb.appended["params"]
+    assert params["gate_after_read"] is True
+    assert set(params) == {"path", "filename", "reader", "gate_after_read"}
+
+
+def test_a_gated_file_submit_stores_no_flag(client, monkeypatch, tmp_path):
+    from recipeparser.adapters import ingest_api
+    monkeypatch.setattr(ingest_api.tempfile, "tempdir", str(tmp_path))
+    sb = _InsertSb()
+    monkeypatch.setattr(api, "_get_supabase_service_client", lambda: sb)
+    response = client.post("/jobs/file", files={"file": ("book.pdf", b"x", "application/pdf")})
+    assert response.status_code == 202
+    assert set(sb.appended["params"]) == {"path", "filename", "reader"}
