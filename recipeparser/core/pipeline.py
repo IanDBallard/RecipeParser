@@ -18,10 +18,7 @@ from __future__ import annotations
 
 import contextvars
 import logging
-import mimetypes
-import os
 import threading
-import uuid
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
 
@@ -30,9 +27,10 @@ from recipeparser.core.citation import Citation, host_of, resolve_citation
 from recipeparser.core.durations import Span, duration_columns
 from recipeparser.core.fsm import PipelineController
 from recipeparser.core.models import Chunk, InputType, RestoreFields, SourceMeta
-from recipeparser.core.picture_check import AskFood, FoodVerdict, check_picture, first_food_picture
+from recipeparser.core.picture_check import AskFood
 from recipeparser.core.ports import CategorySource, ImageStore
 from recipeparser.core.rate_limiter import GlobalRateLimiter
+from recipeparser.core.recipe_pictures import RecipePictures, chunk_photo
 from recipeparser.core.servings import servings_for_restore
 from recipeparser.core.stages.assemble import assemble
 from recipeparser.core.stages.embed import embed
@@ -40,9 +38,9 @@ from recipeparser.core.stages.extract import extract
 from recipeparser.core.stages.refine import refine
 from recipeparser.core.stages.tag import TAG_BATCH_SIZE, TagFailure, tag_batch
 from recipeparser.core.yields import YIELD_KINDS
-from recipeparser.exceptions import DailyQuotaExhaustedError, ImageStoreError, JobCancelledError
+from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
 from recipeparser.gemini import categorize_batch
-from recipeparser.models import CayenneRecipe, CayenneRefinement, IngestResponse, Photo, RecipeExtraction
+from recipeparser.models import CayenneRecipe, CayenneRefinement, IngestResponse, RecipeExtraction
 
 log = logging.getLogger(__name__)
 
@@ -51,13 +49,6 @@ MAX_CONCURRENT_API_CALLS: int = 4
 
 # The skip reason of a Cayenne restore entry that reached the pipeline with no recipe to restore.
 _NO_RESTORE_DATA = "the restore entry held no recipe data"
-
-
-def _chunk_name(chunk: Chunk) -> Optional[str]:
-    """What to call a chunk's recipe in a report: its label, else a restore's own title."""
-    if chunk.label:
-        return chunk.label
-    return chunk.pre_parsed.title if chunk.pre_parsed is not None else None
 
 
 class ChunkResult(NamedTuple):
@@ -173,19 +164,19 @@ class RecipePipeline:
         self._controller = controller
         self._category_source = category_source
         self._cap = max(1, concurrency)
-        self._image_store = image_store
         self._categorize_fn = categorize_fn or categorize_batch
-        self._picture_source = picture_source
-        self._food_check = food_check
-        # Pictures a worker could not store or copy, as (recipe label, reason): recorded on
-        # the worker's thread, handed to run()'s on_picture_lost on the caller's thread.
-        self._pictures_lost: List[Tuple[Optional[str], str]] = []
-        self._pictures_lost_lock = threading.Lock()
         # Initialise (or retrieve) the process-level rate limiter.
         if rpm is not None:
             self._limiter = GlobalRateLimiter(rpm=rpm)
         else:
             self._limiter = GlobalRateLimiter()
+        # The food check, book-photo choice, storing and restore copy, and lost-picture count.
+        self._pictures = RecipePictures(
+            limiter=self._limiter,
+            image_store=image_store,
+            picture_source=picture_source,
+            food_check=food_check,
+        )
 
     # ──────────────────────────────────────────────────────────────────────────
     # Public API
@@ -275,8 +266,7 @@ class RecipePipeline:
         # The tree's shape, for the prompt and for pruning a parent picked beside
         # its child (F-205). Loaded from the same source, so it fails the same way.
         parents: Dict[str, str] = self._category_source.load_parents(user_id) if user_axes else {}
-        with self._pictures_lost_lock:
-            self._pictures_lost.clear()
+        self._pictures.take_lost()  # a fresh count for this run
 
         # Transition FSM to RUNNING.
         self._controller.transition("start")
@@ -299,21 +289,7 @@ class RecipePipeline:
                 raise
 
         def _run_chunk(chunk: Chunk) -> ChunkResult:
-            # A reader may have pulled a photograph out of the archive; store it
-            # before ASSEMBLE so the assembled recipe carries a URL rather than
-            # raw bytes. A picture that is not food is dropped first (F-209); a
-            # Cayenne restore's is the cook's own and is kept as it is.
-            if (
-                chunk.image_bytes
-                and chunk.input_type != InputType.PAPRIKA_CAYENNE
-                and not self._is_food(chunk.image_bytes, chunk.image_content_type, chunk.label)
-            ):
-                chunk.image_bytes = None
-            if chunk.image_bytes and not chunk.image_url and self._image_store is not None:
-                chunk.image_url = self._store_picture(
-                    chunk.image_bytes, chunk.image_content_type, _chunk_name(chunk)
-                )
-            self._restore_bucket_picture(chunk)
+            self._pictures.prepare_chunk(chunk)
             stages = self._get_stages(chunk)
             return self._process_chunk(chunk, stages)
 
@@ -360,9 +336,7 @@ class RecipePipeline:
 
         def _report_pictures() -> None:
             """Hand the caller every picture the workers lost since the last call, on this thread."""
-            with self._pictures_lost_lock:
-                lost = list(self._pictures_lost)
-                self._pictures_lost.clear()
+            lost = self._pictures.take_lost()
             if on_picture_lost is not None:
                 for label, reason in lost:
                     on_picture_lost(label, reason)
@@ -533,92 +507,6 @@ class RecipePipeline:
     # Per-chunk processing
     # ──────────────────────────────────────────────────────────────────────────
 
-    def _picture_lost(self, label: Optional[str], reason: str) -> None:
-        """Note a picture the recipe goes without, for run() to report (any thread)."""
-        with self._pictures_lost_lock:
-            self._pictures_lost.append((label, reason))
-
-    def _store_picture(self, data: bytes, content_type: str, label: Optional[str]) -> Optional[str]:
-        """Store one picture and return its URL; None, with the loss noted, when storage refuses it.
-
-        A storage failure costs the recipe its picture, never the recipe (ImageStore port).
-        """
-        assert self._image_store is not None
-        try:
-            return self._image_store.put(data, str(uuid.uuid4()), content_type)
-        except ImageStoreError as exc:
-            log.error("The picture for %r could not be stored: %s", label, exc)
-            self._picture_lost(label, f"the picture could not be stored: {exc}")
-            return None
-
-    def _restore_bucket_picture(self, chunk: Chunk) -> None:
-        """Make a Cayenne restore's bucket picture its own, or drop the address (R1).
-
-        The export names the old account's object; it is downloaded and stored again unless
-        the chunk already carries bytes.  If that fails the recipe goes without a picture:
-        the old address dies with the old account, so it is never kept.
-        """
-        source = self._picture_source
-        pr = chunk.pre_parsed
-        if source is None or pr is None or chunk.input_type != InputType.PAPRIKA_CAYENNE:
-            return
-        old_url = pr.image_url
-        if not old_url or not source.owns(old_url):
-            return
-        if not chunk.image_url and not chunk.image_bytes and self._image_store is not None:
-            try:
-                got = source.download(old_url)
-            except ImageStoreError as exc:  # the download failed: recipe kept, loss reported via on_picture_lost
-                log.warning("restore: could not copy the picture %s (%s).", old_url, exc)
-                self._picture_lost(_chunk_name(chunk), f"the picture could not be copied: {exc}")
-                got = None
-            if got is not None:
-                chunk.image_url = self._store_picture(got[0], got[1], _chunk_name(chunk))
-        if not chunk.image_url:
-            log.warning("restore: the recipe %r goes without its picture.", chunk.label or pr.title)
-            pr.image_url = None
-            pr.image_source = None
-
-    def _ask_food(self, data: bytes, mime_type: str) -> FoodVerdict:
-        """The injected food check, taking its rate-limiter slot like every other call."""
-        assert self._food_check is not None
-        self._limiter.wait_then_record_start()
-        return self._food_check(data, mime_type)
-
-    def _is_food(self, data: bytes, content_type: str, label: Optional[str]) -> bool:
-        """True unless the food check says this picture is not food (F-209)."""
-        if self._food_check is None:
-            return True
-        verdict = check_picture(data, content_type, self._ask_food)
-        if not verdict.keep:
-            log.info("food check: %r goes without its picture: %s.", label, verdict.reason)
-        return verdict.keep
-
-    def _food_book_photo(
-        self, chunk: Chunk, named: Optional[Photo], *, alone: bool, label: Optional[str]
-    ) -> Optional[Photo]:
-        """The book photo to store for one recipe: the one the model named if it is food (F-209).
-
-        When the chunk holds this recipe alone, its other pictures follow the named one as
-        candidates, in page order (a web page saved as a PDF puts an advert first as often as
-        the dish); with several recipes in the chunk another picture may be a neighbour's, so
-        the named one is the only candidate. No photo named is no candidate at all.
-        """
-        if named is None or self._food_check is None:
-            return named
-        candidates = [named]
-        if alone:
-            candidates += [
-                Photo(data=data, content_type=mimetypes.guess_type(name)[0] or "image/jpeg", filename=name)
-                for name, data in chunk.images.items()
-                if name != named.filename
-            ]
-        picked = first_food_picture(candidates, lambda p: (p.data, p.content_type), self._ask_food)
-        if picked is None:
-            log.info("food check: %r goes without its picture: no candidate is food.", label)
-            return None
-        return picked[0]
-
     def _enter_stage(self, stage: str) -> None:
         """Stop here if the job was cancelled, else say which stage the chunk is entering."""
         job_signal.checkpoint()
@@ -672,7 +560,7 @@ class RecipePipeline:
                 spans=_restore_spans(pr),
                 restore=_restore_fields(pr),
             )
-            result.attach_photo(_chunk_photo(chunk))
+            result.attach_photo(chunk_photo(chunk))
             return ChunkResult([result], [])
 
         # ── Fast-path: PAPRIKA_CAYENNE without embedding ──────────────────────
@@ -703,7 +591,7 @@ class RecipePipeline:
                 spans=_restore_spans(pr),
                 restore=_restore_fields(pr),
             )
-            result.attach_photo(_chunk_photo(chunk))
+            result.attach_photo(chunk_photo(chunk))
             return ChunkResult([result], [])
 
         # ── Full pipeline: EXTRACT → REFINE → CATEGORIZE → EMBED → ASSEMBLE ──
@@ -745,17 +633,9 @@ class RecipePipeline:
 
             # The photo the model picked from the book's markers, stored per
             # recipe (one chunk can hold several); else the chunk's own.
-            photo = self._food_book_photo(
-                chunk,
-                _book_photo(chunk, raw.photo_filename),
-                alone=len(extraction.recipes) == 1,
-                label=raw.name,
+            image_url, photo = self._pictures.book_picture(
+                chunk, raw.photo_filename, alone=len(extraction.recipes) == 1, label=raw.name
             )
-            image_url = chunk.image_url
-            if photo is not None and self._image_store is not None:
-                image_url = self._store_picture(photo.data, photo.content_type, raw.name) or chunk.image_url
-            elif photo is None:
-                photo = _chunk_photo(chunk)
 
             # ASSEMBLE (no separate DB stage — stays at EMBEDDING per §7.2)
             result = assemble(
@@ -845,30 +725,6 @@ def _worth_a_second_pass(exc: Exception) -> bool:
     if isinstance(cause, DailyQuotaExhaustedError):
         return False  # resets in hours, not minutes (#161)
     return _is_transient_server_error(cause) or _is_rate_limit_error(cause)
-
-
-def _book_photo(chunk: Chunk, photo_filename: Optional[str]) -> Optional[Photo]:
-    """The photo the model named, if the chunk really carries it.
-
-    A name the chunk does not carry (the model misread a marker, or invented
-    one) is a recipe without a picture, never a failure.
-    """
-    if not photo_filename:
-        return None
-    name = os.path.basename(photo_filename.strip())
-    data = chunk.images.get(name)
-    if data is None:
-        log.info("_process_chunk: the model named photo %r, which this chunk does not carry.", name)
-        return None
-    content_type = mimetypes.guess_type(name)[0] or "image/jpeg"
-    return Photo(data=data, content_type=content_type, filename=name)
-
-
-def _chunk_photo(chunk: Chunk) -> Optional[Photo]:
-    """The photo a reader attached to the chunk itself (a Paprika entry's photo_data)."""
-    if not chunk.image_bytes:
-        return None
-    return Photo(data=chunk.image_bytes, content_type=chunk.image_content_type)
 
 
 def _source_meta_from(pr: CayenneRecipe) -> SourceMeta:

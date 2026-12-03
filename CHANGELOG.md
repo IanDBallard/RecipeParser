@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.55.5] — 2026-12-03
+
+`RecipePipeline`'s picture work is a collaborator of its own (architecture compliance roadmap, Phase 3c).
+
+### 🔧 Changed
+- `RecipePictures` (`core/recipe_pictures.py`) holds the food check, the book-photo choice, storing and the restore copy, and the lost-picture count. `RecipePipeline` calls it once per chunk (`prepare_chunk`) and once per book recipe (`book_picture`), and takes the lost pictures from it for `on_picture_lost`. No behaviour changes; the constructor's arguments are the same.
+
 ## [9.55.4] — 2026-12-02
 
 The share and household sweeps run in a worker of their own (architecture compliance roadmap, Phase 3c).
