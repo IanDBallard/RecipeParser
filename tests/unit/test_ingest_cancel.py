@@ -366,7 +366,7 @@ def _run_job(monkeypatch, read, job_id="job-c"):
     from recipeparser.core.fsm import PipelineController
 
     finalized: List[Dict[str, Any]] = []
-    monkeypatch.setattr(api, "_finalize_ingestion_job", lambda jid, payload: finalized.append(payload))
+    monkeypatch.setattr(api._job_rows, "finalize", lambda jid, payload: finalized.append(payload))
     monkeypatch.setattr(api.usage, "attributed", lambda *a, **k: nullcontext())
     controller = PipelineController()
     api._job_signals[job_id] = JobSignal()
@@ -568,7 +568,7 @@ def test_a_stage_write_cannot_flip_a_cancelled_row_back_to_running(monkeypatch):
     monkeypatch.setenv("SUPABASE_URL", "https://example.invalid")
     monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "test-only")
     with patch("supabase.create_client", return_value=fake):
-        api._make_stage_callback("job-s")("REFINING")
+        api._job_rows.stage_callback("job-s")("REFINING")
     (update,) = fake.updates()
     assert ("in_", ("status", ["pending", "running"]), {}) in update.ops
 
@@ -579,7 +579,7 @@ def test_finalize_never_overwrites_a_row_ended_as_an_error(monkeypatch):
     fake = FakeSupabase([])
     monkeypatch.setattr(api, "_live_writes_blocked", lambda: False)
     monkeypatch.setattr(api, "_get_supabase_service_client", lambda: fake)
-    api._finalize_ingestion_job("job-f", {"status": "cancelled"})
+    api._job_rows.finalize("job-f", {"status": "cancelled"})
     (update,) = fake.updates()
     assert ("in_", ("status", ["pending", "running", "cancelled"]), {}) in update.ops
 

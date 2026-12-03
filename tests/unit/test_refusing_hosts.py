@@ -113,9 +113,9 @@ def _run(
     notes: List[Tuple[str, bool]] = []
     kept: List[dict] = payloads if payloads is not None else []
     monkeypatch.setattr(api, "_note_refusal", lambda host, refused: notes.append((host, refused)))
-    monkeypatch.setattr(api, "_finalize_ingestion_job", lambda jid, payload: kept.append(payload))
-    monkeypatch.setattr(api, "_update_total_chunks", lambda *a, **k: None)
-    monkeypatch.setattr(api, "_make_progress_writer", lambda jid: (lambda pct: None))
+    monkeypatch.setattr(api._job_rows, "finalize", lambda jid, payload: kept.append(payload))
+    monkeypatch.setattr(api._job_rows, "update_total_chunks", lambda *a, **k: None)
+    monkeypatch.setattr(api._job_rows, "progress_writer", lambda jid: (lambda pct: None))
     monkeypatch.setattr(api, "_create_restore_categories", lambda *a, **k: {})
     monkeypatch.setattr(api._ai_gate, "allowance", lambda uid: None)
     monkeypatch.setattr(api.usage, "attributed", lambda *a, **k: nullcontext())
@@ -217,7 +217,7 @@ def client(monkeypatch):
     api.app.dependency_overrides[api.verify_supabase_jwt] = lambda: {"sub": "u1"}
     api.app.dependency_overrides[api._require_ai_import] = lambda: None
     api._idempotency.reset()
-    monkeypatch.setattr(api, "_create_ingestion_job", lambda *a, **k: None)
+    monkeypatch.setattr(api._job_rows, "create", lambda *a, **k: None)
     yield TestClient(api.app, raise_server_exceptions=False)
     api.app.dependency_overrides.clear()
     api._active_jobs.clear()

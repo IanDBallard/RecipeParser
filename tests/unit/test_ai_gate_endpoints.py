@@ -190,7 +190,7 @@ def _upload(client, monkeypatch, name, tmp_path=None, **db):
         started.append((args, kwargs))
 
     monkeypatch.setattr(api, "_run_ingestion_job", fake_run)
-    monkeypatch.setattr(api, "_create_ingestion_job", lambda *a, **k: None)
+    monkeypatch.setattr(api._job_rows, "create", lambda *a, **k: None)
     if tmp_path is not None:  # the stub never reads, and the read owns the unlink
         monkeypatch.setattr(api.tempfile, "tempdir", str(tmp_path))
     resp = client.post("/jobs/file", files={"file": (name, b"x", "application/octet-stream")})
@@ -230,9 +230,9 @@ def _run_deferred(monkeypatch, chunks, **db):
     """Run api._run_ingestion_job as a deferred job; return (pipeline_cls, finalized)."""
     monkeypatch.setattr(api, "_ai_gate", AiGate(lambda: _fake_db(**db)))
     finalized = []
-    monkeypatch.setattr(api, "_finalize_ingestion_job", lambda jid, payload: finalized.append(payload))
-    monkeypatch.setattr(api, "_update_total_chunks", lambda *a, **k: None)
-    monkeypatch.setattr(api, "_make_progress_writer", lambda jid: (lambda pct: None))
+    monkeypatch.setattr(api._job_rows, "finalize", lambda jid, payload: finalized.append(payload))
+    monkeypatch.setattr(api._job_rows, "update_total_chunks", lambda *a, **k: None)
+    monkeypatch.setattr(api._job_rows, "progress_writer", lambda jid: (lambda pct: None))
     monkeypatch.setattr(api.usage, "attributed", lambda *a, **k: nullcontext())
     with patch.object(api, "RecipePipeline") as pipeline_cls, \
          patch.object(api, "SupabaseCategorySource") as cat_src, \
@@ -289,7 +289,7 @@ def test_an_unreadable_allowance_fails_a_flow_a_file_closed_as_paused(monkeypatc
     sb.table.side_effect = RuntimeError("db down")
     monkeypatch.setattr(api, "_ai_gate", AiGate(lambda: sb))
     finalized = []
-    monkeypatch.setattr(api, "_finalize_ingestion_job", lambda jid, payload: finalized.append(payload))
+    monkeypatch.setattr(api._job_rows, "finalize", lambda jid, payload: finalized.append(payload))
     monkeypatch.setattr(api.usage, "attributed", lambda *a, **k: nullcontext())
     with patch.object(api, "RecipePipeline") as pipeline_cls, patch.object(api, "SupabaseCategorySource"):
         async def _read():
@@ -358,9 +358,9 @@ def _drive_restore(monkeypatch, chunks, ensure, calls):
     monkeypatch.setattr(api, "_get_creds", lambda: ("https://x", "k"))
     monkeypatch.setattr(api, "_ai_gate", AiGate(lambda: _fake_db()))
     finalized = []
-    monkeypatch.setattr(api, "_finalize_ingestion_job", lambda jid, payload: finalized.append(payload))
-    monkeypatch.setattr(api, "_update_total_chunks", lambda *a, **k: None)
-    monkeypatch.setattr(api, "_make_progress_writer", lambda jid: (lambda pct: None))
+    monkeypatch.setattr(api._job_rows, "finalize", lambda jid, payload: finalized.append(payload))
+    monkeypatch.setattr(api._job_rows, "update_total_chunks", lambda *a, **k: None)
+    monkeypatch.setattr(api._job_rows, "progress_writer", lambda jid: (lambda pct: None))
     monkeypatch.setattr(api.usage, "attributed", lambda *a, **k: nullcontext())
     with patch.object(api, "RecipePipeline") as pipeline_cls, \
          patch.object(api, "SupabaseCategorySource") as cat_src, \
