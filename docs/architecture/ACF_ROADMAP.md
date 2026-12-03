@@ -30,8 +30,8 @@ sit beside it (ruff, mypy, vulture), because both feed the same gates.
 | mypy | types | nobody | 208 errors in 29 files at 2026-11-25; `baseline_mypy.txt` is a stale snapshot. |
 | pytest (+ coverage) | tests | CI (`build-installer.yml`) | |
 
-`arch-compliance` and `ruff` run on every pull request but are not yet required checks
-(decision 1, recommended now), so a red check can still merge. The reviews of 2026-11-19 and 2026-11-25
+`arch-compliance` and `ruff` run on every pull request and are required checks on `master`
+(decision 1, settled 2026-12-03), so a red check cannot merge. The reviews of 2026-11-19 and 2026-11-25
 and the baseline are committed (`docs/reviews/architecture/`,
 `config/architecture/review_baseline.json`). The adversarial design review is configured
 (`config/architecture/adr.yml`).
@@ -83,7 +83,7 @@ Each item names its mechanism, where it runs and what "done" means.
 
 | Item | Mechanism | Done when |
 |---|---|---|
-| ACF on every pull request | `.github/workflows/arch-compliance.yml` using the plugin's `check-diff` action at the installed plugin version | Runs on PRs; made a required status check. **Runs on PRs since 9.46.2**; making it required is decision 1 below. |
+| ACF on every pull request | `.github/workflows/arch-compliance.yml` using the plugin's `check-diff` action at the installed plugin version | Runs on PRs; made a required status check. **Runs on PRs since 9.46.2**; required on `master` since 2026-12-03 (decision 1). |
 | ACF before every push | `acf-check-diff --base origin/master --call-site precommit` appended to `.githooks/pre-push` (guarded, with `ACF_PREPUSH_OPTIONAL=1` for environments without the package) | A push with a new bare `except:` is refused locally. **Done in 9.46.2.** |
 | ruff in CI | `ruff check` on the PR diff in the same workflow | No new ruff finding can merge. **Done in 9.46.2:** `scripts/ci/ruff_changed_lines.py` reports ruff findings only on the lines a pull request adds or changes (ruff has no diff mode; the 236 older findings are Phase 5's). |
 | Fix ruff's layer rule scope | Move the `TID251` ban to `recipeparser/core/**` only (per-file config), so it checks what `soft.layer-imports` describes | `ruff check` reports only real core crossings (none today). **Done in 9.46.2** (`"!recipeparser/core/**" = ["TID251"]` replaces 33 per-file exemptions). |
@@ -199,9 +199,9 @@ replace them.
 ## 4. Decisions needed
 
 1. **Required checks:** make `arch-compliance` and `ruff` required on `master` (repository
-   settings). Recommended now: both check only changed lines and the Phase 2 ratchet has
-   landed, so the old-violation noise this waited on is gone (the 2026-11-28 outside
-   review recommends it too).
+   settings). **Done 2026-12-03:** both are required status checks in the `master` ruleset,
+   beside the unit tests and build checks. Both run on every pull request (no
+   `paths-ignore`), so a docs-only pull request is not left waiting.
 2. **Supabase migrations:** track them in this repository, or point
    `data-access-boundary` at Cayenne's.
 3. **`UP` modernisation:** one mechanical PR now, or leave annotations as they are.
