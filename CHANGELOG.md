@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.55.6] — 2026-12-03
+
+The recipe-picture endpoints leave `api.py` (architecture compliance roadmap, Phase 3c: the `api.py` split, first part).
+
+### 🔧 Changed
+- `POST`/`DELETE /recipes/{id}/image` and `POST /recipes/{id}/image/generate` live in `adapters/recipe_images_api.py`, a router `api.py` includes, as shares, shopping, household and search already are. The code moved as it was; requests and responses are unchanged.
+- The HEIC refusal and the too-large sentence, which an import upload and a picture share, are `adapters/upload_rules.py`'s.
+- `api.py` goes from 2,426 to 2,117 lines, and its recorded size in `module_size_ratchet.json` falls with it. The model-SDK owner list names `recipe_images_api.py` as the module that catches `APIError` for pictures.
+
 ## [9.55.5] — 2026-12-03
 
 `RecipePipeline`'s picture work is a collaborator of its own (architecture compliance roadmap, Phase 3c).

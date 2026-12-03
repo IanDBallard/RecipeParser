@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "recipeparser"
-version = "9.55.5"
+version = "9.55.6"
 description = "Extract recipes from EPUB cookbooks and export to Paprika 3"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -145,6 +145,7 @@ select = ["E", "F", "I", "TID", "DTZ"]
 "recipeparser/__main__.py" = ["TID251"]
 "recipeparser/adapters/api.py" = ["TID251"]
 "recipeparser/adapters/gui.py" = ["TID251"]
+"recipeparser/adapters/recipe_images_api.py" = ["TID251"]
 "recipeparser/adapters/search_api.py" = ["TID251"]
 "recipeparser/adapters/shopping_api.py" = ["TID251"]
 # Tests and scripts drive the SDKs directly and build naive datetimes on purpose.

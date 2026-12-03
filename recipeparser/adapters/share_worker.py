@@ -66,7 +66,7 @@ def copy_id(item_id: str) -> str:
 def bucket_key(image_url: Optional[str], supabase_url: str) -> Optional[str]:
     """The object key of a picture in the recipe-images bucket, or None for any other URL.
 
-    Pictures carry a ``?v=`` stamp (api._versioned), which is not part of the key.
+    Pictures carry a ``?v=`` stamp (recipe_images_api._versioned), which is not part of the key.
     """
     if not image_url or not supabase_url:
         return None
