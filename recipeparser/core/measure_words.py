@@ -6,7 +6,7 @@ the words make it each item's or the total, or nothing (Cayenne's measure facts 
 It is a leaf: it imports only ``config``, ``count_tokens``, ``numbers`` and ``unit_kinds``, and it names no
 measure field, so ``measure_facts`` stays their one owner and calls it. Pure: no I/O.
 
-REFINE reads the written-measure check from here too, and its restore of dropped counts the bracket grammar.
+REFINE reads the written-measure check from here too, and its restore of dropped counts reads the bracket grammar.
 """
 
 from __future__ import annotations
@@ -446,7 +446,7 @@ def _a_substitute(line: str, food_from: int, at_or: int, m: "re.Match[str]", uni
     said = _letters(re.sub(r"\([^)]*\)?", " ", line[food_from:at_or]))
     food = set(said) - _NOT_THE_FOOD - set(_letters(unit or ""))
     after = set(_letters(re.split(r"[,;(\[]", line[m.end() :], maxsplit=1)[0])) - _NOT_THE_FOOD
-    return (kind(_measured(unit)) is None and not food) or (bool(food) and bool(after) and after != food)
+    return (kind(unit) is None and not food) or (bool(food) and bool(after) and after != food)
 
 
 def _one_of_two_sizes(line: str, m: "re.Match[str]", later: "list[re.Match[str]]") -> bool:
@@ -496,6 +496,13 @@ def _scan(reading: "_Reading", unit: Optional[str], amount: float) -> _Scan:
                 _system(written[0].group("word")) == _system(unit)
             ):
                 own_end, written = written[0].end(), written[1:]
+    elif (
+        written
+        and _unit_words(written[0].group("word")) == _unit_words(_measured(unit))
+        and (written[0].start() < lead_end or _close(_figure_value(written[0].group("num")), amount))
+    ):
+        # A count line whose unit is a measure with a fullness word ("1/2 packed cup/100 g"): that is its own figure.
+        own_end, written = written[0].end(), written[1:]
     written = [m for m in written if m.group("word").lower() != "c"]
     return _Scan(line, written, list(_ANY_FIGURE.finditer(line)), own_end, lead_end)
 
@@ -648,7 +655,7 @@ def _read_words(line: str, unit: Optional[str], amount: float) -> _Reading:
     """The words' second measure of a line whose amount is above zero, and what the rule after it needs."""
     line = re.sub(r"\s+", " ", line).strip()
     lead = _leading_figure(line, unit)
-    counted = kind(_measured(unit)) is None
+    counted = kind(unit) is None  # one rule for a line's kind: ``unit_kinds.kind``, as ``measure_facts`` reads it
     covered, dozen = _one_covers(line, lead, amount), _by_the_dozen(line, unit)
     found = _words_on_a_count(line, lead, amount, covered, dozen) if counted else _words_on_a_measure(line, unit)
     return _Reading(line, lead, counted, covered, dozen, found)
@@ -679,7 +686,12 @@ def _today_refused(reading: _Reading, unit: Optional[str]) -> bool:
     if not reading.counted:
         return reading.found is not None and _system(reading.found[1]) == _system(unit)
     other = _ANOTHER_INGREDIENT.search(reading.line)
-    return other is not None and "(" in reading.line[other.end() :]
+    if other is None or reading.found is None:
+        return False
+    value = reading.found[0]
+    found_at = [m.start() for m in _size_brackets(reading.line) if (_written_size(m) or (None,))[0] == value]
+    found_at += [m.start() for m in _EACH_OUTSIDE.finditer(reading.line) if _figure_value(m.group("num")) == value]
+    return not found_at or min(found_at) > other.start()
 
 
 def read_second_measure(line: str, unit: Optional[str], amount: float) -> Optional[Tuple[float, str, Settled]]:

@@ -197,6 +197,12 @@ def test_the_rebuilt_also_bracket_reads_its_examples(line: str) -> None:
         ("3 ripe plums (about 1 and 1/2 cups chopped)", None, 3, (1.5, "cups", None)),
         # A bracket straight after the count is each item's, however it nests.
         ("2 (14-oz [400-g]) cans tomatoes", "cans", 2, (14, "oz", "each")),
+        # A fullness word leaves the unit a count, as everywhere else ("packed cup" is no unit_kinds word).
+        ("1 packed cup brown sugar (200 g)", "packed cup", 1, (200, "g", "each")),
+        ("1/2 packed cup/100 g brown sugar", "packed cup", 0.5, (100, "g", "total")),
+        # Another ingredient's figure after the bracket read leaves it read.
+        ("2 cans (400 g each), drained, 1 tbsp oil (optional)", "cans", 2, (400, "g", "each")),
+        ("1 onion (150 g), diced, 1 tsp salt (see note)", None, 1, (150, "g", "each")),
         # A slash on a count line is a total, unless the count of one covers it.
         ("3 eggs / 150 g", None, 3, (150, "g", "total")),
         ("1 lemon / 50 g", None, 1, (50, "g", "each")),
@@ -253,6 +259,7 @@ def test_the_words_give_the_second_measure(line: str, unit: str | None, amount: 
         ("¼ tsp ground mace (. 5 g)", "tsp", 0.25),
         # On a count line, "or" has no measure of the line's own to stand beside.
         ("A 3-inch piece or ½ tsp ground ginger", "inch piece", 3),
+        ("plain flour 3 heaped tbsp", "heaped tbsp", 3),  # the line's own figure, written after its food
         # A temperature is not a volume.
         ("2 cups water (at 180 C)", "cups", 2),
     ],
