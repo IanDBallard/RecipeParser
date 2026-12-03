@@ -36,50 +36,38 @@ class JobRecords:
         job_id: str,
         user_id: str,
         source_hint: Optional[str] = None,
+        *,
+        params: dict | None = None,
     ) -> None:
         """INSERT the initial ingestion_jobs row into Supabase.
 
         Called synchronously before the background task is fired so the row
         exists immediately and the Cayenne app can start polling.
 
-        Failures are logged but NOT re-raised — a missing job row is bad UX
-        but must never prevent the job from starting.
+        A failed insert is raised, because the row is the queue.
         """
         sb = self._service_client()
         if sb is None:
             logger.warning("Job %s: Supabase credentials not set — skipping ingestion_jobs INSERT.", job_id)
             return
         now = utc_timestamp()
-        try:
-            sb.table("ingestion_jobs").insert({
-                "id": job_id,
-                "user_id": user_id,
-                "status": "running",
-                "stage": "IDLE",
-                "progress_pct": 0,
-                "recipe_count": 0,
-                "skipped_count": 0,
-                "skipped": [],
-                "source_hint": source_hint,
-                "error_message": None,
-                "created_at": now,
-                "updated_at": now,
-            }).execute()
-            logger.info("Job %s: ingestion_jobs row created (user=%s).", job_id, user_id)
-        except Exception:  # noqa: BLE001  # fail-loud.bare-except-ok: a job row that cannot be created is logged at ERROR; the job still runs (docstring)  # fail-loud.quota-cancel-ok: a database call raises neither
-            # Not raised — a raise here would break the endpoint contract — but this
-            # is not a recoverable condition: the client only ever polls this row, so
-            # with no row it will show nothing for this job, forever. The first thing
-            # to check is a schema mismatch: this INSERT (and JobSink.finalize_payload)
-            # write `skipped_count` / `skipped`, columns added by Cayenne migration 009,
-            # and PostgREST rejects an INSERT naming a column that does not exist yet.
-            logger.error(
-                "Job %s: COULD NOT CREATE ingestion_jobs ROW — the client will never "
-                "see this job. First suspect: a schema mismatch, e.g. missing "
-                "skipped_count/skipped columns (Cayenne migration 009 not applied).",
-                job_id,
-                exc_info=True,
-            )
+        sb.table("ingestion_jobs").insert({
+            "id": job_id,
+            "user_id": user_id,
+            "kind": "ingest",
+            "status": "pending",
+            "stage": "IDLE",
+            "progress_pct": 0,
+            "recipe_count": 0,
+            "skipped_count": 0,
+            "skipped": [],
+            "params": params or {},
+            "source_hint": source_hint,
+            "error_message": None,
+            "created_at": now,
+            "updated_at": now,
+        }).execute()
+        logger.info("Job %s: ingestion_jobs row created (user=%s).", job_id, user_id)
 
     def finalize(self, job_id: str, payload: dict[str, Any]) -> None:
         """UPDATE ingestion_jobs to the terminal state the JobSink built.

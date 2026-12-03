@@ -13,7 +13,7 @@
     "recipeparser/adapters/household_api.py": 1,
     "recipeparser/adapters/ingest_jobs.py": 4,
     "recipeparser/adapters/ingest_liveness.py": 1,
-    "recipeparser/adapters/job_records.py": 5,
+    "recipeparser/adapters/job_records.py": 4,
     "recipeparser/adapters/job_sink.py": 2,
     "recipeparser/adapters/jobs_api.py": 2,
     "recipeparser/adapters/maintenance_worker.py": 1,
