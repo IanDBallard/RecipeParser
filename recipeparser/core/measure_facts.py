@@ -6,8 +6,9 @@ or volume line, grams of one on a counted line (Cayenne's measure facts design, 
 second measure is the writer's, as the line writes it. A bad fact is dropped, never repaired: a
 missing figure is safe and a wrong one is not. Pure: no I/O.
 
-REFINE's rules for the old pair read the bracketed size from here. The second measure, ``also_measure``, is
-the words reader's (``measure_words``) alone.
+The second measure, ``also_measure``, is the words reader's (``measure_words``) alone, for a new line, a
+regenerated one and a restored one. A line read again is settled against the second measure it held
+(``settle_against_held``).
 """
 
 from __future__ import annotations
@@ -37,6 +38,7 @@ from recipeparser.core.measure_words import (
     _WORD_FIGURE,
     Settled,
     _size_value,
+    _tolerance,
     _too_long,
     _unit_words,
     normalise_food,
@@ -45,7 +47,14 @@ from recipeparser.core.measure_words import (
 from recipeparser.core.numbers import NUMBER
 from recipeparser.core.unit_kinds import IRREGULAR_PLURALS, SIZE_WORDS, count_word, kind, singular
 from recipeparser.exceptions import MeasureFactsError
-from recipeparser.models import MEASURE_FIELDS, EachOrTotal, StructuredIngredient, measure_number, measure_text
+from recipeparser.models import (
+    MEASURE_FIELDS,
+    EachOrTotal,
+    StructuredIngredient,
+    measure_each,
+    measure_number,
+    measure_text,
+)
 
 log = logging.getLogger(__name__)
 
@@ -429,6 +438,44 @@ def apply_facts(
     return out
 
 
+def _figures_meet(a: float, b: float) -> bool:
+    """Whether two figures are one, within the last decimal place either states (``_tolerance``)."""
+    return abs(a - b) <= max(_tolerance(a), _tolerance(b))
+
+
+def settle_against_held(read: StructuredIngredient, held: Mapping[str, object]) -> dict[str, object]:
+    """
+    The second measure of ``read``, a line read again, settled against the one it held (``held``'s ``also_*``):
+    exactly ``also_amount``, ``also_unit`` and ``also_each``.
+
+    The figure and unit are the words' (``_settled_second_measure``). Where the words settle each or total, that
+    is returned. Where they leave it open and the figure is the one held, within ``_tolerance`` and the same unit
+    word once normalised, the held each or total is kept. Otherwise each or total is open. An unchanged figure
+    and unit are the held objects, so nothing that did not move is rewritten. The same figure in another unit is
+    a change.
+
+    A held figure is read through ``_as_number``, a held unit through ``measure_text`` and a held each or total
+    through ``measure_each``: one that is unreadable is nothing held. Never raises; ``held`` is not changed.
+    """
+    words = _settled_second_measure(read)
+    amount, unit, each = (words.get(name) for name in _ALSO)
+    if amount is None or unit is None:
+        return dict.fromkeys(_ALSO)
+    figure, held_unit = _as_number(held.get("also_amount")), measure_text(held.get("also_unit"))
+    if (
+        figure is not None
+        and held_unit is not None
+        and _figures_meet(cast(float, amount), figure)
+        and _unit_words(held_unit) == _unit_words(cast(str, unit))
+    ):
+        # A held Decimal is a number the model would refuse, so its figure is written as read.
+        same = held["also_amount"] if measure_number(held["also_amount"]) is not None else figure
+        kept = held.get("also_each") if measure_each(held.get("also_each")) is not None else None
+        said = kept if each in (None, kept) else each
+        return {"also_amount": same, "also_unit": held["also_unit"], "also_each": said}
+    return {"also_amount": amount, "also_unit": unit, "also_each": each}
+
+
 # ---------------------------------------------------------------------------
 # What a regeneration keeps
 # ---------------------------------------------------------------------------
@@ -467,15 +514,20 @@ def _without_amount(line: StructuredIngredient) -> Optional[tuple[str, ...]]:
 def _carried(
     fresh: StructuredIngredient, stored: Mapping[str, object], read: StructuredIngredient
 ) -> StructuredIngredient:
-    """``fresh`` with what it keeps of its matched stored line (``stored``, read as ``read``)."""
+    """
+    ``fresh`` with what it keeps of its matched stored line (``stored``, read as ``read``). Its second measure is
+    settled against the stored one first (``settle_against_held``), so a stored each or total stands only beside
+    the same figure; the facts then fill what is null, and carry no each or total of their own.
+    """
     facts = LineFacts(
         food=read.measure_food,
         form=read.measure_form,
         g_per_ml=_as_number(stored.get("g_per_ml")),
         g_each=_as_number(stored.get("g_each")),
-        also_each=read.also_each,
+        also_each=None,
     )
     own = fresh.model_dump()
+    own.update(settle_against_held(fresh, stored))
     filled = fill_dict(own, facts)
     _drop_refused(own, fresh, filled)
     if filled.get("state") is None and read.state is not None:
@@ -495,9 +547,10 @@ def carry_facts(
     control writes "2 cups" of "1 cup"). A figure joined to the next word ("2 8-inch tortillas") is a size, not an
     amount, so such a line matches on its whole text alone. Either way the two units must measure the same kind of
     thing: a line REFINE now reads differently is a new line, and is asked again. A stored line is claimed
-    once, by the first fresh line that matches it. A matched line takes the stored food, form, density, weight
-    of one and, beside a second measure of its own, each-or-total, into the fields it has none of, and the
-    stored state where it has none. Its second measure is never carried: code settles it from the new words.
+    once, by the first fresh line that matches it. A matched line takes the stored food, form, density and weight
+    of one into the fields it has none of, and the stored state where it has none. Its second measure is never
+    carried: it is the new words', settled against the stored one, so the stored each-or-total stands only
+    beside the same figure (``settle_against_held``).
     """
     candidates: list[tuple[Mapping[str, object], StructuredIngredient]] = []
     for row in stored:
@@ -728,23 +781,32 @@ def settle_measures(line: StructuredIngredient) -> None:
 # ---------------------------------------------------------------------------
 
 
-def from_old_pair(line: Mapping[str, object]) -> dict[str, object]:
+def read_archive_line(line: Mapping[str, object]) -> tuple[dict[str, object], bool]:
     """
-    An archive's line with these fields, every other key as read. A line that holds any of them is
-    read as it is. On one that holds none, from before them or whose writer wrote them all null, the writer's
-    pair becomes the second measure, with no each-or-total where the words do not settle it,
-    and the AI's pair becomes nothing. Nobody has answered for such a line, so its food stays null. A line
-    the model refuses is left for it to refuse.
+    An archive's line, a raw dict, with its second measure read from its words, every other key as read; and
+    whether a second measure it held changed or its each or total opened. An old file's pair, the writer's and
+    the AI's alike, is ignored.
+
+    A line that holds none of these fields, from before them or whose writer wrote them all null, gains the
+    second measure its words give (``_second_measure``) and every fact null: nobody has answered for it, so it
+    stays due. A line that holds any is settled against what it held (``settle_against_held``). A line the
+    model refuses is left for it to refuse. Never raises.
     """
     out = dict(line)
-    if any(line.get(name) is not None for name in MEASURE_FIELDS):
-        return out
     try:
         read = StructuredIngredient.model_validate(out)
     except ValidationError:
-        return out
-    out.update(_second_measure(read))
-    return out
+        return out, False
+    if not any(line.get(name) is not None for name in MEASURE_FIELDS):
+        out.update(_second_measure(read))
+        return out, False
+    out.update(settle_against_held(read, line))
+    held = any(line.get(name) is not None for name in _ALSO)
+    return out, held and any(not _same(out[name], line.get(name)) for name in _ALSO)
+
+
+def _same(a: object, b: object) -> bool:
+    return a is b or (type(a) is type(b) and a == b)
 
 
 def drop_bad_facts(line: StructuredIngredient, read: Mapping[str, object]) -> None:

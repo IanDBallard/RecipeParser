@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Union
 
 from recipeparser.core.durations import summed_duration_text
-from recipeparser.core.measure_facts import drop_bad_facts, from_old_pair
+from recipeparser.core.measure_facts import drop_bad_facts, read_archive_line
 from recipeparser.core.models import Chunk, InputType, SourceMeta
 from recipeparser.exceptions import PaprikaExtractionError
 from recipeparser.io.readers import RecipeReader
@@ -193,6 +193,7 @@ class PaprikaReader(RecipeReader):
             A list of Chunk objects, one per recipe entry.
         """
         chunks: List[Chunk] = []
+        reread = 0  # second measures the archive held that its lines' words changed or opened
 
         # One entry at a time: each entry's JSON (and its base64 photo) is released once its
         # chunk is built, so a library of any size is never decoded all at once.
@@ -220,13 +221,17 @@ class PaprikaReader(RecipeReader):
                     meta_copy = dict(meta)
                     embedding = meta_copy.pop("embedding", None)
                     lines = meta_copy.get("structured_ingredients")
+                    changed = 0
                     if isinstance(lines, list):
-                        lines = [from_old_pair(x) if isinstance(x, dict) else x for x in lines]
+                        mapped = [read_archive_line(x) if isinstance(x, dict) else (x, False) for x in lines]
+                        lines = [x for x, _ in mapped]
+                        changed = sum(moved for _, moved in mapped)
                         meta_copy["structured_ingredients"] = lines
                     pre_parsed = CayenneRecipe(**meta_copy)
                     # It parsed, so every line read was an object, and the model keeps their order.
                     for line, read in zip(pre_parsed.structured_ingredients, lines or [], strict=True):
                         drop_bad_facts(line, read)
+                    reread += changed
                 except (ValueError, TypeError) as exc:  # pydantic ValidationError is a ValueError
                     log.warning(
                         "PaprikaReader: could not deserialize _cayenne_meta for %r: %s — "
@@ -301,6 +306,8 @@ class PaprikaReader(RecipeReader):
                     )
                 )
 
+        if reread:
+            log.info("measure_facts: a restore re-read %d second measures from their words.", reread)  # never words
         if not chunks:
             raise PaprikaExtractionError("contains no recipes.")
         log.info(

@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 import pytest
 
 from recipeparser import gemini
-from recipeparser.core.measure_facts import apply_facts, due, dump_lines, from_old_pair
+from recipeparser.core.measure_facts import apply_facts, due, dump_lines, read_archive_line
 from recipeparser.core.stages.refine import refine
 from recipeparser.models import MEASURE_FIELDS, CayenneRefinement, RecipeExtraction
 
@@ -247,4 +247,4 @@ def test_a_figure_that_is_no_number_never_raises(line: str) -> None:
 
 def test_the_archive_readers_second_measure_is_not_settled() -> None:
     stored = {**_row("2 limes (60 ml), plus 1 to serve", 2, None), **NOTHING}
-    assert from_old_pair(stored)["also_amount"] == 60
+    assert read_archive_line(stored)[0]["also_amount"] == 60

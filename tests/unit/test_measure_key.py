@@ -529,18 +529,36 @@ def test_a_food_the_line_does_not_write_is_the_lines_own_words() -> None:
 
 
 def test_the_writers_second_measure_is_added_where_there_is_none() -> None:
-    pair = {"converted_amount": 200, "converted_unit": "g"}
-    stored = _stored("1 cup/200 g flour", 1, "cup", **pair)
-    assert _applied(stored, {}) == {"also_amount": 200, "also_unit": "g", "measure_food": ""}
-    by_the_ai = {**stored, "is_ai_converted": True}
-    assert _applied(by_the_ai, {}) == {"measure_food": ""}
+    """The words give "1 cup/200 g flour" its 200 g, whatever pair beside them, and a pair they do not write is none."""
+    added = {"also_amount": 200, "also_unit": "g", "measure_food": ""}
+    for by_the_ai in (False, True):
+        pair = {"converted_amount": 200, "converted_unit": "g", "is_ai_converted": by_the_ai}
+        assert _applied(_stored("1 cup/200 g flour", 1, "cup", **pair), {}) == added
+        assert _applied(_stored("1 cup/200 g flour", 1, "cup"), {}) == added
+        unwritten = {"converted_amount": 120, "converted_unit": "g", "is_ai_converted": by_the_ai}
+        assert _applied(_stored("1 cup flour", 1, "cup", **unwritten), {}) == {"measure_food": ""}
 
 
-def test_the_second_measure_is_the_archive_readers() -> None:
-    stored = _stored(*CAN)
-    reader = measure_facts.from_old_pair(stored)
+@pytest.mark.parametrize(
+    "stored",
+    [
+        _stored(*CAN),
+        _stored("1 cup/200 g flour", 1, "cup", converted_amount=200, converted_unit="g", is_ai_converted=True),
+        _stored("1 cup flour", 1, "cup", converted_amount=120, converted_unit="g"),
+        _stored("2 limes (60 ml)", 2, None),
+        _stored("2 (5-pound) chickens", 2, None, converted_amount=2268, converted_unit="g", is_ai_converted=True),
+    ],
+)
+def test_the_second_measure_is_the_archive_readers(stored: Dict[str, Any]) -> None:
+    """A line with no second measure gains the same one from the backfill and from an archive: its words'."""
+    reader, _ = measure_facts.read_archive_line(stored)
     written = apply_facts(stored, {}, figure=None, keep_own=False)
-    assert [written[n] for n in measure_facts._ALSO] == [reader[n] for n in measure_facts._ALSO] == [14.5, "oz", "each"]
+    assert [written[n] for n in measure_facts._ALSO] == [reader[n] for n in measure_facts._ALSO]
+
+
+def test_the_can_reads_its_bracketed_size_each() -> None:
+    reader, reread = measure_facts.read_archive_line(_stored(*CAN))
+    assert [reader[n] for n in measure_facts._ALSO] == [14.5, "oz", "each"] and reread is False
 
 
 @pytest.mark.parametrize("held", [{"also_amount": 400}, {"also_unit": "g"}, {"also_each": "total"},
