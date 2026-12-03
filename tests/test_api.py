@@ -195,9 +195,9 @@ class TestPostJobs:
         # torn-down event loop cannot cancel, so a job left running could reach r.jina.ai (F-014).
         with _patch_pipeline_and_writer()[0], \
              patch(_JINA_GET, return_value=mock_http_resp), \
-             patch("recipeparser.adapters.ingest_api.fetch_page_meta",
+             patch("recipeparser.adapters.ingest_jobs.fetch_page_meta",
                    new=AsyncMock(return_value=PageMeta(None, None))), \
-             patch("recipeparser.adapters.ingest_api.upload_image_to_storage", new=AsyncMock(return_value=None)), \
+             patch("recipeparser.adapters.ingest_jobs.upload_image_to_storage", new=AsyncMock(return_value=None)), \
              TestClient(app, raise_server_exceptions=False) as tc:
             resp = tc.post("/jobs", json={"url": "https://example.com/recipe"})
             assert resp.status_code == 202
@@ -296,7 +296,7 @@ class TestPostJobs:
         with stack, \
              patch(_JINA_GET, return_value=_Resp()), \
              patch(
-                 "recipeparser.adapters.ingest_api.fetch_page_meta",
+                 "recipeparser.adapters.ingest_jobs.fetch_page_meta",
                  new=AsyncMock(
                      return_value=PageMeta(
                          "https://static01.nyt.com/hero.jpg", "A weeknight noodle dish.",
@@ -304,7 +304,7 @@ class TestPostJobs:
                      )
                  ),
              ) as meta, \
-             patch("recipeparser.adapters.ingest_api.upload_image_to_storage",
+             patch("recipeparser.adapters.ingest_jobs.upload_image_to_storage",
                    new=AsyncMock(return_value="https://storage.test/hero.jpg")) as upload, \
              TestClient(app, raise_server_exceptions=False) as tc:
             resp = tc.post("/jobs", json={"url": "https://cooking.nytimes.com/recipes/1020732-noodles"})
@@ -349,12 +349,12 @@ class TestPostJobs:
         with stack, \
              patch(_JINA_GET, return_value=_Resp()), \
              patch(
-                 "recipeparser.adapters.ingest_api.fetch_page_meta",
+                 "recipeparser.adapters.ingest_jobs.fetch_page_meta",
                  new=AsyncMock(
                      return_value=PageMeta(badge_og_image, "A weeknight noodle dish.")
                  ),
              ), \
-             patch("recipeparser.adapters.ingest_api.upload_image_to_storage",
+             patch("recipeparser.adapters.ingest_jobs.upload_image_to_storage",
                    new=AsyncMock(return_value="https://storage.test/dish.jpg")) as upload, \
              TestClient(app, raise_server_exceptions=False) as tc:
             resp = tc.post("/jobs", json={"url": "https://cooking.nytimes.com/recipes/1020732-noodles"})
@@ -388,10 +388,10 @@ class TestPostJobs:
         with stack, \
              patch(_JINA_GET, return_value=_Resp()), \
              patch(
-                 "recipeparser.adapters.ingest_api.fetch_page_meta",
+                 "recipeparser.adapters.ingest_jobs.fetch_page_meta",
                  new=AsyncMock(return_value=PageMeta("http://[bad/hero.jpg", "A weeknight noodle dish.")),
              ), \
-             patch("recipeparser.adapters.ingest_api.upload_image_to_storage",
+             patch("recipeparser.adapters.ingest_jobs.upload_image_to_storage",
                    new=AsyncMock(return_value="https://storage.test/dish.jpg")) as upload, \
              TestClient(app, raise_server_exceptions=False) as tc:
             resp = tc.post("/jobs", json={"url": "https://cooking.nytimes.com/recipes/1020732-noodles"})
@@ -472,7 +472,7 @@ class TestPostJobsFile:
         mock_chunk.text = "Pasta\n\nIngredients:\n1 cup pasta\n\nDirections:\nBoil."
 
         with _patch_pipeline_and_writer()[0], \
-             patch("recipeparser.adapters.ingest_api._PaprikaReader") as mock_reader_cls:
+             patch("recipeparser.adapters.ingest_jobs._PaprikaReader") as mock_reader_cls:
             mock_reader_cls.return_value.read.return_value = [mock_chunk]
             resp = self._upload(
                 client,
@@ -495,7 +495,7 @@ class TestPostJobsFile:
         stack, mock_client, _mock_pipeline_cls = _patch_pipeline_and_writer()
 
         with stack, \
-             patch("recipeparser.adapters.ingest_api._ImageReader") as mock_reader_cls, \
+             patch("recipeparser.adapters.ingest_jobs._ImageReader") as mock_reader_cls, \
              TestClient(app, raise_server_exceptions=False) as tc:
             mock_reader_cls.return_value.read.return_value = [mock_chunk]
             resp = tc.post(
@@ -556,7 +556,7 @@ class TestPostJobsFile:
         """A whole Paprika library with its photos runs to hundreds of megabytes; the ceiling
         is for single items (a photo, a book, a scan) and does not apply to it."""
         with _patch_pipeline_and_writer()[0], \
-             patch("recipeparser.adapters.ingest_api._PaprikaReader") as mock_reader_cls, \
+             patch("recipeparser.adapters.ingest_jobs._PaprikaReader") as mock_reader_cls, \
              patch("recipeparser.adapters.ingest_api.MAX_UPLOAD_BYTES", 16):
             mock_reader_cls.return_value.read.return_value = [MagicMock(text="Pasta")]
             resp = self._upload(client, "library.paprikarecipes", b"PK\x03\x04" + b"\x00" * 40, "application/octet-stream")
@@ -565,7 +565,7 @@ class TestPostJobsFile:
     def test_a_mela_export_over_the_ceiling_is_accepted(self, client: TestClient) -> None:
         """A Mela library is a whole collection with its photos; the ceiling is for single items."""
         with _patch_pipeline_and_writer()[0], \
-             patch("recipeparser.adapters.ingest_api._MelaReader") as mock_reader_cls, \
+             patch("recipeparser.adapters.ingest_jobs._MelaReader") as mock_reader_cls, \
              patch("recipeparser.adapters.ingest_api.MAX_UPLOAD_BYTES", 16):
             mock_reader_cls.return_value.read.return_value = [MagicMock(text="Pie")]
             body = b"PK\x03\x04" + b"\x00" * 40
@@ -574,7 +574,7 @@ class TestPostJobsFile:
 
     def test_a_single_mela_recipe_over_the_ceiling_is_a_413(self, client: TestClient) -> None:
         """One shared recipe is a single item, so it keeps the ceiling (owner ruling 2026-11-18)."""
-        with patch("recipeparser.adapters.ingest_api._MelaReader") as mock_reader_cls, \
+        with patch("recipeparser.adapters.ingest_jobs._MelaReader") as mock_reader_cls, \
              patch("recipeparser.adapters.ingest_api.MAX_UPLOAD_BYTES", 16):
             resp = self._upload(client, "Pie.melarecipe", b"{" + b" " * 40 + b"}", "application/json")
         assert resp.status_code == 413
@@ -591,8 +591,8 @@ class TestPostJobsFile:
         byte-for-byte test's pattern: the Mela reader is called and Paprika's is not."""
         stack, _mock_client, _mock_pipeline_cls = _patch_pipeline_and_writer()
         with stack, \
-             patch("recipeparser.adapters.ingest_api._MelaReader") as mock_reader_cls, \
-             patch("recipeparser.adapters.ingest_api._PaprikaReader") as mock_paprika_cls, \
+             patch("recipeparser.adapters.ingest_jobs._MelaReader") as mock_reader_cls, \
+             patch("recipeparser.adapters.ingest_jobs._PaprikaReader") as mock_paprika_cls, \
              TestClient(app, raise_server_exceptions=False) as tc:
             mock_reader_cls.return_value.read.return_value = [MagicMock(text="Pie")]
             resp = tc.post(
@@ -618,7 +618,7 @@ class TestPostJobsFile:
             return [MagicMock(text="Pasta")]
 
         stack, _mock_client, _mock_pipeline_cls = _patch_pipeline_and_writer()
-        with stack, patch("recipeparser.adapters.ingest_api._PaprikaReader") as mock_reader_cls, \
+        with stack, patch("recipeparser.adapters.ingest_jobs._PaprikaReader") as mock_reader_cls, \
              TestClient(app, raise_server_exceptions=False) as tc:
             mock_reader_cls.return_value.read.side_effect = _read
             resp = tc.post(
@@ -673,7 +673,7 @@ class TestPostJobsFile:
         # drained (all asyncio.create_task background tasks complete) before
         # the with-block exits and we assert on the mocks.
         with stack, \
-             patch("recipeparser.adapters.ingest_api._PaprikaReader") as mock_reader_cls, \
+             patch("recipeparser.adapters.ingest_jobs._PaprikaReader") as mock_reader_cls, \
              TestClient(app, raise_server_exceptions=False) as tc:
             mock_reader_cls.return_value.read.return_value = [mock_chunk]
             resp = tc.post(
@@ -1109,7 +1109,7 @@ class TestTotalChunks:
         stack, _mock_client, _mock_pipeline_cls = _patch_pipeline_and_writer()
 
         with stack, \
-             patch("recipeparser.adapters.ingest_api._PdfReader") as mock_reader_cls, \
+             patch("recipeparser.adapters.ingest_jobs._PdfReader") as mock_reader_cls, \
              TestClient(app, raise_server_exceptions=False) as tc:
             mock_reader_cls.return_value.read.return_value = chunks
             resp = tc.post(
@@ -1476,7 +1476,7 @@ class TestUnreadableInputMessages:
         captured = self._finalized(monkeypatch)
         stack, _client, _pipeline = _patch_pipeline_and_writer()
         with stack, \
-             patch("recipeparser.adapters.ingest_api._EpubReader") as reader_cls, \
+             patch("recipeparser.adapters.ingest_jobs._EpubReader") as reader_cls, \
              TestClient(app, raise_server_exceptions=False) as tc:
             reader_cls.return_value.read.side_effect = EpubExtractionError(
                 "is DRM-protected: its chapters are encrypted and cannot be read."
@@ -1492,7 +1492,7 @@ class TestUnreadableInputMessages:
         captured = self._finalized(monkeypatch)
         stack, _client, _pipeline = _patch_pipeline_and_writer()
         with stack, \
-             patch("recipeparser.adapters.ingest_api._EpubReader") as reader_cls, \
+             patch("recipeparser.adapters.ingest_jobs._EpubReader") as reader_cls, \
              TestClient(app, raise_server_exceptions=False) as tc:
             reader_cls.return_value.read.side_effect = RuntimeError("boom")
             self._drain(self._upload_epub(tc))
@@ -1527,7 +1527,7 @@ class TestUnreadableInputMessages:
 
         with stack, \
              patch("recipeparser.adapters.page_fetch.httpx.AsyncClient", _Http), \
-             patch("recipeparser.adapters.ingest_api.fetch_page_meta",
+             patch("recipeparser.adapters.ingest_jobs.fetch_page_meta",
                    new=AsyncMock(return_value=PageMeta(None, None))), \
              patch("recipeparser.io.readers.url.UrlReader.read",
                    side_effect=UrlFetchError("is refused by a rule only the reader knows.")), \

@@ -15,16 +15,31 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
+import uuid
+from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
 from fastapi import HTTPException
 
+import recipeparser.config as config
 from recipeparser import usage
 from recipeparser.adapters import refusing_hosts
 from recipeparser.adapters.ai_gate import AiGate
+from recipeparser.adapters.heavy_slot import heavy_slot
+from recipeparser.adapters.ingest_liveness import INTERRUPTED_MESSAGE
+from recipeparser.adapters.job_claim import claim_pending
 from recipeparser.adapters.job_records import JobRecords
 from recipeparser.adapters.job_sink import JobSink
-from recipeparser.core import job_signal
+from recipeparser.adapters.page_fetch import (
+    fetch_page_meta,
+    html_to_text,
+    upload_image_to_storage,
+    url_picture_candidates,
+    url_source_meta,
+)
+from recipeparser.core import job_signal, quota_wait
+from recipeparser.core.citation import host_of, web_citation
 from recipeparser.core.clock import utc_timestamp
 from recipeparser.core.fsm import PipelineController, PipelineStatus
 from recipeparser.core.models import Chunk, InputType
@@ -34,6 +49,7 @@ from recipeparser.exceptions import (
     AIServiceTimeoutError,
     CategoryLoadError,
     DailyQuotaExhaustedError,
+    ImageStoreError,
     JobCancelledError,
     SiteRefusedError,
     UnreadableInputError,
@@ -41,7 +57,12 @@ from recipeparser.exceptions import (
 )
 from recipeparser.io.category_sources.restore_paths import clean_path, ensure_category_paths, restore_grid
 from recipeparser.io.category_sources.supabase_source import SupabaseCategorySource
-from recipeparser.io.readers.url import PASTE_INSTEAD, is_short_page
+from recipeparser.io.readers.epub import EpubReader as _EpubReader
+from recipeparser.io.readers.image import ImageReader as _ImageReader
+from recipeparser.io.readers.mela import MelaReader as _MelaReader
+from recipeparser.io.readers.paprika import PaprikaReader as _PaprikaReader
+from recipeparser.io.readers.pdf import PdfReader as _PdfReader
+from recipeparser.io.readers.url import PASTE_INSTEAD, PageMeta, UrlReader, is_short_page
 from recipeparser.io.writers.image_store import SupabaseImageStore
 from recipeparser.io.writers.supabase import _get_creds, write_recipe_to_supabase
 
@@ -197,10 +218,13 @@ class IngestJobs:
         job_rows: JobRecords,
         picture_source: Callable[[], Any],
         food_check_for: Callable[[Any], AskFood],
+        model_client: Optional[Callable[[], Any]] = None,
     ) -> None:
         """``service_client`` returns the service-role client or None; ``ai_gate`` returns the AI gate;
         ``picture_source`` returns the bucket-picture source a restore copies pictures with, or None;
-        ``food_check_for`` binds the food check to a job's model client."""
+        ``food_check_for`` binds the food check to a job's model client; ``model_client`` returns
+        the Gemini client a queued job's read is handed (only ``build_read`` calls it)."""
+        self._model_client = model_client
         self._service_client = service_client
         self._ai_gate = ai_gate
         self._job_rows = job_rows
@@ -232,6 +256,116 @@ class IngestJobs:
             paused = controller.status in (PipelineStatus.PAUSING, PipelineStatus.PAUSED)
             view[job_id] = None if paused else self.job_signals.get(job_id)
         return view
+
+    def build_read(
+        self, params: Dict[str, Any], pictures_lost: List[Tuple[Optional[str], str]],
+    ) -> Callable[[], Awaitable[Tuple[Any, List[Chunk]]]]:
+        """The ``read`` a queued job runs: its row's ``params`` say what to read.
+
+        A ``path`` is an upload (``filename`` and ``reader`` say how); otherwise ``url`` or
+        ``text`` (and, with a text, an optional ``source_url``). A picture a URL import could not
+        store is appended to ``pictures_lost``, for ``run`` to count on the job.
+        """
+        if params.get("path"):
+            return self._read_file(params["path"], params["reader"])
+        return self._read_url_or_text(params.get("url"), params.get("text"), params.get("source_url"), pictures_lost)
+
+    def _read_url_or_text(
+        self, url: Optional[str], text: Optional[str], text_source_url: Optional[str],
+        pictures_lost: List[Tuple[Optional[str], str]],
+    ) -> Callable[[], Awaitable[Tuple[Any, List[Chunk]]]]:
+        async def _read() -> Tuple[Any, List[Chunk]]:
+            client = self._model_client()
+            source_text: str
+            source_url: Optional[str] = text_source_url
+            stored_image_url: Optional[str] = None
+
+            page_meta = PageMeta(None, None)
+            if url:
+                source_url = url
+                # UrlReader is the one place that decides what a fetched URL means: the Jina
+                # fetch, its timeout, and every refusal (an HTTP error, a timeout, a blank page,
+                # a bot-protection challenge) as a UrlFetchError. This endpoint kept its own copy
+                # until 2026-09-28, and #54's reader fix was dead code here until #55 copied it
+                # (RecipeParser#57, Fix Roadmap F-014). The reader is synchronous, so it runs in
+                # a thread.
+                [fetched] = await asyncio.to_thread(UrlReader().read, url)
+                markdown_text = fetched.text
+                # The page's own head first (og:image, the description), the
+                # scraper's markdown second: the markdown dropped both on the
+                # NYT page of 2026-09-12 and offered a logo instead.
+                page_meta = await fetch_page_meta(url)
+                # Tried in order, the first that is food stored (F-209): a page whose og:image
+                # is its logo or an advert falls through to the recipe's own photo.
+                recipe_id_for_img = str(uuid.uuid4())
+                ask_food = self._food_check_for(client)
+                for candidate in url_picture_candidates(page_meta, markdown_text):
+                    try:
+                        stored_image_url = await upload_image_to_storage(candidate, recipe_id_for_img, ask_food)
+                    except ImageStoreError as exc:
+                        # Storage itself refused: the next candidate would fare no better. The
+                        # recipe goes without a picture and the job says so.
+                        logger.error("The page picture of %s could not be stored: %s", url, exc)
+                        pictures_lost.append((url, f"the picture could not be stored: {exc}"))
+                        break
+                    if stored_image_url:
+                        break
+                source_text = html_to_text(markdown_text)
+            else:
+                source_text = (text or "").strip()
+
+            # Build a single URL/text chunk for the pipeline.
+            # Both URL-scraped and raw-text paths use InputType.URL so the
+            # pipeline routes them through the full EXTRACT→REFINE→…→ASSEMBLE
+            # sequence.  source_url is None for raw-text submissions.
+            # A list of one, so IngestJobs.run takes the same shape here
+            # as it does from the file endpoint.
+            # The page's description is the page's own statement, so it rides
+            # SourceMeta and beats the model's reading, as a Paprika entry's does.
+            chunks = [
+                Chunk(
+                    text=source_text,
+                    input_type=InputType.URL,
+                    source_url=source_url,
+                    image_url=stored_image_url,
+                    citation=web_citation(source_url) if source_url else None,
+                    meta=url_source_meta(page_meta),
+                )
+            ]
+            return client, chunks
+
+        return _read
+
+    def _read_file(self, path: str, reader_tag: str) -> Callable[[], Awaitable[Tuple[Any, List[Chunk]]]]:
+        async def _read() -> Tuple[Any, List[Chunk]]:
+            try:
+                client = self._model_client()
+                # Use the appropriate reader to produce List[Chunk].
+                # The pipeline's stage router (_get_stages) inspects each
+                # chunk's input_type and routes accordingly:
+                #   PDF / EPUB          → full pipeline (EXTRACT→…→ASSEMBLE)
+                #   IMAGE               → full pipeline (EXTRACT→…→ASSEMBLE)
+                #   PAPRIKA_LEGACY      → full pipeline (EXTRACT→…→ASSEMBLE)
+                #   MELA                → full pipeline (EXTRACT→…→ASSEMBLE)
+                #   PAPRIKA_CAYENNE + embedding  → ASSEMBLE only ($0)
+                #   PAPRIKA_CAYENNE no embedding → EMBED + ASSEMBLE (1 call)
+                if reader_tag == "pdf":
+                    # With the client, a scan is transcribed rather than refused (Input media 1).
+                    chunks = await asyncio.to_thread(_PdfReader(client=client).read, path)
+                elif reader_tag == "epub":
+                    chunks = await asyncio.to_thread(_EpubReader().read, path)
+                elif reader_tag == "image":
+                    # A model call inside the reader: the OCR is the read.
+                    chunks = await asyncio.to_thread(_ImageReader(client).read, path)
+                elif reader_tag == "mela":
+                    chunks = await asyncio.to_thread(_MelaReader().read, path)
+                else:  # paprika
+                    chunks = await asyncio.to_thread(_PaprikaReader().read, path)
+            finally:
+                os.unlink(path)
+            return client, chunks
+
+        return _read
 
     def check_ai_after_read(self, user_id: str, chunks: List[Chunk]) -> None:
         """The gate for a deferred job; a refusal is the job's error.
@@ -309,6 +443,7 @@ class IngestJobs:
         signal = self.job_signals.setdefault(job_id, job_signal.JobSignal())
         with usage.attributed(user_id, "import", job_id, get_client=self._service_client), \
                 job_signal.active(signal):
+            self._install_quota_wait(job_id)
             try:
                 client, chunks = await read()
                 # The read can be most of a photo's job (its OCR is the read): stop here if it was
@@ -425,5 +560,97 @@ class IngestJobs:
                     await asyncio.to_thread(self.note_refusal, exc.host, True)
                 await asyncio.to_thread(self._job_rows.finalize, job_id, payload)
             finally:
+                quota_wait.install(None)
                 self.active_jobs.pop(job_id, None)
                 self.job_signals.pop(job_id, None)
+
+    def _install_quota_wait(self, job_id: str) -> None:
+        """Install the quota wait for this one run; ``run`` clears it in its ``finally``.
+
+        ``wait_when`` and both callbacks read ``usage.ai_context`` when they are called, so a call
+        from another action (a regen, say) still raises at once, and only an import's wait is
+        written to its job row. ``on_pause`` and ``on_resume`` must not raise: a row that cannot
+        be written is logged, and the wait or the success goes on.
+        """
+        def _wait_when() -> bool:
+            ctx = usage.ai_context.get()
+            return ctx is None or ctx.action == "import"
+
+        def _chunked_sleep(seconds: float) -> None:
+            remaining = seconds
+            while remaining > 0:
+                chunk = min(remaining, float(config.QUOTA_WAIT_CHUNK_SECS))
+                job_signal.sleep(chunk)
+                remaining -= chunk
+
+        def _on_pause(delay: float) -> None:
+            try:
+                ctx = usage.ai_context.get()
+                if ctx is None or ctx.action != "import" or not ctx.job_id:
+                    return
+                self._job_rows.write_quota_wait(ctx.job_id, delay)
+            except Exception:  # noqa: BLE001  # fail-loud.bare-except-ok: a progress message must never stop the wait, logged  # fail-loud.quota-cancel-ok: a database write raises neither
+                logger.exception("Job %s: could not record the quota wait.", job_id)
+
+        def _on_resume() -> None:
+            try:
+                ctx = usage.ai_context.get()
+                if ctx is None or ctx.action != "import" or not ctx.job_id:
+                    return
+                self._job_rows.clear_quota_wait(ctx.job_id)
+            except Exception:  # noqa: BLE001  # fail-loud.bare-except-ok: a success must not become a failure, logged  # fail-loud.quota-cancel-ok: a database write raises neither
+                logger.exception("Job %s: could not clear the quota wait.", job_id)
+
+        quota_wait.install(quota_wait.QuotaWait(
+            sleep=_chunked_sleep, on_pause=_on_pause, on_resume=_on_resume, wait_when=_wait_when,
+        ))
+
+    async def serve(self, stop: asyncio.Event) -> None:
+        """Claim one pending ingest at a time and run it while holding ``heavy_slot``.
+
+        A pending ingest whose upload is gone (the process restarted and the temp file went with
+        it) is ended as interrupted, as the liveness reaper ends a running one. A stale running
+        ingest is not reclaimed here: it has no cursor, and the reaper ends it.
+        """
+        while not stop.is_set():
+            sb = self._service_client()
+            if sb is None:
+                await asyncio.sleep(10)
+                continue
+            pending = (
+                sb.table("ingestion_jobs").select("id")
+                .eq("kind", "ingest").eq("status", "pending")
+                .limit(1).execute().data or []
+            )
+            if not pending:
+                try:
+                    await asyncio.wait_for(stop.wait(), timeout=10)
+                except asyncio.TimeoutError:
+                    pass
+                continue
+            await asyncio.to_thread(heavy_slot.acquire)
+            try:
+                job = await asyncio.to_thread(claim_pending, sb, "ingest")
+                if job is None:
+                    continue
+                params = dict(job.get("params") or {})
+                path = params.get("path")
+                if path and not Path(path).is_file():
+                    await asyncio.to_thread(
+                        self._job_rows.finalize, job["id"],
+                        {"status": "error", "stage": "ERROR", "error_message": INTERRUPTED_MESSAGE,
+                         "updated_at": utc_timestamp()},
+                    )
+                    continue
+                controller = self.register(job["id"], job["user_id"])
+                pictures: List[Tuple[Optional[str], str]] = []
+                await self.run(
+                    job["id"], job["user_id"], controller,
+                    self.build_read(params, pictures),
+                    params.get("url") or params.get("filename"),
+                    "Job",
+                    url_host=host_of(params["url"]) if params.get("url") else None,
+                    pictures_lost=pictures,
+                )
+            finally:
+                heavy_slot.release()
