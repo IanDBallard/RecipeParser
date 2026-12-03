@@ -275,3 +275,16 @@ def test_succeeded_calls_on_resume_after_the_episode_clears():
     policy.succeeded()
     assert policy._episode_started is None
     assert resumed == ["cleared"]
+
+
+def test_two_succeeded_calls_invoke_on_resume_once():
+    resumed = []
+    policy = QuotaWait(
+        clock=lambda: 0.0,
+        sleep=lambda _seconds: None,
+        on_resume=lambda: resumed.append("cleared"),
+    )
+    policy.wait(1.0)
+    policy.succeeded()
+    policy.succeeded()
+    assert resumed == ["cleared"]

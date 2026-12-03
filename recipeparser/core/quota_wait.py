@@ -102,12 +102,14 @@ class QuotaWait:
     def succeeded(self) -> None:
         """A call went through: the quota is back, and the next wait starts its own 24 hours.
 
-        ``on_resume`` is read under the lock, after the episode is cleared, and called
-        outside it. The callback must not raise.
+        The episode check and the read of ``on_resume`` happen under the lock. Only the
+        caller that found an episode set captures the callback, then calls it outside
+        the lock. A caller that finds the episode already clear does not call it. The
+        callback must not raise.
         """
-        if self._episode_started is None:
-            return
         with self._lock:
+            if self._episode_started is None:
+                return
             self._episode_started = None
             self._resume_at = None
             resume = self._on_resume
