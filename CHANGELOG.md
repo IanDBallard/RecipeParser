@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.55.11] — 2026-12-03
+
+The import runner and the two endpoints that start an import leave `api.py` (architecture compliance roadmap, Phase 3c: the `api.py` split, job handling, last part).
+
+### 🔧 Changed
+- `IngestJobs` (`adapters/ingest_jobs.py`) runs an import job from its read to its row's last write (`run`, which was `_run_ingestion_job`), and keeps this process's two job registries (`register`, `liveness_view`). The deferred AI gate for a Paprika upload (`check_ai_after_read`, refusing with `AiRefusal`), the refusal record (`note_refusal`), a restore's categories, the job row's error sentence and reason, and the source key moved with it, as they were. `api.py` holds one, `_ingest`, built with its factories as lambdas; `_active_jobs` and `_job_signals` are its registries, the same dicts.
+- `POST /jobs` and `POST /jobs/file` live in `adapters/ingest_api.py`, a router `api.py` includes, with `JobsRequest`. Requests, responses and status codes are unchanged.
+- The upload type check is `upload_rules.select_reader`, with its type lists and sentences.
+- `api.py` goes from 1,307 to 600 lines, under the 1,000-line limit, so its module-size record is removed.
+
 ## [9.55.10] — 2026-12-03
 
 The job status, control and recategorise endpoints leave `api.py` (architecture compliance roadmap, Phase 3c: the `api.py` split, job handling, second part).

@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from recipeparser.adapters import ai_gate, api
+from recipeparser.adapters import ingest_api, ingest_jobs
 
 
 @pytest.fixture()
@@ -189,10 +190,10 @@ def _upload(client, monkeypatch, name, tmp_path=None, **db):
     async def fake_run(*args, **kwargs):
         started.append((args, kwargs))
 
-    monkeypatch.setattr(api, "_run_ingestion_job", fake_run)
+    monkeypatch.setattr(api._ingest, "run", fake_run)
     monkeypatch.setattr(api._job_rows, "create", lambda *a, **k: None)
     if tmp_path is not None:  # the stub never reads, and the read owns the unlink
-        monkeypatch.setattr(api.tempfile, "tempdir", str(tmp_path))
+        monkeypatch.setattr(ingest_api.tempfile, "tempdir", str(tmp_path))
     resp = client.post("/jobs/file", files={"file": (name, b"x", "application/octet-stream")})
     return resp, started
 
@@ -227,23 +228,23 @@ def test_a_paprikarecipes_upload_still_needs_a_valid_jwt(monkeypatch, tmp_path) 
 
 
 def _run_deferred(monkeypatch, chunks, **db):
-    """Run api._run_ingestion_job as a deferred job; return (pipeline_cls, finalized)."""
+    """Run api._ingest.run as a deferred job; return (pipeline_cls, finalized)."""
     monkeypatch.setattr(api, "_ai_gate", AiGate(lambda: _fake_db(**db)))
     finalized = []
     monkeypatch.setattr(api._job_rows, "finalize", lambda jid, payload: finalized.append(payload))
     monkeypatch.setattr(api._job_rows, "update_total_chunks", lambda *a, **k: None)
     monkeypatch.setattr(api._job_rows, "progress_writer", lambda jid: (lambda pct: None))
     monkeypatch.setattr(api.usage, "attributed", lambda *a, **k: nullcontext())
-    with patch.object(api, "RecipePipeline") as pipeline_cls, \
-         patch.object(api, "SupabaseCategorySource") as cat_src, \
-         patch.object(api, "SupabaseImageStore"):
+    with patch.object(ingest_jobs, "RecipePipeline") as pipeline_cls, \
+         patch.object(ingest_jobs, "SupabaseCategorySource") as cat_src, \
+         patch.object(ingest_jobs, "SupabaseImageStore"):
         cat_src.return_value.load_category_ids.return_value = {}
 
         async def _read():
             return MagicMock(), chunks
 
         asyncio.run(
-            api._run_ingestion_job(
+            api._ingest.run(
                 "job-1", "user-1", PipelineController(), _read, "lib.paprikarecipes", "File job",
                 gate_after_read=True,
             )
@@ -291,12 +292,13 @@ def test_an_unreadable_allowance_fails_a_flow_a_file_closed_as_paused(monkeypatc
     finalized = []
     monkeypatch.setattr(api._job_rows, "finalize", lambda jid, payload: finalized.append(payload))
     monkeypatch.setattr(api.usage, "attributed", lambda *a, **k: nullcontext())
-    with patch.object(api, "RecipePipeline") as pipeline_cls, patch.object(api, "SupabaseCategorySource"):
+    with patch.object(ingest_jobs, "RecipePipeline") as pipeline_cls, \
+         patch.object(ingest_jobs, "SupabaseCategorySource"):
         async def _read():
             return MagicMock(), [_flow_a_chunk()]
 
         asyncio.run(
-            api._run_ingestion_job("j", "u", PipelineController(), _read, "lib.paprikarecipes", "File job",
+            api._ingest.run("j", "u", PipelineController(), _read, "lib.paprikarecipes", "File job",
                                    gate_after_read=True)
         )
     pipeline_cls.return_value.run.assert_not_called()
@@ -354,23 +356,23 @@ def _cayenne_chunk(paths, grid=None, title="Cake", lists=()) -> Chunk:
 
 
 def _drive_restore(monkeypatch, chunks, ensure, calls):
-    monkeypatch.setattr(api, "ensure_category_paths", ensure)
-    monkeypatch.setattr(api, "_get_creds", lambda: ("https://x", "k"))
+    monkeypatch.setattr(ingest_jobs, "ensure_category_paths", ensure)
+    monkeypatch.setattr(ingest_jobs, "_get_creds", lambda: ("https://x", "k"))
     monkeypatch.setattr(api, "_ai_gate", AiGate(lambda: _fake_db()))
     finalized = []
     monkeypatch.setattr(api._job_rows, "finalize", lambda jid, payload: finalized.append(payload))
     monkeypatch.setattr(api._job_rows, "update_total_chunks", lambda *a, **k: None)
     monkeypatch.setattr(api._job_rows, "progress_writer", lambda jid: (lambda pct: None))
     monkeypatch.setattr(api.usage, "attributed", lambda *a, **k: nullcontext())
-    with patch.object(api, "RecipePipeline") as pipeline_cls, \
-         patch.object(api, "SupabaseCategorySource") as cat_src, \
-         patch.object(api, "SupabaseImageStore"):
+    with patch.object(ingest_jobs, "RecipePipeline") as pipeline_cls, \
+         patch.object(ingest_jobs, "SupabaseCategorySource") as cat_src, \
+         patch.object(ingest_jobs, "SupabaseImageStore"):
         cat_src.return_value.load_category_ids.side_effect = lambda uid: calls.append("load") or {}
 
         async def _read():
             return MagicMock(), chunks
 
-        asyncio.run(api._run_ingestion_job(
+        asyncio.run(api._ingest.run(
             "job-1", "user-1", PipelineController(), _read, "lib.paprikarecipes", "File job", gate_after_read=True,
         ))
     return pipeline_cls, finalized
@@ -427,7 +429,9 @@ def test_v1_archive_links_through_grid_categories(monkeypatch) -> None:
 def test_a_path_cut_short_by_depth_is_reported_on_the_cut_recipe(monkeypatch) -> None:
     calls = []
     written = []
-    monkeypatch.setattr(api, "write_recipe_to_supabase", lambda recipe, uid, **kw: written.append(recipe) or "rid")
+    monkeypatch.setattr(
+        ingest_jobs, "write_recipe_to_supabase", lambda recipe, uid, **kw: written.append(recipe) or "rid",
+    )
     fine = _cayenne_chunk([["A"]], title="Fine")
     cut = _cayenne_chunk([["A", "B", "C", "D", "E"]], title="Cut")
     pipeline_cls, _ = _drive_restore(

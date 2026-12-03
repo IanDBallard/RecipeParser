@@ -5,8 +5,8 @@ GET /jobs/{job_id}, POST /jobs/{job_id}/pause|resume|cancel, and POST /jobs/reca
 Kept out of api.py (architecture compliance roadmap, Phase 3c). ``build_router`` takes the
 auth and AI-gate dependencies, the service-client factory and this process's two job
 registries rather than importing them, so this module never imports api.py — the
-shares_api.py pattern. The registries are the dicts api.py's ingestion job fills; they are
-shared, not copied.
+shares_api.py pattern. The registries are the dicts ``IngestJobs`` (ingest_jobs.py) keeps and its
+jobs fill; they are shared, not copied.
 """
 from __future__ import annotations
 

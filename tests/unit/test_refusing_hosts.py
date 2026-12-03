@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import recipeparser.adapters.api as api
-from recipeparser.adapters import refusing_hosts
+from recipeparser.adapters import ingest_api, ingest_jobs, refusing_hosts
 from recipeparser.core.fsm import PipelineController
 from recipeparser.core.models import Chunk, InputType
 from recipeparser.exceptions import SiteRefusedError
@@ -96,7 +96,7 @@ def test_an_empty_host_is_not_recorded(monkeypatch):
     refusing_hosts.record_refusal(sb, "")
     refusing_hosts.record_refusal(sb, "  ")
     monkeypatch.setattr(api, "_get_supabase_service_client", lambda: sb)
-    api._note_refusal("", True)
+    api._ingest.note_refusal("", True)
     assert sb.t.calls == []
 
 
@@ -112,25 +112,26 @@ def _run(
 ) -> List[Tuple[str, bool]]:
     notes: List[Tuple[str, bool]] = []
     kept: List[dict] = payloads if payloads is not None else []
-    monkeypatch.setattr(api, "_note_refusal", lambda host, refused: notes.append((host, refused)))
+    monkeypatch.setattr(api._ingest, "note_refusal", lambda host, refused: notes.append((host, refused)))
     monkeypatch.setattr(api._job_rows, "finalize", lambda jid, payload: kept.append(payload))
     monkeypatch.setattr(api._job_rows, "update_total_chunks", lambda *a, **k: None)
     monkeypatch.setattr(api._job_rows, "progress_writer", lambda jid: (lambda pct: None))
-    monkeypatch.setattr(api, "_create_restore_categories", lambda *a, **k: {})
+    monkeypatch.setattr(ingest_jobs, "create_restore_categories", lambda *a, **k: {})
     monkeypatch.setattr(api._ai_gate, "allowance", lambda uid: None)
     monkeypatch.setattr(api.usage, "attributed", lambda *a, **k: nullcontext())
     monkeypatch.setattr(api._ai_gate, "consume_recipe", lambda uid: True)
-    monkeypatch.setattr(api, "write_recipe_to_supabase", lambda *a, **k: "rid")
+    monkeypatch.setattr(ingest_jobs, "write_recipe_to_supabase", lambda *a, **k: "rid")
 
     def _pipeline_run(chunks, on_result, **_kwargs):
         for _ in range(recipes):
             on_result(MagicMock(title="Soup", source_key=None))
 
-    with patch.object(api, "RecipePipeline") as pipeline, patch.object(api, "SupabaseCategorySource") as cat, \
-            patch.object(api, "SupabaseImageStore"):
+    with patch.object(ingest_jobs, "RecipePipeline") as pipeline, \
+            patch.object(ingest_jobs, "SupabaseCategorySource") as cat, \
+            patch.object(ingest_jobs, "SupabaseImageStore"):
         pipeline.return_value.run.side_effect = _pipeline_run
         cat.return_value.load_category_ids.return_value = {}
-        asyncio.run(api._run_ingestion_job("j", "u", PipelineController(), read, None, "Job", url_host=url_host))
+        asyncio.run(api._ingest.run("j", "u", PipelineController(), read, None, "Job", url_host=url_host))
     return notes
 
 
@@ -201,14 +202,14 @@ def test_text_job_with_source_url_does_not_clear(monkeypatch):
 
 def test_note_refusal_skips_without_a_client(monkeypatch):
     monkeypatch.setattr(api, "_get_supabase_service_client", lambda: None)
-    api._note_refusal("x.com", True)  # no client, no write, no raise
+    api._ingest.note_refusal("x.com", True)  # no client, no write, no raise
 
 
 def test_note_refusal_writes_through_the_fake(monkeypatch):
     sb = FakeSb()
     monkeypatch.setattr(api, "_get_supabase_service_client", lambda: sb)
-    api._note_refusal("x.com", True)
-    api._note_refusal("y.com", False)
+    api._ingest.note_refusal("x.com", True)
+    api._ingest.note_refusal("y.com", False)
     assert sb.t.calls[0][0] == "upsert" and ("eq", "host", "y.com") in sb.t.calls
 
 
@@ -230,10 +231,10 @@ def test_jobs_source_url_sets_chunk(client, monkeypatch):
         captured.append((await read(), k))
 
     fetched = MagicMock(side_effect=AssertionError("must not fetch"))
-    monkeypatch.setattr(api, "UrlReader", lambda: MagicMock(read=fetched))
-    monkeypatch.setattr(api, "fetch_page_meta", fetched)
+    monkeypatch.setattr(ingest_api, "UrlReader", lambda: MagicMock(read=fetched))
+    monkeypatch.setattr(ingest_api, "fetch_page_meta", fetched)
     monkeypatch.setattr(api, "_get_client", lambda: MagicMock())
-    monkeypatch.setattr(api, "_run_ingestion_job", fake_run)
+    monkeypatch.setattr(api._ingest, "run", fake_run)
 
     async def go():
         resp = await asyncio.to_thread(

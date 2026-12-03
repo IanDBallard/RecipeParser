@@ -41,7 +41,7 @@ class RecipeImageResponse(BaseModel):
 
 # A picture chosen in the editor is never read by the extractor: it is stored
 # and handed back to the browser, which is why this list is wider than
-# `_select_reader`'s. WebP and GIF are refused there because PyMuPDF cannot open
+# `upload_rules.select_reader`'s. WebP and GIF are refused there because PyMuPDF cannot open
 # them for OCR; nothing opens this one, so every format a browser renders is
 # welcome. HEIC is not one of them — no browser decodes it — so the OCR path's
 # sentence is reused verbatim rather than letting a cook store a picture that
@@ -65,7 +65,7 @@ _PICTURE_CONTENT_TYPES = {
 def _select_picture_type(filename: str, content_type: str) -> str:
     """Return the content type to store a cook's picture under.
 
-    The extension decides when there is one, for `_select_reader`'s reason: a
+    The extension decides when there is one, for `upload_rules.select_reader`'s reason: a
     browser's content type is a guess and a plainly named file is not. Raises
     ValueError whose message is the 422 ``detail`` the client shows verbatim.
     """
