@@ -157,6 +157,10 @@ class RecatWorker:
     # ── one poll: at most one batch ─────────────────────────────────────
 
     def run_once(self) -> int:
+        from recipeparser.adapters.heavy_slot import run_holding_slot
+        return run_holding_slot(self._run_once_body, 0)
+
+    def _run_once_body(self) -> int:
         """
         Claim a job if none is held, then run ONE batch of it (or finish it).
         Returns 1 when it did anything, 0 when there was no job to work on.
