@@ -20,9 +20,8 @@ _FRACTIONS = {
 }
 # Superscript and subscript digits ("¹⁄₂", an EPUB's or a font's typeset fraction) are digits.
 _SCRIPT_DIGITS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉", "0123456789" * 2)
-_NUMBER = re.compile(r"\d+\s+\d+/\d+|\d+/\d+|\d+(?:\.\d+)?")
 #: A written figure: "1 1/2", "3/4", "250", "1.5". The words reader (``measure_words``) reads its figures with it.
-NUMBER = _NUMBER
+NUMBER = re.compile(r"\d+\s+\d+/\d+|\d+/\d+|\d+(?:\.\d+)?")
 # "1,5 dl" is how a Swedish writer puts 1.5 (cookbook locales D6).
 _DECIMAL_COMMA = re.compile(r"(?<=\d),(?=\d)")
 
@@ -65,7 +64,7 @@ def _value(token: str) -> float:
 
 
 def _tokens(text: str) -> List[str]:
-    return _NUMBER.findall(_normalise(text))
+    return NUMBER.findall(_normalise(text))
 
 
 def written_values(text: str) -> List[float]:
@@ -91,7 +90,7 @@ def written_measures(text: str) -> List[Tuple[float, str]]:
     reads it to hold the writer's second measure to its unit as well as its number (Fix Roadmap F-011).
     """
     normalised = _normalise(text)
-    found = list(_NUMBER.finditer(normalised))
+    found = list(NUMBER.finditer(normalised))
     measures: List[Tuple[float, str]] = []
     for i, match in enumerate(found):
         after = normalised[match.end():found[i + 1].start() if i + 1 < len(found) else len(normalised)]

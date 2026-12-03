@@ -6,9 +6,8 @@ or volume line, grams of one on a counted line (Cayenne's measure facts design, 
 second measure is the writer's, as the line writes it. A bad fact is dropped, never repaired: a
 missing figure is safe and a wrong one is not. Pure: no I/O.
 
-REFINE's rules for the old pair read the bracketed size from here, and the written-measure check from
-``measure_words``, the words reader; the wider rule, ``also_measure``, is for the second measure alone and
-calls that reader before the old pair.
+REFINE's rules for the old pair read the bracketed size from here. The second measure, ``also_measure``, is
+the words reader's (``measure_words``) alone.
 """
 
 from __future__ import annotations
@@ -37,20 +36,13 @@ from recipeparser.core.measure_words import (
     _SIZE_BRACKET,
     _WORD_FIGURE,
     Settled,
-    _close,
-    _ends_a_range,
-    _kept_by_the_lead,
-    _read_words,
-    _size_brackets,
     _size_value,
-    _tolerance,
     _too_long,
     _unit_words,
-    _writes_unit,
     normalise_food,
-    writes_measure,
+    read_second_measure,
 )
-from recipeparser.core.numbers import NUMBER, written_measures
+from recipeparser.core.numbers import NUMBER
 from recipeparser.core.unit_kinds import IRREGULAR_PLURALS, SIZE_WORDS, count_word, kind, singular
 from recipeparser.exceptions import MeasureFactsError
 from recipeparser.models import MEASURE_FIELDS, EachOrTotal, StructuredIngredient, measure_number, measure_text
@@ -181,11 +173,8 @@ def _bracketed_size(line: str) -> re.Match[str] | None:
 
 
 # ---------------------------------------------------------------------------
-# The writer's second measure, for also_* alone: the words reader's (``measure_words``), and the old pair
+# The writer's second measure, for also_* alone: the words reader's (``measure_words``)
 # ---------------------------------------------------------------------------
-
-#: The old pair: the amount, its unit, and whether the AI worked it out.
-Pair = Tuple[Optional[float], Optional[str], bool]
 
 # "…, plus 100g extra for the coriander cream": a second figure the line adds to its first (F-685).
 _PLUS_EXTRA_RE = re.compile(
@@ -216,53 +205,12 @@ def added_amount(line: str, unit: Optional[str]) -> Optional[Tuple[str, "re.Matc
     return lead.group("num"), extra
 
 
-def _from_the_pair(
-    line: str, unit: Optional[str], amount: float, one: str, pair: Pair
-) -> Optional[Tuple[float, str, Settled]]:
+def also_measure(line: str, unit: Optional[str], amount: Optional[float]) -> Optional[Tuple[float, str, Settled]]:
     """
-    The writer's pair, where the line writes that figure in that unit. ``one`` is the part of a count line
-    its count of one covers.
+    The writer's second measure on a line, from its words alone (``measure_words.read_second_measure``): its amount,
+    its unit, and on a count line whether it is each item's or the total, None where the words do not settle it.
     """
-    value, pair_unit, by_the_ai = pair
-    if by_the_ai or value is None or not value > 0 or not pair_unit:
-        return None
-    if _close(value, amount) and _unit_words(pair_unit) == _unit_words(unit):
-        return None  # the line's own measure
-    if not writes_measure(line, value, pair_unit):
-        log.info("measure_facts: dropped a second measure, which its line does not write.")  # never its words
-        return None
-    tol = _tolerance(value)
-    written = written_measures(line)
-    afters = [
-        a for i, (v, a) in enumerate(written)
-        if abs(v - value) <= tol and _writes_unit(a, pair_unit) and not _ends_a_range(written, i, pair_unit)
-    ]
-    if not afters:
-        return None
-    each_items = all(_EACH_RE.search(re.split(r"[),;]", a, maxsplit=1)[0]) for a in afters)
-    if kind(unit) is not None:
-        return None if each_items else (value, pair_unit.strip(), None)
-    if len(_size_brackets(line)) > 1:
-        return (value, pair_unit.strip(), None)  # the words do not say which is meant
-    return (value, pair_unit.strip(), "each" if each_items or writes_measure(one, value, pair_unit) else None)
-
-
-def also_measure(
-    line: str, unit: Optional[str], amount: Optional[float], pair: Pair
-) -> Optional[Tuple[float, str, Settled]]:
-    """
-    The writer's second measure on a line: its amount, its unit, and on a count line whether it is each
-    item's or the total, None where the words do not settle it. The line's words decide; the pair is
-    read only where they give none. When the line's leading figure is not the stored amount only an
-    ``each`` measure is kept: a total no longer matches. A leading 1 that is not the amount may be part of
-    a longer number, so there an unsettled measure is kept too.
-    """
-    if amount is None or not amount > 0 or _too_long(line, unit, pair[1]):
-        return None
-    reading = _read_words(line, unit, amount)
-    one = "" if reading.dozen else reading.line[: reading.covered]
-    found = reading.found or _from_the_pair(reading.line, unit, amount, one, pair)
-    return _kept_by_the_lead(reading, amount, found)
+    return read_second_measure(line, unit, amount)
 
 
 # ---------------------------------------------------------------------------
@@ -287,8 +235,7 @@ def _second_measure(line: StructuredIngredient) -> dict[str, object]:
     """Every one of these fields for a line no answer is at hand for: its writer's second measure, and null facts."""
     fields: dict[str, object] = dict.fromkeys(MEASURE_FIELDS)
     if line.kind != "heading":
-        pair = (line.converted_amount, line.converted_unit, line.is_ai_converted)
-        also = also_measure(line.fallback_string, line.unit, line.amount, pair)
+        also = also_measure(line.fallback_string, line.unit, line.amount)
         if also is not None:
             fields.update(also_amount=also[0], also_unit=also[1], also_each=also[2])
     return fields
@@ -296,8 +243,8 @@ def _second_measure(line: StructuredIngredient) -> dict[str, object]:
 
 def work_out(line: StructuredIngredient) -> None:
     """
-    All of these fields on a line REFINE has just parsed, in place, once its amount and pair are final: the
-    second measure the line's own words and its pair give, and no fact. REFINE asks for none, so one its reply
+    All of these fields on a line REFINE has just parsed, in place, once its amount is final: the
+    second measure the line's own words give, and no fact. REFINE asks for none, so one its reply
     carries is dropped, the second measure's each-or-total with it.
     """
     for name, value in _second_measure(line).items():
@@ -322,13 +269,13 @@ def _summed_amount(line: StructuredIngredient) -> Optional[float]:
 
 def _settled_second_measure(line: StructuredIngredient) -> dict[str, object]:
     """
-    ``_second_measure`` as REFINE leaves a new line's: where it sums the amount, read with the sum and with no pair
-    of the writer's, and only each item's kept (``settle_measures``).
+    ``_second_measure`` as REFINE leaves a new line's: where it sums the amount, read with the sum, and only each
+    item's kept (``settle_measures``).
     """
     both = _summed_amount(line)
     if both is None:
         return _second_measure(line)
-    fields = _second_measure(line.model_copy(update={"amount": both, "is_ai_converted": True}))
+    fields = _second_measure(line.model_copy(update={"amount": both}))
     return fields if fields["also_each"] == "each" else {}
 
 
