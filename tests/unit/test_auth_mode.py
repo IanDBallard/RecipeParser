@@ -16,12 +16,11 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+import start_server  # noqa: E402
 from recipeparser.adapters.auth import (  # noqa: E402
     AuthConfigurationError,
     resolve_auth_mode,
 )
-
-import start_server  # noqa: E402
 
 _UUID = "e7536d0a-c265-46e7-be58-c432cbd7bab9"
 
