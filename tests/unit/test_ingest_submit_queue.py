@@ -1,0 +1,70 @@
+import os
+
+import pytest
+from fastapi.testclient import TestClient
+
+os.environ.setdefault("DISABLE_AUTH", "1")
+
+import recipeparser.adapters.api as api
+
+
+class _InsertQuery:
+    def __init__(self, store):
+        self.store = store
+        self.payload = None
+
+    def insert(self, payload):
+        self.payload = payload
+        return self
+
+    def execute(self):
+        self.store.appended = self.payload
+        return type("R", (), {"data": [self.payload]})()
+
+
+class _InsertSb:
+    def __init__(self):
+        self.appended = None
+
+    def table(self, name):
+        assert name == "ingestion_jobs"
+        return _InsertQuery(self)
+
+
+@pytest.fixture
+def client(monkeypatch):
+    api._active_jobs.clear()
+    monkeypatch.setattr(api, "_live_writes_blocked", lambda: False)
+    monkeypatch.setattr(api._ai_gate, "check", lambda *_args, **_kwargs: None)
+    with TestClient(api.app) as test_client:
+        yield test_client
+    api._active_jobs.clear()
+
+
+def test_url_submit_inserts_pending_params_and_does_not_register(client, monkeypatch):
+    sb = _InsertSb()
+    monkeypatch.setattr(api, "_get_supabase_service_client", lambda: sb)
+    response = client.post("/jobs", json={"url": "https://example.com/r"})
+    assert response.status_code == 202
+    assert sb.appended["status"] == "pending"
+    assert sb.appended["kind"] == "ingest"
+    assert sb.appended["params"] == {"url": "https://example.com/r"}
+    assert api._active_jobs == {}
+
+
+def test_a_failed_insert_is_503(client, monkeypatch):
+    class _Boom:
+        def insert(self, _payload):
+            return self
+
+        def execute(self):
+            raise RuntimeError("down")
+
+    class _Sb:
+        def table(self, _name):
+            return _Boom()
+
+    monkeypatch.setattr(api, "_get_supabase_service_client", lambda: _Sb())
+    response = client.post("/jobs", json={"url": "https://example.com/r"})
+    assert response.status_code == 503
+    assert api._active_jobs == {}

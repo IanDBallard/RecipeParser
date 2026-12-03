@@ -36,7 +36,7 @@ from recipeparser.adapters.page_fetch import (
 )
 from recipeparser.adapters.upload_rules import select_reader, too_large_sentence
 from recipeparser.config import MAX_UPLOAD_BYTES
-from recipeparser.core.citation import host_of, web_citation
+from recipeparser.core.citation import web_citation
 from recipeparser.core.models import Chunk, InputType
 from recipeparser.core.picture_check import AskFood
 from recipeparser.exceptions import ImageStoreError
@@ -86,6 +86,27 @@ def build_router(
     AI gate to the job (a .paprikarecipes upload)."""
     router = APIRouter()
 
+    def _queue(
+        job_id: str,
+        user_id: str,
+        source_hint: str | None,
+        params: dict,
+        tmp_path: str | None = None,
+    ) -> None:
+        try:
+            job_rows.create(job_id, user_id, source_hint=source_hint, params=params)
+        except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: logged and raised as a 503  # fail-loud.quota-cancel-ok: a database insert raises neither
+            if tmp_path is not None:
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    logger.exception("Job %s: could not delete the upload after a failed insert.", job_id)
+            logger.exception("Could not queue ingest job for user %s.", user_id)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Could not queue the job.",
+            ) from exc
+
     @router.post("/jobs", response_model=AsyncJobResponse, status_code=202)
     async def submit_job(
         body: JobsRequest,
@@ -123,7 +144,6 @@ def build_router(
             if slot.replay is not None:
                 return AsyncJobResponse(**slot.replay)
             job_id = str(uuid.uuid4())
-            controller = ingest.register(job_id, user_id)
             pictures_lost: List[Tuple[Optional[str], str]] = []
 
             async def _read() -> Tuple[Any, List[Chunk]]:
@@ -186,12 +206,14 @@ def build_router(
                 ]
                 return client, chunks
 
-            job_rows.create(job_id, user_id, source_hint=body.url or None)
-            asyncio.create_task(ingest.run(
-                job_id, user_id, controller, _read, body.url, "Job",
-                url_host=host_of(body.url) if body.url else None,
-                pictures_lost=pictures_lost,
-            ))
+            _queue(
+                job_id,
+                user_id,
+                body.url or None,
+                {"url": body.url}
+                if body.url
+                else {"text": body.text, **({"source_url": body.source_url} if body.source_url else {})},
+            )
             slot.done({"job_id": job_id})
             return AsyncJobResponse(job_id=job_id)
 
@@ -247,7 +269,6 @@ def build_router(
                     detail=too_large_sentence(size, MAX_UPLOAD_BYTES),
                 )
             job_id = str(uuid.uuid4())
-            controller = ingest.register(job_id, user_id)
 
             async def _read() -> Tuple[Any, List[Chunk]]:
                 try:
@@ -277,11 +298,12 @@ def build_router(
                     os.unlink(tmp_path)
                 return client, chunks
 
-            job_rows.create(job_id, user_id, source_hint=filename or None)
-            asyncio.create_task(
-                ingest.run(
-                    job_id, user_id, controller, _read, filename, "File job", gate_after_read=gate_after_read
-                )
+            _queue(
+                job_id,
+                user_id,
+                filename or None,
+                {"path": Path(tmp_path).as_posix(), "filename": filename, "reader": reader_tag},
+                tmp_path,
             )
             slot.done({"job_id": job_id})
             return AsyncJobResponse(job_id=job_id)
