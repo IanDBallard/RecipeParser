@@ -198,8 +198,8 @@ Only these modules import a model SDK (`google.genai`, `anthropic`):
 - `recipeparser/__init__.py`, `recipeparser/__main__.py`, `recipeparser/adapters/api.py` and
   `recipeparser/adapters/gui.py`, which build a client from an API key;
 - `recipeparser/adapters/search_api.py`, which types the Anthropic client it is handed, and
-  `recipeparser/adapters/api.py` and `recipeparser/adapters/shopping_api.py`, which catch
-  `google.genai.errors.APIError` to answer 503.
+  `recipeparser/adapters/recipe_images_api.py` and `recipeparser/adapters/shopping_api.py`,
+  which catch `google.genai.errors.APIError` to answer 503.
 
 Every other module takes the client it is given and never imports the SDK. ruff enforces
 this (`TID251`, banned-api in `pyproject.toml` and `recipeparser/core/ruff.toml`). An

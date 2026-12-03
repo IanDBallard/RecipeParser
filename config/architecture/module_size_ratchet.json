@@ -1,6 +1,6 @@
 {
   "modules": {
-    "recipeparser/adapters/api.py": 2426,
+    "recipeparser/adapters/api.py": 2117,
     "recipeparser/core/measure_facts.py": 1115,
     "recipeparser/gemini.py": 1948
   }

@@ -38,11 +38,11 @@ from recipeparser.adapters.api import (  # noqa: E402
     _active_jobs,
     _extract_image_url_from_markdown,
     _fetch_page_meta,
-    _select_picture_type,
-    _too_large_sentence,
-    _versioned,
     app,
 )
+from recipeparser.adapters.recipe_images_api import _select_picture_type, _versioned  # noqa: E402
+from recipeparser.adapters.upload_rules import too_large_sentence  # noqa: E402
+from recipeparser.config import MAX_UPLOAD_BYTES  # noqa: E402
 from recipeparser.core.fsm import PipelineController, PipelineStatus  # noqa: E402
 from recipeparser.io.readers.url import PAGE_HEADERS, PageMeta  # noqa: E402
 from recipeparser.io.writers.image_store import SupabaseImageStore  # noqa: E402
@@ -448,15 +448,17 @@ class TestPostJobsFile:
 
     def test_the_ceiling_sentence_is_the_one_the_client_shows(self) -> None:
         # The exact string Cayenne's intake shows before the upload; the two repos must agree.
-        assert _too_large_sentence(120_300_000) == "This file is 120.3 MB. Cayenne takes files up to 100 MB."
+        expected = "This file is 120.3 MB. Cayenne takes files up to 100 MB."
+        assert too_large_sentence(120_300_000, MAX_UPLOAD_BYTES) == expected
 
     def test_imports_take_100_mb_and_pictures_50(self) -> None:
         # A cookbook EPUB over 50 MB was refused (bug report 63285b5d, 2026-11-16).
         # A picture keeps 50 MB: the endpoint holds it in memory on a 2 GB VM (F-426).
-        from recipeparser.config import MAX_PICTURE_BYTES, MAX_UPLOAD_BYTES
+        from recipeparser.config import MAX_PICTURE_BYTES
         assert MAX_UPLOAD_BYTES == 100_000_000
         assert MAX_PICTURE_BYTES == 50_000_000
-        assert _too_large_sentence(60_000_000, MAX_PICTURE_BYTES) == "This file is 60.0 MB. Cayenne takes files up to 50 MB."
+        expected = "This file is 60.0 MB. Cayenne takes files up to 50 MB."
+        assert too_large_sentence(60_000_000, MAX_PICTURE_BYTES) == expected
 
     def test_pdf_returns_202(self, client: TestClient) -> None:
         with _patch_pipeline_and_writer()[0], \
@@ -1124,7 +1126,7 @@ class TestTotalChunks:
 # Section 9 — POST/DELETE /recipes/{recipe_id}/image
 # ===========================================================================
 
-_IMAGE_STORE = "recipeparser.adapters.api.SupabaseImageStore"
+_IMAGE_STORE = "recipeparser.adapters.recipe_images_api.SupabaseImageStore"
 _SERVICE_CLIENT = "recipeparser.adapters.api._get_supabase_service_client"
 _RECIPE_ID = "11111111-1111-1111-1111-111111111111"
 
@@ -1215,13 +1217,13 @@ class TestRecipeImage:
         assert resp.json()["detail"] == "Cayenne can't use .pdf files as a picture."
 
     def test_a_body_over_the_ceiling_is_a_413_with_the_sentence(self, client: TestClient) -> None:
-        with patch("recipeparser.adapters.api.MAX_PICTURE_BYTES", 16):
+        with patch("recipeparser.adapters.recipe_images_api.MAX_PICTURE_BYTES", 16):
             resp = self._post(client, "big.jpg", b"\xff\xd8" + b"\x00" * 20, "image/jpeg")
         assert resp.status_code == 413
         assert resp.json()["detail"] == "This file is 0.0 MB. Cayenne takes files up to 0 MB."
 
     def test_the_type_is_refused_before_the_size(self, client: TestClient) -> None:
-        with patch("recipeparser.adapters.api.MAX_PICTURE_BYTES", 16):
+        with patch("recipeparser.adapters.recipe_images_api.MAX_PICTURE_BYTES", 16):
             resp = self._post(client, "menu.pdf", b"\x00" * 17, "application/pdf")
         assert resp.status_code == 422
 
@@ -1300,7 +1302,7 @@ class TestRecipeImage:
         store_cls.return_value.remove.assert_not_called()
 
 
-_GENERATE = "recipeparser.adapters.api.generate_picture"
+_GENERATE = "recipeparser.adapters.recipe_images_api.generate_picture"
 
 
 def _png_bytes() -> bytes:
