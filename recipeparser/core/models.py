@@ -54,7 +54,7 @@ class SourceMeta:
     A Paprika entry fills these in: its JSON carries the recipe's own prep and
     cook times, its source, notes, rating and the rest, all of which the text
     blob handed to the extractor throws away.  The URL path fills ``description``
-    from the page's own meta description (see ``_fetch_page_meta``), which is
+    from the page's own meta description (see ``adapters/page_fetch.fetch_page_meta``), which is
     the page's own statement rather than the model's reading of the text.  A
     value here is authoritative and beats the extracted one (see ``assemble()``).
 

@@ -22,12 +22,12 @@ os.environ.setdefault("TEST_USER_ID", "00000000-0000-0000-0000-000000000001")
 os.environ.setdefault("GOOGLE_API_KEY", "dummy-key-for-tests")
 
 from recipeparser.adapters import api as api_mod  # noqa: E402
+from recipeparser.adapters import page_fetch as page_fetch_mod  # noqa: E402
 from recipeparser.adapters.api import (  # noqa: E402
     _active_jobs,
-    _upload_image_to_storage,
-    _url_picture_candidates,
     app,
 )
+from recipeparser.adapters.page_fetch import upload_image_to_storage, url_picture_candidates  # noqa: E402
 from recipeparser.core.picture_check import FoodVerdict  # noqa: E402
 from recipeparser.io.readers.url import PageMeta  # noqa: E402
 from tests.test_api import _JINA_GET, _patch_pipeline_and_writer  # noqa: E402
@@ -56,7 +56,7 @@ def _ask(kind: str):
 def test_the_og_image_then_the_json_ld_images_then_the_markdowns_each_once_at_most_three():
     meta = PageMeta("https://x.test/og.jpg", None, ("https://x.test/og.jpg", "https://x.test/ld.jpg"))
     markdown = "![a](https://x.test/md1.jpg) ![b](https://x.test/md2.jpg)"
-    assert _url_picture_candidates(meta, markdown) == [
+    assert url_picture_candidates(meta, markdown) == [
         "https://x.test/og.jpg", "https://x.test/ld.jpg", "https://x.test/md1.jpg",
     ]
 
@@ -65,11 +65,11 @@ def test_a_badge_is_never_a_candidate_wherever_it_comes_from():
     logo = "https://x.test/assets/site-logo.png"
     meta = PageMeta(logo, None, (logo,))
     markdown = f"og:image: {logo}\n![Logo]({logo}) ![Dish](https://x.test/dish.jpg)"
-    assert _url_picture_candidates(meta, markdown) == ["https://x.test/dish.jpg"]
+    assert url_picture_candidates(meta, markdown) == ["https://x.test/dish.jpg"]
 
 
 def test_a_page_with_no_picture_has_no_candidates():
-    assert _url_picture_candidates(PageMeta(None, None), "1 cup flour") == []
+    assert url_picture_candidates(PageMeta(None, None), "1 cup flour") == []
 
 
 # ── one candidate: fetched, checked, stored ─────────────────────────────────
@@ -78,13 +78,13 @@ def test_a_page_with_no_picture_has_no_candidates():
 def _store(url: Optional[str] = "https://storage.test/r.jpg") -> Tuple[MagicMock, object]:
     store = MagicMock()
     store.return_value.put.return_value = url
-    return store, patch.object(api_mod, "SupabaseImageStore", store)
+    return store, patch.object(page_fetch_mod, "SupabaseImageStore", store)
 
 
 def test_a_picture_that_is_not_food_is_not_stored():
     store, patched = _store()
-    with patched, patch.object(api_mod, "_fetch_picture", new=AsyncMock(return_value=(_jpeg(), "image/jpeg"))):
-        url = asyncio.run(_upload_image_to_storage("https://x.test/suv.jpg", "rid", _ask("vehicle")))
+    with patched, patch.object(page_fetch_mod, "fetch_picture", new=AsyncMock(return_value=(_jpeg(), "image/jpeg"))):
+        url = asyncio.run(upload_image_to_storage("https://x.test/suv.jpg", "rid", _ask("vehicle")))
     assert url is None
     store.return_value.put.assert_not_called()
 
@@ -92,8 +92,8 @@ def test_a_picture_that_is_not_food_is_not_stored():
 def test_a_picture_of_food_is_stored():
     store, patched = _store()
     data = _jpeg()
-    with patched, patch.object(api_mod, "_fetch_picture", new=AsyncMock(return_value=(data, "image/jpeg"))):
-        url = asyncio.run(_upload_image_to_storage("https://x.test/dish.jpg", "rid", _ask("dish")))
+    with patched, patch.object(page_fetch_mod, "fetch_picture", new=AsyncMock(return_value=(data, "image/jpeg"))):
+        url = asyncio.run(upload_image_to_storage("https://x.test/dish.jpg", "rid", _ask("dish")))
     assert url == "https://storage.test/r.jpg"
     store.return_value.put.assert_called_once_with(data, "rid", "image/jpeg")
 
@@ -103,16 +103,16 @@ def test_a_check_that_cannot_run_stores_the_picture_as_before():
         raise TimeoutError("read timed out")
 
     store, patched = _store()
-    with patched, patch.object(api_mod, "_fetch_picture", new=AsyncMock(return_value=(_jpeg(), "image/jpeg"))):
-        url = asyncio.run(_upload_image_to_storage("https://x.test/dish.jpg", "rid", broken))
+    with patched, patch.object(page_fetch_mod, "fetch_picture", new=AsyncMock(return_value=(_jpeg(), "image/jpeg"))):
+        url = asyncio.run(upload_image_to_storage("https://x.test/dish.jpg", "rid", broken))
     assert url == "https://storage.test/r.jpg"
 
 
 def test_a_picture_that_cannot_be_fetched_is_neither_checked_nor_stored():
     store, patched = _store()
     ask = _ask("dish")
-    with patched, patch.object(api_mod, "_fetch_picture", new=AsyncMock(return_value=None)):
-        assert asyncio.run(_upload_image_to_storage("https://x.test/gone.jpg", "rid", ask)) is None
+    with patched, patch.object(page_fetch_mod, "fetch_picture", new=AsyncMock(return_value=None)):
+        assert asyncio.run(upload_image_to_storage("https://x.test/gone.jpg", "rid", ask)) is None
     assert ask.seen == []  # type: ignore[attr-defined]
     store.return_value.put.assert_not_called()
 
@@ -141,9 +141,9 @@ def test_a_refused_og_image_gives_way_to_the_pages_photo():
     upload = AsyncMock(side_effect=[None, "https://storage.test/dish.jpg"])
     with stack, \
          patch(_JINA_GET, return_value=_Resp()), \
-         patch.object(api_mod, "_fetch_page_meta",
+         patch.object(api_mod, "fetch_page_meta",
                       new=AsyncMock(return_value=PageMeta("https://cdn.site.test/suv-advert.jpg", None))), \
-         patch.object(api_mod, "_upload_image_to_storage", new=upload), \
+         patch.object(api_mod, "upload_image_to_storage", new=upload), \
          TestClient(app, raise_server_exceptions=False) as tc:
         _drain(tc, {"url": "https://www.epicurious.test/recipes/duck"})
 
@@ -159,8 +159,8 @@ def test_no_candidate_that_is_food_is_a_recipe_without_a_picture_not_a_failed_jo
     stack, _client, mock_pipeline_cls = _patch_pipeline_and_writer()
     with stack, \
          patch(_JINA_GET, return_value=_Resp()), \
-         patch.object(api_mod, "_fetch_page_meta", new=AsyncMock(return_value=PageMeta(None, None))), \
-         patch.object(api_mod, "_upload_image_to_storage", new=AsyncMock(return_value=None)), \
+         patch.object(api_mod, "fetch_page_meta", new=AsyncMock(return_value=PageMeta(None, None))), \
+         patch.object(api_mod, "upload_image_to_storage", new=AsyncMock(return_value=None)), \
          TestClient(app, raise_server_exceptions=False) as tc:
         _drain(tc, {"url": "https://www.epicurious.test/recipes/duck"})
 
@@ -176,9 +176,9 @@ def test_a_storage_failure_keeps_the_url_recipe_and_counts_the_lost_picture():
     upload = AsyncMock(side_effect=ImageStoreError("bucket unreachable"))
     with stack, \
          patch(_JINA_GET, return_value=_Resp()), \
-         patch.object(api_mod, "_fetch_page_meta",
+         patch.object(api_mod, "fetch_page_meta",
                       new=AsyncMock(return_value=PageMeta("https://cdn.site.test/dish.jpg", None))), \
-         patch.object(api_mod, "_upload_image_to_storage", new=upload), \
+         patch.object(api_mod, "upload_image_to_storage", new=upload), \
          TestClient(app, raise_server_exceptions=False) as tc:
         _drain(tc, {"url": "https://www.epicurious.test/recipes/duck"})
 

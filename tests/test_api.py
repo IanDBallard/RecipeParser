@@ -6,7 +6,7 @@ Covers:
   GET  /jobs/{job_id}     — status polling
   POST /jobs/{job_id}/pause|resume|cancel — control endpoints
   POST /embed             — embedding generation
-  _extract_image_url_from_markdown — pure-function unit tests
+  extract_image_url_from_markdown — pure-function unit tests
 
 No legacy /ingest* tests — those endpoints were removed in Phase 6.
 """
@@ -36,10 +36,9 @@ os.environ.setdefault("GOOGLE_API_KEY", "dummy-key-for-tests")
 
 from recipeparser.adapters.api import (  # noqa: E402
     _active_jobs,
-    _extract_image_url_from_markdown,
-    _fetch_page_meta,
     app,
 )
+from recipeparser.adapters.page_fetch import extract_image_url_from_markdown, fetch_page_meta  # noqa: E402
 from recipeparser.adapters.recipe_images_api import _select_picture_type, _versioned  # noqa: E402
 from recipeparser.adapters.upload_rules import too_large_sentence  # noqa: E402
 from recipeparser.config import MAX_UPLOAD_BYTES  # noqa: E402
@@ -196,8 +195,8 @@ class TestPostJobs:
         # torn-down event loop cannot cancel, so a job left running could reach r.jina.ai (F-014).
         with _patch_pipeline_and_writer()[0], \
              patch(_JINA_GET, return_value=mock_http_resp), \
-             patch("recipeparser.adapters.api._fetch_page_meta", new=AsyncMock(return_value=PageMeta(None, None))), \
-             patch("recipeparser.adapters.api._upload_image_to_storage", new=AsyncMock(return_value=None)), \
+             patch("recipeparser.adapters.api.fetch_page_meta", new=AsyncMock(return_value=PageMeta(None, None))), \
+             patch("recipeparser.adapters.api.upload_image_to_storage", new=AsyncMock(return_value=None)), \
              TestClient(app, raise_server_exceptions=False) as tc:
             resp = tc.post("/jobs", json={"url": "https://example.com/recipe"})
             assert resp.status_code == 202
@@ -296,7 +295,7 @@ class TestPostJobs:
         with stack, \
              patch(_JINA_GET, return_value=_Resp()), \
              patch(
-                 "recipeparser.adapters.api._fetch_page_meta",
+                 "recipeparser.adapters.api.fetch_page_meta",
                  new=AsyncMock(
                      return_value=PageMeta(
                          "https://static01.nyt.com/hero.jpg", "A weeknight noodle dish.",
@@ -304,7 +303,7 @@ class TestPostJobs:
                      )
                  ),
              ) as meta, \
-             patch("recipeparser.adapters.api._upload_image_to_storage",
+             patch("recipeparser.adapters.api.upload_image_to_storage",
                    new=AsyncMock(return_value="https://storage.test/hero.jpg")) as upload, \
              TestClient(app, raise_server_exceptions=False) as tc:
             resp = tc.post("/jobs", json={"url": "https://cooking.nytimes.com/recipes/1020732-noodles"})
@@ -349,12 +348,12 @@ class TestPostJobs:
         with stack, \
              patch(_JINA_GET, return_value=_Resp()), \
              patch(
-                 "recipeparser.adapters.api._fetch_page_meta",
+                 "recipeparser.adapters.api.fetch_page_meta",
                  new=AsyncMock(
                      return_value=PageMeta(badge_og_image, "A weeknight noodle dish.")
                  ),
              ), \
-             patch("recipeparser.adapters.api._upload_image_to_storage",
+             patch("recipeparser.adapters.api.upload_image_to_storage",
                    new=AsyncMock(return_value="https://storage.test/dish.jpg")) as upload, \
              TestClient(app, raise_server_exceptions=False) as tc:
             resp = tc.post("/jobs", json={"url": "https://cooking.nytimes.com/recipes/1020732-noodles"})
@@ -388,10 +387,10 @@ class TestPostJobs:
         with stack, \
              patch(_JINA_GET, return_value=_Resp()), \
              patch(
-                 "recipeparser.adapters.api._fetch_page_meta",
+                 "recipeparser.adapters.api.fetch_page_meta",
                  new=AsyncMock(return_value=PageMeta("http://[bad/hero.jpg", "A weeknight noodle dish.")),
              ), \
-             patch("recipeparser.adapters.api._upload_image_to_storage",
+             patch("recipeparser.adapters.api.upload_image_to_storage",
                    new=AsyncMock(return_value="https://storage.test/dish.jpg")) as upload, \
              TestClient(app, raise_server_exceptions=False) as tc:
             resp = tc.post("/jobs", json={"url": "https://cooking.nytimes.com/recipes/1020732-noodles"})
@@ -836,35 +835,35 @@ class TestEmbed:
 
 
 # ===========================================================================
-# Section 6 — Pure function: _extract_image_url_from_markdown
+# Section 6 — Pure function: extract_image_url_from_markdown
 # ===========================================================================
 
 class TestExtractImageUrl:
     def test_extract_og_image(self) -> None:
         md = "og:image: https://example.com/photo.jpg\nSome text"
-        assert _extract_image_url_from_markdown(md) == "https://example.com/photo.jpg"
+        assert extract_image_url_from_markdown(md) == "https://example.com/photo.jpg"
 
     def test_extract_twitter_image(self) -> None:
         md = "twitter:image: https://cdn.example.com/img.png\nSome text"
-        assert _extract_image_url_from_markdown(md) == "https://cdn.example.com/img.png"
+        assert extract_image_url_from_markdown(md) == "https://cdn.example.com/img.png"
 
     def test_extract_markdown_image(self) -> None:
         md = "# Recipe\n![A tasty dish](https://example.com/dish.jpg)\nBoil water."
-        assert _extract_image_url_from_markdown(md) == "https://example.com/dish.jpg"
+        assert extract_image_url_from_markdown(md) == "https://example.com/dish.jpg"
 
     def test_no_image_returns_none(self) -> None:
         md = "# Recipe\nBoil water. Add pasta."
-        assert _extract_image_url_from_markdown(md) is None
+        assert extract_image_url_from_markdown(md) is None
 
     def test_a_markdown_image_that_does_not_parse_is_passed_over(self) -> None:
         # Fix Roadmap F-013: looks_like_badge used to raise on it and fail the job.
         md = "![Broken](http://[bad/dish.jpg)\n![Dish](https://example.com/dish.jpg)\nBoil water."
-        assert _extract_image_url_from_markdown(md) == "https://example.com/dish.jpg"
+        assert extract_image_url_from_markdown(md) == "https://example.com/dish.jpg"
 
     def test_og_image_cleans_double_paren(self) -> None:
         # Some Jina responses wrap the URL in an extra closing paren
         md = "og:image: https://example.com/photo.jpg))\nSome text"
-        result = _extract_image_url_from_markdown(md)
+        result = extract_image_url_from_markdown(md)
         assert result is not None
         assert not result.endswith("))")
         assert result.endswith(")")
@@ -875,22 +874,22 @@ class TestExtractImageUrl:
             "[Powered by ![Image 1](https://cooking.nytimes.com/_next/image?url=%2Fassets%2Fedamam-logo.png&w=768&q=75)](https://www.edamam.com/)\n"
             "Boil water."
         )
-        assert _extract_image_url_from_markdown(md) is None
+        assert extract_image_url_from_markdown(md) is None
 
     def test_the_first_non_badge_markdown_image_wins(self) -> None:
         md = (
             "![Site logo](https://cdn.site.test/logo.png)\n"
             "![Spicy sesame noodles](https://cdn.site.test/uploads/dish.jpg)\n"
         )
-        assert _extract_image_url_from_markdown(md) == "https://cdn.site.test/uploads/dish.jpg"
+        assert extract_image_url_from_markdown(md) == "https://cdn.site.test/uploads/dish.jpg"
 
     def test_og_meta_line_still_beats_everything(self) -> None:
         md = "og:image: https://example.com/photo.jpg\n![Dish](https://example.com/other.jpg)"
-        assert _extract_image_url_from_markdown(md) == "https://example.com/photo.jpg"
+        assert extract_image_url_from_markdown(md) == "https://example.com/photo.jpg"
 
 
 class TestFetchPageMeta:
-    """_fetch_page_meta's behaviours, offline: patch the ``requests.get`` it calls and drive the
+    """fetch_page_meta's behaviours, offline: patch the ``requests.get`` it calls and drive the
     coroutine with asyncio.run — no endpoint, no job.
 
     Cayenne Fix Roadmap F-687: the GET is made with ``requests``, as UrlReader's page fetch is. Through
@@ -926,8 +925,8 @@ class TestFetchPageMeta:
     _HERO = '<meta property="og:image" content="https://static01.nyt.com/hero.jpg">'
 
     def _run(self, url: str, get: Any) -> PageMeta:
-        with patch("recipeparser.adapters.api.requests.get", get):
-            return asyncio.run(_fetch_page_meta(url))
+        with patch("recipeparser.adapters.page_fetch.requests.get", get):
+            return asyncio.run(fetch_page_meta(url))
 
     def test_an_html_response_is_parsed(self) -> None:
         html = self._HERO + '<meta name="description" content="A weeknight noodle dish.">'
@@ -1526,8 +1525,8 @@ class TestUnreadableInputMessages:
             async def get(self, url: str, **k: Any) -> _Response: return _Response()
 
         with stack, \
-             patch("recipeparser.adapters.api.httpx.AsyncClient", _Http), \
-             patch("recipeparser.adapters.api._fetch_page_meta", new=AsyncMock(return_value=PageMeta(None, None))), \
+             patch("recipeparser.adapters.page_fetch.httpx.AsyncClient", _Http), \
+             patch("recipeparser.adapters.api.fetch_page_meta", new=AsyncMock(return_value=PageMeta(None, None))), \
              patch("recipeparser.io.readers.url.UrlReader.read",
                    side_effect=UrlFetchError("is refused by a rule only the reader knows.")), \
              TestClient(app, raise_server_exceptions=False) as tc:
