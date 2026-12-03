@@ -788,9 +788,9 @@ def read_archive_line(line: Mapping[str, object]) -> tuple[dict[str, object], bo
     the AI's alike, is ignored.
 
     A line that holds none of these fields, from before them or whose writer wrote them all null, gains the
-    second measure its words give (``_second_measure``) and every fact null: nobody has answered for it, so it
-    stays due. A line that holds any is settled against what it held (``settle_against_held``). A line the
-    model refuses is left for it to refuse. Never raises.
+    second measure its words give, as a new import stores it (``_settled_second_measure``), and every fact null:
+    nobody has answered for it, so it stays due. A line that holds any is settled against what it held
+    (``settle_against_held``). A line the model refuses is left for it to refuse. Never raises.
     """
     out = dict(line)
     try:
@@ -798,7 +798,8 @@ def read_archive_line(line: Mapping[str, object]) -> tuple[dict[str, object], bo
     except ValidationError:
         return out, False
     if not any(line.get(name) is not None for name in MEASURE_FIELDS):
-        out.update(_second_measure(read))
+        out.update(dict.fromkeys(MEASURE_FIELDS))
+        out.update(_settled_second_measure(read))
         return out, False
     out.update(settle_against_held(read, line))
     held = any(line.get(name) is not None for name in _ALSO)

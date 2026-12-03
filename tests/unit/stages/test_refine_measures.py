@@ -245,6 +245,13 @@ def test_a_figure_that_is_no_number_never_raises(line: str) -> None:
     assert apply_facts(row, None, figure=None, keep_own=False)["fallback_string"] == line
 
 
-def test_the_archive_readers_second_measure_is_not_settled() -> None:
-    stored = {**_row("2 limes (60 ml), plus 1 to serve", 2, None), **NOTHING}
-    assert read_archive_line(stored)[0]["also_amount"] == 60
+def test_the_archive_readers_second_measure_is_settled_as_a_new_imports() -> None:
+    """A summed line with no facts keeps only a second measure that is each item's, as REFINE leaves a new one."""
+    for amount in (2, 3):  # from before REFINE summed, and summed
+        stored = {**_row("2 plums (90 ml), plus 1 to serve", amount, None), **NOTHING}
+        read, reread = read_archive_line(stored)
+        assert [read[f] for f in ("also_amount", "also_unit", "also_each")] == [None, None, None]
+        assert reread is False
+        each = {**_row("2 plums (90 g each), plus 1 to serve", amount, None), **NOTHING}
+        read, _ = read_archive_line(each)
+        assert [read[f] for f in ("also_amount", "also_unit", "also_each")] == [90, "g", "each"]
