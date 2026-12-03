@@ -214,7 +214,7 @@ def test_note_refusal_writes_through_the_fake(monkeypatch):
 
 @pytest.fixture
 def client(monkeypatch):
-    api.app.dependency_overrides[api._verify_supabase_jwt] = lambda: {"sub": "u1"}
+    api.app.dependency_overrides[api.verify_supabase_jwt] = lambda: {"sub": "u1"}
     api.app.dependency_overrides[api._require_ai_import] = lambda: None
     api._idempotency.reset()
     monkeypatch.setattr(api, "_create_ingestion_job", lambda *a, **k: None)

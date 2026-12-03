@@ -41,7 +41,7 @@ def client():
 
 def _as(client: TestClient, user_id: str) -> TestClient:
     claims: Dict[str, Any] = {"sub": user_id, "email": f"{user_id[:4]}@example.com"}
-    api.app.dependency_overrides[api._verify_supabase_jwt] = lambda: claims
+    api.app.dependency_overrides[api.verify_supabase_jwt] = lambda: claims
     return client
 
 

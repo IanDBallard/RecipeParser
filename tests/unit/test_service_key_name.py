@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from recipeparser.adapters.api import check_service_key_name
+from recipeparser.adapters.auth import check_service_key_name
 from recipeparser.io.category_sources.supabase_source import SupabaseCategorySource
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -47,7 +47,7 @@ _EXCLUDED_FILES = (
 # Files allowed to name the legacy variable, and why. Each entry here is a
 # decision someone made on purpose, not an accident the scan happened to miss.
 _ALLOWED_LEGACY_MENTIONS = {
-    "recipeparser/adapters/api.py": (
+    "recipeparser/adapters/auth.py": (
         "check_service_key_name() must name the legacy variable to detect and "
         "reject a half-configured deployment; it never reads its value."
     ),

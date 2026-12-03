@@ -16,9 +16,9 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from recipeparser.adapters.api import (  # noqa: E402
+from recipeparser.adapters.auth import (  # noqa: E402
     AuthConfigurationError,
-    _resolve_auth_mode,
+    resolve_auth_mode,
 )
 
 import start_server  # noqa: E402
@@ -27,7 +27,7 @@ _UUID = "e7536d0a-c265-46e7-be58-c432cbd7bab9"
 
 
 # ---------------------------------------------------------------------------
-# _resolve_auth_mode
+# resolve_auth_mode
 # ---------------------------------------------------------------------------
 
 @pytest.mark.parametrize("env", [
@@ -39,12 +39,12 @@ _UUID = "e7536d0a-c265-46e7-be58-c432cbd7bab9"
     {"TEST_USER_ID": _UUID},
 ])
 def test_verifying_by_default(env: dict[str, str]) -> None:
-    assert _resolve_auth_mode(env) == (False, "")
+    assert resolve_auth_mode(env) == (False, "")
 
 
 @pytest.mark.parametrize("flag", ["1", "true", "TRUE", "yes", "on", " 1 "])
 def test_bypass_accepts_truthy_flags_with_uuid(flag: str) -> None:
-    assert _resolve_auth_mode({"DISABLE_AUTH": flag, "TEST_USER_ID": _UUID}) == (True, _UUID)
+    assert resolve_auth_mode({"DISABLE_AUTH": flag, "TEST_USER_ID": _UUID}) == (True, _UUID)
 
 
 @pytest.mark.parametrize("env", [
@@ -56,19 +56,19 @@ def test_bypass_accepts_truthy_flags_with_uuid(flag: str) -> None:
 def test_bypass_without_a_uuid_subject_raises(env: dict[str, str]) -> None:
     """No fallback identity: a half-configured bypass fails, it does not degrade."""
     with pytest.raises(AuthConfigurationError):
-        _resolve_auth_mode(env)
+        resolve_auth_mode(env)
 
 
 @pytest.mark.parametrize("tier_var", ["APP_ENV", "ENVIRONMENT"])
 @pytest.mark.parametrize("tier", ["production", "PROD", "staging", " stage "])
 def test_bypass_refused_on_protected_tier(tier_var: str, tier: str) -> None:
     with pytest.raises(AuthConfigurationError):
-        _resolve_auth_mode({"DISABLE_AUTH": "1", "TEST_USER_ID": _UUID, tier_var: tier})
+        resolve_auth_mode({"DISABLE_AUTH": "1", "TEST_USER_ID": _UUID, tier_var: tier})
 
 
 def test_bypass_allowed_on_unprotected_tier() -> None:
     env = {"DISABLE_AUTH": "1", "TEST_USER_ID": _UUID, "APP_ENV": "development"}
-    assert _resolve_auth_mode(env) == (True, _UUID)
+    assert resolve_auth_mode(env) == (True, _UUID)
 
 
 # ---------------------------------------------------------------------------
@@ -85,7 +85,7 @@ def test_launcher_defaults_to_verifying(monkeypatch: pytest.MonkeyPatch) -> None
     env = start_server.build_env(args)
     assert "DISABLE_AUTH" not in env
     assert "TEST_USER_ID" not in env
-    assert _resolve_auth_mode(env) == (False, "")
+    assert resolve_auth_mode(env) == (False, "")
 
 
 def test_launcher_strips_inherited_bypass(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -117,7 +117,7 @@ def test_launcher_bypass_is_explicit_and_loopback_bound(monkeypatch: pytest.Monk
     monkeypatch.delenv("TEST_USER_ID", raising=False)
     args = start_server.parse_args(["--disable-auth", "--test-user-id", _UUID])
     assert args.host == "127.0.0.1"
-    assert _resolve_auth_mode(start_server.build_env(args)) == (True, _UUID)
+    assert resolve_auth_mode(start_server.build_env(args)) == (True, _UUID)
 
 
 def test_launcher_bypass_host_override_still_honoured(monkeypatch: pytest.MonkeyPatch) -> None:

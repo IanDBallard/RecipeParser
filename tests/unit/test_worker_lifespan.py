@@ -135,7 +135,7 @@ def test_health_reports_each_workers_last_poll(monkeypatch):
     # it is first imported, and this file's setdefault above is too late when another file imports
     # it first (test_recategorize_endpoint.py, test_shares_endpoints.py): the module then booted
     # verifying, and this assertion depended on the order the files ran in.
-    monkeypatch.setattr(api, "_DISABLE_AUTH", True)
+    monkeypatch.setattr("recipeparser.adapters.auth.DISABLE_AUTH", True)
     with patch("recipeparser.adapters.regen_worker.run_workers", new=one_round), \
          patch.object(api, "_get_supabase_service_client", return_value=MagicMock()), \
          patch.object(api, "_get_client", return_value=MagicMock()):

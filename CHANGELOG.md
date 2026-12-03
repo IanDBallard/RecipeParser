@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.55.8] — 2026-12-03
+
+Sign-in leaves `api.py` (architecture compliance roadmap, Phase 3c: the `api.py` split, third part).
+
+### 🔧 Changed
+- `adapters/auth.py` holds who a request is: `verify_supabase_jwt` (the dependency every endpoint takes; JWKS, ES256 or RS256, a subject required), `blank_subject`, the test bypass resolved once on import (`resolve_auth_mode`, `DISABLE_AUTH`, `TEST_USER_ID`, with the same refusals for a protected tier, an empty or non-UUID test user), and the service-key name check. The code moved as it was.
+- `/health`'s `auth_mode` reads the bypass from `auth` when it answers.
+- `api.py` goes from 1,936 to 1,777 lines, and its recorded size falls with it.
+
 ## [9.55.7] — 2026-12-03
 
 A URL import's page fetching leaves `api.py` (architecture compliance roadmap, Phase 3c: the `api.py` split, second part).

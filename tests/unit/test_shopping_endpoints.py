@@ -98,7 +98,7 @@ def client():
 
 
 def _as(client: TestClient, user_id: str = USER) -> TestClient:
-    api.app.dependency_overrides[api._verify_supabase_jwt] = lambda: {"sub": user_id}
+    api.app.dependency_overrides[api.verify_supabase_jwt] = lambda: {"sub": user_id}
     return client
 
 
@@ -111,7 +111,7 @@ def test_no_token_is_401(client, monkeypatch):
     # An earlier suite member may have reloaded api with DISABLE_AUTH engaged
     # (the worker-lifespan tests); pin the verifying path so this test does not
     # depend on suite ordering.
-    monkeypatch.setattr(api, "_DISABLE_AUTH", False)
+    monkeypatch.setattr("recipeparser.adapters.auth.DISABLE_AUTH", False)
     response = client.post("/shopping/classify", json={"ingredients": [], "known_foods": []})
     assert response.status_code in (401, 403)  # HTTPBearer's refusal
 
