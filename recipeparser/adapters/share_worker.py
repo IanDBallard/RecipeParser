@@ -1,6 +1,6 @@
 """
-recipeparser/adapters/share_worker.py — the recipe-sharing copy job and sweep (Cayenne's
-recipe-sharing design, Parts 3 and 4).
+recipeparser/adapters/share_worker.py — the recipe-sharing copy job (Cayenne's
+recipe-sharing design, Part 3).
 
 Accepting a share queues an ingestion_jobs row with kind = 'share_accept' and
 params.share_id. This worker claims it the way RecatWorker claims a recategorise job, then
@@ -23,18 +23,17 @@ or more, so (9.19.0):
   2,000"). A job cancelled before any worker held it is wound down the same way;
 - one item is one picture, read and stored before the next, so memory stays flat.
 
-The same worker runs the sweep: pending shares past expires_at become expired every fifteen
-minutes, and shares resolved more than thirty days ago are deleted once a day.
+The sweeps that expire and purge shares and household invites are MaintenanceWorker's
+(maintenance_worker.py), so this worker runs share_accept jobs only.
 """
 from __future__ import annotations
 
 import logging
 import os
-import time
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from recipeparser.adapters.recat_worker import STALE_LEASE_MINUTES
 from recipeparser.core.clock import utc_timestamp
@@ -45,9 +44,6 @@ log = logging.getLogger(__name__)
 # Fixed for ever: changing it would give a redo a different id from the first attempt, and
 # the copy would be made twice.
 SHARE_NAMESPACE = uuid.UUID("fdcd01df-db30-423b-91de-7586d4ec7ea2")
-
-EXPIRE_EVERY_SECONDS = 15 * 60
-PURGE_EVERY_SECONDS = 24 * 60 * 60
 
 _OPEN = ["pending", "copying"]
 _SETTLED = {"accepted", "duplicate", "unavailable", "failed"}
@@ -104,22 +100,16 @@ class ShareWorker:
         image_store: Any,
         *,
         supabase_url: Optional[str] = None,
-        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._sb = supabase
         self._images = image_store
         self._supabase_url = supabase_url if supabase_url is not None else os.environ.get("SUPABASE_URL", "")
-        self._clock = clock
         self._held: Optional[_HeldJob] = None
-        self._next_expire: Optional[float] = None
-        self._next_purge: Optional[float] = None
 
-    # ── one poll: the sweep when due, then at most one item ─────────────
+    # ── one poll: at most one item ──────────────────────────────────────
 
     def run_once(self) -> int:
-        """Returns 1 when it worked on a job, 0 when there was none. The sweep does not count:
-        it must not keep run_workers from sleeping."""
-        self._sweep()
+        """Returns 1 when it worked on a job, 0 when there was none."""
         # A failure below is the database or the network, not an item (an item's own failure
         # is caught in _step), and it is raised, never turned into an `error` job: that would
         # strand the share in `accepting` for good, while the copy's fixed ids make a redo
@@ -385,28 +375,3 @@ class ShareWorker:
             payload["error_message"] = error
         return bool(self._sb.table("ingestion_jobs").update(payload)
                     .eq("id", job_id).eq("status", "running").execute().data)
-
-    # ── the sweep (Part 4) ───────────────────────────────────────────────
-
-    def _sweep(self) -> None:
-        now = self._clock()
-        if self._next_expire is None or now >= self._next_expire:
-            self._next_expire = now + EXPIRE_EVERY_SECONDS
-            self._sweep_call("expire_recipe_shares")
-            # Household invites ride the share timers (household design Part 3).
-            self._sweep_call("expire_household_invites")
-        if self._next_purge is None or now >= self._next_purge:
-            self._next_purge = now + PURGE_EVERY_SECONDS
-            self._sweep_call("purge_recipe_shares")
-            self._sweep_call("purge_household_invites")
-
-    def _sweep_call(self, fn: str) -> None:
-        """Best effort: a failure waits for the next due time rather than retrying every poll,
-        which would fill the log for as long as the database is away."""
-        try:
-            n = self._sb.rpc(fn, {}).execute().data
-        except Exception as exc:  # noqa: BLE001
-            log.error("%s failed: %s", fn, exc)
-            return
-        if n:
-            log.info("%s: %s row(s).", fn, n)

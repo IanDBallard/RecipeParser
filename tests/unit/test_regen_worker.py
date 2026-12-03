@@ -639,10 +639,12 @@ def test_every_worker_run_workers_drives_declares_keeps_loop_busy():
     # may leave it to an optional-attribute default (architecture review 2026-11-25).
     from recipeparser.adapters.embed_worker import EmbedWorker
     from recipeparser.adapters.facts_worker import FactsWorker
+    from recipeparser.adapters.maintenance_worker import MaintenanceWorker
     from recipeparser.adapters.recat_worker import RecatWorker
     from recipeparser.adapters.regen_worker import RegenWorker
     from recipeparser.adapters.share_worker import ShareWorker
     declared = {cls.__name__: vars(cls).get("keeps_loop_busy") for cls in
-                (RegenWorker, RecatWorker, ShareWorker, EmbedWorker, FactsWorker)}
+                (RegenWorker, RecatWorker, ShareWorker, MaintenanceWorker, EmbedWorker, FactsWorker)}
     assert declared == {"RegenWorker": False, "RecatWorker": True,
-                        "ShareWorker": True, "EmbedWorker": False, "FactsWorker": False}
+                        "ShareWorker": True, "MaintenanceWorker": False,
+                        "EmbedWorker": False, "FactsWorker": False}
