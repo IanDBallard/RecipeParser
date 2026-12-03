@@ -21,9 +21,9 @@ from recipeparser.core.measure_facts import (
     facts_of,
     fill_dict,
     fill_dicts,
-    normalise_food,
     settle_measures,
 )
+from recipeparser.core.measure_words import normalise_food, writes_measure
 from recipeparser.core.stages.refine import _normalise_headings, _sum_extra_amounts
 from recipeparser.exceptions import MeasureFactsError, RecipeParserError
 from recipeparser.models import MEASURE_FIELDS, CayenneRefinement, StructuredIngredient
@@ -343,7 +343,7 @@ def test_a_stored_writers_pair_is_kept_unless_the_words_say_otherwise() -> None:
 def test_nothing_the_line_does_not_write_is_kept() -> None:
     for kind_, amount, unit, line, *pair, _, _, _, _, _ in OLD:
         found = also_measure(line, unit, amount, tuple(pair))
-        assert found is None or measure_facts.writes_measure(line, found[0], found[1]), line
+        assert found is None or writes_measure(line, found[0], found[1]), line
 
 
 # ---------------------------------------------------------------------------

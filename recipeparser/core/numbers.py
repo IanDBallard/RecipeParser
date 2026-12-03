@@ -21,6 +21,8 @@ _FRACTIONS = {
 # Superscript and subscript digits ("¹⁄₂", an EPUB's or a font's typeset fraction) are digits.
 _SCRIPT_DIGITS = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉", "0123456789" * 2)
 _NUMBER = re.compile(r"\d+\s+\d+/\d+|\d+/\d+|\d+(?:\.\d+)?")
+#: A written figure: "1 1/2", "3/4", "250", "1.5". The words reader (``measure_words``) reads its figures with it.
+NUMBER = _NUMBER
 # "1,5 dl" is how a Swedish writer puts 1.5 (cookbook locales D6).
 _DECIMAL_COMMA = re.compile(r"(?<=\d),(?=\d)")
 

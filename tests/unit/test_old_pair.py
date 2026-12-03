@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from recipeparser.core import measure_facts
+from recipeparser.core import measure_facts, measure_words
 from recipeparser.core.stages.refine import (
     _check_conversions,
     _fill_bracketed_sizes,
@@ -54,11 +54,13 @@ def test_the_pair_is_what_it_was() -> None:
         ] == expected, given
 
 
-@pytest.mark.parametrize(
-    "name", ["_size_value", "_tolerance", "_writes_unit", "writes_measure", "_bracketed_size"]
-)
-def test_the_moved_rules_live_in_measure_facts(name: str) -> None:
-    assert getattr(measure_facts, name).__module__ == "recipeparser.core.measure_facts"
+@pytest.mark.parametrize("name", ["_size_value", "_tolerance", "_writes_unit", "writes_measure"])
+def test_the_moved_rules_live_in_measure_words(name: str) -> None:
+    assert getattr(measure_words, name).__module__ == "recipeparser.core.measure_words"
+
+
+def test_the_bracketed_size_lives_in_measure_facts() -> None:
+    assert measure_facts._bracketed_size.__module__ == "recipeparser.core.measure_facts"
 
 
 def test_measure_facts_imports_nothing_from_refine() -> None:

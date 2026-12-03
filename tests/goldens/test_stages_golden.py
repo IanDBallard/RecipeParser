@@ -10,7 +10,8 @@ import pytest
 from syrupy.assertion import SnapshotAssertion
 
 from recipeparser import gemini
-from recipeparser.core.measure_facts import due, due_dicts, dump_lines, fill_dicts, normalise_food, writes_measure
+from recipeparser.core.measure_facts import due, due_dicts, dump_lines, fill_dicts
+from recipeparser.core.measure_words import normalise_food, writes_measure
 from recipeparser.core.models import InputType
 from recipeparser.core.numbers import written_measures
 from recipeparser.core.stages.extract import extract

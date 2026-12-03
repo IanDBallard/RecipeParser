@@ -148,13 +148,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from recipeparser import config, gemini  # noqa: E402
 from recipeparser.core.count_tokens import WORDS  # noqa: E402
 from recipeparser.core.measure_facts import (  # noqa: E402
-    _LEADING,
     FactKey,
     NoKey,
     _as_number,
-    _close,
     _key_text,
-    _leading_figure,
     apply_facts,
     check_facts,
     due_dicts,
@@ -164,8 +161,14 @@ from recipeparser.core.measure_facts import (  # noqa: E402
     key_or_why,
     key_singular,
     line_kind,
-    normalise_food,
     normalised_text,
+)
+from recipeparser.core.measure_words import (  # noqa: E402
+    _LEADING,
+    _MEASURE_WORD,
+    _close,
+    _leading_figure,
+    normalise_food,
 )
 from recipeparser.core.rate_limiter import GlobalRateLimiter  # noqa: E402
 from recipeparser.core.stored_facts import (  # noqa: E402
@@ -175,7 +178,7 @@ from recipeparser.core.stored_facts import (  # noqa: E402
     ask_lines,
     read_reply,
 )
-from recipeparser.core.unit_kinds import SIZE_WORDS, VOLUME_WORDS, WEIGHT_WORDS  # noqa: E402
+from recipeparser.core.unit_kinds import SIZE_WORDS  # noqa: E402
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError  # noqa: E402
 from recipeparser.models import MEASURE_FIELDS, StructuredIngredient  # noqa: E402
 from scripts import measure_benchmark  # noqa: E402
@@ -390,13 +393,12 @@ def text_key(text: str) -> str:
     return hashlib.sha256(normalised_text(text).encode("utf-8")).hexdigest()
 
 
-_MEASURE_WORDS = "|".join(re.escape(w) for w in sorted(VOLUME_WORDS | WEIGHT_WORDS, key=len, reverse=True))
 _FIGURE_WORDS = "|".join(sorted({*WORDS, "half", "quarter"}, key=len, reverse=True))
 #: The end of a figure, in digits or words, and what may join it to a unit.
 _FIGURE_END = rf"(?:[\d\u00bc-\u00be\u2150-\u215e]|\b(?:an?|{_FIGURE_WORDS})(?=[\s\-\u2010\u2011\u2012\u2013\u2014]))"
 _JOIN = r"[\s\-\u2010\u2011\u2012\u2013\u2014]*"
 #: A figure with a weight's or a volume's unit straight after it.
-_MEASURE_FIGURE = re.compile(rf"{_FIGURE_END}{_JOIN}(?:{_MEASURE_WORDS})(?![^\W\d_])")
+_MEASURE_FIGURE = re.compile(rf"{_FIGURE_END}{_JOIN}(?:{_MEASURE_WORD})(?![^\W\d_])")
 #: The words and marks of a length. They only tell that a line writes one.
 _LENGTH_WORDS = r"inch(?:es)?|cms?|mms?|(?:centi|milli)met(?:re|er)s?"
 _LENGTH = re.compile(rf"(?:{_LENGTH_WORDS}|in\.)(?![^\W\d_])")
