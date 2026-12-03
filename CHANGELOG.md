@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.55.7] — 2026-12-03
+
+A URL import's page fetching leaves `api.py` (architecture compliance roadmap, Phase 3c: the `api.py` split, second part).
+
+### 🔧 Changed
+- `adapters/page_fetch.py` holds what a URL import fetches beside the scraper's markdown: the page's own meta (`fetch_page_meta`, still with `requests` and the page proxy), the picture candidates and the fetch, food check and store of one (`url_picture_candidates`, `upload_image_to_storage`), the page's stated description and times (`url_source_meta`) and the markdown's plain text (`html_to_text`). The code moved as it was; `api.py`'s URL job calls it.
+- `api.py` goes from 2,117 to 1,936 lines, and its recorded size falls with it.
+
 ## [9.55.6] — 2026-12-03
 
 The recipe-picture endpoints leave `api.py` (architecture compliance roadmap, Phase 3c: the `api.py` split, first part).

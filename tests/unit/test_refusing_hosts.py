@@ -231,7 +231,7 @@ def test_jobs_source_url_sets_chunk(client, monkeypatch):
 
     fetched = MagicMock(side_effect=AssertionError("must not fetch"))
     monkeypatch.setattr(api, "UrlReader", lambda: MagicMock(read=fetched))
-    monkeypatch.setattr(api, "_fetch_page_meta", fetched)
+    monkeypatch.setattr(api, "fetch_page_meta", fetched)
     monkeypatch.setattr(api, "_get_client", lambda: MagicMock())
     monkeypatch.setattr(api, "_run_ingestion_job", fake_run)
 
