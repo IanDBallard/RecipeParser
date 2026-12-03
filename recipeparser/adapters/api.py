@@ -34,86 +34,38 @@ import asyncio
 import functools
 import logging
 import os
-import shutil
-import tempfile
 import threading
-import uuid
 from contextlib import asynccontextmanager
-from pathlib import Path
-from typing import Any, Awaitable, Callable, Dict, List, Mapping, Optional, Tuple
+from typing import Any, Dict, Mapping, Optional
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile, status
+from fastapi import Depends, FastAPI, File, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 import recipeparser.gemini as _gemini_mod
 from recipeparser import usage
 from recipeparser.adapters import auth as _auth
-from recipeparser.adapters import refusing_hosts
 from recipeparser.adapters.ai_gate import AiGate
 from recipeparser.adapters.auth import TRUTHY, check_service_key_name, verify_supabase_jwt
 from recipeparser.adapters.household_api import build_router as _build_household_router
-from recipeparser.adapters.idempotency import HEADER as _IDEMPOTENCY_HEADER
 from recipeparser.adapters.idempotency import IdempotencyCache
+from recipeparser.adapters.ingest_api import build_router as _build_ingest_router
+from recipeparser.adapters.ingest_jobs import IngestJobs
 from recipeparser.adapters.job_records import JobRecords
-from recipeparser.adapters.job_sink import JobSink
-from recipeparser.adapters.jobs_api import AsyncJobResponse
 from recipeparser.adapters.jobs_api import build_router as _build_jobs_router
-from recipeparser.adapters.page_fetch import (
-    fetch_page_meta,
-    html_to_text,
-    upload_image_to_storage,
-    url_picture_candidates,
-    url_source_meta,
-)
 from recipeparser.adapters.recipe_images_api import build_router as _build_recipe_images_router
 from recipeparser.adapters.search_api import build_router as _build_search_router
 from recipeparser.adapters.shares_api import RecipientCheckLimiter
 from recipeparser.adapters.shares_api import build_router as _build_share_router
 from recipeparser.adapters.shopping_api import build_router as _build_shopping_router
-from recipeparser.adapters.upload_rules import HEIC_CONTENT_TYPES as _HEIC_CONTENT_TYPES
-from recipeparser.adapters.upload_rules import HEIC_EXTENSIONS as _HEIC_EXTENSIONS
-from recipeparser.adapters.upload_rules import HEIC_SENTENCE as _HEIC_SENTENCE
-from recipeparser.adapters.upload_rules import too_large_sentence
 from recipeparser.config import (
     AI_SEARCH_MODEL,
-    MAX_UPLOAD_BYTES,
     ai_search_secrets,
     brave_secret,
 )
 from recipeparser.config import live_writes_blocked as _live_writes_blocked
-from recipeparser.core import job_signal
-from recipeparser.core.citation import host_of, web_citation
-from recipeparser.core.clock import utc_timestamp
-from recipeparser.core.fsm import PipelineController, PipelineStatus
-from recipeparser.core.models import Chunk, InputType
 from recipeparser.core.picture_check import AskFood
-from recipeparser.core.pipeline import RecipePipeline, chunk_calls_ai, chunk_needs_ai
-from recipeparser.exceptions import (
-    AIServiceTimeoutError,
-    CategoryLoadError,
-    DailyQuotaExhaustedError,
-    ImageStoreError,
-    JobCancelledError,
-    SiteRefusedError,
-    UnreadableInputError,
-    UrlFetchError,
-)
-from recipeparser.io.category_sources.restore_paths import clean_path, ensure_category_paths, restore_grid
-from recipeparser.io.category_sources.supabase_source import SupabaseCategorySource
-from recipeparser.io.readers.epub import EpubReader as _EpubReader
-from recipeparser.io.readers.image import ImageReader as _ImageReader
-from recipeparser.io.readers.mela import MelaReader as _MelaReader
-from recipeparser.io.readers.paprika import PaprikaReader as _PaprikaReader
-from recipeparser.io.readers.pdf import PdfReader as _PdfReader
-from recipeparser.io.readers.url import (
-    PASTE_INSTEAD,
-    PageMeta,
-    UrlReader,
-    is_short_page,
-)
 from recipeparser.io.writers.image_store import SupabaseImageStore
-from recipeparser.io.writers.supabase import _get_creds, write_recipe_to_supabase
 from recipeparser.logging_setup import configure_logging
 
 # Before the first logger call in this module: uvicorn leaves the root logger
@@ -241,7 +193,7 @@ async def _lifespan(_app: FastAPI):
     if liveness_sb is not None:
         from recipeparser.adapters import ingest_liveness as _il  # noqa: PLC0415
         liveness = asyncio.create_task(
-            _il.run_liveness(liveness_sb, _liveness_view, stop)
+            _il.run_liveness(liveness_sb, _ingest.liveness_view, stop)
         )
     else:
         logger.warning(
@@ -411,36 +363,13 @@ def _require_ai_import_upload(
 ) -> bool:
     """The /jobs/file gate: the import check now, except for a .paprikarecipes upload.
 
-    Returns True when the check was deferred to the job (``_run_ingestion_job`` makes it after the read),
+    Returns True when the check was deferred to the job (``IngestJobs.run`` makes it after the read),
     because a Cayenne restore never counts against the cap, and one with stored embeddings makes no AI call at all.
     """
     if _defers_ai_gate(file.filename):
         return True
     _ai_gate.check(user.get("sub", ""), imports=True)
     return False
-
-
-class _AiRefusal(Exception):
-    """The AI gate's refusal, carried to the job's error path with its sentence as the message."""
-
-
-def _check_ai_after_read(user_id: str, chunks: List[Chunk]) -> None:
-    """The gate for a deferred job; a refusal is the job's error.
-
-    Some chunk runs REFINE: the full import check (pause and cap). Otherwise some chunk still calls
-    Gemini (a restore without a stored embedding runs EMBED): the pause only, since restores never count.
-    Otherwise (every restore has its embedding) no check.
-    """
-    if any(chunk_needs_ai(c) for c in chunks):
-        imports = True
-    elif any(chunk_calls_ai(c) for c in chunks):
-        imports = False
-    else:
-        return
-    try:
-        _ai_gate.check(user_id, imports=imports)
-    except HTTPException as exc:
-        raise _AiRefusal(exc.detail) from exc
 
 
 def _require_ai_embed(user: dict[str, Any] = Depends(verify_supabase_jwt)) -> None:
@@ -502,664 +431,30 @@ def _picture_source() -> Any:
 _job_rows = JobRecords(lambda: _get_supabase_service_client(), lambda: _live_writes_blocked())
 
 
-def _job_error_message(name: Optional[str], exc: BaseException) -> str:
-    """The job row's error_message: the user's file or URL, then what went wrong.
-
-    A reader's refusal is a predicate about the input ("is DRM-protected: …"),
-    so the two join as a sentence. Anything else keeps the "<name>: <error>"
-    shape. A pasted-text job has no name and reports the error alone.
-    """
-    if isinstance(exc, (_AiRefusal, AIServiceTimeoutError, DailyQuotaExhaustedError, CategoryLoadError)):
-        # A sentence of its own, as the endpoint (or the vision OCR, or the quota stop, or the
-        # category source) worded it for the cook.
-        return str(exc)
-    if not name:
-        return str(exc)
-    if isinstance(exc, UnreadableInputError):
-        return f"{name} {exc}"
-    return f"{name}: {exc}"
-
-
-def _job_error_reason(exc: BaseException) -> Optional[dict[str, str]]:
-    """The job row's error_reason: why it failed, typed, for the client to act on (Cayenne F-480).
-
-    Only a site that refuses automated readers has one so far: ``site_blocked``
-    with the host, so Cayenne names the site and offers a screenshot or the
-    recipe's text instead of parsing ``error_message``. Every other failure has
-    none, and its sentence stays the whole account.
-    """
-    if isinstance(exc, SiteRefusedError):
-        return {"code": "site_blocked", "host": exc.host}
-    return None
-
-
-def _source_key_of(chunks: List[Chunk]) -> Optional[str]:
-    """The source key the job's chunks carry, when they all carry the same one
-    — and only when that one key is a web citation's.
-
-    A book's chunks all carry the book; a URL's one chunk carries its host. A
-    Paprika archive carries many, and answers None: no single key is true of
-    it, so the row keeps the hint the endpoint set. Only a web citation's key
-    is written before extraction, even when the batch carries exactly one
-    book key: a running import's banner shows the hint verbatim, and a book's
-    filename is what a cook expects to see there. The book's key arrives at
-    finalize, once the recipes that justify it exist.
-    """
-    keys = {
-        chunk.citation.key
-        for chunk in chunks
-        if chunk.citation is not None and chunk.citation.key
-    }
-    if len(keys) != 1:
-        return None
-    (key,) = keys
-    citation = next(
-        chunk.citation
-        for chunk in chunks
-        if chunk.citation is not None and chunk.citation.key == key
-    )
-    if citation.kind != "web":
-        return None
-    return key
-
-
-# Process-level registry: job_id → (user_id, PipelineController)
-# The user id is kept so the control endpoints can refuse a job the caller does
-# not own; without it any caller who reached the API could cancel any import.
-_active_jobs: Dict[str, tuple[str, PipelineController]] = {}
-
-# job_id → the job's JobSignal (Cayenne F-426): the cancel the endpoint can reach in every
-# phase of the job, including the read, before the controller has left IDLE, and the
-# activity clock the liveness loop reads to tell a hung job from a slow one.
-_job_signals: Dict[str, job_signal.JobSignal] = {}
-
-
-def _register_job(job_id: str, user_id: str) -> PipelineController:
-    """Put a new ingest job in both registries; ``_run_ingestion_job`` removes it from both."""
-    controller = PipelineController(on_stage_change=_job_rows.stage_callback(job_id))
-    _job_signals[job_id] = job_signal.JobSignal()
-    _active_jobs[job_id] = (user_id, controller)
-    return controller
-
-
-def _liveness_view() -> Dict[str, Optional[job_signal.JobSignal]]:
-    """This process's jobs for the liveness tick: each with its signal, or None when paused.
-
-    A paused job is waiting for its owner, not hung, so it must never count as stalled.
-    """
-    view: Dict[str, Optional[job_signal.JobSignal]] = {}
-    for job_id, (_user, controller) in list(_active_jobs.items()):
-        paused = controller.status in (PipelineStatus.PAUSING, PipelineStatus.PAUSED)
-        view[job_id] = None if paused else _job_signals.get(job_id)
-    return view
-
-
-# ---------------------------------------------------------------------------
-# Phase 6 helpers
-# ---------------------------------------------------------------------------
-
-_IMAGE_EXTENSIONS = (".jpg", ".jpeg", ".png")
-_IMAGE_CONTENT_TYPES = ("image/jpeg", "image/jpg", "image/png")
-# The installed PyMuPDF (1.27.2) fails at fitz.open() on a real WebP file, so a
-# WebP upload is refused plainly rather than silently becoming a failed job —
-# same shape as the HEIC refusal below.
-_WEBP_EXTENSIONS = (".webp",)
-_WEBP_CONTENT_TYPES = ("image/webp",)
-# When a photo arrives with no extension, the temp file the reader opens needs
-# one PyMuPDF recognises; the content type is the only clue left.
-# An upload is copied to its temporary file this many bytes at a time.
-_COPY_CHUNK_BYTES = 1024 * 1024
-
-_IMAGE_SUFFIX_BY_TYPE = {
-    "image/jpeg": ".jpg",
-    "image/jpg": ".jpg",
-    "image/png": ".png",
-}
-# A word-processor or plain-text document: nothing here reads one, but the cook has two ways
-# in that work today, so the refusal names them rather than stopping (Cayenne F-253).
-_DOCUMENT_EXTENSIONS = (".docx", ".doc", ".odt", ".rtf", ".pages", ".txt")
-_DOCUMENT_CONTENT_TYPES = (
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    "application/msword",
-    "application/vnd.oasis.opendocument.text",
-    "application/rtf",
-    "text/rtf",
-    "text/plain",
+# This process's import jobs and their registries; the factories are lambdas, looked up per call,
+# so a test can replace them here.
+_ingest = IngestJobs(
+    service_client=lambda: _get_supabase_service_client(),
+    ai_gate=lambda: _ai_gate,
+    job_rows=_job_rows,
+    picture_source=lambda: _picture_source(),
+    food_check_for=lambda client: _food_check_for(client),
 )
-_DOCUMENT_INSTEAD = "Save it as a PDF, or copy the recipe's text and paste it here."
-_WEBP_SENTENCE = "Cayenne can't read WebP photos yet. Share it as a JPEG instead."
+_active_jobs = _ingest.active_jobs
+_job_signals = _ingest.job_signals
 
-
-def _select_reader(filename: str, content_type: str) -> str:
-    """Return a reader tag from the filename extension, falling back to the content type.
-
-    Returns one of: 'pdf', 'epub', 'paprika', 'mela', 'image'.
-    A recognised extension decides on its own, whatever the content type says —
-    browsers mislabel content types, and a ``.jpg`` sent as ``image/heic`` is
-    still a JPEG (and a ``.docx`` sent as ``image/jpeg`` is still a ``.docx``).
-    The content type is consulted only when there is no extension at all.
-    Raises ValueError for anything else; its message is the sentence the endpoint
-    sends as the 422 ``detail`` and the client shows verbatim (INGESTION_API.md,
-    *Input media* 2), so it names the type and nothing internal.
-    """
-    ext = Path(filename).suffix.lower()
-    if ext:
-        # 1 — an extension is present: it decides on its own, recognised or not.
-        #     Falling through to the content type here would let a mislabeled
-        #     content type override a plainly-named file (see menu.docx below).
-        if ext == ".pdf":
-            return "pdf"
-        if ext == ".epub":
-            return "epub"
-        # .paprikarecipes files are ZIP archives; this catches every one of them
-        # by name, whatever content type the browser or Node sent it as.
-        if ext == ".paprikarecipes":
-            return "paprika"
-        # A Mela library (.melarecipes, a ZIP) or one shared Mela recipe (.melarecipe, JSON),
-        # decided by name whatever content type it arrives with (Mela import 5.2).
-        if ext in (".melarecipes", ".melarecipe"):
-            return "mela"
-        if ext in _HEIC_EXTENSIONS:
-            # The iOS picker hands the browser a JPEG anyway; a HEIC only
-            # arrives through a share or a desktop drop, and there is no
-            # decoder here yet.
-            raise ValueError(_HEIC_SENTENCE)
-        if ext in _WEBP_EXTENSIONS:
-            # PyMuPDF 1.27.2 fails to open a real WebP file at all; refuse it
-            # plainly instead of letting it become a failed job.
-            raise ValueError(_WEBP_SENTENCE)
-        if ext in _IMAGE_EXTENSIONS:
-            return "image"
-        if ext in _DOCUMENT_EXTENSIONS:
-            raise ValueError(f"Cayenne can't read {ext} files yet. {_DOCUMENT_INSTEAD}")
-        raise ValueError(f"Cayenne can't read {ext} files yet.")
-    # 2 — no extension at all: the content type is the only clue left.
-    if content_type == "application/pdf":
-        return "pdf"
-    if content_type == "application/epub+zip":
-        return "epub"
-    if content_type in _HEIC_CONTENT_TYPES:
-        raise ValueError(_HEIC_SENTENCE)
-    if content_type in _WEBP_CONTENT_TYPES:
-        raise ValueError(_WEBP_SENTENCE)
-    if content_type in _IMAGE_CONTENT_TYPES:
-        return "image"
-    if content_type in _DOCUMENT_CONTENT_TYPES:
-        raise ValueError(f"Cayenne can't read this file yet. {_DOCUMENT_INSTEAD}")
-    raise ValueError("Cayenne can't read this file yet.")
-
+# One answer per Idempotency-Key for the endpoints that make something (F-200): the two
+# submits below and the share and household routers.
+_idempotency = IdempotencyCache()
 
 # ---------------------------------------------------------------------------
-# The ingestion job both job endpoints start
+# Starting an import — POST /jobs, POST /jobs/file
 # ---------------------------------------------------------------------------
-
-def _create_restore_categories(user_id: str, chunks: List[Chunk]) -> Dict[str, List[Tuple[str, str]]]:
-    """Create the categories a Cayenne restore needs and point each chunk at its leaves.
-
-    Reads every ``_cayenne_meta`` category path and list path (the latter start below the
-    account's Lists root), creates the missing nodes, then replaces the
-    chunk's ``grid_categories`` with the leaves that were placed, so the writer's junction write
-    links them by name. A v1 archive (no non-empty path) is left alone. A failure creating them
-    is logged and the restore goes on: the leaves are linked by name wherever they already exist.
-
-    Returns, by recipe title, the ``(leaf, reason)`` of each path that depth cut short, for the
-    job to report as a refused link on that recipe (never a skipped line).
-    """
-    wanted = []
-    for chunk in chunks:
-        # Only a Cayenne restore's pre_parsed carries category and list paths.
-        if chunk.input_type != InputType.PAPRIKA_CAYENNE or chunk.pre_parsed is None:
-            continue
-        paths = [p for p in (clean_path(p) for p in chunk.pre_parsed.category_paths) if p]
-        lists = [p for p in (clean_path(p) for p in chunk.pre_parsed.list_paths) if p]
-        if paths or lists:
-            wanted.append((chunk, paths, lists))
-    if not wanted:
-        return {}
-    try:
-        url, key = _get_creds()
-        placed = ensure_category_paths(
-            user_id, [p for _, ps, _ in wanted for p in ps],
-            list_paths=[p for _, _, ls in wanted for p in ls], supabase_url=url, service_key=key,
-        )
-    except Exception:
-        logger.warning(
-            "Restore: could not create the categories for user %s; linking those that exist.",
-            user_id, exc_info=True,
-        )
-        placed = {p: p[-1] for _, ps, ls in wanted for p in ps + ls}
-    too_deep: Dict[str, List[Tuple[str, str]]] = {}
-    for chunk, paths, lists in wanted:
-        names = []
-        for path in paths + lists:
-            name = placed.get(path)
-            if name is None:
-                continue
-            names.append(name)
-            if name != path[-1]:
-                note = (path[-1], f"category '{path[-1]}' is nested too deep to restore")
-                notes = too_deep.setdefault(chunk.pre_parsed.title, [])
-                if note not in notes:
-                    notes.append(note)
-        chunk.pre_parsed.grid_categories = restore_grid(names)
-    return too_deep
-
-
-def _reporting_deep_paths(
-    write: Callable[..., Any], too_deep: Dict[str, List[Tuple[str, str]]],
-) -> Callable[..., Any]:
-    """Wrap the recipe writer so a too-deep note reaches the job through ``on_link_refused``.
-
-    The notes are keyed by recipe title and go out right after that recipe is written, so the
-    sink's count and log name the recipe whose path was cut.
-    """
-    pending = {t: list(n) for t, n in too_deep.items()}
-
-    def _write(recipe: Any, user_id: str, **kwargs: Any) -> Any:
-        result = write(recipe, user_id, **kwargs)
-        refuse = kwargs.get("on_link_refused")
-        for leaf, reason in pending.pop(getattr(recipe, "title", None), []):
-            if refuse is not None:
-                refuse({"category_id": leaf, "reason": reason})
-        return result
-
-    return _write
-
-
-def _note_refusal(host: str, refused: bool) -> None:
-    """Record (``refused``) or clear ``host`` in the shared refusal record; never raises.
-
-    The client is None in a test run and without credentials, so nothing is written then; an
-    empty host (an address without one) is never written either.
-    """
-    if not host:
-        return
-    try:
-        sb = _get_supabase_service_client()
-        if sb is None:
-            return
-        (refusing_hosts.record_refusal if refused else refusing_hosts.clear_refusal)(sb, host)
-    except Exception:
-        logger.exception("Could not update the refusal record for %s.", host)
-
-
-async def _run_ingestion_job(
-    job_id: str,
-    user_id: str,
-    controller: PipelineController,
-    read: Callable[[], Awaitable[Tuple[Any, List[Chunk]]]],
-    failure_name: Optional[str],
-    log_label: str,
-    gate_after_read: bool = False,
-    url_host: Optional[str] = None,
-    pictures_lost: Optional[List[Tuple[Optional[str], str]]] = None,
-) -> None:
-    """Run one ingestion job to its end: the half ``POST /jobs`` and ``POST /jobs/file`` share.
-
-    ``read`` produces the Gemini client and the chunks, and is all that differs
-    between a URL, a pasted text and a file. Everything after it is the same: the
-    category map, the sink, progress, the pipeline, and the job row's last write.
-    A failure in ``read`` or after it finishes the row as an error, worded with
-    ``failure_name`` (the URL or the file name).
-
-    ``gate_after_read`` is set for a .paprikarecipes upload, which the endpoint did not gate:
-    once the chunks are read, the import gate runs if any of them needs AI, and the pause alone if
-    only an EMBED call is left. A restore with stored embeddings (no AI call) runs at the cap and
-    while paused; one without them is covered by the pause but never by the cap.
-
-    ``url_host`` is set only for a job that fetched a web address: a clean finish that wrote a
-    recipe clears that host from the refusal record, and a SiteRefusedError records it. A page
-    that came back very short and gave no recipe is an error, not a page without one (Cayenne
-    F-914). A pasted text never sets it.
-
-    ``pictures_lost`` is filled by ``read`` with each ``(label, reason)`` picture it could not
-    store (a URL import stores its page picture before the pipeline runs); once the sink exists
-    each is counted on the job as the pipeline's own lost pictures are.
-    """
-    # NOTE: Do NOT call controller.transition("start") here.
-    # RecipePipeline.run() calls it internally (IDLE → RUNNING).
-    # Calling it here first would cause an invalid double-transition.
-    sink = None
-    signal = _job_signals.setdefault(job_id, job_signal.JobSignal())
-    with usage.attributed(user_id, "import", job_id, get_client=_get_supabase_service_client), \
-            job_signal.active(signal):
-        try:
-            client, chunks = await read()
-            # The read can be most of a photo's job (its OCR is the read): stop here if it was
-            # cancelled meanwhile, before any recipe is written.
-            job_signal.checkpoint()
-            if gate_after_read:
-                await asyncio.to_thread(_check_ai_after_read, user_id, chunks)
-
-            too_deep = await asyncio.to_thread(_create_restore_categories, user_id, chunks)
-            category_source = SupabaseCategorySource()
-            category_ids = category_source.load_category_ids(user_id)
-            sink = JobSink(
-                job_id=job_id,
-                user_id=user_id,
-                category_ids=category_ids,
-                write=_reporting_deep_paths(write_recipe_to_supabase, too_deep),
-                consume=_ai_gate.consume_recipe,
-                on_cap=controller.request_cancel,
-            )
-            for label, reason in pictures_lost or []:
-                sink.on_picture_lost(label, reason)
-            # For the closing note only; consume_recipe is what enforces the cap. A failed read
-            # must not fail the import, so it falls back to a note without the number.
-            try:
-                allowance = await asyncio.to_thread(_ai_gate.allowance, user_id)
-                sink.cap = allowance.recipe_cap if allowance is not None else None
-            except Exception:
-                logger.exception("Job %s: could not read the recipe allowance for the cap note.", job_id)
-            write_progress = _job_rows.progress_writer(job_id)
-
-            def _on_progress(stage: str, completed: int, total: int) -> None:
-                before = len(sink.progress_updates)
-                sink.on_progress(stage, completed, total)
-                if len(sink.progress_updates) > before:
-                    write_progress(sink.progress_updates[-1])
-
-            # RecipePipeline.run() transitions IDLE→RUNNING internally,
-            # processes all chunks (with per-chunk error isolation), then
-            # transitions RUNNING→IDLE on success.
-            pipeline = RecipePipeline(
-                client=client,
-                controller=controller,
-                category_source=category_source,
-                image_store=SupabaseImageStore(),
-                picture_source=_picture_source() if any(
-                    c.input_type == InputType.PAPRIKA_CAYENNE for c in chunks
-                ) else None,
-                food_check=_food_check_for(client),
-            )
-            await asyncio.to_thread(_job_rows.update_total_chunks, job_id, len(chunks), _source_key_of(chunks))
-            await asyncio.to_thread(
-                lambda: pipeline.run(
-                    chunks,
-                    on_progress=_on_progress,
-                    user_id=user_id,
-                    on_result=sink.on_result,
-                    on_skip=sink.on_skip,
-                    on_tags=sink.on_tags,
-                    on_tag_failed=sink.on_tag_failed,
-                    on_picture_lost=sink.on_picture_lost,
-                )
-            )
-            logger.info(
-                "Job %s completed — %d recipe(s), %d skipped, %d refused link(s), lost tag write(s) or picture(s).",
-                job_id, sink.recipe_count, sink.skipped_count, sink.refused_link_count,
-            )
-            stopped = controller.cancel_requested or signal.cancelled
-            if (
-                url_host and not stopped and sink.recipe_count == 0 and sink.skipped_count == 0
-                and any(c.text for c in chunks) and all(is_short_page(c.text) for c in chunks)
-            ):
-                raise UrlFetchError(f"came back almost empty. {PASTE_INSTEAD}")
-            await asyncio.to_thread(
-                _job_rows.finalize,
-                job_id,
-                # The controller is back at IDLE by now, so the flag is the only
-                # thing that still knows the user pressed Cancel (spec 5.1). The signal
-                # also knows a cancel that came before the controller left IDLE.
-                sink.finalize_payload(True, cancelled=controller.cancel_requested or signal.cancelled),
-            )
-            if url_host and sink.recipe_count > 0 and not stopped:
-                await asyncio.to_thread(_note_refusal, url_host, False)
-        except JobCancelledError:
-            # Stopped by its owner at a checkpoint (Cayenne F-426): not a failure. The row
-            # already reads 'cancelled' (the endpoint wrote it); this adds the counts, and
-            # the recipes written before the cancel stay.
-            logger.info("%s %s stopped: cancelled by its owner.", log_label, job_id)
-            payload = (
-                sink.finalize_payload(True, cancelled=True)
-                if sink is not None
-                else {"status": "cancelled", "stage": "DONE", "updated_at": utc_timestamp()}
-            )
-            await asyncio.to_thread(_job_rows.finalize, job_id, payload)
-        except Exception as exc:
-            if isinstance(exc, _AiRefusal):
-                logger.warning("%s %s refused by the AI gate: %s", log_label, job_id, exc)
-            else:
-                logger.error("%s %s failed: %s", log_label, job_id, exc, exc_info=True)
-            # Transition to IDLE via "error" event.  The FSM allows this from
-            # RUNNING, PAUSING, and RESUMING states.  If the pipeline never
-            # started (e.g. a reader raised before pipeline.run()), the controller
-            # is still IDLE and the transition is a no-op (logs a warning).
-            controller.transition("error")
-            message = _job_error_message(failure_name, exc)
-            payload = (
-                sink.finalize_payload(False, message)
-                if sink is not None
-                else {"status": "error", "stage": "ERROR", "error_message": message}
-            )
-            reason = _job_error_reason(exc)
-            if reason is not None:
-                payload["error_reason"] = reason
-            if isinstance(exc, SiteRefusedError):
-                await asyncio.to_thread(_note_refusal, exc.host, True)
-            await asyncio.to_thread(_job_rows.finalize, job_id, payload)
-        finally:
-            _active_jobs.pop(job_id, None)
-            _job_signals.pop(job_id, None)
-
-
-
-# ---------------------------------------------------------------------------
-# POST /jobs  — canonical URL/text fire-and-forget endpoint
-# ---------------------------------------------------------------------------
-
-_SOURCE_URL_MAX = 2000
-
-
-class JobsRequest(BaseModel):
-    """Request body for POST /jobs."""
-    url: Optional[str] = None
-    text: Optional[str] = None
-    # The web address a pasted text came from: kept as the recipe's source, never fetched.
-    source_url: Optional[str] = None
-
-
-@app.post("/jobs", response_model=AsyncJobResponse, status_code=202)
-async def submit_job(
-    body: JobsRequest,
-    user: dict[str, Any] = Depends(verify_supabase_jwt),
-    _gate: None = Depends(_require_ai_import),
-    idempotency_key: Optional[str] = Header(default=None, alias=_IDEMPOTENCY_HEADER),
-) -> AsyncJobResponse:
-    """Fire-and-forget URL or text ingestion job.
-
-    Returns 202 + ``{ job_id }`` immediately.  The pipeline runs in the
-    background via ``asyncio.to_thread()``.  Recipes appear in the app
-    automatically when PowerSync syncs the new ``recipes`` row written by
-    the pipeline.
-    """
-    if not body.url and not body.text:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Either 'url' or 'text' must be provided.",
-        )
-
-    if body.source_url is not None:
-        if not body.text or body.url:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="'source_url' is accepted only together with 'text'.",
-            )
-        if len(body.source_url) > _SOURCE_URL_MAX or not body.source_url.lower().startswith("https://"):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"'source_url' must be an https address of at most {_SOURCE_URL_MAX} characters.",
-            )
-
-    user_id: str = user.get("sub", "")
-    with _idempotency.once(user_id, idempotency_key) as slot:
-        if slot.replay is not None:
-            return AsyncJobResponse(**slot.replay)
-        job_id = str(uuid.uuid4())
-        controller = _register_job(job_id, user_id)
-        pictures_lost: List[Tuple[Optional[str], str]] = []
-
-        async def _read() -> Tuple[Any, List[Chunk]]:
-            client = _get_client()
-            source_text: str
-            source_url: Optional[str] = body.source_url
-            stored_image_url: Optional[str] = None
-
-            page_meta = PageMeta(None, None)
-            if body.url:
-                source_url = body.url
-                # UrlReader is the one place that decides what a fetched URL means: the Jina
-                # fetch, its timeout, and every refusal (an HTTP error, a timeout, a blank page,
-                # a bot-protection challenge) as a UrlFetchError. This endpoint kept its own copy
-                # until 2026-09-28, and #54's reader fix was dead code here until #55 copied it
-                # (RecipeParser#57, Fix Roadmap F-014). The reader is synchronous, so it runs in
-                # a thread.
-                [fetched] = await asyncio.to_thread(UrlReader().read, body.url)
-                markdown_text = fetched.text
-                # The page's own head first (og:image, the description), the
-                # scraper's markdown second: the markdown dropped both on the
-                # NYT page of 2026-09-12 and offered a logo instead.
-                page_meta = await fetch_page_meta(body.url)
-                # Tried in order, the first that is food stored (F-209): a page whose og:image
-                # is its logo or an advert falls through to the recipe's own photo.
-                recipe_id_for_img = str(uuid.uuid4())
-                ask_food = _food_check_for(client)
-                for candidate in url_picture_candidates(page_meta, markdown_text):
-                    try:
-                        stored_image_url = await upload_image_to_storage(candidate, recipe_id_for_img, ask_food)
-                    except ImageStoreError as exc:
-                        # Storage itself refused: the next candidate would fare no better. The
-                        # recipe goes without a picture and the job says so.
-                        logger.error("Job %s: the page picture could not be stored: %s", job_id, exc)
-                        pictures_lost.append((body.url, f"the picture could not be stored: {exc}"))
-                        break
-                    if stored_image_url:
-                        break
-                source_text = html_to_text(markdown_text)
-            else:
-                source_text = (body.text or "").strip()
-
-            # Build a single URL/text chunk for the pipeline.
-            # Both URL-scraped and raw-text paths use InputType.URL so the
-            # pipeline routes them through the full EXTRACT→REFINE→…→ASSEMBLE
-            # sequence.  source_url is None for raw-text submissions.
-            # A list of one, so _run_ingestion_job takes the same shape here
-            # as it does from the file endpoint.
-            # The page's description is the page's own statement, so it rides
-            # SourceMeta and beats the model's reading, as a Paprika entry's does.
-            chunks = [
-                Chunk(
-                    text=source_text,
-                    input_type=InputType.URL,
-                    source_url=source_url,
-                    image_url=stored_image_url,
-                    citation=web_citation(source_url) if source_url else None,
-                    meta=url_source_meta(page_meta),
-                )
-            ]
-            return client, chunks
-
-        _job_rows.create(job_id, user_id, source_hint=body.url or None)
-        asyncio.create_task(_run_ingestion_job(
-            job_id, user_id, controller, _read, body.url, "Job",
-            url_host=host_of(body.url) if body.url else None,
-            pictures_lost=pictures_lost,
-        ))
-        slot.done({"job_id": job_id})
-        return AsyncJobResponse(job_id=job_id)
-
-
-# ---------------------------------------------------------------------------
-# POST /jobs/file  — canonical file upload fire-and-forget endpoint
-# ---------------------------------------------------------------------------
-
-@app.post("/jobs/file", response_model=AsyncJobResponse, status_code=202)
-async def submit_file_job(
-    file: UploadFile = File(...),
-    user: dict[str, Any] = Depends(verify_supabase_jwt),
-    gate_after_read: bool = Depends(_require_ai_import_upload),
-    idempotency_key: Optional[str] = Header(default=None, alias=_IDEMPOTENCY_HEADER),
-) -> AsyncJobResponse:
-    """Fire-and-forget file upload ingestion job.
-
-    Accepts PDF, EPUB, .paprikarecipes, .melarecipes / .melarecipe or a photo (JPEG or PNG).  Routes
-    to the correct reader via ``_select_reader()``.  Returns 202 +
-    ``{ job_id }`` immediately.
-    """
-    filename = file.filename or ""
-    content_type = file.content_type or ""
-
-    try:
-        reader_tag = _select_reader(filename, content_type)
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=str(exc),
-        ) from exc
-
-    user_id: str = user.get("sub", "")
-    with _idempotency.once(user_id, idempotency_key) as slot:
-        if slot.replay is not None:
-            return AsyncJobResponse(**slot.replay)
-        # The upload goes to a temporary file in 1 MB pieces (readers take a path), so a large
-        # Paprika library is never held in memory. Starlette has already spooled the body to disk.
-        suffix = Path(filename).suffix or _IMAGE_SUFFIX_BY_TYPE.get(content_type, ".bin")
-        with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-            await asyncio.to_thread(shutil.copyfileobj, file.file, tmp, _COPY_CHUNK_BYTES)
-            tmp_path = tmp.name
-            size = tmp.tell()
-
-        # The ceiling (config.MAX_UPLOAD_BYTES), after the type check so a small .docx is still a 422.
-        # A Paprika or Mela library export is exempt: it is a whole library with its photos, not a
-        # single item, and its reader takes one entry at a time, bounding each. One shared Mela
-        # recipe (.melarecipe) is a single item and keeps the ceiling (owner ruling 2026-11-18).
-        library = reader_tag == "paprika" or (reader_tag == "mela" and suffix.lower() == ".melarecipes")
-        if not library and size > MAX_UPLOAD_BYTES:
-            os.unlink(tmp_path)
-            raise HTTPException(
-                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-                detail=too_large_sentence(size, MAX_UPLOAD_BYTES),
-            )
-        job_id = str(uuid.uuid4())
-        controller = _register_job(job_id, user_id)
-
-        async def _read() -> Tuple[Any, List[Chunk]]:
-            try:
-                client = _get_client()
-                # Use the appropriate reader to produce List[Chunk].
-                # The pipeline's stage router (_get_stages) inspects each
-                # chunk's input_type and routes accordingly:
-                #   PDF / EPUB          → full pipeline (EXTRACT→…→ASSEMBLE)
-                #   IMAGE               → full pipeline (EXTRACT→…→ASSEMBLE)
-                #   PAPRIKA_LEGACY      → full pipeline (EXTRACT→…→ASSEMBLE)
-                #   MELA                → full pipeline (EXTRACT→…→ASSEMBLE)
-                #   PAPRIKA_CAYENNE + embedding  → ASSEMBLE only ($0)
-                #   PAPRIKA_CAYENNE no embedding → EMBED + ASSEMBLE (1 call)
-                if reader_tag == "pdf":
-                    # With the client, a scan is transcribed rather than refused (Input media 1).
-                    chunks = await asyncio.to_thread(_PdfReader(client=client).read, tmp_path)
-                elif reader_tag == "epub":
-                    chunks = await asyncio.to_thread(_EpubReader().read, tmp_path)
-                elif reader_tag == "image":
-                    # A model call inside the reader: the OCR is the read.
-                    chunks = await asyncio.to_thread(_ImageReader(client).read, tmp_path)
-                elif reader_tag == "mela":
-                    chunks = await asyncio.to_thread(_MelaReader().read, tmp_path)
-                else:  # paprika
-                    chunks = await asyncio.to_thread(_PaprikaReader().read, tmp_path)
-            finally:
-                os.unlink(tmp_path)
-            return client, chunks
-
-        _job_rows.create(job_id, user_id, source_hint=filename or None)
-        asyncio.create_task(
-            _run_ingestion_job(
-                job_id, user_id, controller, _read, filename, "File job", gate_after_read=gate_after_read
-            )
-        )
-        slot.done({"job_id": job_id})
-        return AsyncJobResponse(job_id=job_id)
-
+# The endpoints live in ingest_api.py and the job they start in ingest_jobs.py.
+app.include_router(_build_ingest_router(
+    verify_supabase_jwt, _require_ai_import, _require_ai_import_upload, lambda: _get_client(),
+    _ingest, _job_rows, _idempotency, lambda client: _food_check_for(client),
+))
 
 # ---------------------------------------------------------------------------
 # Job status, control and recategorise — GET /jobs/{id}, POST /jobs/{id}/pause|resume|cancel,
@@ -1186,8 +481,6 @@ app.include_router(_build_recipe_images_router(
 # The endpoints live in shares_api.py. The client factory is passed as a lambda so that it
 # is looked up on every call, which is what lets a test replace _get_supabase_service_client.
 _share_check_limiter = RecipientCheckLimiter()
-# One answer per Idempotency-Key for the three endpoints that make something (F-200).
-_idempotency = IdempotencyCache()
 app.include_router(_build_share_router(
     verify_supabase_jwt, lambda: _get_supabase_service_client(), _share_check_limiter, _idempotency,
 ))

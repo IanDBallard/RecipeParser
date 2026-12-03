@@ -22,6 +22,7 @@ os.environ.setdefault("TEST_USER_ID", "00000000-0000-0000-0000-000000000001")
 os.environ.setdefault("GOOGLE_API_KEY", "dummy-key-for-tests")
 
 from recipeparser.adapters import api as api_mod  # noqa: E402
+from recipeparser.adapters import ingest_api  # noqa: E402
 from recipeparser.adapters import page_fetch as page_fetch_mod  # noqa: E402
 from recipeparser.adapters.api import (  # noqa: E402
     _active_jobs,
@@ -141,9 +142,9 @@ def test_a_refused_og_image_gives_way_to_the_pages_photo():
     upload = AsyncMock(side_effect=[None, "https://storage.test/dish.jpg"])
     with stack, \
          patch(_JINA_GET, return_value=_Resp()), \
-         patch.object(api_mod, "fetch_page_meta",
+         patch.object(ingest_api, "fetch_page_meta",
                       new=AsyncMock(return_value=PageMeta("https://cdn.site.test/suv-advert.jpg", None))), \
-         patch.object(api_mod, "upload_image_to_storage", new=upload), \
+         patch.object(ingest_api, "upload_image_to_storage", new=upload), \
          TestClient(app, raise_server_exceptions=False) as tc:
         _drain(tc, {"url": "https://www.epicurious.test/recipes/duck"})
 
@@ -159,8 +160,8 @@ def test_no_candidate_that_is_food_is_a_recipe_without_a_picture_not_a_failed_jo
     stack, _client, mock_pipeline_cls = _patch_pipeline_and_writer()
     with stack, \
          patch(_JINA_GET, return_value=_Resp()), \
-         patch.object(api_mod, "fetch_page_meta", new=AsyncMock(return_value=PageMeta(None, None))), \
-         patch.object(api_mod, "upload_image_to_storage", new=AsyncMock(return_value=None)), \
+         patch.object(ingest_api, "fetch_page_meta", new=AsyncMock(return_value=PageMeta(None, None))), \
+         patch.object(ingest_api, "upload_image_to_storage", new=AsyncMock(return_value=None)), \
          TestClient(app, raise_server_exceptions=False) as tc:
         _drain(tc, {"url": "https://www.epicurious.test/recipes/duck"})
 
@@ -176,9 +177,9 @@ def test_a_storage_failure_keeps_the_url_recipe_and_counts_the_lost_picture():
     upload = AsyncMock(side_effect=ImageStoreError("bucket unreachable"))
     with stack, \
          patch(_JINA_GET, return_value=_Resp()), \
-         patch.object(api_mod, "fetch_page_meta",
+         patch.object(ingest_api, "fetch_page_meta",
                       new=AsyncMock(return_value=PageMeta("https://cdn.site.test/dish.jpg", None))), \
-         patch.object(api_mod, "upload_image_to_storage", new=upload), \
+         patch.object(ingest_api, "upload_image_to_storage", new=upload), \
          TestClient(app, raise_server_exceptions=False) as tc:
         _drain(tc, {"url": "https://www.epicurious.test/recipes/duck"})
 

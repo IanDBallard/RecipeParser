@@ -1,5 +1,5 @@
 """
-Regression tests for _select_reader() in recipeparser.adapters.api.
+Regression tests for select_reader() in recipeparser.adapters.upload_rules.
 
 Bug fixed: the original condition was:
     if ext == ".paprikarecipes" or (
@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import pytest
 
-from recipeparser.adapters.api import _select_reader
+from recipeparser.adapters.upload_rules import select_reader
 
 
 # ---------------------------------------------------------------------------
@@ -26,35 +26,35 @@ from recipeparser.adapters.api import _select_reader
 class TestSelectReaderByExtension:
 
     def test_pdf_extension_returns_pdf(self):
-        assert _select_reader("recipe.pdf", "application/pdf") == "pdf"
+        assert select_reader("recipe.pdf", "application/pdf") == "pdf"
 
     def test_epub_extension_returns_epub(self):
-        assert _select_reader("cookbook.epub", "application/epub+zip") == "epub"
+        assert select_reader("cookbook.epub", "application/epub+zip") == "epub"
 
     def test_paprikarecipes_extension_returns_paprika(self):
         """Primary path: .paprikarecipes extension is present."""
-        assert _select_reader("export.paprikarecipes", "application/zip") == "paprika"
+        assert select_reader("export.paprikarecipes", "application/zip") == "paprika"
 
     def test_melarecipes_extension_returns_mela(self):
-        assert _select_reader("Recipes.melarecipes", "application/zip") == "mela"
+        assert select_reader("Recipes.melarecipes", "application/zip") == "mela"
 
     def test_a_single_melarecipe_returns_mela(self):
-        assert _select_reader("Banana Bread.melarecipe", "application/json") == "mela"
+        assert select_reader("Banana Bread.melarecipe", "application/json") == "mela"
 
     @pytest.mark.parametrize("content_type", ["application/octet-stream", "application/zip", "", "text/plain"])
     def test_mela_routes_by_extension_whatever_the_content_type(self, content_type):
         """Review Focus 5: a zip is never taken for Paprika, nor refused, because of its label."""
-        assert _select_reader("Recipes.MELARECIPES", content_type) == "mela"
+        assert select_reader("Recipes.MELARECIPES", content_type) == "mela"
 
     def test_paprikarecipes_extension_case_insensitive(self):
-        assert _select_reader("EXPORT.PAPRIKARECIPES", "application/zip") == "paprika"
+        assert select_reader("EXPORT.PAPRIKARECIPES", "application/zip") == "paprika"
 
     def test_pdf_extension_overrides_content_type(self):
         """Extension takes priority over content-type."""
-        assert _select_reader("recipe.pdf", "application/octet-stream") == "pdf"
+        assert select_reader("recipe.pdf", "application/octet-stream") == "pdf"
 
     def test_epub_extension_overrides_content_type(self):
-        assert _select_reader("book.epub", "application/octet-stream") == "epub"
+        assert select_reader("book.epub", "application/octet-stream") == "epub"
 
 
 # ---------------------------------------------------------------------------
@@ -77,7 +77,7 @@ class TestSelectReaderFallbackContentType:
         Regression: file named 'export.paprikarecipes' sent as application/zip
         must still route to the paprika reader.
         """
-        result = _select_reader("export.paprikarecipes", "application/zip")
+        result = select_reader("export.paprikarecipes", "application/zip")
         assert result == "paprika", (
             "Bug 1 regression: paprika file with application/zip content-type "
             "was not routed to the paprika reader"
@@ -88,7 +88,7 @@ class TestSelectReaderFallbackContentType:
         Regression: file named 'my_recipes.paprikarecipes' sent as
         application/octet-stream must still route to the paprika reader.
         """
-        result = _select_reader("my_recipes.paprikarecipes", "application/octet-stream")
+        result = select_reader("my_recipes.paprikarecipes", "application/octet-stream")
         assert result == "paprika", (
             "Bug 1 regression: paprika file with application/octet-stream content-type "
             "was not routed to the paprika reader"
@@ -96,22 +96,22 @@ class TestSelectReaderFallbackContentType:
 
     def test_paprika_filename_uppercase_via_octet_stream(self):
         """Case-insensitive filename match must work for the fallback path too."""
-        result = _select_reader("BACKUP.PAPRIKARECIPES", "application/octet-stream")
+        result = select_reader("BACKUP.PAPRIKARECIPES", "application/octet-stream")
         assert result == "paprika"
 
     def test_non_paprika_zip_not_misrouted(self):
         """A plain .zip file must raise ValueError — it is not a supported type."""
         with pytest.raises(ValueError, match=r"Cayenne can't read \.zip files yet\."):
-            _select_reader("archive.zip", "application/zip")
+            select_reader("archive.zip", "application/zip")
 
     def test_pdf_via_octet_stream_still_routes_to_pdf(self):
         """PDF with octet-stream content-type should still route to pdf."""
-        result = _select_reader("recipe.pdf", "application/octet-stream")
+        result = select_reader("recipe.pdf", "application/octet-stream")
         assert result == "pdf"
 
     def test_epub_via_octet_stream_still_routes_to_epub(self):
         """EPUB with octet-stream content-type should still route to epub."""
-        result = _select_reader("cookbook.epub", "application/octet-stream")
+        result = select_reader("cookbook.epub", "application/octet-stream")
         assert result == "epub"
 
 
@@ -130,7 +130,7 @@ class TestSelectReaderImages:
         ],
     )
     def test_photo_routes_to_image(self, filename, content_type):
-        assert _select_reader(filename, content_type) == "image"
+        assert select_reader(filename, content_type) == "image"
 
     @pytest.mark.parametrize(
         "filename,content_type",
@@ -138,7 +138,7 @@ class TestSelectReaderImages:
     )
     def test_heic_is_refused_plainly(self, filename, content_type):
         with pytest.raises(ValueError) as excinfo:
-            _select_reader(filename, content_type)
+            select_reader(filename, content_type)
         assert str(excinfo.value) == "Cayenne can't read HEIC photos yet. Share it as a JPEG instead."
 
     @pytest.mark.parametrize(
@@ -148,7 +148,7 @@ class TestSelectReaderImages:
     def test_webp_is_refused_plainly(self, filename, content_type):
         """PyMuPDF 1.27.2 fails to open a real WebP file; refuse it plainly, like HEIC."""
         with pytest.raises(ValueError) as excinfo:
-            _select_reader(filename, content_type)
+            select_reader(filename, content_type)
         assert str(excinfo.value) == "Cayenne can't read WebP photos yet. Share it as a JPEG instead."
 
 
@@ -157,14 +157,14 @@ class TestSelectReaderSentence:
 
     def test_names_the_extension(self):
         with pytest.raises(ValueError) as excinfo:
-            _select_reader("menu.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+            select_reader("menu.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
         assert str(excinfo.value) == (
             "Cayenne can't read .docx files yet. Save it as a PDF, or copy the recipe's text and paste it here."
         )
 
     def test_lower_cases_the_extension(self):
         with pytest.raises(ValueError) as excinfo:
-            _select_reader("MENU.DOCX", "application/octet-stream")
+            select_reader("MENU.DOCX", "application/octet-stream")
         assert str(excinfo.value).startswith("Cayenne can't read .docx files yet.")
 
     @pytest.mark.parametrize("name", ["menu.doc", "menu.odt", "menu.rtf", "menu.pages", "menu.txt"])
@@ -172,26 +172,26 @@ class TestSelectReaderSentence:
         """Cayenne F-253: a refused document names the two ways in that work today."""
         ext = name[name.index("."):]
         with pytest.raises(ValueError) as excinfo:
-            _select_reader(name, "application/octet-stream")
+            select_reader(name, "application/octet-stream")
         assert str(excinfo.value) == (
             f"Cayenne can't read {ext} files yet. Save it as a PDF, or copy the recipe's text and paste it here."
         )
 
     def test_a_document_with_no_extension_is_known_by_its_type(self):
         with pytest.raises(ValueError) as excinfo:
-            _select_reader("upload", "application/msword")
+            select_reader("upload", "application/msword")
         assert str(excinfo.value) == (
             "Cayenne can't read this file yet. Save it as a PDF, or copy the recipe's text and paste it here."
         )
 
     def test_any_other_type_keeps_the_plain_sentence(self):
         with pytest.raises(ValueError) as excinfo:
-            _select_reader("archive.zip", "application/zip")
+            select_reader("archive.zip", "application/zip")
         assert str(excinfo.value) == "Cayenne can't read .zip files yet."
 
     def test_no_extension(self):
         with pytest.raises(ValueError) as excinfo:
-            _select_reader("blob", "application/octet-stream")
+            select_reader("blob", "application/octet-stream")
         assert str(excinfo.value) == "Cayenne can't read this file yet."
 
 
@@ -202,17 +202,17 @@ class TestSelectReaderExtensionWins:
     """
 
     def test_extension_wins_over_mislabeled_heic_content_type(self):
-        assert _select_reader("photo.jpg", "image/heic") == "image"
+        assert select_reader("photo.jpg", "image/heic") == "image"
 
     def test_extension_wins_over_mislabeled_image_content_type(self):
         with pytest.raises(ValueError) as excinfo:
-            _select_reader("menu.docx", "image/jpeg")
+            select_reader("menu.docx", "image/jpeg")
         assert str(excinfo.value) == (
             "Cayenne can't read .docx files yet. Save it as a PDF, or copy the recipe's text and paste it here."
         )
 
     def test_content_type_decides_with_no_extension(self):
-        assert _select_reader("blob", "application/pdf") == "pdf"
+        assert select_reader("blob", "application/pdf") == "pdf"
 
     def test_pdf_extension_wins_over_image_content_type(self):
-        assert _select_reader("scan.pdf", "image/jpeg") == "pdf"
+        assert select_reader("scan.pdf", "image/jpeg") == "pdf"

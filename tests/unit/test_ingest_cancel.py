@@ -28,6 +28,7 @@ os.environ.setdefault("DISABLE_AUTH", "1")
 os.environ.setdefault("TEST_USER_ID", "00000000-0000-4000-8000-000000000001")
 
 from recipeparser import gemini  # noqa: E402
+from recipeparser.adapters import ingest_jobs  # noqa: E402
 from recipeparser.core import job_signal  # noqa: E402
 from recipeparser.core.job_signal import JobSignal  # noqa: E402
 from recipeparser.exceptions import AIServiceTimeoutError, JobCancelledError  # noqa: E402
@@ -199,10 +200,9 @@ def test_a_photo_that_keeps_timing_out_fails_with_the_cooks_sentence(monkeypatch
 
 
 def test_the_job_row_carries_the_timeout_sentence_alone():
-    import recipeparser.adapters.api as api
 
     exc = AIServiceTimeoutError(gemini.ai_timeout_sentence("photo"))
-    assert api._job_error_message("IMG_0339.jpg", exc) == (
+    assert ingest_jobs.job_error_message("IMG_0339.jpg", exc) == (
         "The AI service took too long to read this photo. Try again in a few minutes."
     )
 
@@ -371,7 +371,7 @@ def _run_job(monkeypatch, read, job_id="job-c"):
     controller = PipelineController()
     api._job_signals[job_id] = JobSignal()
     api._active_jobs[job_id] = (OWNER, controller)
-    asyncio.run(api._run_ingestion_job(job_id, OWNER, controller, read, "IMG_0339.jpg", "File job"))
+    asyncio.run(api._ingest.run(job_id, OWNER, controller, read, "IMG_0339.jpg", "File job"))
     assert job_id not in api._active_jobs and job_id not in api._job_signals
     return finalized
 
@@ -666,15 +666,14 @@ def test_the_api_view_hands_liveness_each_jobs_signal(api_client):
     paused.request_pause()
     api._active_jobs["j2"] = (OWNER, paused)
     api._job_signals["j2"] = JobSignal()
-    assert api._liveness_view() == {"j1": signal, "j2": None}
+    assert api._ingest.liveness_view() == {"j1": signal, "j2": None}
 
 
 def test_a_used_up_daily_quota_is_its_own_sentence_on_the_job_row():
     """The server never waits for the quota (#161): the job ends, and says why, without the file name."""
-    import recipeparser.adapters.api as api
     from recipeparser.exceptions import DailyQuotaExhaustedError
 
     exc = DailyQuotaExhaustedError(17040.0)
-    assert api._job_error_message("The Food Lab.epub", exc) == (
+    assert ingest_jobs.job_error_message("The Food Lab.epub", exc) == (
         "Gemini's daily request quota is used up. It resets in about 4 h 44 min."
     )

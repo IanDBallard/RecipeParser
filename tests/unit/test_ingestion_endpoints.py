@@ -4,6 +4,7 @@ from __future__ import annotations
 from unittest.mock import MagicMock
 
 import recipeparser.adapters.api as api
+from recipeparser.adapters import ingest_api, ingest_jobs
 
 
 def test_finalize_takes_a_payload(monkeypatch):
@@ -51,9 +52,9 @@ def test_the_pipeline_is_not_given_a_batch_writer():
     """
     import inspect
 
-    for endpoint in (api.submit_job, api.submit_file_job):
-        source = inspect.getsource(endpoint)
-        assert "writer.write(results)" not in source
+    # Both endpoints are defined inside ingest_api.build_router.
+    source = inspect.getsource(ingest_api.build_router)
+    assert "writer.write(results)" not in source
 
 
 def test_a_broken_progress_writer_does_not_kill_the_job(monkeypatch):
@@ -178,9 +179,9 @@ def test_source_key_of_answers_the_one_key_a_batch_carries():
         Chunk(text="b", input_type=InputType.EPUB, citation=book),
         Chunk(text="d", input_type=InputType.IMAGE),
     ]
-    assert api._source_key_of(chunks) is None          # a book key waits for finalize
-    assert api._source_key_of([Chunk(text="d", input_type=InputType.IMAGE)]) is None
-    assert api._source_key_of([]) is None
+    assert ingest_jobs.source_key_of(chunks) is None          # a book key waits for finalize
+    assert ingest_jobs.source_key_of([Chunk(text="d", input_type=InputType.IMAGE)]) is None
+    assert ingest_jobs.source_key_of([]) is None
 
 
 def test_source_key_of_is_none_for_a_batch_with_two_sources():
@@ -191,7 +192,7 @@ def test_source_key_of_is_none_for_a_batch_with_two_sources():
         Chunk(text="a", input_type=InputType.EPUB, citation=book_citation("Italian Food", "Elizabeth David")),
         Chunk(text="c", input_type=InputType.URL, citation=web_citation("https://x.test/r")),
     ]
-    assert api._source_key_of(chunks) is None
+    assert ingest_jobs.source_key_of(chunks) is None
 
 
 def test_source_key_of_answers_a_web_citations_key():
@@ -202,7 +203,7 @@ def test_source_key_of_answers_a_web_citations_key():
     chunks = [
         Chunk(text="a", input_type=InputType.URL, citation=web_citation("https://cooking.nytimes.com/r")),
     ]
-    assert api._source_key_of(chunks) == "cooking.nytimes.com"
+    assert ingest_jobs.source_key_of(chunks) == "cooking.nytimes.com"
 
 
 def test_source_key_of_is_none_for_two_different_hosts():
@@ -213,11 +214,11 @@ def test_source_key_of_is_none_for_two_different_hosts():
         Chunk(text="a", input_type=InputType.URL, citation=web_citation("https://cooking.nytimes.com/r")),
         Chunk(text="b", input_type=InputType.URL, citation=web_citation("https://seriouseats.com/r")),
     ]
-    assert api._source_key_of(chunks) is None
+    assert ingest_jobs.source_key_of(chunks) is None
 
 
 def _drive_job(monkeypatch, allowance):
-    """Run api._run_ingestion_job once with the pipeline patched; return (sink, controller, finalized)."""
+    """Run api._ingest.run once with the pipeline patched; return (sink, controller, finalized)."""
     import asyncio
     from contextlib import nullcontext
     from unittest.mock import AsyncMock, patch
@@ -231,13 +232,15 @@ def _drive_job(monkeypatch, allowance):
     monkeypatch.setattr(api._job_rows, "progress_writer", lambda jid: (lambda pct: None))
     monkeypatch.setattr(api.usage, "attributed", lambda *a, **k: nullcontext())
     controller = PipelineController()
-    with patch.object(api, "RecipePipeline") as pipeline_cls,          patch.object(api, "SupabaseCategorySource") as cat_src,          patch.object(api, "SupabaseImageStore"):
+    with patch.object(ingest_jobs, "RecipePipeline") as pipeline_cls, \
+         patch.object(ingest_jobs, "SupabaseCategorySource") as cat_src, \
+         patch.object(ingest_jobs, "SupabaseImageStore"):
         cat_src.return_value.load_category_ids.return_value = {}
 
         async def _read():
             return MagicMock(), []
 
-        asyncio.run(api._run_ingestion_job("job-1", "user-1", controller, _read, None, "Job"))
+        asyncio.run(api._ingest.run("job-1", "user-1", controller, _read, None, "Job"))
     sink = pipeline_cls.return_value.run.call_args.kwargs["on_result"].__self__
     return sink, controller, finalized
 
@@ -272,9 +275,9 @@ def _drive_failing_category_job(monkeypatch, name):
     finalized = []
     monkeypatch.setattr(api._job_rows, "finalize", lambda jid, payload: finalized.append(payload))
     monkeypatch.setattr(api.usage, "attributed", lambda *a, **k: nullcontext())
-    with patch.object(api, "RecipePipeline") as pipeline_cls, \
-         patch.object(api, "SupabaseCategorySource") as cat_src, \
-         patch.object(api, "SupabaseImageStore"):
+    with patch.object(ingest_jobs, "RecipePipeline") as pipeline_cls, \
+         patch.object(ingest_jobs, "SupabaseCategorySource") as cat_src, \
+         patch.object(ingest_jobs, "SupabaseImageStore"):
         cat_src.return_value.load_category_ids.side_effect = CategoryLoadError(
             "Your categories could not be loaded, so nothing was imported. Try again in a moment."
         )
@@ -282,7 +285,7 @@ def _drive_failing_category_job(monkeypatch, name):
         async def _read():
             return MagicMock(), []
 
-        asyncio.run(api._run_ingestion_job("job-1", "user-1", PipelineController(), _read, name, "Job"))
+        asyncio.run(api._ingest.run("job-1", "user-1", PipelineController(), _read, name, "Job"))
     return pipeline_cls, finalized
 
 

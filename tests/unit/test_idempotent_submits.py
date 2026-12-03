@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import recipeparser.adapters.api as api
+from recipeparser.adapters import ingest_api
 from tests.unit.share_fakes import FakeSupabase
 
 USER = "11111111-1111-1111-1111-111111111111"
@@ -26,7 +27,7 @@ def jobs(monkeypatch) -> List[str]:
     async def _no_run(*_a: Any, **_k: Any) -> None:
         return None
 
-    monkeypatch.setattr(api, "_run_ingestion_job", _no_run)
+    monkeypatch.setattr(api._ingest, "run", _no_run)
     api._idempotency.reset()
     api._active_jobs.clear()
     yield made
@@ -125,18 +126,18 @@ def test_a_replayed_file_job_writes_no_temp_file(client, jobs, monkeypatch):
     def _boom(*_a, **_k):
         raise AssertionError("a replay must not write a temp file")
 
-    monkeypatch.setattr(api.tempfile, "NamedTemporaryFile", _boom)
+    monkeypatch.setattr(ingest_api.tempfile, "NamedTemporaryFile", _boom)
     again = c.post("/jobs/file", files=files, headers={"Idempotency-Key": KEY})
     assert again.status_code == 202
 
 
 def test_a_413_does_not_spend_the_key(client, jobs, monkeypatch):
     """Review Focus 2: the cook replaces an oversized file and sends again."""
-    monkeypatch.setattr(api, "MAX_UPLOAD_BYTES", 4)
+    monkeypatch.setattr(ingest_api, "MAX_UPLOAD_BYTES", 4)
     c = _as(client, USER)
     big = {"file": ("r.pdf", b"%PDF-1.4 long enough", "application/pdf")}
     assert c.post("/jobs/file", files=big, headers={"Idempotency-Key": KEY}).status_code == 413
-    monkeypatch.setattr(api, "MAX_UPLOAD_BYTES", 10_000)
+    monkeypatch.setattr(ingest_api, "MAX_UPLOAD_BYTES", 10_000)
     assert c.post("/jobs/file", files=big, headers={"Idempotency-Key": KEY}).status_code == 202
     assert len(jobs) == 1
 
