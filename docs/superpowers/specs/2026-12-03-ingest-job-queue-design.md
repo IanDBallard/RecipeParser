@@ -1,8 +1,12 @@
 # Ingest job queue and quota deferral — design
 
 Date: 2026-12-03
-Status: Draft (brainstormed 2026-12-03; awaiting spec review)
-Scope: RecipeParser API (`adapters/`, `core/quota_wait.py`, `core/job_signal.py`). Cayenne schema unchanged (`ingestion_jobs.kind` default `ingest`, `params jsonb` already exist, migration 013). One Cayenne UI follow-up, no migration.
+Status: Draft v2 (revised 2026-12-03)
+Scope: RecipeParser API (`adapters/ingest_api.py`, `adapters/ingest_jobs.py`,
+`adapters/jobs_api.py`, `adapters/job_records.py`, `core/quota_wait.py`,
+`core/job_signal.py`). Cayenne schema unchanged (`ingestion_jobs.kind` default
+`ingest`, `params jsonb` already exist, migration 013). One Cayenne UI
+follow-up, no migration.
 
 ## 1. Problem
 
@@ -28,65 +32,94 @@ Resume-after-restart for file uploads is out of scope.
 | # | Decision | Chosen |
 |---|----------|--------|
 | D1 | Queue of record | `ingestion_jobs` rows. Submit inserts `kind=ingest`, `status=pending`, `params`; 202. The pipeline starts only after a claim. |
-| D2 | Run cap | One process-wide heavy slot: ingest (the whole claimed job, including quota wait), regen, recategorise, facts, embed. Share-copy and maintenance do not take the slot. |
-| D3 | Restart | Claim `pending` whose payload is still runnable (URL/text, or a file whose temp path exists). Do **not** reclaim stale `running` ingest (no cursor; a re-run would duplicate recipes). Liveness still interrupts abandoned `running` ingest. |
+| D2 | Run cap | One process-wide `threading.Lock` (`heavy_slot`): ingest (the whole claimed job, including quota wait), regen, recategorise, facts, embed. Share-copy and maintenance do not take the slot. The ingest dispatcher acquires it with `await asyncio.to_thread(heavy_slot.acquire)`, never by calling `acquire()` on the event loop. Gemini workers call `acquire(False)` inside `run_once` (already on a worker thread). |
+| D3 | Restart | Claim `pending` whose payload is still runnable (URL/text, or a file whose temp path exists). Do **not** reclaim stale `running` ingest (no cursor; a re-run would duplicate recipes). Liveness still interrupts abandoned `running` ingest. The ingest claim copies only RecatWorker's pending select + CAS on `id` and `status=pending`; it does not copy the stale-running select. |
 | D4 | Daily quota | Install `QuotaWait` on the API (CLI-style). Status stays `running`. After 24 hours with no success, `DailyQuotaExhaustedError` as today. |
 | D5 | Cook-visible wait | Queued = `pending` (same as recategorise). Quota wait = `running` plus `error_message` and `error_reason.code=quota_wait`. No new status, no new stage. |
-| D6 | Control | GET reads the row. Cancel of `pending` is a row write (claim CAS then fails). Pause/resume only once claimed. |
+| D6 | Control | GET reads the caller's row through `_owned_job_row`. Cancel of `pending` is a row write (claim CAS then fails). Pause/resume only once claimed. |
 | D7 | Durability this spec does not add | No Supabase Storage for uploads. File bytes stay on this VM's temp path in `params`. Idempotency stays in-process. |
 
 ## 3. Submit
 
-`POST /jobs` and `POST /jobs/file` keep auth, the AI gate, idempotency, reader
-selection, and the upload size rules. They **do not** call
-`asyncio.create_task(_run_ingestion_job)` and **do not** register
-`_active_jobs`.
+`POST /jobs` and `POST /jobs/file` live in `adapters/ingest_api.py`. They keep
+auth, the AI gate, idempotency, reader selection, and the upload size rules.
+They **do not** call `asyncio.create_task(ingest.run)` and **do not** call
+`ingest.register` before a claim.
 
 The upload is still copied to a temp file before the insert (readers take a
-path). Then `JobRecords.create` inserts, and a failed insert is **raised as
-503** (the recategorise contract). A 202 with no row is forbidden: the row is
-the queue. If the insert fails after the temp file was created, delete the
-file.
+path). Then `JobRecords.create` inserts. A failed insert **raises**; the
+endpoint maps it to HTTP 503 (the recategorise contract at
+`jobs_api.py:197-205`). A 202 with no row is forbidden: the row is the queue.
+If the insert fails after the temp file was created, delete the file. When no
+Supabase client is configured, `create` still skips the insert (tests /
+desktop), as today.
 
 Insert sets `kind='ingest'` explicitly, `status='pending'`, `stage='IDLE'`,
-and `params`:
+and `params` (the existing `ingestion_jobs.params` jsonb; recategorise already
+stores `category_ids` there, share-accept stores `share_id`):
 
 | Submit | `params` |
-|---|---|
+|---|----------|
 | URL | `{"url": "<https address>"}` |
 | Pasted text | `{"text": "..."}`, optional `source_url` |
-| File | `{"path": "<temp path>", "filename": "...", "reader": "pdf\|epub\|image\|paprika\|mela"}` |
+| File | `{"path": "<posix temp path>", "filename": "...", "reader": "pdf\|epub\|image\|paprika\|mela"}` |
 
-`source_hint` is unchanged (URL, filename). Exactly one of `url`, `text`, or
-`path` is present.
+File `path` is `Path(tmp_path).as_posix()` before JSON (POSIX paths: JSON
+serialization uses forward slashes). `source_hint` is unchanged (URL,
+filename). Exactly one of `url`, `text`, or `path` is present. Claim and
+wait-field writes use `utc_timestamp()` (one clock).
 
 ## 4. Dispatcher and heavy slot
 
-Lifespan starts a **separate asyncio task** from `run_workers`. An ingest can
-hold the slot for hours (cookbook plus quota wait); `run_workers` also drives
-share-copy and maintenance, which must keep ticking.
+Lifespan in `api.py` starts a **separate asyncio task** from `run_workers`,
+the same way it already starts ingest liveness (`api.py:195-197`). An ingest
+can hold the slot for hours (cookbook plus quota wait); `run_workers` also
+drives share-copy and maintenance, which must keep ticking. The extra
+`create_task` is the only lifespan growth in `api.py`.
 
-`heavy_slot` is a `threading.Lock`, owned in a small adapter module so
-`api.py` is not imported by workers (the `jobs_api` / `job_records` pattern).
+`heavy_slot` is a `threading.Lock` in a new small adapter module, imported by
+`IngestJobs` and the four Gemini workers, so those workers do not import
+`ingest_jobs.py` or `api.py` (the `jobs_api` / `job_records` pattern).
 
-**Dispatcher loop**
+`run_workers` awaits each `Worker.run_once` through `asyncio.to_thread`
+(`regen_worker.py:249`). A blocking `Lock.acquire()` on that event loop would
+stall HTTP, liveness, and share/maintenance for the whole ingest, including
+quota wait. The dispatcher therefore acquires off the loop:
+
+`await asyncio.to_thread(heavy_slot.acquire)`
+
+Release is `heavy_slot.release()` in a `finally` (non-blocking). Gemini
+workers keep `heavy_slot.acquire(False)` around each `run_once`; if the lock
+is taken they return 0 (idle). They never block on the lock.
+
+**Claim helper.** RecatWorker and ShareWorker each copy the same pending CAS
+(`recat_worker.py:217-238`, `share_worker.py:146-169`): select `kind` +
+`status=pending`, oldest `created_at`, limit 1, then update `status=running`
+matching `id` and `status=pending`. Extract that pending branch into one
+helper parameterized by `kind` and optional extra update columns. RecatWorker,
+ShareWorker, and the ingest dispatcher all call it. Recat's same update also
+sets `stage=CATEGORIZING` (`recat_worker.py:237`); Share leaves `stage` as
+queued IDLE (`share_worker.py:165-169`). Pass those extras in; do not hide
+Recat's stage write inside a status-only helper. Recat's stale-running+cursor
+reclaim, ShareWorker's cancelled-IDLE wind-down, and ingest's `heavy_slot`
+plus `params.path` check stay in each worker.
+
+**Dispatcher loop** (`IngestJobs`, not a new `ingest_worker.py`: that module
+already owns `run`)
 
 1. Poll for a `kind=ingest` row with `status=pending`, oldest `created_at`.
-2. If none, sleep (same order of seconds as other workers' idle poll).
-3. Acquire `heavy_slot` **blocking**.
-4. Compare-and-swap `pending` → `running` (recat's claim: update must match
-   `id` and `status=pending`). If the CAS loses (cancel won), release the lock
-   and go to 1.
+2. If none, `await asyncio.sleep` (same order of seconds as other workers'
+   idle poll). Do not hold the lock.
+3. `await asyncio.to_thread(heavy_slot.acquire)`.
+4. Call the claim helper (`kind=ingest`). If the CAS loses (cancel won) or
+   nothing is pending, release the lock and go to 1.
 5. If `params.path` is set and the file is missing: finalize that row `error`
    with `INTERRUPTED_MESSAGE`, release the lock, go to 1. Other pending rows
    are untouched.
-6. Register `_active_jobs` / `_job_signals`, run today's
-   `_run_ingestion_job` (read from `params`, then the pipeline).
+6. `ingest.register`, then `ingest.run` (build the read from `params`, then
+   today's pipeline). `run` already enters `usage.attributed(user_id,
+   "import", job_id)` (`ingest_jobs.py:310-311`).
 7. Unregister, release the lock, go to 1.
-
-**Gemini workers** (Regen, Recat, Facts, Embed): `heavy_slot.acquire(False)`
-around each `run_once`. If the lock is taken, return 0 (idle). They never
-block on the lock, so the dispatcher is next in line when a batch finishes.
 
 Status stays `pending` until step 4 succeeds, so Cayenne does not show
 `running` while the dispatcher is still waiting for a regen batch.
@@ -100,15 +133,25 @@ Lifespan installs `quota_wait.QuotaWait` (the CLI already does; the server
 has been `None` so a hours-long sleep would look dead to liveness).
 
 When `_with_backoff` sees a daily-quota 429, it calls `policy.wait` instead of
-raising. `wait`'s `sleep` on the server is **chunked** (~30 s): each chunk
-calls `job_signal.touch()` and `job_signal.checkpoint()`. A single
+raising. `QuotaWait.__init__` already takes injectable `sleep` (`quota_wait.py:44`).
+On the server, that `sleep` is a loop of `job_signal.sleep(~30 s)`
+(`job_signal.py:135-141`). `JobSignal.wait` already touches before and after
+and raises `JobCancelledError` on cancel (`job_signal.py:85-96`). A single
 `time.sleep` of hours would trip the 10-minute stall check and would delay
-cancel until the quota reset.
+cancel until the quota reset. Do not add a second wait primitive.
 
-`QuotaWait` stays I/O-free (`core/`). The API installs it with two callbacks
-that write the **currently claimed** ingest row (job id from a ContextVar the
-dispatcher sets around the run). A failed write is logged and must not abort
-the wait (same as the CLI's `on_pause`).
+`QuotaWait` stays I/O-free (`core/`; layer imports: core never imports
+adapters). The API installs it with two callbacks that write the **currently
+claimed** ingest row. Job id comes from `usage.ai_context` when
+`action == "import"` (`usage.py:42`, `ingest_jobs.py:310`). Do not add a
+third ContextVar. Recat also sets a `job_id`; gate the wait-field writes on
+`action == "import"`. A failed write is logged and must not abort the wait
+(same as the CLI's `on_pause` handler at `quota_wait.py:85-88`). Do not add a
+new broad `except` in `quota_wait.py`.
+
+`QuotaWait` grows an `on_resume` callback analogous to `on_pause`.
+`succeeded()` (`quota_wait.py:93-99`) invokes it after clearing episode
+state. The CLI may pass `on_resume=None`.
 
 `on_pause(delay)`:
 
@@ -118,11 +161,10 @@ the wait (same as the CLI's `on_pause`).
 - `status`, `stage`, `progress_pct` unchanged.
 
 `on_resume()`: **clear** `error_message` and `error_reason`. Gemini already
-calls `policy.succeeded()` after a successful call; `succeeded()` invokes
-`on_resume` the way `wait()` invokes `on_pause`. The CLI may pass `on_resume=None`.
+calls `policy.succeeded()` after a successful call.
 
-Cancel during wait: `checkpoint()` raises `JobCancelledError`; the existing
-cancel path (row `cancelled` + signal) still wins.
+Cancel during wait: `job_signal.sleep` raises `JobCancelledError`; the
+existing cancel path (row `cancelled` + signal) still wins.
 
 Give-up: after `GIVE_UP_SECS` (24 h) with no success, `DailyQuotaExhaustedError`.
 That job ends `error` with the existing used-up sentence. Other rows stay
@@ -135,9 +177,9 @@ The heavy slot stays held for the wait.
 `reap_stale_ingests` matches `kind=ingest` and `status=running` only. **Pending
 ingest is not a dead process**; it is the queue. It needs no heartbeat.
 
-A claimed job stays in `_active_jobs`. Quota-wait chunks keep `JobSignal`
-active, so the stall check does not fire. Paused jobs remain `signal is None`
-in the liveness view (unchanged).
+A claimed job stays in the process registries. Quota-wait chunks keep
+`JobSignal` active, so the stall check does not fire. Paused jobs remain
+`signal is None` in the liveness view (unchanged).
 
 Abandoned `running` ingest (process gone, lease expired) still ends with
 `INTERRUPTED_MESSAGE`. That row is never claimed again.
@@ -149,13 +191,22 @@ look for leftover `running` ingest.
 
 ### GET `/jobs/{id}`
 
-Read the caller's row (404, never 403). `JobStatusResponse.status` is the
-**table** value: `pending`, `running`, `done`, `error`, `cancelled`. If this
-process holds a controller and it is `paused`, `pausing`, or `cancelling`,
-return that FSM value instead so pause is still visible on GET.
+`get_job_status` calls `_owned_job_row` (`jobs_api.py:70-90`): select the
+caller's `ingestion_jobs` row by `id` and `user_id` (404, never 403). Widen
+the select if `status` is not enough. Do not add a second owner-scoped
+select.
+
+`JobStatusResponse.status` is the **table** value: `pending`, `running`,
+`done`, `error`, `cancelled`. If this process holds a controller and it is
+`paused`, `pausing`, or `cancelling`, overlay that FSM value after the row
+read so pause is still visible on GET.
 
 A queued job must not 404. PowerSync remains the app's live path; GET must
 match the row the app already syncs.
+
+Pause still goes through `PipelineController.request_pause` /
+`transition` (`fsm.py:213`). The endpoint does not assign
+`controller.status`.
 
 ### Cancel
 
@@ -174,41 +225,77 @@ Terminal rows still 409.
 on `pending` is 409. Pause is **not** a new database status; the row stays
 `running`. Liveness already treats a paused claimed job as not stalled.
 
-## 8. Modules
+## 8. Modules and mandates
+
+Module size (`config/architecture/ARCHITECTURE.md` § Module size): a module
+recorded in `config/architecture/module_size_ratchet.json` may not grow; no
+other module under `recipeparser/` may cross 1,000 lines. After 9.55.11 the
+recorded modules are `gemini.py` and `core/measure_facts.py`. These counts
+are the ratchet's `line_count` (byte newlines):
+
+| Module | Lines now | This change |
+|---|---|---|
+| `adapters/api.py` | 600 | Lifespan starts the dispatcher task (the liveness pattern). Stays under 1,000. |
+| `adapters/ingest_api.py` | 289 | Submit writes pending+params; drops `create_task` / `register`. Stays under 1,000. |
+| `adapters/ingest_jobs.py` | 429 | Dispatcher loop + claim + lock. Stays under 1,000. No new `ingest_worker.py`. |
+| `adapters/jobs_api.py` | 311 | GET via `_owned_job_row`. Stays under 1,000. |
+| `core/quota_wait.py` | 113 | `on_resume`; `succeeded()` calls it. Stays under 1,000. |
 
 | Piece | Where |
 |---|---|
 | `heavy_slot` | New small adapter module, imported by the dispatcher and the four Gemini workers |
-| Dispatcher | `adapters/ingest_worker.py` (claim, payload check, run, lock), started from API lifespan |
+| Pending claim helper | New small adapter function, parameterized by `kind`; Recat, Share, and ingest call it |
+| Dispatcher | `IngestJobs` in `adapters/ingest_jobs.py`, started from API lifespan |
 | Row insert | `JobRecords.create`: `pending`, `kind=ingest`, `params`; raise on failure |
-| `QuotaWait` on the server | Lifespan `install`; chunked `sleep`; `on_pause` / `on_resume` write and clear the wait fields (no I/O in `core/quota_wait.py`) |
+| `QuotaWait` on the server | Lifespan `install`; `sleep=job_signal.sleep` loop; `on_pause` / `on_resume` write and clear the wait fields (no I/O in `core/quota_wait.py`) |
 | Liveness | `reap_stale_ingests`: drop `pending` from the status filter |
-| Control | `jobs_api.py`: GET from the row; pause 409 if not claimed |
+| Control | `jobs_api.py`: GET from `_owned_job_row`; pause 409 if not claimed |
+| Adapter contracts | `ARCHITECTURE.md` §10 (including the POST `/jobs` BackgroundTask diagram at line 636): submit no longer starts the pipeline |
+| Ingestion job status | `ARCHITECTURE.md` §12 and `README.md` job table: GET reads the row, not only the in-memory registry |
 
 `RecipePipeline` and the readers do not change. Gemini's daily-quota branch
 already defers to `quota_wait.current()`.
 
 ## 9. Tests
 
-- Submit writes `kind=ingest`, `pending`, `params`; 202; pipeline is not
-  started. Insert failure is 503; temp file is deleted.
+- Submit writes `kind=ingest`, `pending`, `params` with posix `path`; 202;
+  pipeline is not started; `register` is not called. Insert failure is 503;
+  temp file is deleted.
 - A second job stays `pending` until the first finalizes or is cancelled.
   FIFO is `created_at`.
-- Dispatcher holds `heavy_slot` for the whole run including quota wait;
-  regen/recat/facts/embed skip that poll; share/maintenance still tick.
-- Quota: wait sentence and `error_reason.code=quota_wait`; signal touched
-  each sleep chunk; success clears both fields; cancel during wait ends
+- Dispatcher acquires `heavy_slot` via `asyncio.to_thread` and holds it for
+  the whole run including quota wait; regen/recat/facts/embed skip that poll;
+  share/maintenance still tick (their `run_once` still runs).
+- Quota: wait sentence and `error_reason.code=quota_wait`; `job_signal.sleep`
+  used; success clears both fields via `on_resume`; cancel during wait ends
   `cancelled`; 24 h give-up still `error` with the used-up sentence.
 - Reaper does not end `pending` ingest. Stale `running` ingest is interrupted
-  and never re-run.
+  and never re-run. Ingest claim does not select stale `running`.
 - Restart: pending URL/text is claimed; pending file whose path is gone gets
   `INTERRUPTED_MESSAGE` and the queue continues.
-- GET a `pending` job from the row. Cancel pending does not run the pipeline
-  and deletes the temp file.
+- GET a `pending` job from `_owned_job_row`. Cancel pending does not run the
+  pipeline and deletes the temp file.
 - Pause on `pending` is 409.
 
 Existing "the server never waits for the quota" ingest tests are reversed:
 with the policy installed, the job waits.
+
+Census for the fire-and-forget start this design removes (re-run before the
+deletion task):
+
+```
+rg -n "create_task" recipeparser/adapters/ingest_api.py
+```
+
+Known sites today: `ingest_api.py:190` and `ingest_api.py:281`. Expect zero
+after submit no longer starts the pipeline.
+
+Census for ingest reclaim of stale `running` (must stay zero):
+
+```
+rg -n "kind.?=.?ingest" recipeparser/adapters -g "*claim*"
+rg -n "stale_running" recipeparser/adapters/ingest_jobs.py
+```
 
 ## 10. Out of scope
 
