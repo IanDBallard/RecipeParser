@@ -10,7 +10,7 @@ from recipeparser.adapters import ai_gate, api
 
 @pytest.fixture()
 def client(monkeypatch):
-    api.app.dependency_overrides[api._verify_supabase_jwt] = lambda: {"sub": "u1"}
+    api.app.dependency_overrides[api.verify_supabase_jwt] = lambda: {"sub": "u1"}
     yield TestClient(api.app, raise_server_exceptions=False)
     api.app.dependency_overrides.clear()
 
@@ -216,7 +216,7 @@ def test_a_paprikarecipes_upload_still_needs_a_valid_jwt(monkeypatch, tmp_path) 
     def reject():
         raise HTTPException(401, detail="bad token")
 
-    api.app.dependency_overrides[api._verify_supabase_jwt] = reject
+    api.app.dependency_overrides[api.verify_supabase_jwt] = reject
     try:
         anon = TestClient(api.app, raise_server_exceptions=False)
         resp, started = _upload(anon, monkeypatch, "lib.paprikarecipes", tmp_path)

@@ -47,7 +47,7 @@ def _as(client: TestClient, user_id: str, email: Any = "default") -> TestClient:
         claims["email"] = EMAILS[user_id]
     elif email is not None:
         claims["email"] = email
-    api.app.dependency_overrides[api._verify_supabase_jwt] = lambda: claims
+    api.app.dependency_overrides[api.verify_supabase_jwt] = lambda: claims
     return client
 
 
@@ -254,7 +254,7 @@ def test_no_service_client_is_503(client, monkeypatch):
 
 
 def test_every_endpoint_needs_a_token(client, monkeypatch):
-    monkeypatch.setattr(api, "_DISABLE_AUTH", False)
+    monkeypatch.setattr("recipeparser.adapters.auth.DISABLE_AUTH", False)
     for path, body in [("/household/invites", {"email": "x@y.z"}), (f"/household/invites/{INVITE}/accept", None),
                        (f"/household/invites/{INVITE}/decline", None), (f"/household/invites/{INVITE}/cancel", None),
                        ("/household/leave", None), (f"/household/members/{PARTNER}/remove", None),

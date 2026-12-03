@@ -79,7 +79,7 @@ def _open_gate(monkeypatch):
 
 
 def _as(client: TestClient, user_id: str = USER) -> TestClient:
-    api.app.dependency_overrides[api._verify_supabase_jwt] = lambda: {"sub": user_id}
+    api.app.dependency_overrides[api.verify_supabase_jwt] = lambda: {"sub": user_id}
     return client
 
 
@@ -211,7 +211,7 @@ def test_exactly_the_cap_is_accepted(client, monkeypatch):
 
 
 def test_no_token_is_401(client, monkeypatch):
-    monkeypatch.setattr(api, "_DISABLE_AUTH", False)
+    monkeypatch.setattr("recipeparser.adapters.auth.DISABLE_AUTH", False)
     response = client.post("/shopping/aisles", json={"foods": ["butter"]})
     assert response.status_code in (401, 403)
 

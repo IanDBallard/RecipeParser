@@ -44,13 +44,14 @@ from typing import Any, Awaitable, Callable, Dict, List, Mapping, Optional, Tupl
 
 from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
 import recipeparser.gemini as _gemini_mod
 from recipeparser import usage
+from recipeparser.adapters import auth as _auth
 from recipeparser.adapters import refusing_hosts
 from recipeparser.adapters.ai_gate import AiGate
+from recipeparser.adapters.auth import TRUTHY, blank_subject, check_service_key_name, verify_supabase_jwt
 from recipeparser.adapters.household_api import build_router as _build_household_router
 from recipeparser.adapters.idempotency import HEADER as _IDEMPOTENCY_HEADER
 from recipeparser.adapters.idempotency import IdempotencyCache
@@ -119,100 +120,12 @@ configure_logging()
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
-# App + auth setup
+# App setup
 # ---------------------------------------------------------------------------
-
-_TRUTHY = {"1", "true", "yes", "on"}
-
-# Deployment tiers that must never boot with JWT verification switched off.
-_PROTECTED_TIERS = {"production", "prod", "staging", "stage"}
-
-
-class AuthConfigurationError(RuntimeError):
-    """Raised when the auth bypass is requested in an unsafe configuration."""
-
-
-def _resolve_auth_mode(env: Mapping[str, str]) -> tuple[bool, str]:
-    """Resolve the auth mode from the environment.
-
-    Returns ``(bypass_engaged, test_user_id)``.
-
-    The bypass is opt-in and deliberately unforgiving. ``DISABLE_AUTH`` can
-    arrive from a shell, a launcher, a CI job or a stray ``.env`` line that
-    ``recipeparser/__init__.py`` loads on import, so anything short of a fully
-    specified bypass raises instead of quietly serving an unauthenticated API:
-
-      * ``TEST_USER_ID`` must be an explicit UUID. There is no fallback
-        identity — a placeholder subject writes rows no real user can ever
-        sync.
-      * ``APP_ENV`` / ``ENVIRONMENT`` must not name a protected tier.
-    """
-    if env.get("DISABLE_AUTH", "0").strip().lower() not in _TRUTHY:
-        return False, ""
-
-    tier = (env.get("APP_ENV") or env.get("ENVIRONMENT") or "").strip().lower()
-    if tier in _PROTECTED_TIERS:
-        raise AuthConfigurationError(
-            f"DISABLE_AUTH is set but the deployment tier is {tier!r}. The auth "
-            "bypass is for automated tests and local development only — unset "
-            "DISABLE_AUTH."
-        )
-
-    test_user_id = env.get("TEST_USER_ID", "").strip()
-    if not test_user_id:
-        raise AuthConfigurationError(
-            "DISABLE_AUTH is set but TEST_USER_ID is empty. The bypass "
-            "attributes every ingested recipe to TEST_USER_ID, so it has to be "
-            "stated explicitly rather than defaulted."
-        )
-    try:
-        uuid.UUID(test_user_id)
-    except ValueError as exc:
-        raise AuthConfigurationError(
-            f"TEST_USER_ID={test_user_id!r} is not a UUID. Supabase subjects are "
-            "UUIDs; anything else writes rows that no user can sync."
-        ) from exc
-
-    return True, test_user_id
-
-
-# The one place in the codebase allowed to name the old variable: it exists
-# only to detect and reject a half-configured deployment, never to read the
-# value. tests/unit/test_service_key_name.py's tree-wide scan allowlists this
-# module by name for exactly that reason — see the comment there.
-_LEGACY_SERVICE_KEY_ENV = "SUPABASE_SERVICE_KEY"
-
-
-def check_service_key_name() -> None:
-    """Refuse to boot half-configured.
-
-    The service key was read under two names in different modules, so setting
-    only one disabled a subset of writes with a warning rather than an error —
-    the worst failure mode available, because most of the app kept working.
-    """
-    if os.environ.get("SUPABASE_SERVICE_ROLE_KEY"):
-        return
-    if os.environ.get(_LEGACY_SERVICE_KEY_ENV):
-        raise RuntimeError(
-            f"{_LEGACY_SERVICE_KEY_ENV} is set but SUPABASE_SERVICE_ROLE_KEY is not. "
-            "The latter is now the only name read. Rename the variable."
-        )
-
-
-_DISABLE_AUTH, _TEST_USER_ID = _resolve_auth_mode(os.environ)
-_bearer = HTTPBearer(auto_error=not _DISABLE_AUTH)
-
-if _DISABLE_AUTH:
-    logger.critical(
-        "AUTH BYPASS ENGAGED: JWT verification is OFF and every request is "
-        "attributed to user %s. Never run this configuration in production.",
-        _TEST_USER_ID,
-    )
-
 
 def _worker_enabled(env: Mapping[str, str]) -> bool:
     """REGEN_WORKER_ENABLED gates the background regen/recategorise workers."""
-    return env.get("REGEN_WORKER_ENABLED", "").strip().lower() in _TRUTHY
+    return env.get("REGEN_WORKER_ENABLED", "").strip().lower() in TRUTHY
 
 
 # What the lifespan actually did, published by /health. "disabled" until a
@@ -405,82 +318,10 @@ def health() -> Dict[str, Any]:
     """
     return {
         "status": "ok",
-        "auth_mode": "bypassed" if _DISABLE_AUTH else "verifying",
+        "auth_mode": "bypassed" if _auth.DISABLE_AUTH else "verifying",
         "regen_workers": _regen_worker_state,
         "worker_polls": dict(_worker_polls),
     }
-
-
-# ---------------------------------------------------------------------------
-# Auth dependency
-# ---------------------------------------------------------------------------
-
-def _blank_subject(sub: Any) -> bool:
-    """True if *sub* is missing, ``None``, empty, or whitespace-only.
-
-    A blank subject must never authenticate, and must never match anything as
-    an owner — including another blank subject. `_verify_supabase_jwt` and
-    `_owned_controller` both call this so the two stay in agreement.
-    """
-    return not isinstance(sub, str) or not sub.strip()
-
-
-def _verify_supabase_jwt(
-    credentials: Optional[HTTPAuthorizationCredentials] = Depends(_bearer),
-) -> dict[str, Any]:
-    """Verify a Supabase-issued JWT and return the decoded payload.
-
-    When the bypass is engaged the token is not verified and the validated
-    TEST_USER_ID resolved at import time is used as the subject claim.
-    """
-    if _DISABLE_AUTH:
-        return {"sub": _TEST_USER_ID}
-
-    if credentials is None:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Missing bearer token",
-        )
-
-    token = credentials.credentials
-    supabase_url = os.environ.get("SUPABASE_URL", "")
-    # (the SUPABASE_SERVICE_ROLE_KEY read that was here is gone: JWT verification
-    #  uses the JWKS endpoint, and the variable was never referenced)
-
-    try:
-        import jwt as pyjwt  # noqa: PLC0415
-
-        jwks_url = f"{supabase_url}/auth/v1/.well-known/jwks.json"
-        jwks_client = pyjwt.PyJWKClient(jwks_url)
-        signing_key = jwks_client.get_signing_key_from_jwt(token)
-        # Supabase's current signing keys are ECC (ES256); older projects, and any
-        # project that chooses RSA, sign with RS256. The JWKS client selects the key
-        # by the token's `kid`, so accepting both algorithms verifies either kind and
-        # still refuses a token whose algorithm is anything else (`none` included).
-        payload: dict[str, Any] = pyjwt.decode(
-            token,
-            signing_key.key,
-            algorithms=["ES256", "RS256"],
-            audience="authenticated",
-        )
-    except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Invalid token: {exc}",
-        ) from exc
-
-    # Every write in this service is attributed to `sub`. A token that clears
-    # signature verification but carries no subject (empty or whitespace-only
-    # included) would otherwise create rows owned by that blank value — and
-    # since the ownership check in _owned_controller is a plain equality, a
-    # second sub-less token would match the same blank value and be handed
-    # the first caller's job.
-    if _blank_subject(payload.get("sub")):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token has no subject claim",
-        )
-    return payload
 
 
 # ---------------------------------------------------------------------------
@@ -557,11 +398,11 @@ class EmbedResponse(BaseModel):
 _ai_gate = AiGate(lambda: _get_supabase_service_client())
 
 
-def _require_ai(user: dict[str, Any] = Depends(_verify_supabase_jwt)) -> None:
+def _require_ai(user: dict[str, Any] = Depends(verify_supabase_jwt)) -> None:
     _ai_gate.check(user.get("sub", ""))
 
 
-def _require_ai_import(user: dict[str, Any] = Depends(_verify_supabase_jwt)) -> None:
+def _require_ai_import(user: dict[str, Any] = Depends(verify_supabase_jwt)) -> None:
     _ai_gate.check(user.get("sub", ""), imports=True)
 
 
@@ -574,7 +415,7 @@ def _defers_ai_gate(filename: Optional[str]) -> bool:
 
 
 def _require_ai_import_upload(
-    user: dict[str, Any] = Depends(_verify_supabase_jwt),
+    user: dict[str, Any] = Depends(verify_supabase_jwt),
     file: UploadFile = File(...),
 ) -> bool:
     """The /jobs/file gate: the import check now, except for a .paprikarecipes upload.
@@ -611,14 +452,14 @@ def _check_ai_after_read(user_id: str, chunks: List[Chunk]) -> None:
         raise _AiRefusal(exc.detail) from exc
 
 
-def _require_ai_embed(user: dict[str, Any] = Depends(_verify_supabase_jwt)) -> None:
+def _require_ai_embed(user: dict[str, Any] = Depends(verify_supabase_jwt)) -> None:
     _ai_gate.check(user.get("sub", ""), embed=True)
 
 
 @app.post("/embed", response_model=EmbedResponse, status_code=200)
 def embed_text(
     body: EmbedRequest,
-    user: dict[str, Any] = Depends(_verify_supabase_jwt),
+    user: dict[str, Any] = Depends(verify_supabase_jwt),
     _gate: None = Depends(_require_ai_embed),
 ) -> EmbedResponse:
     """Generate a 1536-dim embedding for the given text."""
@@ -1338,7 +1179,7 @@ class JobsRequest(BaseModel):
 @app.post("/jobs", response_model=AsyncJobResponse, status_code=202)
 async def submit_job(
     body: JobsRequest,
-    user: dict[str, Any] = Depends(_verify_supabase_jwt),
+    user: dict[str, Any] = Depends(verify_supabase_jwt),
     _gate: None = Depends(_require_ai_import),
     idempotency_key: Optional[str] = Header(default=None, alias=_IDEMPOTENCY_HEADER),
 ) -> AsyncJobResponse:
@@ -1452,7 +1293,7 @@ async def submit_job(
 @app.post("/jobs/file", response_model=AsyncJobResponse, status_code=202)
 async def submit_file_job(
     file: UploadFile = File(...),
-    user: dict[str, Any] = Depends(_verify_supabase_jwt),
+    user: dict[str, Any] = Depends(verify_supabase_jwt),
     gate_after_read: bool = Depends(_require_ai_import_upload),
     idempotency_key: Optional[str] = Header(default=None, alias=_IDEMPOTENCY_HEADER),
 ) -> AsyncJobResponse:
@@ -1544,7 +1385,7 @@ def _owned_controller(job_id: str, user: dict[str, Any]) -> PipelineController:
     the registry enumerable.
 
     A blank caller subject is refused outright, independently of whether it
-    matches the stored owner: _verify_supabase_jwt already rejects a blank
+    matches the stored owner: verify_supabase_jwt already rejects a blank
     subject before a real request can reach here, but this is a second line
     of defence — a blank subject must never match anything, including a
     registry entry that (via some future bug, or a pre-fix leftover row) is
@@ -1552,7 +1393,7 @@ def _owned_controller(job_id: str, user: dict[str, Any]) -> PipelineController:
     """
     sub = user.get("sub", "")
     entry = _active_jobs.get(job_id)
-    if _blank_subject(sub) or entry is None or entry[0] != sub:
+    if blank_subject(sub) or entry is None or entry[0] != sub:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Job '{job_id}' not found.",
@@ -1572,7 +1413,7 @@ class RecategorizeRequest(BaseModel):
 @app.post("/jobs/recategorize", response_model=AsyncJobResponse, status_code=202)
 def submit_recategorize_job(
     body: RecategorizeRequest,
-    user: dict[str, Any] = Depends(_verify_supabase_jwt),
+    user: dict[str, Any] = Depends(verify_supabase_jwt),
     _gate: None = Depends(_require_ai),
 ) -> AsyncJobResponse:
     """Queue a bulk recategorise over the caller's whole library.
@@ -1682,7 +1523,7 @@ def submit_recategorize_job(
 @app.get("/jobs/{job_id}", response_model=JobStatusResponse)
 def get_job_status(
     job_id: str,
-    user: dict[str, Any] = Depends(_verify_supabase_jwt),
+    user: dict[str, Any] = Depends(verify_supabase_jwt),
 ) -> JobStatusResponse:
     """Return the current FSM status of the caller's running job.
 
@@ -1698,7 +1539,7 @@ def get_job_status(
 # ---------------------------------------------------------------------------
 
 @app.post("/jobs/{job_id}/pause", status_code=200)
-def pause_job(job_id: str, user: dict[str, Any] = Depends(_verify_supabase_jwt)) -> dict[str, str]:
+def pause_job(job_id: str, user: dict[str, Any] = Depends(verify_supabase_jwt)) -> dict[str, str]:
     """Request a pause on the caller's running job."""
     controller = _owned_controller(job_id, user)
     controller.request_pause()
@@ -1706,7 +1547,7 @@ def pause_job(job_id: str, user: dict[str, Any] = Depends(_verify_supabase_jwt))
 
 
 @app.post("/jobs/{job_id}/resume", status_code=200)
-def resume_job(job_id: str, user: dict[str, Any] = Depends(_verify_supabase_jwt)) -> dict[str, str]:
+def resume_job(job_id: str, user: dict[str, Any] = Depends(verify_supabase_jwt)) -> dict[str, str]:
     """Resume the caller's paused job."""
     controller = _owned_controller(job_id, user)
     controller.request_resume()
@@ -1714,7 +1555,7 @@ def resume_job(job_id: str, user: dict[str, Any] = Depends(_verify_supabase_jwt)
 
 
 @app.post("/jobs/{job_id}/cancel", status_code=200)
-def cancel_job(job_id: str, user: dict[str, Any] = Depends(_verify_supabase_jwt)) -> dict[str, str]:
+def cancel_job(job_id: str, user: dict[str, Any] = Depends(verify_supabase_jwt)) -> dict[str, str]:
     """Cancel the caller's job: 200 when it is now cancelled, 404 or 409 when nothing could be.
 
     The row is the one source of truth (Cayenne F-426). Cancelling writes
@@ -1738,7 +1579,7 @@ def cancel_job(job_id: str, user: dict[str, Any] = Depends(_verify_supabase_jwt)
     (philosophy spec 6.3, amended 2026-09-13).
     """
     sub = user.get("sub", "")
-    if _blank_subject(sub):
+    if blank_subject(sub):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Job '{job_id}' not found.")
     entry = _active_jobs.get(job_id)
     local = entry is not None and entry[0] == sub
@@ -1806,7 +1647,7 @@ def _owned_job_row(job_id: str, sub: str) -> Optional[dict[str, Any]]:
 # The endpoints live in recipe_images_api.py; the factories are lambdas, looked up per call,
 # so a test can replace _get_supabase_service_client and _get_client.
 app.include_router(_build_recipe_images_router(
-    _verify_supabase_jwt, _require_ai, lambda: _get_supabase_service_client(), lambda: _get_client(),
+    verify_supabase_jwt, _require_ai, lambda: _get_supabase_service_client(), lambda: _get_client(),
 ))
 
 # ---------------------------------------------------------------------------
@@ -1818,7 +1659,7 @@ _share_check_limiter = RecipientCheckLimiter()
 # One answer per Idempotency-Key for the three endpoints that make something (F-200).
 _idempotency = IdempotencyCache()
 app.include_router(_build_share_router(
-    _verify_supabase_jwt, lambda: _get_supabase_service_client(), _share_check_limiter, _idempotency,
+    verify_supabase_jwt, lambda: _get_supabase_service_client(), _share_check_limiter, _idempotency,
 ))
 
 # ---------------------------------------------------------------------------
@@ -1827,7 +1668,7 @@ app.include_router(_build_share_router(
 # The endpoint lives in shopping_api.py. The client factory is a lambda so a
 # test can replace _get_client, as the shares block does for Supabase.
 app.include_router(_build_shopping_router(
-    _verify_supabase_jwt, lambda: _get_client(), _require_ai, lambda: _get_supabase_service_client(),
+    verify_supabase_jwt, lambda: _get_client(), _require_ai, lambda: _get_supabase_service_client(),
     lambda: _get_decisions_client(),
 ))
 
@@ -1915,7 +1756,7 @@ def _close_search_clients() -> None:
 
 
 app.include_router(_build_search_router(
-    _verify_supabase_jwt,
+    verify_supabase_jwt,
     _ai_gate,
     lambda: _search_db(),
     lambda: _search_anthropic(),
@@ -1932,5 +1773,5 @@ app.include_router(_build_search_router(
 # The endpoints live in household_api.py. The recipient-check limiter and the idempotency cache are
 # the sharing endpoints' own: one budget of checks, one answer per Idempotency-Key.
 app.include_router(_build_household_router(
-    _verify_supabase_jwt, lambda: _get_supabase_service_client(), _share_check_limiter, _idempotency,
+    verify_supabase_jwt, lambda: _get_supabase_service_client(), _share_check_limiter, _idempotency,
 ))

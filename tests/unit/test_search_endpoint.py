@@ -500,7 +500,7 @@ def test_no_live_project_touched(monkeypatch: pytest.MonkeyPatch) -> None:
     built: list[str] = []
     monkeypatch.setattr(api, "_build_ai_reader_db", lambda dsn: built.append("db"))
     monkeypatch.setattr(api, "_build_anthropic", lambda key: built.append("anthropic"))
-    api.app.dependency_overrides[api._verify_supabase_jwt] = lambda: dict(PAYLOAD)
+    api.app.dependency_overrides[api.verify_supabase_jwt] = lambda: dict(PAYLOAD)
     try:
         resp = TestClient(api.app, raise_server_exceptions=False).post("/search/ask", json=BODY)
     finally:

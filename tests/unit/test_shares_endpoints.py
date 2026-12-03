@@ -50,7 +50,7 @@ def _as(client: TestClient, user_id: str, email: Any = "default") -> TestClient:
         claims["email"] = EMAILS[user_id]
     elif email is not None:
         claims["email"] = email
-    api.app.dependency_overrides[api._verify_supabase_jwt] = lambda: claims
+    api.app.dependency_overrides[api.verify_supabase_jwt] = lambda: claims
     return client
 
 
@@ -119,7 +119,7 @@ def test_the_limit_forgets_checks_older_than_an_hour():
 
 
 def test_no_token_is_401(client, fake, monkeypatch):
-    monkeypatch.setattr(api, "_DISABLE_AUTH", False)
+    monkeypatch.setattr("recipeparser.adapters.auth.DISABLE_AUTH", False)
     assert client.post("/shares/recipient", json={"email": "friend@example.com"}).status_code == 401
 
 

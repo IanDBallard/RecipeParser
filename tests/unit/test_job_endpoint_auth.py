@@ -36,7 +36,7 @@ def _as(user_id: str):
 
 @pytest.mark.parametrize("method,path", PATHS)
 def test_no_token_is_rejected(client, method, path, monkeypatch):
-    monkeypatch.setattr(api, "_DISABLE_AUTH", False)
+    monkeypatch.setattr("recipeparser.adapters.auth.DISABLE_AUTH", False)
     api.app.dependency_overrides.clear()
 
     response = getattr(client, method)(path)
@@ -47,7 +47,7 @@ def test_no_token_is_rejected(client, method, path, monkeypatch):
 @pytest.mark.parametrize("method,path", PATHS)
 def test_a_stranger_gets_404_not_403(client, method, path):
     """403 would confirm the job exists, turning these into an id oracle."""
-    api.app.dependency_overrides[api._verify_supabase_jwt] = _as(STRANGER)
+    api.app.dependency_overrides[api.verify_supabase_jwt] = _as(STRANGER)
     try:
         response = getattr(client, method)(path)
     finally:
@@ -58,7 +58,7 @@ def test_a_stranger_gets_404_not_403(client, method, path):
 
 @pytest.mark.parametrize("method,path", PATHS)
 def test_the_owner_is_served(client, method, path):
-    api.app.dependency_overrides[api._verify_supabase_jwt] = _as(OWNER)
+    api.app.dependency_overrides[api.verify_supabase_jwt] = _as(OWNER)
     try:
         response = getattr(client, method)(path)
     finally:
@@ -74,20 +74,20 @@ def test_the_owner_is_served(client, method, path):
 # ownership check is a plain equality against it. A token that clears
 # signature verification but carries no subject would create — and then let a
 # second sub-less token reach — a job owned by "". The fix lives in
-# _verify_supabase_jwt itself, not in _owned_controller, so /jobs and
+# verify_supabase_jwt itself, not in _owned_controller, so /jobs and
 # /jobs/file are covered too, not just the four control endpoints.
 # ---------------------------------------------------------------------------
 
 def _stub_jwt_decode_to_return(monkeypatch: pytest.MonkeyPatch, payload: dict) -> None:
-    """Make the real-token branch of _verify_supabase_jwt return *payload*.
+    """Make the real-token branch of verify_supabase_jwt return *payload*.
 
-    Patches the actual `jwt` module (PyJWT) that _verify_supabase_jwt imports
+    Patches the actual `jwt` module (PyJWT) that verify_supabase_jwt imports
     locally as `import jwt as pyjwt`, so no real network call to a JWKS
     endpoint happens.
     """
     import jwt as pyjwt
 
-    monkeypatch.setattr(api, "_DISABLE_AUTH", False)
+    monkeypatch.setattr("recipeparser.adapters.auth.DISABLE_AUTH", False)
     mock_jwks_client = MagicMock()
     mock_jwks_client.get_signing_key_from_jwt.return_value.key = "irrelevant-for-the-stub"
     monkeypatch.setattr(pyjwt, "PyJWKClient", lambda url: mock_jwks_client)
@@ -104,7 +104,7 @@ def test_a_verified_token_without_a_subject_is_rejected(monkeypatch, payload):
     credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials="a-token")
 
     with pytest.raises(HTTPException) as exc_info:
-        api._verify_supabase_jwt(credentials=credentials)
+        api.verify_supabase_jwt(credentials=credentials)
 
     assert exc_info.value.status_code == 401
 
@@ -113,7 +113,7 @@ def test_a_verified_token_with_a_real_subject_is_accepted(monkeypatch):
     _stub_jwt_decode_to_return(monkeypatch, {"sub": OWNER})
     credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials="a-token")
 
-    result = api._verify_supabase_jwt(credentials=credentials)
+    result = api.verify_supabase_jwt(credentials=credentials)
 
     assert result == {"sub": OWNER}
 
@@ -121,10 +121,10 @@ def test_a_verified_token_with_a_real_subject_is_accepted(monkeypatch):
 def test_disable_auth_bypass_still_returns_the_test_subject(monkeypatch):
     """The bypass's subject is validated as a non-empty UUID at startup — the
     new check must not reject it."""
-    monkeypatch.setattr(api, "_DISABLE_AUTH", True)
-    monkeypatch.setattr(api, "_TEST_USER_ID", "33333333-3333-3333-3333-333333333333")
+    monkeypatch.setattr("recipeparser.adapters.auth.DISABLE_AUTH", True)
+    monkeypatch.setattr("recipeparser.adapters.auth.TEST_USER_ID", "33333333-3333-3333-3333-333333333333")
 
-    result = api._verify_supabase_jwt(credentials=None)
+    result = api.verify_supabase_jwt(credentials=None)
 
     assert result == {"sub": "33333333-3333-3333-3333-333333333333"}
 
@@ -135,7 +135,7 @@ def test_an_empty_owner_string_still_refuses_a_real_caller(client):
     real, non-empty subject — plain UUID inequality, no special-casing needed
     here."""
     api._active_jobs["orphan"] = ("", PipelineController())
-    api.app.dependency_overrides[api._verify_supabase_jwt] = _as(OWNER)
+    api.app.dependency_overrides[api.verify_supabase_jwt] = _as(OWNER)
     try:
         response = client.get("/jobs/orphan")
     finally:
@@ -150,13 +150,13 @@ def test_a_blank_caller_subject_cannot_match_a_blank_owner(client, blank):
     match anything, including a registry entry whose stored owner is the same
     blank value. Without the guard, `blank != blank` is False and
     _owned_controller would hand the caller the job — this is the exact trap
-    _verify_supabase_jwt's guard exists to make unreachable in practice,
+    verify_supabase_jwt's guard exists to make unreachable in practice,
     checked here independently at the ownership layer. Owner and caller use
     the identical blank string so the case actually exercises the equality
     trap rather than an ordinary mismatch.
     """
     api._active_jobs["orphan"] = (blank, PipelineController())
-    api.app.dependency_overrides[api._verify_supabase_jwt] = _as(blank)
+    api.app.dependency_overrides[api.verify_supabase_jwt] = _as(blank)
     try:
         response = client.get("/jobs/orphan")
     finally:

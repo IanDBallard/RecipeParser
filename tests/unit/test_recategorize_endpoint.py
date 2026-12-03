@@ -104,7 +104,7 @@ def _as(user_id: str):
 
 
 def _post(client, body, user=OWNER):
-    api.app.dependency_overrides[api._verify_supabase_jwt] = _as(user)
+    api.app.dependency_overrides[api.verify_supabase_jwt] = _as(user)
     return client.post("/jobs/recategorize", json=body)
 
 
@@ -184,7 +184,7 @@ def test_an_empty_list_is_refused_rather_than_queued(client, fake):
 
 
 def test_no_token_is_rejected(client, fake, monkeypatch):
-    monkeypatch.setattr(api, "_DISABLE_AUTH", False)
+    monkeypatch.setattr("recipeparser.adapters.auth.DISABLE_AUTH", False)
     api.app.dependency_overrides.clear()
     assert client.post("/jobs/recategorize", json={"category_ids": ["A"]}).status_code == 401
 
@@ -195,7 +195,7 @@ def _cancel(client, fake, job_row, user=OWNER):
     fake.handlers["ingestion_jobs"] = lambda q: (
         [job_row] if any(o[0] == "select" for o in q.ops) and job_row else []
     )
-    api.app.dependency_overrides[api._verify_supabase_jwt] = _as(user)
+    api.app.dependency_overrides[api.verify_supabase_jwt] = _as(user)
     return client.post("/jobs/job-1/cancel")
 
 
