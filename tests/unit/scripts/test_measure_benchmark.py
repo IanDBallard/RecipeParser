@@ -251,6 +251,12 @@ def test_a_run_says_what_it_was_run_with(tmp_path: Path) -> None:
     assert json.loads((tmp_path / "t.json").read_text(encoding="utf-8"))["rules"] is None
 
 
+def test_only_refine_is_asked_and_todays_recorded_runs_are_read() -> None:
+    """Measure facts step 5: "today" read REFINE's old pair, so no new one is asked; step 1's are read."""
+    assert measure_benchmark.RUN_KINDS == ("refine",)
+    assert measure_benchmark.RECORDED_KINDS == ("today", "refine")
+
+
 def test_a_run_is_not_written_over(tmp_path: Path) -> None:
     out = tmp_path / "r.json"
     out.write_text("paid for", encoding="utf-8")
@@ -355,7 +361,7 @@ def test_the_record_keeps_the_scores_of_the_other_packing_apart() -> None:
     assert earlier["hash"] != record["hash"] == gemini.measure_hash()
     asked = held_out(cases(json.loads(measure_benchmark.TRUTH.read_text(encoding="utf-8"))))
     for scores in (record["scores"], earlier["scores"]):
-        assert set(scores) == set(measure_benchmark.RUN_KINDS)
+        assert set(scores) == set(measure_benchmark.RECORDED_KINDS)
         for kinds in scores.values():
             assert set(kinds) == set(measure_benchmark.KINDS)
             for kind, found in kinds.items():

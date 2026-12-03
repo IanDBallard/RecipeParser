@@ -23,7 +23,7 @@ from recipeparser.models import DirectionMention, StructuredIngredient, Tokenize
 
 FLOUR = StructuredIngredient(id="ing_02", kind="ingredient", amount=0.75, unit="cup", name="all-purpose flour",
                              fallback_string="3/4 cup (90 g) all-purpose flour",
-                             converted_amount=90, converted_unit="g")
+                             also_amount=90, also_unit="g")
 RICOTTA = StructuredIngredient(id="ing_01", kind="ingredient", amount=425, unit="g", name="ricotta cheese, preferably whole milk",
                                fallback_string="425 g ricotta cheese, preferably whole milk")
 SALT = StructuredIngredient(id="ing_03", kind="ingredient", name="Kosher salt", fallback_string="Kosher salt")

@@ -38,6 +38,8 @@ from recipeparser.io.readers.paprika import PaprikaReader
 from recipeparser.models import MEASURE_FIELDS, StructuredIngredient
 
 NULLS: Dict[str, Any] = dict.fromkeys(MEASURE_FIELDS)
+#: The old pair an archive holds: read past, and no longer written (measure facts step 5).
+PAIR = ("converted_amount", "converted_unit", "is_ai_converted")
 VECTOR = [0.1] * 1536
 
 
@@ -185,7 +187,6 @@ def test_new_keys_that_are_all_null_are_the_old_shape() -> None:
         {},
         {k: v for k, v in _old("2 (5-pound) chickens", 2).items() if k != "kind"},
         _old("2 (5-pound) chickens", "two"),
-        _old("2 (5-pound) chickens", 2, None, (5, "pound", None)),
         _old("2 (5-pound) chickens", 2, 7, (5, "pound", False)),
         _new("2 (5-pound) chickens", 2, 7, also_amount=5, also_unit="pound"),
     ],
@@ -320,7 +321,11 @@ def test_an_old_archive_is_read_by_its_words(tmp_path: Path) -> None:
     ]
     got = _restored(tmp_path, lines)
     assert [_facts(x) for x in got] == [{}, {"also_amount": 5, "also_unit": "pound", "also_each": "each"}, {}]
-    assert [{k: x[k] for k in lines[0]} for x in got] == lines  # the old keys as read
+    # the other keys as read; the pair is not written back
+    assert [{k: x[k] for k in lines[0] if k not in PAIR} for x in got] == [
+        {k: v for k, v in x.items() if k not in PAIR} for x in lines
+    ]
+    assert not any(set(PAIR) & set(x) for x in got)
 
 
 def test_an_archive_from_before_the_questions_is_read_by_its_words(tmp_path: Path) -> None:
@@ -335,7 +340,7 @@ def test_a_changeover_archive_is_settled_against_what_it_held(tmp_path: Path) ->
     (got,) = _restored(tmp_path, [_new("2 (5-pound) chickens", 2, None, (9, "pound", False),
                                        also_amount=5, also_unit="pound", also_each="unknown")])
     assert _facts(got) == {"also_amount": 5, "also_unit": "pound", "also_each": "each"}  # the words settle it
-    assert (got["converted_amount"], got["converted_unit"]) == (9, "pound")
+    assert not set(PAIR) & set(got)  # the file's pair is ignored, and not written back
 
 
 def test_a_new_archive_is_read_as_it_is(tmp_path: Path) -> None:
@@ -393,7 +398,9 @@ def test_a_very_long_line_restores_at_once(tmp_path: Path, text: str) -> None:
     got = dump_lines(chunk.pre_parsed.structured_ingredients)
     assert time.perf_counter() - start < 2
     assert [_facts(x) for x in got] == [{}, {"g_per_ml": 0.5}, {}]
-    assert [{k: x[k] for k in lines[0]} for x in got] == [{k: x[k] for k in lines[0]} for x in lines]
+    assert [{k: x[k] for k in lines[0] if k not in PAIR} for x in got] == [
+        {k: x[k] for k in lines[0] if k not in PAIR} for x in lines
+    ]
     read = chunk.pre_parsed.structured_ingredients
     assert not due(read)  # never asked, so nothing waits for an answer
 

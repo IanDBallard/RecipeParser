@@ -27,24 +27,18 @@ from recipeparser import config
 from recipeparser.core.count_tokens import MEASURE_NUM, measure_value
 from recipeparser.core.fat_tokens import unit_key
 from recipeparser.core.measure_words import (
-    _BRACKETED_SIZE_RE,
-    _EACH_RE,
     _LEADING,
     _LEADING_ANY_CASE,
-    _LEADING_COUNT_RE,
     _ONE,
     _RUN,
-    _SIZE_BRACKET,
     _WORD_FIGURE,
     Settled,
-    _size_value,
     _tolerance,
     _too_long,
     _unit_words,
     normalise_food,
     read_second_measure,
 )
-from recipeparser.core.numbers import NUMBER
 from recipeparser.core.unit_kinds import IRREGULAR_PLURALS, SIZE_WORDS, count_word, kind, singular
 from recipeparser.exceptions import MeasureFactsError
 from recipeparser.models import (
@@ -154,31 +148,6 @@ def check_facts(line: str, unit: Optional[str], amount: Optional[float], raw: Ma
         g_each=_figure(raw.get("g_each"), config.MEASURE_G_EACH) if counted else None,
         also_each=cast(EachOrTotal, each) if counted and each in _EACH else None,
     )
-
-
-_SIZE_BRACKET_RE = re.compile(_SIZE_BRACKET, re.IGNORECASE)
-# A count and then words: "1 standing rib roast (about 8 lb)" (F-858).
-_COUNT_THEN_WORD_RE = re.compile(rf"^\s*(?:{NUMBER.pattern})\s+[^\d\s(]")
-
-
-def _bracketed_size(line: str) -> re.Match[str] | None:
-    """
-    The size in brackets on a counted line: straight after the count ("1 (4- to 5-pound) brisket"),
-    or after the food's name ("1 standing rib roast (about 8 lb)", F-858) when it is the line's only
-    bracketed size; two ("1 ham (about 7 lb) or 2 small (3 lb) hams") say nothing about which is meant.
-    After the name, the size is each item's only when the count is 1 or the bracket says "each":
-    otherwise it is the total ("9 large egg whites (about 280-300 gms)", Cayenne F-892).
-    """
-    m = _BRACKETED_SIZE_RE.match(line)
-    if m or not _COUNT_THEN_WORD_RE.match(line):
-        return m
-    sizes = list(_SIZE_BRACKET_RE.finditer(line))
-    if len(sizes) != 1:
-        return None
-    count = _size_value(_LEADING_COUNT_RE.match(line).group(1))
-    if count != 1 and not _EACH_RE.search(sizes[0].group(0)):
-        return None
-    return sizes[0]
 
 
 # ---------------------------------------------------------------------------

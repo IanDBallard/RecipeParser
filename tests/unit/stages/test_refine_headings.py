@@ -36,13 +36,13 @@ def test_kind_rejects_other_values():
 def test_a_heading_loses_every_quantity_and_gets_a_clean_name():
     heading = StructuredIngredient(
         id="ing_03", kind="heading", amount=2, unit="day", name="Day 2", fallback_string="**Day 2:**",
-        converted_amount=48, converted_unit="h", is_ai_converted=True, state="solid", line_index=2,
+        state="solid", line_index=2, also_amount=48, also_unit="h",
     )
     salt = StructuredIngredient(id="ing_02", kind="ingredient", amount=0.25, unit="tsp", name="salt",
                                 fallback_string="1/4 tsp salt", line_index=1)
     result = _run(_refinement([salt, heading]))
     h = result.structured_ingredients[1]
-    assert (h.amount, h.unit, h.converted_amount, h.converted_unit, h.is_ai_converted, h.state) == (None, None, None, None, False, None)
+    assert (h.amount, h.unit, h.also_amount, h.also_unit, h.state) == (None, None, None, None, None)
     assert h.name == "Day 2"
     assert h.fallback_string == "**Day 2:**"
     assert h.line_index == 2

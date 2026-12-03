@@ -311,12 +311,10 @@ def test_an_imperial_recipe_is_stored_as_written_and_detected_as_imperial(golden
     assert refined.source_uom_system_detected == "Imperial"
     assert refined.source_uom_system_evidence
     assert refined.source_uom_system_evidence in chunks[0].text
-    from recipeparser.core.unit_kinds import kind
+    # D3: each line writes one measure, so none has a second. The recorded reply's AI pairs (1 lb -> 454 g)
+    # are read past (measure facts step 5).
     for ing in refined.structured_ingredients:
-        if ing.is_ai_converted:
-            assert ing.converted_unit in ("g", "ml"), ing
-            # D3: the OTHER measure. The recorded reply's same-kind pairs (1 lb -> 454 g) are dropped by refine().
-            assert kind(ing.unit) != kind(ing.converted_unit), ing
+        assert (ing.also_amount, ing.also_unit) == (None, None), ing
     # Review Focus 5: an unknown unit word would be shown verbatim in Cayenne and never converted.
     known = known_unit_words()
     unknown = [ing.unit for ing in refined.structured_ingredients if ing.unit and normalise(ing.unit) not in known]
@@ -400,8 +398,7 @@ def test_the_second_measure_is_the_writers_and_never_the_ais(fixture, golden_cli
     lines = [i for r in _refined(fixture, golden_client(fixture), monkeypatch) for i in r.structured_ingredients]
     assert lines
     for line in lines:
-        # dual-units' replies predate the rule on two measures: they hold no pair, and a slash is no bracket.
-        if len(written_measures(line.fallback_string)) < 2 or fixture == "dual-units.epub":
+        if len(written_measures(line.fallback_string)) < 2:
             assert (line.also_amount, line.also_unit, line.also_each) == (None, None, None), line
         else:
             assert writes_measure(line.fallback_string, line.also_amount, line.also_unit), line

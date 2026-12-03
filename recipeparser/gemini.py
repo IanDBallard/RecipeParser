@@ -1198,35 +1198,22 @@ _TINS_VOCAB_TEXT = _TINS_VOCAB.format(**_TINS_FILL)
 _TINS_RULES_TEXT = _TINS_RULES.format(**_TINS_FILL)
 
 
-# REFINE's ingredient rules the measure answers were scored beside: what is pourable, which measure is the
-# writer's, and the conversion. measure_hash() covers them with the rules below.
+# REFINE's ingredient rules the measure answers were scored beside: what is pourable, and which measure is the
+# writer's. measure_hash() covers them with the rules below.
 _STATE_RULE = """\
    - STATE: for every ingredient with an amount and a volume or weight unit, say whether it is
      "liquid" - pourable as the recipe uses it: water, milk, cream, stock, oil, wine, juice,
      vinegar, honey, syrup, melted butter - or "solid" - everything else, including flour,
      sugar, salt, cold butter, chopped vegetables and meat. Put it in "state". Leave "state"
-     null when the line has no amount or its unit is neither a volume nor a weight.
-     Use the state when you compute the conversion below."""
+     null when the line has no amount or its unit is neither a volume nor a weight."""
 _DUAL_MEASURES_RULE = """\
    - DUAL MEASURES: when a line states two measures ("1 cup (240 g) flour", "250g/2 cups flour",
      "1 ounce (about 1/3 packed cup) grated pecorino"), the FIRST measure the writer gives is
-     "amount" and "unit". When the second is the other kind (a weight beside a volume, or a volume
-     beside a weight), put it in "converted_amount" and "converted_unit" exactly as the line writes
-     it and set "is_ai_converted" to false. When both are the same kind ("1 pound (450g)"), the
-     second is not structured: apply the CONVERSION rule below."""
-_CONVERSION_RULE = """\
-   - CONVERSION: for a line with one measure, give the equivalent in the OTHER measure, in grams or
-     millilitres only: a weight for a volume ("1 cup" flour -> 120, "g"), a volume for a weight
-     ("150 g" flour -> 300, "ml"). Never answer in cups, spoons, ounces or pints. Put it in
-     "converted_amount" and "converted_unit" and set "is_ai_converted" to true. Leave
-     "converted_amount" and "converted_unit" null and "is_ai_converted" false when the line
-     states no amount ("salt to taste") or its unit is neither a volume nor a weight ("3 eggs",
-     "a pinch").
-     Sizes for older British measures: gill = 142 ml (a US gill = 118 ml); teacup = 142 ml; breakfast cup = 227 ml; dessertspoon = 10 ml; stone = 14 lb; dram = 1/16 oz (a weight)."""  # noqa: E501 -- prompt text: wrapping it changes what the model reads
+     "amount" and "unit"."""
 
 
 # The measure rules (Cayenne's measure facts design, 2026-11-29): the facts ask's (core.stored_facts), never
-# REFINE's own, whose detected system they cost. A change to them, or to the three above, needs a recorded score
+# REFINE's own, whose detected system they cost. A change to them, or to the two above, needs a recorded score
 # (config/architecture/measure_benchmark.json). They state no unit's size.
 _MEASURE_RULES = """\
    - "measure_food": the food the line measures, in the line's own words, without its amount, its unit,
@@ -1321,11 +1308,10 @@ RULES:
      "kind": "ingredient" for every other line, including a food with no amount
      ("Butter for greasing", "Salt to taste", "To serve: crusty bread").
    - A heading has "name" set to its words without emphasis or a trailing colon, "fallback_string"
-     the line unchanged, and "amount", "unit", "converted_amount", "converted_unit", "state" null.
+     the line unchanged, and "amount", "unit", "state" null.
      Number headings in the same ing_01, ing_02 sequence as ingredients.
 {_STATE_RULE}
 {_DUAL_MEASURES_RULE}
-{_CONVERSION_RULE}
    - Never change a number or a unit the line writes: "amount" and "unit" are the line's own.
    - amount: the numeric quantity. Use null - never 0 - when the source states no
      amount ("salt to taste", "a pinch of nutmeg"). A zero would be read as a real
@@ -1429,7 +1415,7 @@ def refine_measures_schema() -> dict:
 
 
 def measure_hash() -> str:
-    """What the model is sent about measures: the rules, REFINE's three ingredient rules beside them, and the
+    """What the model is sent about measures: the rules, REFINE's two ingredient rules beside them, and the
     schema's fact fields, in order.
 
     config/architecture/measure_benchmark.json holds the hash its scores are of."""
@@ -1442,7 +1428,6 @@ def measure_hash() -> str:
         _MEASURE_RULES,
         _STATE_RULE,
         _DUAL_MEASURES_RULE,
-        _CONVERSION_RULE,
         facts(refine_measures_schema()["$defs"]["StructuredIngredient"]),
     ]
     return hashlib.sha256(json.dumps(sent, ensure_ascii=False).encode("utf-8")).hexdigest()
@@ -1458,7 +1443,7 @@ def refine_recipe_for_cayenne(
     """
     Post-processing pass to convert raw text recipe into high-fidelity Cayenne data.
 
-    Combines Fat Token generation and UOM conversion into a single LLM call
+    Combines Fat Token generation and the structured ingredients into a single LLM call
     (Pass 2). It no longer categorises: offered every axis at once, the model
     filled an empty axis with the nearest ingredient (Cayenne Fix Roadmap F-246),
     so the TAG stage asks one axis per call. It does not ask the measure facts: a

@@ -35,9 +35,6 @@ def _make_ingredient(id_: str = "ing_01", name: str = "flour") -> StructuredIngr
         unit="cups",
         name=name,
         fallback_string=f"1.5 cups {name}",
-        converted_amount=None,
-        converted_unit=None,
-        is_ai_converted=False,
     )
 
 

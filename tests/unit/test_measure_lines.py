@@ -461,8 +461,7 @@ def test_an_answer_says_each_or_total_of_a_stored_second_measure_and_adds_none(s
 
 CLEAN = [
     _line("For the cake:", None, None, kind="heading"),
-    _line("1 cup flour", 1, "cup", g_per_ml=0.53, measure_food="flour", converted_amount=120, converted_unit="g",
-          is_ai_converted=True),
+    _line("1 cup flour", 1, "cup", g_per_ml=0.53, measure_food="flour"),
     _line("2 limes (60 ml)", 2, None, g_each=67, also_amount=60, also_unit="ml", also_each="unknown"),
     _line("Salt", None, None),
 ]

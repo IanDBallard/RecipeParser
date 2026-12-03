@@ -94,11 +94,14 @@ def _strings(value: object) -> list[str]:
 def _bracket_lines() -> list[str]:
     """Every string of the shared cases, and every string literal holding a bracket in the measure tests."""
     lines = set(_strings(json.loads((_ROOT / "tests" / "fixtures" / "measure_facts_cases.json").read_text("utf-8"))))
-    for name in ("test_measure_lines.py", "test_measure_facts.py", "test_measure_key.py", "test_old_pair.py"):
+    # old_pair_before.json and test_old_pair.py were read here until they went with the pair (step 5).
+    for name in (
+        "test_measure_lines.py", "test_measure_facts.py", "test_measure_key.py", "test_measure_words.py",
+        "test_count_tokens.py", "test_fat_tokens.py", "stages/test_refine_verbatim.py",
+        "stages/test_refine_measures.py", "scripts/test_backfill_measure_facts.py", "readers/test_measure_archives.py",
+    ):
         tree = ast.parse((_ROOT / "tests" / "unit" / name).read_text("utf-8"))
         lines |= {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
-    old_pair = json.loads((_ROOT / "tests" / "fixtures" / "old_pair_before.json").read_text("utf-8"))
-    lines |= set(_strings(old_pair))
     made_up = [
         "2 (14-ounce/400 g) cans tomatoes",
         "1 (4- to 5-pound) brisket",

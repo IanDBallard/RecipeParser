@@ -4,7 +4,7 @@ Design: Cayenne docs/superpowers/specs/2026-11-29-measure-facts-design.md, *The 
 
 Classes, planned together and reported apart. A plan is of class 1 alone, of 1, 2, 5 and 6, or of class 3 alone: a
 class of 2, 5 and 6 planned by itself loses something a later one could not give back.
-    1  the writer's second measure, from the line's own words and pair
+    1  the writer's second measure, from the line's own words
     2  the food and form a reply names, and each-or-total beside a stored second measure
     3  the state a text's stored reply gave, on a weight or volume line with an amount and none
     5  the key's figure on a weight or volume line

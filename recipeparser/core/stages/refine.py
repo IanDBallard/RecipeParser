@@ -2,8 +2,8 @@
 recipeparser/core/stages/refine.py — REFINE stage.
 
 Wraps gemini.refine_recipe_for_cayenne() to convert a raw RecipeExtraction
-into a structured CayenneRefinement (Fat Tokens + UOM conversion +
-categorization in one Gemini call).
+into a structured CayenneRefinement (Fat Tokens and the structured
+ingredients in one Gemini call).
 
 No imports from recipeparser.io or recipeparser.adapters are permitted here.
 """
@@ -21,12 +21,12 @@ from recipeparser.core.fat_tokens import (
     parse_temp_value,
 )
 from recipeparser.core.headings import heading_name
-from recipeparser.core.measure_facts import _bracketed_size, added_amount, settle_measures, work_out
-from recipeparser.core.measure_words import _BRACKETED_SIZE_RE, _LEADING_COUNT_RE, _size_value, writes_measure
+from recipeparser.core.measure_facts import added_amount, settle_measures, work_out
+from recipeparser.core.measure_words import _BRACKETED_SIZE_RE, _LEADING_COUNT_RE, _size_value
 from recipeparser.core.pans import apply_pan_checks, check_core_flags
 from recipeparser.core.rate_limiter import GlobalRateLimiter
 from recipeparser.core.temperatures import repair_tokens
-from recipeparser.core.unit_kinds import METRIC_UNITS, kind
+from recipeparser.core.unit_kinds import kind
 from recipeparser.core.yields import check_yield
 from recipeparser.gemini import refine_recipe_for_cayenne
 from recipeparser.models import SOURCE_SYSTEMS, CayenneRefinement, RecipeExtraction, StructuredIngredient
@@ -92,9 +92,6 @@ def _normalise_headings(refinement: CayenneRefinement) -> None:
             continue
         ing.amount = None
         ing.unit = None
-        ing.converted_amount = None
-        ing.converted_unit = None
-        ing.is_ai_converted = False
         ing.state = None
         settle_measures(ing)
         ing.name = heading_name(ing.fallback_string)
@@ -226,9 +223,8 @@ def _sum_extra_amounts(refinement: CayenneRefinement) -> List[StructuredIngredie
     the method's two parts (60 g and 100 g) add up rather than being taken back as too many. Only a
     second figure in the line's own unit (a bare number for a count, "2 lemons, plus 1 to serve"),
     and only when the line's first figure is the amount; "1 cup sugar plus 2 tablespoons" is left
-    as it is. An AI conversion grows with the amount; a writer's second measure no longer matches
-    the total, so it is re-marked as the AI's, scaled, and _check_conversions judges it as one.
-    Returns the lines whose amount changed.
+    as it is. Its second measure is settled again from its words (settle_measures), so one that is
+    not each item's does not match the total. Returns the lines whose amount changed.
     """
     changed: List[StructuredIngredient] = []
     for ing in refinement.structured_ingredients:
@@ -240,9 +236,6 @@ def _sum_extra_amounts(refinement: CayenneRefinement) -> List[StructuredIngredie
         extra = added[1]
         before = ing.amount
         ing.amount = round(before + measure_value(extra.group("num")), 6)
-        if ing.converted_amount is not None:
-            ing.converted_amount = round(ing.converted_amount * ing.amount / before, 3)
-            ing.is_ai_converted = True
         settle_measures(ing)
         changed.append(ing)
         log.info("refine(): %s's amount %s -> %s: the line adds %r", ing.id, before, ing.amount, extra.group(0))
@@ -251,7 +244,7 @@ def _sum_extra_amounts(refinement: CayenneRefinement) -> List[StructuredIngredie
 
 def _work_out_measures(refinement: CayenneRefinement, summed: List[StructuredIngredient]) -> None:
     """
-    Every line's second measure, in place, from its own words and its pair; a fact the reply carries is
+    Every line's second measure, in place, from its own words; a fact the reply carries is
     dropped (the facts worker asks for them). ``summed`` are the lines _sum_extra_amounts changed: the words
     are read again here, so their second measure is settled again, and one that is not each item's does not
     match the total.
@@ -315,54 +308,12 @@ def _normalise_line_index(refinement: CayenneRefinement, raw: RecipeExtraction) 
 _QUOTES = "\"'“”‘’"
 
 
-def _check_conversions(refinement: CayenneRefinement) -> None:
-    """
-    D3, in place. A second measure marked as the writer's must be a number its own line writes, in
-    the unit the model gave for it (Fix Roadmap F-011: a number the line writes under another unit,
-    "cut into 2 cm cubes", is not the writer's 2 cups); when none is it is re-marked as the AI's.
-    Then an AI conversion in anything but grams or millilitres is dropped, re-marked ones included:
-    a model error costs a missing "≈", never a false claim that the writer gave a figure, and never
-    an AI cup the source system would resize. An AI conversion into the same kind as the line's own
-    unit ("1 lb" -> 454 g) is dropped too: it is not the other measure, and it would leave the Weight
-    and Volume pills with nothing to show. So is an AI conversion on a count ("2 limes, juiced, to
-    get 2 1/2 tbsp" -> 37.5 ml, F-684): the prompt asks for none on "3 eggs", and the app would
-    scale and show it as "≈ 50 ml limes". A writer's size on a count ("1 (14-ounce) can") stays.
-    """
-    for ing in refinement.structured_ingredients:
-        if ing.converted_amount is None:
-            continue
-        if not ing.is_ai_converted:
-            if not writes_measure(ing.fallback_string, ing.converted_amount, ing.converted_unit):
-                log.warning("refine(): %s's second measure %s %s is not in its line — treating it as the AI's.",
-                            ing.id, ing.converted_amount, ing.converted_unit)
-                ing.is_ai_converted = True
-        if ing.is_ai_converted and (ing.converted_unit or "").strip().lower() not in METRIC_UNITS:
-            log.warning("refine(): dropped %s's AI conversion in %r — only g or ml is admissible.",
-                        ing.id, ing.converted_unit)
-            ing.converted_amount = None
-            ing.converted_unit = None
-            ing.is_ai_converted = False
-        elif ing.is_ai_converted and kind(ing.unit) is not None and kind(ing.unit) == kind(ing.converted_unit):
-            log.warning("refine(): dropped %s's AI conversion %s %s — the same kind as %r, not the other measure.",
-                        ing.id, ing.converted_amount, ing.converted_unit, ing.unit)
-            ing.converted_amount = None
-            ing.converted_unit = None
-            ing.is_ai_converted = False
-        elif ing.is_ai_converted and kind(ing.unit) is None:
-            log.warning("refine(): dropped %s's AI conversion %s %s — %r is a count, not a measure.",
-                        ing.id, ing.converted_amount, ing.converted_unit, ing.unit)
-            ing.converted_amount = None
-            ing.converted_unit = None
-            ing.is_ai_converted = False
-
-
 def _restore_dropped_counts(refinement: CayenneRefinement) -> None:
     """
     Cayenne F-910, in place. "1 (6- to 8-pound) boneless … city ham" came back from the model with no
     amount and no unit, so the line had no count and no weight and Shopping read "Ham · as needed".
-    The count the line itself writes before a size in brackets is put back; _fill_bracketed_sizes then
-    reads the size. Only here, not in fill_bracketed_size: the F-888 backfill's lines were counted and
-    agreed by that rule.
+    The count the line itself writes before a size in brackets is put back; the words reader then
+    reads the size as the line's second measure (core.measure_words).
     """
     for ing in refinement.structured_ingredients:
         if ing.kind == "heading" or ing.amount is not None or ing.unit is not None:
@@ -373,37 +324,6 @@ def _restore_dropped_counts(refinement: CayenneRefinement) -> None:
             continue
         ing.amount = _size_value(_LEADING_COUNT_RE.match(line).group(1))
         log.warning("refine(): %s's amount was missing; %s restored from its line.", ing.id, ing.amount)
-
-
-def _fill_bracketed_sizes(refinement: CayenneRefinement) -> None:
-    """
-    F-686, in place. A count with its size in brackets ("1 (4- to 5-pound) brisket") keeps the size
-    as the writer's second measure, so the list reads "Beef · 1 (5 pound)" rather than "Beef · 1";
-    so does a size after the food's name ("1 standing rib roast (about 8 lb)", F-858).
-    Only when the line's unit is a count or none and nothing holds the second measure yet; for a
-    range the larger figure is taken (the one _check_conversions finds beside its unit). Runs after
-    _check_conversions, so an AI guess at a can's size has already given way.
-    """
-    for ing in refinement.structured_ingredients:
-        fill_bracketed_size(ing)
-
-
-def fill_bracketed_size(ing: StructuredIngredient) -> bool:
-    """
-    _fill_bracketed_sizes for one line, in place: True when it set the second measure. Shared with
-    RecipeParser's F-888 backfill, so stored lines are repaired by the rule new imports use.
-    """
-    if ing.kind == "heading" or ing.amount is None or ing.converted_amount is not None:
-        return False
-    if kind(ing.unit) is not None:
-        return False
-    m = _bracketed_size(ing.fallback_string or "")
-    if not m or kind(m.group(2)) is None:
-        return False
-    ing.converted_amount = _size_value(m.group(1))
-    ing.converted_unit = m.group(2).strip()
-    ing.is_ai_converted = False
-    return True
 
 
 def _plain(text: str) -> str:
@@ -584,8 +504,8 @@ def refine(
     This is Pass 2 of the pipeline.  A single Gemini call handles:
       - Structured ingredient parsing (id, amount, unit, name, fallback_string)
       - Fat Token injection into direction text
-      - The writer's second measure, else a g/ml conversion (flagged as is_ai_converted),
-        and the detected source system with its evidence (D3, D5)
+      - The writer's first measure as amount and unit, and the detected source system
+        with its evidence (D3, D5)
 
     Code then works out each line's second measure (core.measure_facts). The AI's measure facts are not
     asked here: adapters.facts_worker asks them once the recipe is stored.
@@ -657,8 +577,6 @@ def refine(
     _validate_fat_tokens(result)
     _check_mentions(result)
     _normalise_line_index(result, raw)
-    _check_conversions(result)
-    _fill_bracketed_sizes(result)
     _work_out_measures(result, summed)
     _check_detection(result, raw, source_host)
     log.info(
