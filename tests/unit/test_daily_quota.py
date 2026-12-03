@@ -238,3 +238,40 @@ def test_threads_that_hit_the_quota_together_share_one_pause(clock):
 
     paused = policy.pauses
     assert paused == 1
+
+
+def test_wait_when_false_raises_without_sleeping_or_pausing():
+    from recipeparser.exceptions import DailyQuotaExhaustedError
+
+    slept = []
+    paused = []
+    policy = QuotaWait(
+        sleep=lambda seconds: slept.append(seconds),
+        on_pause=lambda delay: paused.append(delay),
+        wait_when=lambda: False,
+    )
+    try:
+        policy.wait(30.0)
+    except DailyQuotaExhaustedError:
+        pass
+    else:
+        raise AssertionError("a non-import caller must not wait")
+    assert slept == []
+    assert paused == []
+
+
+def test_wait_when_none_still_sleeps():
+    slept = []
+    policy = QuotaWait(clock=lambda: 0.0, sleep=lambda seconds: slept.append(seconds))
+    policy.wait(None)
+    assert slept == [30 * 60.0]
+
+
+def test_succeeded_calls_on_resume_after_the_episode_clears():
+    resumed = []
+    policy = QuotaWait(clock=lambda: 0.0, sleep=lambda _seconds: None, on_resume=lambda: resumed.append("cleared"))
+    policy.wait(1.0)
+    assert policy._episode_started is not None
+    policy.succeeded()
+    assert policy._episode_started is None
+    assert resumed == ["cleared"]

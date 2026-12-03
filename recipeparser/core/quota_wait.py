@@ -1,4 +1,4 @@
-"""Waiting out a used-up daily Gemini quota, for the CLI only (#161).
+"""Waiting out a used-up daily Gemini quota (#161).
 
 Gemini's free tier allows 500 requests a day per model; a cookbook of a few hundred
 chunks needs more than one day's. When the quota is spent, ``gemini._with_backoff``
@@ -8,8 +8,9 @@ try again. One pause is shared by every thread that meets the quota while it las
 After 24 hours of waiting without a success it gives up with
 ``DailyQuotaExhaustedError``; a success starts the next day's 24 hours afresh.
 
-Nothing installs one on the server: a job that sleeps for hours looks hung to the
-liveness check (Cayenne F-426), so there the quota stops the job at once.
+The server does install a policy, for one claimed ingest run, and clears it in
+``finally``. A process-lifetime install is still wrong: a job that sleeps for hours
+looks hung to the liveness check (Cayenne F-426).
 """
 from __future__ import annotations
 
@@ -32,7 +33,7 @@ GIVE_UP_SECS = 24 * 3600.0
 
 
 class QuotaWait:
-    """The CLI's answer to a used-up daily quota: wait, and try again."""
+    """Wait out a used-up daily quota, and try the call again."""
 
     def __init__(
         self,
@@ -43,6 +44,8 @@ class QuotaWait:
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
         on_pause: Optional[Callable[[float], None]] = None,
+        wait_when: Optional[Callable[[], bool]] = None,
+        on_resume: Optional[Callable[[], None]] = None,
     ) -> None:
         self._give_up_after = give_up_after
         self._fallback = fallback
@@ -50,6 +53,8 @@ class QuotaWait:
         self._clock = clock
         self._sleep = sleep
         self._on_pause = on_pause
+        self._wait_when = wait_when
+        self._on_resume = on_resume
         self._lock = threading.Lock()
         self._resume_at: Optional[float] = None
         self._episode_started: Optional[float] = None
@@ -59,8 +64,12 @@ class QuotaWait:
         """Sleep until the quota should have reset; raise once 24 hours have gone by.
 
         ``retry_after`` is Gemini's delay in seconds; 0 or None means it gave none.
-        A thread that arrives while a pause is under way joins it.
+        A thread that arrives while a pause is under way joins it. When ``wait_when``
+        is None the wait always sleeps. A false ``wait_when()`` raises before any
+        pause or sleep.
         """
+        if self._wait_when is not None and not self._wait_when():
+            raise DailyQuotaExhaustedError(retry_after or None)
         with self._lock:
             now = self._clock()
             if self._resume_at is not None and now < self._resume_at:
@@ -91,19 +100,30 @@ class QuotaWait:
             self._sleep(remaining)
 
     def succeeded(self) -> None:
-        """A call went through: the quota is back, and the next wait starts its own 24 hours."""
+        """A call went through: the quota is back, and the next wait starts its own 24 hours.
+
+        ``on_resume`` is read under the lock, after the episode is cleared, and called
+        outside it. The callback must not raise.
+        """
         if self._episode_started is None:
             return
         with self._lock:
             self._episode_started = None
             self._resume_at = None
+            resume = self._on_resume
+        if resume is not None:
+            resume()
 
 
 _installed: Optional[QuotaWait] = None
 
 
 def install(policy: Optional[QuotaWait]) -> None:
-    """Set (or, with None, remove) the process's policy. The CLI sets one; the server never does."""
+    """Set (or, with None, remove) the process's policy.
+
+    The CLI sets one for its run. The server sets one for one claimed ingest run and
+    clears it in ``finally``. A process-lifetime install is still wrong.
+    """
     global _installed
     _installed = policy
 
