@@ -213,3 +213,17 @@ def test_the_installed_policy_writes_the_wait_only_for_the_import_that_met_the_q
     finally:
         usage.ai_context.reset(token)
     assert written == [("wait", "job-1", 90.0), ("clear", "job-1")]
+
+def test_a_blocked_live_write_skips_the_quota_wait_writes_before_building_a_client(caplog):
+    built = []
+
+    def _client():
+        built.append(1)
+        raise AssertionError("the client must not be built")
+
+    rows = JobRecords(_client, lambda: True)
+    with caplog.at_level("WARNING"):
+        rows.write_quota_wait("job-9", 60.0)
+        rows.clear_quota_wait("job-9")
+    assert built == []
+    assert sum("job-9" in r.getMessage() for r in caplog.records) == 2

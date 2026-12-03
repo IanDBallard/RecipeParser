@@ -199,6 +199,9 @@ class JobRecords:
         Writes ``error_message`` and ``error_reason`` only; the job stays ``running`` at its stage
         and percentage. A failed write is raised: the caller (the quota wait's ``on_pause``) logs it.
         """
+        if self._live_writes_blocked():
+            logger.warning("Test run: skipping the quota-wait write for job %s.", job_id)
+            return
         sb = self._service_client()
         if sb is None:
             return
@@ -210,6 +213,9 @@ class JobRecords:
 
     def clear_quota_wait(self, job_id: str) -> None:
         """Remove the quota-wait message once a call goes through. A failed write is raised."""
+        if self._live_writes_blocked():
+            logger.warning("Test run: skipping the quota-wait clear for job %s.", job_id)
+            return
         sb = self._service_client()
         if sb is None:
             return
