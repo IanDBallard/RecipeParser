@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.55.4] — 2026-12-02
+
+The share and household sweeps run in a worker of their own (architecture compliance roadmap, Phase 3c).
+
+### 🔧 Changed
+- `MaintenanceWorker` (`adapters/maintenance_worker.py`) runs the four sweeps on the same timers as before: pending shares and household invites expire every fifteen minutes, resolved ones are purged daily. `ShareWorker` runs `share_accept` jobs only.
+- `/health`'s `worker_polls` gains a `MaintenanceWorker` stamp.
+- `adapters/api.py`'s recorded size in `config/architecture/module_size_ratchet.json` rises from 2,424 to 2,426 lines, for the new worker's import and its place in the worker list.
+
 ## [9.55.3] — 2026-12-02
 
 The AI gate's rate windows are a class of their own (architecture compliance roadmap, Phase 3c). No change to the package's behaviour.
