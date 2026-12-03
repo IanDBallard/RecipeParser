@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.55.9] — 2026-12-03
+
+An ingest job's row writes leave `api.py` (architecture compliance roadmap, Phase 3c: the `api.py` split, job handling, first part).
+
+### 🔧 Changed
+- `JobRecords` (`adapters/job_records.py`) writes an ingest job's `ingestion_jobs` row: `create`, `stage_callback`, `progress_writer`, `update_total_chunks` and `finalize`. The code moved as it was, each write keeping its rule for a failure (logged, re-raised, or retried once). `api.py` holds one, `_job_rows`, built with the service-client factory and the live-write guard as lambdas.
+- `api.py` goes from 1,777 to 1,570 lines, and its recorded size falls with it.
+
 ## [9.55.8] — 2026-12-03
 
 Sign-in leaves `api.py` (architecture compliance roadmap, Phase 3c: the `api.py` split, third part).

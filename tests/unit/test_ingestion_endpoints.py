@@ -29,7 +29,7 @@ def test_finalize_takes_a_payload(monkeypatch):
     monkeypatch.setattr(api, "_get_supabase_service_client", lambda: client)
     monkeypatch.setattr(api, "_live_writes_blocked", lambda: False)
 
-    api._finalize_ingestion_job("job-1", {"status": "done", "recipe_count": 3, "skipped_count": 0})
+    api._job_rows.finalize("job-1", {"status": "done", "recipe_count": 3, "skipped_count": 0})
 
     assert sent["status"] == "done"
     assert sent["recipe_count"] == 3
@@ -67,7 +67,7 @@ def test_a_broken_progress_writer_does_not_kill_the_job(monkeypatch):
     monkeypatch.setattr(api, "_get_supabase_service_client", _boom)
     monkeypatch.setattr(api, "_live_writes_blocked", lambda: False)
 
-    write_progress = api._make_progress_writer("job-1")
+    write_progress = api._job_rows.progress_writer("job-1")
     write_progress(42)  # must not raise
 
 
@@ -94,7 +94,7 @@ def test_total_chunks_is_written_to_the_job_row(monkeypatch):
     monkeypatch.setattr(api, "_get_supabase_service_client", lambda: client)
     monkeypatch.setattr(api, "_live_writes_blocked", lambda: False)
 
-    api._update_total_chunks("job-1", 827)
+    api._job_rows.update_total_chunks("job-1", 827)
 
     assert sent["total_chunks"] == 827
     assert matched["id"] == "job-1"
@@ -113,7 +113,7 @@ def test_a_failed_total_chunks_write_does_not_raise(monkeypatch):
     monkeypatch.setattr(api, "_get_supabase_service_client", _boom)
     monkeypatch.setattr(api, "_live_writes_blocked", lambda: False)
 
-    api._update_total_chunks("job-1", 5)  # must not raise
+    api._job_rows.update_total_chunks("job-1", 5)  # must not raise
 
 
 def test_total_chunks_is_not_written_during_a_test_run(monkeypatch):
@@ -121,7 +121,7 @@ def test_total_chunks_is_not_written_during_a_test_run(monkeypatch):
     called = []
     monkeypatch.setattr(api, "_get_supabase_service_client", lambda: called.append(1))
 
-    api._update_total_chunks("job-1", 5)
+    api._job_rows.update_total_chunks("job-1", 5)
 
     assert called == []
 
@@ -150,7 +150,7 @@ def test_total_chunks_update_carries_the_source_hint_when_known(monkeypatch):
     sent = {}
     monkeypatch.setattr(api, "_get_supabase_service_client", lambda: _capturing_client(sent))
     monkeypatch.setattr(api, "_live_writes_blocked", lambda: False)
-    api._update_total_chunks("job-1", 12, source_hint="the best of jane grigson")
+    api._job_rows.update_total_chunks("job-1", 12, source_hint="the best of jane grigson")
     assert sent["total_chunks"] == 12
     assert sent["source_hint"] == "the best of jane grigson"
 
@@ -159,7 +159,7 @@ def test_total_chunks_update_leaves_the_hint_alone_when_unknown(monkeypatch):
     sent = {}
     monkeypatch.setattr(api, "_get_supabase_service_client", lambda: _capturing_client(sent))
     monkeypatch.setattr(api, "_live_writes_blocked", lambda: False)
-    api._update_total_chunks("job-1", 1)
+    api._job_rows.update_total_chunks("job-1", 1)
     assert sent["total_chunks"] == 1
     assert "source_hint" not in sent
 
@@ -226,9 +226,9 @@ def _drive_job(monkeypatch, allowance):
 
     finalized = []
     monkeypatch.setattr(api._ai_gate, "allowance", allowance)
-    monkeypatch.setattr(api, "_finalize_ingestion_job", lambda jid, payload: finalized.append(payload))
-    monkeypatch.setattr(api, "_update_total_chunks", lambda *a, **k: None)
-    monkeypatch.setattr(api, "_make_progress_writer", lambda jid: (lambda pct: None))
+    monkeypatch.setattr(api._job_rows, "finalize", lambda jid, payload: finalized.append(payload))
+    monkeypatch.setattr(api._job_rows, "update_total_chunks", lambda *a, **k: None)
+    monkeypatch.setattr(api._job_rows, "progress_writer", lambda jid: (lambda pct: None))
     monkeypatch.setattr(api.usage, "attributed", lambda *a, **k: nullcontext())
     controller = PipelineController()
     with patch.object(api, "RecipePipeline") as pipeline_cls,          patch.object(api, "SupabaseCategorySource") as cat_src,          patch.object(api, "SupabaseImageStore"):
@@ -270,7 +270,7 @@ def _drive_failing_category_job(monkeypatch, name):
     from recipeparser.exceptions import CategoryLoadError
 
     finalized = []
-    monkeypatch.setattr(api, "_finalize_ingestion_job", lambda jid, payload: finalized.append(payload))
+    monkeypatch.setattr(api._job_rows, "finalize", lambda jid, payload: finalized.append(payload))
     monkeypatch.setattr(api.usage, "attributed", lambda *a, **k: nullcontext())
     with patch.object(api, "RecipePipeline") as pipeline_cls, \
          patch.object(api, "SupabaseCategorySource") as cat_src, \
@@ -328,7 +328,7 @@ def _finalize_against(monkeypatch, table):
     client.table.return_value = table
     monkeypatch.setattr(api, "_get_supabase_service_client", lambda: client)
     monkeypatch.setattr(api, "_live_writes_blocked", lambda: False)
-    api._finalize_ingestion_job("job-1", {"status": "done", "recipe_count": 3, "skipped_count": 0})
+    api._job_rows.finalize("job-1", {"status": "done", "recipe_count": 3, "skipped_count": 0})
 
 
 def test_a_failed_finalize_is_tried_once_more(monkeypatch):

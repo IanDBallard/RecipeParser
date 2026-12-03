@@ -412,7 +412,7 @@ class TestPostJobs:
         def _record(job_id: str, total: int, source_hint: Optional[str] = None) -> None:
             order.append(f"total_chunks={total} hint={source_hint}")
 
-        with stack, patch("recipeparser.adapters.api._update_total_chunks", side_effect=_record), \
+        with stack, patch("recipeparser.adapters.api._job_rows.update_total_chunks", side_effect=_record), \
              TestClient(app, raise_server_exceptions=False) as tc:
             resp = tc.post("/jobs", json={"text": "Boil water. Add pasta."})
             assert resp.status_code == 202
@@ -1015,7 +1015,7 @@ class TestCancelledJobsFinalizeAsCancelled:
         """
         captured: dict[str, Any] = {}
         monkeypatch.setattr(
-            "recipeparser.adapters.api._finalize_ingestion_job",
+            "recipeparser.adapters.api._job_rows.finalize",
             lambda job_id, payload: captured.update(payload),
         )
         return captured
@@ -1071,7 +1071,7 @@ class TestTotalChunks:
     def _captured(self, monkeypatch: Any) -> list[tuple[str, int, Any]]:
         calls: list[tuple[str, int, Any]] = []
         monkeypatch.setattr(
-            "recipeparser.adapters.api._update_total_chunks",
+            "recipeparser.adapters.api._job_rows.update_total_chunks",
             lambda job_id, total, source_hint=None: calls.append((job_id, total, source_hint)),
         )
         return calls
@@ -1451,7 +1451,7 @@ class TestUnreadableInputMessages:
     def _finalized(self, monkeypatch: Any) -> dict[str, Any]:
         captured: dict[str, Any] = {}
         monkeypatch.setattr(
-            "recipeparser.adapters.api._finalize_ingestion_job",
+            "recipeparser.adapters.api._job_rows.finalize",
             lambda job_id, payload: captured.update(payload),
         )
         return captured

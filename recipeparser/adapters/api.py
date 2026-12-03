@@ -55,6 +55,7 @@ from recipeparser.adapters.auth import TRUTHY, blank_subject, check_service_key_
 from recipeparser.adapters.household_api import build_router as _build_household_router
 from recipeparser.adapters.idempotency import HEADER as _IDEMPOTENCY_HEADER
 from recipeparser.adapters.idempotency import IdempotencyCache
+from recipeparser.adapters.job_records import JobRecords
 from recipeparser.adapters.job_sink import JobSink
 from recipeparser.adapters.page_fetch import (
     fetch_page_meta,
@@ -506,54 +507,9 @@ def _picture_source() -> Any:
     return BucketPictures(os.environ.get("SUPABASE_URL", ""), client)
 
 
-def _create_ingestion_job(
-    job_id: str,
-    user_id: str,
-    source_hint: Optional[str] = None,
-) -> None:
-    """INSERT the initial ingestion_jobs row into Supabase.
-
-    Called synchronously before the background task is fired so the row
-    exists immediately and the Cayenne app can start polling.
-
-    Failures are logged but NOT re-raised — a missing job row is bad UX
-    but must never prevent the job from starting.
-    """
-    sb = _get_supabase_service_client()
-    if sb is None:
-        logger.warning("Job %s: Supabase credentials not set — skipping ingestion_jobs INSERT.", job_id)
-        return
-    now = utc_timestamp()
-    try:
-        sb.table("ingestion_jobs").insert({
-            "id": job_id,
-            "user_id": user_id,
-            "status": "running",
-            "stage": "IDLE",
-            "progress_pct": 0,
-            "recipe_count": 0,
-            "skipped_count": 0,
-            "skipped": [],
-            "source_hint": source_hint,
-            "error_message": None,
-            "created_at": now,
-            "updated_at": now,
-        }).execute()
-        logger.info("Job %s: ingestion_jobs row created (user=%s).", job_id, user_id)
-    except Exception:
-        # Not raised — a raise here would break the endpoint contract — but this
-        # is not a recoverable condition: the client only ever polls this row, so
-        # with no row it will show nothing for this job, forever. The first thing
-        # to check is a schema mismatch: this INSERT (and JobSink.finalize_payload)
-        # write `skipped_count` / `skipped`, columns added by Cayenne migration 009,
-        # and PostgREST rejects an INSERT naming a column that does not exist yet.
-        logger.error(
-            "Job %s: COULD NOT CREATE ingestion_jobs ROW — the client will never "
-            "see this job. First suspect: a schema mismatch, e.g. missing "
-            "skipped_count/skipped columns (Cayenne migration 009 not applied).",
-            job_id,
-            exc_info=True,
-        )
+# The writes to this process's ingest job rows; the lambdas are looked up per call, so a test
+# can replace _get_supabase_service_client or _live_writes_blocked here.
+_job_rows = JobRecords(lambda: _get_supabase_service_client(), lambda: _live_writes_blocked())
 
 
 def _job_error_message(name: Optional[str], exc: BaseException) -> str:
@@ -587,130 +543,6 @@ def _job_error_reason(exc: BaseException) -> Optional[dict[str, str]]:
     return None
 
 
-def _finalize_ingestion_job(job_id: str, payload: dict[str, Any]) -> None:
-    """UPDATE ingestion_jobs to the terminal state the JobSink built.
-
-    The payload comes from JobSink.finalize_payload, which is where the rules
-    about counts and progress live.
-
-    A failed write is tried once more. If that fails too it is logged at ERROR and
-    NOT re-raised: this runs as the job's last step, after the recipes are written,
-    so there is no caller left to tell. The row is left ``running``, and the ingest
-    liveness reaper (``adapters/ingest_liveness.reap_stale_ingests``) ends it: the
-    caller's ``finally`` drops the job from ``_active_jobs``, so its heartbeat stops
-    and the row goes stale within ``LEASE_MINUTES`` and is ended as an error with
-    ``INTERRUPTED_MESSAGE``. The cook is told the import stopped rather than seeing
-    it run for ever; the counts this payload carried are lost (they are in the log).
-    """
-    if _live_writes_blocked():
-        logger.warning("Test run: skipping the finalize for job %s.", job_id)
-        return
-    sb = _get_supabase_service_client()
-    if sb is None:
-        logger.warning("Job %s: Supabase credentials not set — skipping ingestion_jobs finalize.", job_id)
-        return
-    for attempt in (1, 2):
-        try:
-            # Never over a row already ended as an error by someone else: the liveness tick ends a
-            # hung job's row and cancels the job, and a job that wakes later must not overwrite
-            # that ending with its own. 'cancelled' stays writable: the cancel endpoint writes the
-            # status first and the job adds its counts here (Cayenne F-426).
-            sb.table("ingestion_jobs").update(payload).eq("id", job_id).in_(
-                "status", ["pending", "running", "cancelled"]
-            ).execute()
-        except Exception:  # fail-loud.bare-except-ok: retried once, then left to the liveness reaper (docstring)
-            if attempt == 1:
-                logger.warning("Job %s: finalizing the ingestion_jobs row failed — trying once more.", job_id,
-                               exc_info=True)
-                continue
-            logger.error(
-                "Job %s: COULD NOT FINALIZE the ingestion_jobs row (twice) — it stays running until the "
-                "liveness reaper ends it. Lost payload: %s",
-                job_id, payload, exc_info=True,
-            )
-            return
-        logger.info(
-            "Job %s: finalized — status=%s, recipes=%s, skipped=%s.",
-            job_id, payload.get("status"), payload.get("recipe_count"), payload.get("skipped_count"),
-        )
-        return
-
-
-def _make_stage_callback(job_id: str) -> Callable[[str], None]:
-    """
-    Return a synchronous ``StageChangeCallback`` that writes the new stage
-    name to ``ingestion_jobs.stage`` in Supabase.
-
-    Called from a ThreadPoolExecutor worker thread (pipeline.run runs in
-    asyncio.to_thread), so we use the synchronous supabase-py client.
-
-    Failures are logged but **re-raised** (§11.4 — FAIL LOUDLY): a silent
-    failure here leaves the Cayenne app showing a stale stage label, which
-    is indistinguishable from a zombie job.
-    """
-    supabase_url = os.environ.get("SUPABASE_URL", "")
-    supabase_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
-
-    def _on_stage_change(stage: str) -> None:
-        job_signal.touch()
-        if _live_writes_blocked():
-            logger.warning("Test run: skipping the stage update for job %s.", job_id)
-            return
-        if not supabase_url or not supabase_key:
-            logger.warning(
-                "Job %s: Supabase credentials not set — cannot update stage to '%s'.",
-                job_id, stage,
-            )
-            return
-        try:
-            from supabase import create_client  # type: ignore[import-not-found]
-            sb = create_client(supabase_url, supabase_key)
-            # Only while the row is still running: the cancel endpoint writes 'cancelled'
-            # first, and a stage write must not flip it back (Cayenne F-426).
-            sb.table("ingestion_jobs").update({
-                "stage": stage,
-                "status": "running",
-                "updated_at": utc_timestamp(),
-            }).eq("id", job_id).in_("status", ["pending", "running"]).execute()
-            logger.debug("Job %s: stage → %s", job_id, stage)
-        except Exception:
-            logger.exception(
-                "Job %s: failed to update ingestion_jobs.stage to '%s' — re-raising (§11.4).",
-                job_id, stage,
-            )
-            raise
-
-    return _on_stage_change
-
-
-def _make_progress_writer(job_id: str) -> Callable[[int], None]:
-    """Write one whole-percent progress update to the job row.
-
-    Unlike the stage callback this does not re-raise: a missed percentage is a
-    bar that lags, not a job whose state is unknowable. Because of that, the
-    *entire* body — including building the Supabase client — runs inside the
-    try/except: RecipePipeline.run's on_progress callback deliberately
-    re-raises, so any exception that escaped this function would kill the
-    whole import over nothing worse than a stale progress bar.
-    """
-    def _write(pct: int) -> None:
-        job_signal.touch()
-        if _live_writes_blocked():
-            return
-        try:
-            sb = _get_supabase_service_client()
-            if sb is None:
-                return
-            sb.table("ingestion_jobs").update({
-                "progress_pct": pct,
-                "updated_at": utc_timestamp(),
-            }).eq("id", job_id).execute()
-        except Exception:
-            logger.exception("Job %s: failed to write progress %d%%.", job_id, pct)
-
-    return _write
-
-
 def _source_key_of(chunks: List[Chunk]) -> Optional[str]:
     """The source key the job's chunks carry, when they all carry the same one
     — and only when that one key is a web citation's.
@@ -741,45 +573,6 @@ def _source_key_of(chunks: List[Chunk]) -> Optional[str]:
     return key
 
 
-def _update_total_chunks(job_id: str, total: int, source_hint: Optional[str] = None) -> None:
-    """Record how many chunks this job will attempt, and which source they carry.
-
-    The ingestion_jobs row is inserted before the background task is scheduled
-    and the source is only read inside _run(), so the INSERT cannot carry this
-    number — it arrives as an UPDATE once the reader has returned and before
-    the pipeline starts. The column is nullable for exactly that window.
-
-    Like the progress writer and unlike everything else here, this logs and
-    returns rather than re-raising (§11.4's third deliberate exception): a
-    missing denominator is a notice that omits "of 827", not a job whose state
-    is unknowable. The entire body — including building the client, which can
-    itself raise — is inside the try, which is also what keeps a deploy that
-    ran before Cayenne migration 011 costing one number instead of the import.
-
-    ``source_hint`` rides the same UPDATE (design 2026-09-11): once the reader
-    has returned, the job's hint becomes the recipes' source_key, so a
-    Recent-imports row opens the library on exactly what the job wrote. It is
-    sent only when known; None leaves the row's hint as the endpoint set it.
-    """
-    if _live_writes_blocked():
-        logger.warning("Test run: skipping the total_chunks update for job %s.", job_id)
-        return
-    try:
-        sb = _get_supabase_service_client()
-        if sb is None:
-            return
-        payload: Dict[str, Any] = {
-            "total_chunks": total,
-            "updated_at": utc_timestamp(),
-        }
-        if source_hint is not None:
-            payload["source_hint"] = source_hint
-        sb.table("ingestion_jobs").update(payload).eq("id", job_id).execute()
-        logger.info("Job %s: total_chunks = %d, source_hint = %r.", job_id, total, source_hint)
-    except Exception:
-        logger.exception("Job %s: failed to write total_chunks=%d.", job_id, total)
-
-
 # Process-level registry: job_id → (user_id, PipelineController)
 # The user id is kept so the control endpoints can refuse a job the caller does
 # not own; without it any caller who reached the API could cancel any import.
@@ -793,7 +586,7 @@ _job_signals: Dict[str, job_signal.JobSignal] = {}
 
 def _register_job(job_id: str, user_id: str) -> PipelineController:
     """Put a new ingest job in both registries; ``_run_ingestion_job`` removes it from both."""
-    controller = PipelineController(on_stage_change=_make_stage_callback(job_id))
+    controller = PipelineController(on_stage_change=_job_rows.stage_callback(job_id))
     _job_signals[job_id] = job_signal.JobSignal()
     _active_jobs[job_id] = (user_id, controller)
     return controller
@@ -1068,7 +861,7 @@ async def _run_ingestion_job(
                 sink.cap = allowance.recipe_cap if allowance is not None else None
             except Exception:
                 logger.exception("Job %s: could not read the recipe allowance for the cap note.", job_id)
-            write_progress = _make_progress_writer(job_id)
+            write_progress = _job_rows.progress_writer(job_id)
 
             def _on_progress(stage: str, completed: int, total: int) -> None:
                 before = len(sink.progress_updates)
@@ -1089,7 +882,7 @@ async def _run_ingestion_job(
                 ) else None,
                 food_check=_food_check_for(client),
             )
-            await asyncio.to_thread(_update_total_chunks, job_id, len(chunks), _source_key_of(chunks))
+            await asyncio.to_thread(_job_rows.update_total_chunks, job_id, len(chunks), _source_key_of(chunks))
             await asyncio.to_thread(
                 lambda: pipeline.run(
                     chunks,
@@ -1113,7 +906,7 @@ async def _run_ingestion_job(
             ):
                 raise UrlFetchError(f"came back almost empty. {PASTE_INSTEAD}")
             await asyncio.to_thread(
-                _finalize_ingestion_job,
+                _job_rows.finalize,
                 job_id,
                 # The controller is back at IDLE by now, so the flag is the only
                 # thing that still knows the user pressed Cancel (spec 5.1). The signal
@@ -1132,7 +925,7 @@ async def _run_ingestion_job(
                 if sink is not None
                 else {"status": "cancelled", "stage": "DONE", "updated_at": utc_timestamp()}
             )
-            await asyncio.to_thread(_finalize_ingestion_job, job_id, payload)
+            await asyncio.to_thread(_job_rows.finalize, job_id, payload)
         except Exception as exc:
             if isinstance(exc, _AiRefusal):
                 logger.warning("%s %s refused by the AI gate: %s", log_label, job_id, exc)
@@ -1154,7 +947,7 @@ async def _run_ingestion_job(
                 payload["error_reason"] = reason
             if isinstance(exc, SiteRefusedError):
                 await asyncio.to_thread(_note_refusal, exc.host, True)
-            await asyncio.to_thread(_finalize_ingestion_job, job_id, payload)
+            await asyncio.to_thread(_job_rows.finalize, job_id, payload)
         finally:
             _active_jobs.pop(job_id, None)
             _job_signals.pop(job_id, None)
@@ -1276,7 +1069,7 @@ async def submit_job(
             ]
             return client, chunks
 
-        _create_ingestion_job(job_id, user_id, source_hint=body.url or None)
+        _job_rows.create(job_id, user_id, source_hint=body.url or None)
         asyncio.create_task(_run_ingestion_job(
             job_id, user_id, controller, _read, body.url, "Job",
             url_host=host_of(body.url) if body.url else None,
@@ -1368,7 +1161,7 @@ async def submit_file_job(
                 os.unlink(tmp_path)
             return client, chunks
 
-        _create_ingestion_job(job_id, user_id, source_hint=filename or None)
+        _job_rows.create(job_id, user_id, source_hint=filename or None)
         asyncio.create_task(
             _run_ingestion_job(
                 job_id, user_id, controller, _read, filename, "File job", gate_after_read=gate_after_read
