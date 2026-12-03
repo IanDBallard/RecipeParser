@@ -1,7 +1,7 @@
 # Ingest job queue and quota deferral — design
 
 Date: 2026-12-03
-Status: Draft v3 (revised 2026-12-03)
+Status: Draft v4 (revised 2026-12-03)
 Scope: RecipeParser API (`adapters/ingest_api.py`, `adapters/ingest_jobs.py`,
 `adapters/jobs_api.py`, `adapters/job_records.py`, `core/quota_wait.py`,
 `core/job_signal.py`). Cayenne schema unchanged. `cy:supabase/migrations/013_recipe_edit_columns.sql`
@@ -55,15 +55,27 @@ They **do not** call `asyncio.create_task(ingest.run)` and **do not** call
 
 The upload is still copied to a temp file before the insert (readers take a
 path). Then `JobRecords.create` inserts. A failed insert **raises**; the
-endpoint maps it to HTTP 503 (the recategorise contract at
-`jobs_api.py:197-205`, an `except Exception` that logs and raises). Copying
-that handler into `ingest_api.py` adds its first broad handler: the file is
-absent from `fail_loud_ratchet.json`, and the same change raises its baseline
-count (fail-loud ratchet: a deliberate new handler raises the file's count
-in the baseline). Removing `JobRecords.create`'s swallow (`job_records.py:69`,
-baseline 5 at `fail_loud_ratchet.json`) lowers that file's count; regenerate
-its baseline in the same change. A 202 with no row is forbidden: the row is
-the queue.
+endpoint maps it to HTTP 503 by copying the recategorise handler at
+`jobs_api.py:197-205`. The `except` line is:
+
+```python
+except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: logged and raised as a 503  # fail-loud.quota-cancel-ok: a database insert raises neither
+```
+
+and the handler logs, then `raise HTTPException(...) from exc`. Quota and
+cancel propagate (`config/architecture/ARCHITECTURE.md` lines 92-94):
+"Re-raising as another type (`raise X from exc`) does not count: the caller's
+`except JobCancelledError` would no longer match." The copy is legal because
+it carries the same `fail-loud.quota-cancel-ok` reason: a database insert
+raises neither error. Lines 98-100: "A handler around code that cannot raise
+either error carries its reason: `# fail-loud.quota-cancel-ok: <reason>`."
+Copying that handler into `ingest_api.py` adds its first broad handler: the
+file is absent from `fail_loud_ratchet.json`. Fail-loud ratchet lines 57-58:
+"A change that adds a broad handler on purpose raises that file's count in
+the baseline itself, so the rise is visible in review." Removing
+`JobRecords.create`'s swallow (`job_records.py:69`, baseline 5 at
+`fail_loud_ratchet.json`) lowers that file's count; regenerate its baseline
+in the same change. A 202 with no row is forbidden: the row is the queue.
 
 If the insert fails after the temp file was created, delete the file. When no
 Supabase client is configured, `create` still skips the insert (tests /
@@ -254,6 +266,19 @@ read so pause is still visible on GET.
 A queued job must not 404. PowerSync remains the app's live path; GET must
 match the row the app already syncs.
 
+The GET-from-registry contract this replaces is `ARCHITECTURE.md` lines
+648-651: "`GET /jobs/{job_id}` answers from the in-memory registry of running
+jobs (`JobStatusResponse`): `status` is the pipeline controller's state, and
+a job that has finished, or is not the caller's, is a 404." `README.md` line
+285: "`GET /jobs/{job_id}`, `POST /jobs/{job_id}/pause`, `POST
+/jobs/{job_id}/resume` | Over the in-memory job registry; Cayenne calls none
+of them." `ARCHITECTURE.md` line 645 is the §10 diagram's
+`GET /jobs/{job_id}  →  { job_id, status }`, not that contract. `GEMINI.md`
+line 140 is the heading `### API Flow (fire-and-forget)`. Line 144 is that
+diagram's `BackgroundTask`. Line 145 is
+`GET /jobs/{job_id}  →  { status, stage, progress_pct, recipe_count, error }`
+and does not name the registry or a 404.
+
 Pause still goes through `PipelineController.request_pause` /
 `transition` (`fsm.py:213`). The endpoint does not assign
 `controller.status`.
@@ -296,11 +321,11 @@ are the ratchet's `line_count` (byte newlines):
 | `heavy_slot` | New small adapter module, imported by the dispatcher and the four Gemini workers |
 | Pending claim helper | New small adapter function, parameterized by `kind`; Recat, Share, and ingest call it |
 | Dispatcher | `IngestJobs` in `adapters/ingest_jobs.py`, started from API lifespan. Class cohesion says a class that mixes orchestration and I/O should be split; this loop only claims and calls `run`, which already lives on `IngestJobs`. No second module. |
-| Row insert | `JobRecords.create`: `pending`, `kind=ingest`, `params`; raise on failure. The swallow at `job_records.py:69` goes away and that file's fail-loud baseline falls. The 503 handler added on `ingest_api.py` raises that file's baseline. |
+| Row insert | `JobRecords.create`: `pending`, `kind=ingest`, `params`; raise on failure. The swallow at `job_records.py:69` goes away and that file's fail-loud baseline falls. The 503 handler added on `ingest_api.py` copies `jobs_api.py:197`: `except Exception` logs and raises `HTTPException` from the insert error, with `fail-loud.bare-except-ok` and `fail-loud.quota-cancel-ok` (a database insert raises neither). `config/architecture/ARCHITECTURE.md` lines 92-94 say re-raising as another type does not count; lines 98-100 require that marker when the code cannot raise either error. The new handler raises `ingest_api.py`'s fail-loud baseline. |
 | `QuotaWait` on a claimed ingest | `IngestJobs.run` installs and clears in `finally`. `wait_when` is true only for an unset context or `action == "import"`. `sleep` loops `job_signal.sleep(QUOTA_WAIT_CHUNK_SECS)`. `on_pause` / `on_resume` write and clear the wait fields. No I/O in `core/quota_wait.py`. |
 | Liveness | `reap_stale_ingests`: drop `pending` from the status filter |
 | Control | `jobs_api.py`: GET from `_owned_job_row`; pause 409 if not claimed |
-| Adapter contracts | `ARCHITECTURE.md` §10 line 636 (POST `/jobs` BackgroundTask diagram) and lines 648-651 (GET answers from the in-memory registry; a finished job is 404). `README.md` line 285. `GEMINI.md` line 140 (fire-and-forget BackgroundTask). |
+| Adapter contracts | POST fire-and-forget: `ARCHITECTURE.md` §10 line 636 (`BackgroundTask`) and line 645 (`GET /jobs/{job_id}  →  { job_id, status }`, the diagram shape). `GEMINI.md` line 140 is the heading `### API Flow (fire-and-forget)`; line 144 is that diagram's `BackgroundTask`. GET-from-registry: `ARCHITECTURE.md` §10 lines 648-651 ("answers from the in-memory registry of running jobs"; a finished job is 404) and `README.md` line 285 ("Over the in-memory job registry") only. `GEMINI.md` line 145 states `{ status, stage, progress_pct, recipe_count, error }` and does not name the registry or a 404. |
 | Ingestion job status | `ARCHITECTURE.md` §12 starts at line 684 and describes the PowerSync observer. It does not mention GET. No GET edit there. |
 
 `RecipePipeline` and the readers do not change. Gemini's daily-quota branch
