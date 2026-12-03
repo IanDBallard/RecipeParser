@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.55.10] — 2026-12-03
+
+The job status, control and recategorise endpoints leave `api.py` (architecture compliance roadmap, Phase 3c: the `api.py` split, job handling, second part).
+
+### 🔧 Changed
+- `GET /jobs/{id}`, `POST /jobs/{id}/pause`, `/resume`, `/cancel` and `POST /jobs/recategorize` live in `adapters/jobs_api.py`, a router `api.py` includes, with the ownership check (`_owned_controller`, 404 never 403) and the job-row read the cancel makes. The code moved as it was; requests and responses are unchanged. The router is handed `api.py`'s two job registries, shared, not copied.
+- `AsyncJobResponse` and `JobStatusResponse` are `jobs_api.py`'s; `api.py`'s submit endpoints import the first.
+- `api.py` goes from 1,570 to 1,307 lines, and its recorded size falls with it.
+
 ## [9.55.9] — 2026-12-03
 
 An ingest job's row writes leave `api.py` (architecture compliance roadmap, Phase 3c: the `api.py` split, job handling, first part).
