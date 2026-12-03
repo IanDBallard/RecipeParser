@@ -4,9 +4,16 @@ Date: 2026-12-03
 Status: Draft v3 (revised 2026-12-03)
 Scope: RecipeParser API (`adapters/ingest_api.py`, `adapters/ingest_jobs.py`,
 `adapters/jobs_api.py`, `adapters/job_records.py`, `core/quota_wait.py`,
-`core/job_signal.py`). Cayenne schema unchanged (`ingestion_jobs.kind` default
-`ingest`, `params jsonb` already exist, migration 013). One Cayenne UI
-follow-up, no migration.
+`core/job_signal.py`). Cayenne schema unchanged. `cy:supabase/migrations/013_recipe_edit_columns.sql`
+lines 54-56 add the columns this design writes:
+
+```sql
+alter table ingestion_jobs
+    add column kind   text  not null default 'ingest',
+    add column params jsonb not null default '{}'::jsonb;
+```
+
+One Cayenne UI follow-up, no migration in this repository.
 
 ## 1. Problem
 
@@ -82,7 +89,8 @@ not write `params` (`job_records.py:54-67`). `POST /jobs` passes
 `source_hint=body.url or None` (`ingest_api.py:189`), so a URL is already on
 the row and pasted text is not. The temp path lives only in the request
 closure. `params` already stores recategorise `category_ids`
-(`jobs_api.py:191`). This insert writes the runnable `url`, `text`, or `path`
+(`jobs_api.py:191`). The column is the one `cy:supabase/migrations/013_recipe_edit_columns.sql`
+lines 54-56 add: `params jsonb not null default '{}'::jsonb`. This insert writes the runnable `url`, `text`, or `path`
 there so the dispatcher rebuilds the read from the row. `source_hint` stays
 the display hint.
 
