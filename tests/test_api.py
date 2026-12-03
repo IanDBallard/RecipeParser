@@ -448,7 +448,8 @@ class TestPostJobsFile:
 
     def test_the_ceiling_sentence_is_the_one_the_client_shows(self) -> None:
         # The exact string Cayenne's intake shows before the upload; the two repos must agree.
-        assert too_large_sentence(120_300_000, MAX_UPLOAD_BYTES) == "This file is 120.3 MB. Cayenne takes files up to 100 MB."
+        expected = "This file is 120.3 MB. Cayenne takes files up to 100 MB."
+        assert too_large_sentence(120_300_000, MAX_UPLOAD_BYTES) == expected
 
     def test_imports_take_100_mb_and_pictures_50(self) -> None:
         # A cookbook EPUB over 50 MB was refused (bug report 63285b5d, 2026-11-16).
@@ -456,7 +457,8 @@ class TestPostJobsFile:
         from recipeparser.config import MAX_PICTURE_BYTES
         assert MAX_UPLOAD_BYTES == 100_000_000
         assert MAX_PICTURE_BYTES == 50_000_000
-        assert too_large_sentence(60_000_000, MAX_PICTURE_BYTES) == "This file is 60.0 MB. Cayenne takes files up to 50 MB."
+        expected = "This file is 60.0 MB. Cayenne takes files up to 50 MB."
+        assert too_large_sentence(60_000_000, MAX_PICTURE_BYTES) == expected
 
     def test_pdf_returns_202(self, client: TestClient) -> None:
         with _patch_pipeline_and_writer()[0], \
