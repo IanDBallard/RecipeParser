@@ -2,6 +2,8 @@
 
 Date: 2026-12-03
 Status: Draft v4 (revised 2026-12-03)
+
+**Adversarial review:** v4 — 2026-12-03, verification pass over the v3 full run (BLOCKED; all blocking findings precision-class, absorbed and re-measured), user-approved (repo @ c124365fbbd801b110109445dd933336e314c826)
 Scope: RecipeParser API (`adapters/ingest_api.py`, `adapters/ingest_jobs.py`,
 `adapters/jobs_api.py`, `adapters/job_records.py`, `core/quota_wait.py`,
 `core/job_signal.py`). Cayenne schema unchanged. `cy:supabase/migrations/013_recipe_edit_columns.sql`
