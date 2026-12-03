@@ -359,8 +359,8 @@ def test_find_spends_a_find_slot_not_a_search_slot() -> None:
     tc, _ = _app(gate=gate, client=look_client)
     for _ in range(10):
         assert _post(tc).status_code == 200
-    assert len(gate._find_hour[SUB]) == 10
-    assert len(gate._search_hour[SUB]) == 0
+    assert len(gate.limits._find_hour[SUB]) == 10
+    assert len(gate.limits._search_hour[SUB]) == 0
     look_body = {
         "question": "pad thai",
         "answer": {"kind": "none", "text": "None.", "gap": "pad thai"},
@@ -369,7 +369,7 @@ def test_find_spends_a_find_slot_not_a_search_slot() -> None:
     }
     # The look fails inside its stream (the client is a MagicMock), but the gate let it start.
     assert tc.post("/search/look", json=look_body, headers=AUTH).status_code == 200
-    assert len(gate._search_hour[SUB]) == 1
+    assert len(gate.limits._search_hour[SUB]) == 1
 
 
 def test_find_paused_is_503() -> None:
@@ -407,7 +407,7 @@ def test_find_without_key_is_503() -> None:
     resp = _post(tc)
     assert resp.status_code == 503
     assert resp.json()["detail"] == "Searching the web isn't set up."
-    assert len(gate._find_hour[SUB]) == 0  # no slot spent
+    assert len(gate.limits._find_hour[SUB]) == 0  # no slot spent
 
 
 def test_find_without_database_is_503() -> None:

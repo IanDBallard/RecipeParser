@@ -1,6 +1,8 @@
 """The AI gate (AI caps spec §2): the kill switch, the recipe cap and the search rate limit.
 
-All three read state from Postgres through the service role (plan A's tables).
+The kill switch and the recipe cap read state from Postgres through the service role
+(plan A's tables); the rate windows are in-process, in ``rate_limits.RateLimiter``, which
+``check()`` asks after them.
 A process with no database configured (local runs and tests) allows everything
 and says so once, at WARNING. When the database is configured, a missing
 allowance row fails closed, as paused. Refusals are 429 and 503, never 403:
@@ -13,11 +15,12 @@ import logging
 import math
 import threading
 import time
-from collections import defaultdict, deque
 from dataclasses import dataclass
-from typing import Any, Callable, Deque, Dict, Optional
+from typing import Any, Callable, Optional
 
 from fastapi import HTTPException, status
+
+from recipeparser.adapters.rate_limits import RateLimiter
 
 log = logging.getLogger(__name__)
 
@@ -28,7 +31,6 @@ SEARCH_RATE_DETAIL = "You can search more deeply again in {when}."
 FIND_RATE_DETAIL = "You can search again in {when}."
 
 _HOUR = 3600.0
-_DAY = 86400.0
 
 
 def search_when(seconds: float) -> str:
@@ -62,21 +64,19 @@ class AiGate:
     ) -> None:
         self._get_client = get_client
         self._clock = clock
-        self._embed_per_minute = embed_per_minute
         self._paused_ttl = paused_ttl
-        self._search_per_hour = search_per_hour
-        self._search_per_day = search_per_day
-        self._find_per_hour = find_per_hour
-        self._find_per_day = find_per_day
         self._paused_at: Optional[float] = None
         self._paused_value = False
         self._lock = threading.Lock()
-        self._embeds: Dict[str, Deque[float]] = defaultdict(deque)
-        self._search_hour: Dict[str, Deque[float]] = defaultdict(deque)
-        self._search_day: Dict[str, Deque[float]] = defaultdict(deque)
-        self._find_hour: Dict[str, Deque[float]] = defaultdict(deque)
-        self._find_day: Dict[str, Deque[float]] = defaultdict(deque)
         self._warned_unconfigured = False
+        self.limits = RateLimiter(
+            clock=clock,
+            embed_per_minute=embed_per_minute,
+            search_per_hour=search_per_hour,
+            search_per_day=search_per_day,
+            find_per_hour=find_per_hour,
+            find_per_day=find_per_day,
+        )
 
     def _client(self) -> Any:
         sb = self._get_client()
@@ -155,10 +155,10 @@ class AiGate:
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=PAUSED_DETAIL)
         if imports and not row.exempt and row.recipes_processed >= row.recipe_cap:
             raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail=CAP_DETAIL.format(cap=row.recipe_cap))
-        if embed and not self._embed_slot(user_id):
+        if embed and not self.limits.embed_slot(user_id):
             raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail=EMBED_RATE_DETAIL)
         if search and not row.exempt:
-            wait = self._search_slot(user_id)
+            wait = self.limits.search_slot(user_id)
             if wait > 0:
                 raise HTTPException(
                     status.HTTP_429_TOO_MANY_REQUESTS,
@@ -166,78 +166,13 @@ class AiGate:
                     headers={"Retry-After": str(max(1, math.ceil(wait)))},
                 )
         if find and not row.exempt:
-            wait = self._find_slot(user_id)
+            wait = self.limits.find_slot(user_id)
             if wait > 0:
                 raise HTTPException(
                     status.HTTP_429_TOO_MANY_REQUESTS,
                     detail=FIND_RATE_DETAIL.format(when=search_when(wait)),
                     headers={"Retry-After": str(max(1, math.ceil(wait)))},
                 )
-
-    @staticmethod
-    def _window_wait(hour: Deque[float], day: Deque[float], per_hour: int, per_day: int, now: float) -> float:
-        """Seconds until an hour window and a day window both have room (0 when free). Caller holds the lock."""
-        while hour and now - hour[0] >= _HOUR:
-            hour.popleft()
-        while day and now - day[0] >= _DAY:
-            day.popleft()
-        wait = 0.0
-        if len(hour) >= per_hour:
-            wait = max(wait, hour[0] + _HOUR - now)
-        if len(day) >= per_day:
-            wait = max(wait, day[0] + _DAY - now)
-        return wait
-
-    def _window_slot(
-        self,
-        hours: Dict[str, Deque[float]],
-        days: Dict[str, Deque[float]],
-        user_id: str,
-        per_hour: int,
-        per_day: int,
-    ) -> float:
-        """Spend a slot in the user's two windows and return 0, or spend nothing and return the wait in seconds."""
-        now = self._clock()
-        with self._lock:
-            hour, day = hours[user_id], days[user_id]
-            wait = self._window_wait(hour, day, per_hour, per_day, now)
-            if wait > 0:
-                return wait
-            hour.append(now)
-            day.append(now)
-            return 0.0
-
-    def _search_wait(self, user_id: str, now: float) -> float:
-        """Seconds until both search windows have room (0 when free). Caller holds the lock."""
-        return self._window_wait(
-            self._search_hour[user_id], self._search_day[user_id], self._search_per_hour, self._search_per_day, now
-        )
-
-    def _search_slot(self, user_id: str) -> float:
-        """Spend a search slot and return 0, or spend nothing and return the wait in seconds."""
-        return self._window_slot(
-            self._search_hour, self._search_day, user_id, self._search_per_hour, self._search_per_day
-        )
-
-    def _find_slot(self, user_id: str) -> float:
-        """Spend a find slot (its own windows, apart from search) and return 0, or the wait in seconds."""
-        return self._window_slot(self._find_hour, self._find_day, user_id, self._find_per_hour, self._find_per_day)
-
-    def search_retry_after(self, user_id: str) -> float:
-        """Seconds until a search slot frees for this user, 0 when one is free."""
-        with self._lock:
-            return self._search_wait(user_id, self._clock())
-
-    def _embed_slot(self, user_id: str) -> bool:
-        now = self._clock()
-        with self._lock:
-            window = self._embeds[user_id]
-            while window and now - window[0] >= 60.0:
-                window.popleft()
-            if len(window) >= self._embed_per_minute:
-                return False
-            window.append(now)
-            return True
 
     def consume_recipe(self, user_id: str) -> bool:
         """Spend one recipe of the allowance; false at the cap, and false on any error (fail closed)."""
