@@ -631,24 +631,22 @@ Each adapter is responsible for exactly these concerns — no more, no less:
 ### API Adapter — Fire-and-Forget Flow
 
 ```
-POST /jobs  →  202 { job_id }
-                │
-                └─ BackgroundTask:
-                     1. fsm.transition(LOADING)   → UPDATE ingestion_jobs
-                     2. reader.read(source)
-                     3. fsm.transition(CHUNKING)  → UPDATE ingestion_jobs
-                     4. engine.extract(doc, tree)  (FSM transitions fire internally)
-                     5. Upload images → Supabase Storage
-                     6. INSERT recipes + embeddings → Supabase
-                     7. fsm.transition(DONE)      → UPDATE ingestion_jobs
+POST /jobs  →  INSERT ingestion_jobs (kind=ingest, status=pending, params)
+               →  202 { job_id }
+                   │
+                   └─ dispatcher later claims the row and runs the pipeline:
+                        1. fsm.transition(LOADING)   → UPDATE ingestion_jobs
+                        2. reader.read(source)
+                        3. fsm.transition(CHUNKING)  → UPDATE ingestion_jobs
+                        4. engine.extract(doc, tree)  (FSM transitions fire internally)
+                        5. Upload images → Supabase Storage
+                        6. INSERT recipes + embeddings → Supabase
+                        7. fsm.transition(DONE)      → UPDATE ingestion_jobs
 
 GET /jobs/{job_id}  →  { job_id, status }
 ```
 
-`GET /jobs/{job_id}` answers from the in-memory registry of running jobs (`JobStatusResponse`): `status` is the
-pipeline controller's state, and a job that has finished, or is not the caller's, is a 404. The stage, progress,
-recipe count and error live on the `ingestion_jobs` row, which is what Cayenne reads, by sync; the client calls
-none of the job-status routes (Cayenne `SpecificationDocumentation/INGESTION_API.md`).
+GET reads the caller's `ingestion_jobs` row; a missing row is 404; a paused controller in this process overlays `paused`, `pausing`, or `cancelling`.
 
 ## 11. Image Storage
 

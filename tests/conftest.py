@@ -6,6 +6,12 @@ from unittest.mock import MagicMock
 
 import pytest
 
+# Auth reads DISABLE_AUTH once, at import. A test module that setdefaults the
+# bypass loses when another module imports the app first in the same worker.
+# Tests that need real auth monkeypatch the module flag.
+os.environ.setdefault("DISABLE_AUTH", "1")
+os.environ.setdefault("TEST_USER_ID", "00000000-0000-4000-8000-000000000001")
+
 
 def pytest_addoption(parser):
     """Register the golden-suite flags.

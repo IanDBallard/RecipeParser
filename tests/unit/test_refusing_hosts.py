@@ -11,10 +11,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 import recipeparser.adapters.api as api
-from recipeparser.adapters import ingest_api, ingest_jobs, refusing_hosts
+from recipeparser.adapters import ingest_jobs, refusing_hosts
 from recipeparser.core.fsm import PipelineController
 from recipeparser.core.models import Chunk, InputType
 from recipeparser.exceptions import SiteRefusedError
+from tests.queued_ingest import QueuedIngests
+
+_QUEUED = QueuedIngests()
 
 NOW = datetime(2026, 11, 14, tzinfo=timezone.utc)
 
@@ -218,10 +221,12 @@ def client(monkeypatch):
     api.app.dependency_overrides[api.verify_supabase_jwt] = lambda: {"sub": "u1"}
     api.app.dependency_overrides[api._require_ai_import] = lambda: None
     api._idempotency.reset()
-    monkeypatch.setattr(api._job_rows, "create", lambda *a, **k: None)
+    _QUEUED.rows.clear()
+    monkeypatch.setattr(api._job_rows, "create", _QUEUED.create)
     yield TestClient(api.app, raise_server_exceptions=False)
     api.app.dependency_overrides.clear()
     api._active_jobs.clear()
+    api._job_signals.clear()
 
 
 def test_jobs_source_url_sets_chunk(client, monkeypatch):
@@ -231,20 +236,14 @@ def test_jobs_source_url_sets_chunk(client, monkeypatch):
         captured.append((await read(), k))
 
     fetched = MagicMock(side_effect=AssertionError("must not fetch"))
-    monkeypatch.setattr(ingest_api, "UrlReader", lambda: MagicMock(read=fetched))
-    monkeypatch.setattr(ingest_api, "fetch_page_meta", fetched)
+    monkeypatch.setattr(ingest_jobs, "UrlReader", lambda: MagicMock(read=fetched))
+    monkeypatch.setattr(ingest_jobs, "fetch_page_meta", fetched)
     monkeypatch.setattr(api, "_get_client", lambda: MagicMock())
     monkeypatch.setattr(api._ingest, "run", fake_run)
 
-    async def go():
-        resp = await asyncio.to_thread(
-            client.post, "/jobs", json={"text": "Boil.", "source_url": "https://cooking.nytimes.com/r/1"}
-        )
-        await asyncio.sleep(0.05)
-        return resp
-
-    resp = asyncio.run(go())
+    resp = client.post("/jobs", json={"text": "Boil.", "source_url": "https://cooking.nytimes.com/r/1"})
     assert resp.status_code == 202
+    _QUEUED.run(resp.json()["job_id"])
     (_client, chunks), kwargs = captured[0]
     assert chunks[0].source_url == "https://cooking.nytimes.com/r/1"
     assert chunks[0].citation is not None and chunks[0].citation.key == "cooking.nytimes.com"

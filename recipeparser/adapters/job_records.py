@@ -18,6 +18,7 @@ from typing import Any, Callable, Dict, Optional
 
 from recipeparser.core import job_signal
 from recipeparser.core.clock import utc_timestamp
+from recipeparser.exceptions import _duration
 
 logger = logging.getLogger(__name__)
 
@@ -36,50 +37,38 @@ class JobRecords:
         job_id: str,
         user_id: str,
         source_hint: Optional[str] = None,
+        *,
+        params: dict | None = None,
     ) -> None:
         """INSERT the initial ingestion_jobs row into Supabase.
 
         Called synchronously before the background task is fired so the row
         exists immediately and the Cayenne app can start polling.
 
-        Failures are logged but NOT re-raised — a missing job row is bad UX
-        but must never prevent the job from starting.
+        A failed insert is raised, because the row is the queue.
         """
         sb = self._service_client()
         if sb is None:
             logger.warning("Job %s: Supabase credentials not set — skipping ingestion_jobs INSERT.", job_id)
             return
         now = utc_timestamp()
-        try:
-            sb.table("ingestion_jobs").insert({
-                "id": job_id,
-                "user_id": user_id,
-                "status": "running",
-                "stage": "IDLE",
-                "progress_pct": 0,
-                "recipe_count": 0,
-                "skipped_count": 0,
-                "skipped": [],
-                "source_hint": source_hint,
-                "error_message": None,
-                "created_at": now,
-                "updated_at": now,
-            }).execute()
-            logger.info("Job %s: ingestion_jobs row created (user=%s).", job_id, user_id)
-        except Exception:  # noqa: BLE001  # fail-loud.bare-except-ok: a job row that cannot be created is logged at ERROR; the job still runs (docstring)  # fail-loud.quota-cancel-ok: a database call raises neither
-            # Not raised — a raise here would break the endpoint contract — but this
-            # is not a recoverable condition: the client only ever polls this row, so
-            # with no row it will show nothing for this job, forever. The first thing
-            # to check is a schema mismatch: this INSERT (and JobSink.finalize_payload)
-            # write `skipped_count` / `skipped`, columns added by Cayenne migration 009,
-            # and PostgREST rejects an INSERT naming a column that does not exist yet.
-            logger.error(
-                "Job %s: COULD NOT CREATE ingestion_jobs ROW — the client will never "
-                "see this job. First suspect: a schema mismatch, e.g. missing "
-                "skipped_count/skipped columns (Cayenne migration 009 not applied).",
-                job_id,
-                exc_info=True,
-            )
+        sb.table("ingestion_jobs").insert({
+            "id": job_id,
+            "user_id": user_id,
+            "kind": "ingest",
+            "status": "pending",
+            "stage": "IDLE",
+            "progress_pct": 0,
+            "recipe_count": 0,
+            "skipped_count": 0,
+            "skipped": [],
+            "params": params or {},
+            "source_hint": source_hint,
+            "error_message": None,
+            "created_at": now,
+            "updated_at": now,
+        }).execute()
+        logger.info("Job %s: ingestion_jobs row created (user=%s).", job_id, user_id)
 
     def finalize(self, job_id: str, payload: dict[str, Any]) -> None:
         """UPDATE ingestion_jobs to the terminal state the JobSink built.
@@ -203,6 +192,40 @@ class JobRecords:
                 logger.exception("Job %s: failed to write progress %d%%.", job_id, pct)
 
         return _write
+
+    def write_quota_wait(self, job_id: str, delay: float) -> None:
+        """Tell the cook the job is waiting for the daily AI quota to reset.
+
+        Writes ``error_message`` and ``error_reason`` only; the job stays ``running`` at its stage
+        and percentage. Only a ``running`` row is written, so a late write never lands on a row that
+        has already finished. A failed write is raised: the caller (the quota wait's ``on_pause``) logs it.
+        """
+        if self._live_writes_blocked():
+            logger.warning("Test run: skipping the quota-wait write for job %s.", job_id)
+            return
+        sb = self._service_client()
+        if sb is None:
+            return
+        sb.table("ingestion_jobs").update({
+            "error_message": f"Waiting for the daily AI quota. It resets in about {_duration(delay)}.",
+            "error_reason": {"code": "quota_wait", "retry_after_secs": int(delay)},
+            "updated_at": utc_timestamp(),
+        }).eq("id", job_id).eq("status", "running").execute()
+
+    def clear_quota_wait(self, job_id: str) -> None:
+        """Remove the quota-wait message once a call goes through, from a ``running`` row only.
+        A failed write is raised."""
+        if self._live_writes_blocked():
+            logger.warning("Test run: skipping the quota-wait clear for job %s.", job_id)
+            return
+        sb = self._service_client()
+        if sb is None:
+            return
+        sb.table("ingestion_jobs").update({
+            "error_message": None,
+            "error_reason": None,
+            "updated_at": utc_timestamp(),
+        }).eq("id", job_id).eq("status", "running").execute()
 
     def update_total_chunks(self, job_id: str, total: int, source_hint: Optional[str] = None) -> None:
         """Record how many chunks this job will attempt, and which source they carry.

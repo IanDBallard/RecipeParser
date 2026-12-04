@@ -80,6 +80,10 @@ class FactsWorker:
         self._held: Dict[str, float] = {}
 
     def run_once(self) -> bool:
+        from recipeparser.adapters.heavy_slot import run_holding_slot
+        return run_holding_slot(self._run_once_body, False)
+
+    def _run_once_body(self) -> bool:
         """One poll; whether it wrote a row."""
         # Read before the claim is asked for, so the age measured from it is never less than the claim's.
         claimed = self._clock()

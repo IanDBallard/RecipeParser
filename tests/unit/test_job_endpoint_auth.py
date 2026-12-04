@@ -57,7 +57,13 @@ def test_a_stranger_gets_404_not_403(client, method, path):
 
 
 @pytest.mark.parametrize("method,path", PATHS)
-def test_the_owner_is_served(client, method, path):
+def test_the_owner_is_served(client, method, path, monkeypatch):
+    # GET answers from the caller's row, not the registry: give the owner one.
+    row = {"id": "job-1", "status": "running", "kind": "ingest", "user_id": OWNER}
+    sb = MagicMock()
+    chain = sb.table.return_value.select.return_value.eq.return_value
+    chain.eq.return_value.limit.return_value.execute.return_value.data = [row]
+    monkeypatch.setattr(api, "_get_supabase_service_client", lambda: sb)
     api.app.dependency_overrides[api.verify_supabase_jwt] = _as(OWNER)
     try:
         response = getattr(client, method)(path)

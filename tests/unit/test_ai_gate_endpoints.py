@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from recipeparser.adapters import ai_gate, api
 from recipeparser.adapters import ingest_api, ingest_jobs
+from tests.queued_ingest import QueuedIngests
 
 
 @pytest.fixture()
@@ -183,18 +184,24 @@ def _flow_a_chunk() -> Chunk:
 
 
 def _upload(client, monkeypatch, name, tmp_path=None, **db):
-    """POST /jobs/file with a real gate over a fake database; the job itself is recorded, not run."""
+    """POST /jobs/file with a real gate over a fake database, then the queued row is claimed as the
+    dispatcher claims it; the job's run itself is recorded, not run."""
     monkeypatch.setattr(api, "_ai_gate", AiGate(lambda: _fake_db(**db)))
     started = []
 
     async def fake_run(*args, **kwargs):
         started.append((args, kwargs))
 
+    queued = QueuedIngests()
     monkeypatch.setattr(api._ingest, "run", fake_run)
-    monkeypatch.setattr(api._job_rows, "create", lambda *a, **k: None)
+    monkeypatch.setattr(api._job_rows, "create", queued.create)
     if tmp_path is not None:  # the stub never reads, and the read owns the unlink
         monkeypatch.setattr(ingest_api.tempfile, "tempdir", str(tmp_path))
     resp = client.post("/jobs/file", files={"file": (name, b"x", "application/octet-stream")})
+    for job_id in list(queued.rows):
+        queued.run(job_id)
+    api._active_jobs.clear()
+    api._job_signals.clear()
     return resp, started
 
 

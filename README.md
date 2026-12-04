@@ -282,7 +282,7 @@ which is the source of truth; `recipeparser/adapters/api.py` implements it. Ever
 | `POST /jobs/file` | Ingest a PDF, EPUB, `.paprikarecipes` export, Mela `.melarecipes` export or single `.melarecipe`, or a JPEG/PNG photo, the same way. |
 | `POST /jobs/recategorize` | Queue a recategorisation of the caller's whole library, run by the recategorise worker. |
 | `POST /jobs/{job_id}/cancel` | Stop the caller's job. |
-| `GET /jobs/{job_id}`, `POST /jobs/{job_id}/pause`, `POST /jobs/{job_id}/resume` | Over the in-memory job registry; Cayenne calls none of them. |
+| `GET /jobs/{job_id}`, `POST /jobs/{job_id}/pause`, `POST /jobs/{job_id}/resume` | The caller's ingestion_jobs row. Pause and resume are 409 until this process has claimed the job. Cayenne calls none of them. |
 | `POST /recipes/{recipe_id}/image` | Store the picture a cook chose for their recipe. |
 | `POST /recipes/{recipe_id}/image/generate` | Ask Gemini for a picture of the recipe as drafted. |
 | `DELETE /recipes/{recipe_id}/image` | Remove the recipe's picture. |

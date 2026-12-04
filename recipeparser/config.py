@@ -162,6 +162,10 @@ PARSE_RETRY_DELAY_SECS: float = 1.0
 BACKOFF_BASE_SECS: float = 2.0
 BACKOFF_MAX_SECS: float = 120.0
 
+# One slice of a daily-quota wait. job_signal.sleep of this length keeps the
+# stall lease alive and lets a cancel land without sleeping until the reset.
+QUOTA_WAIT_CHUNK_SECS: int = 30
+
 # A transient server error (504 DEADLINE_EXCEEDED, 503, 500) is retried on the
 # ladder above only while the call has spent less than this many seconds, waits
 # included (Cayenne F-426). Each 504 came back after 35-45 s on 2026-10-18, so the

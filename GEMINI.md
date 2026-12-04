@@ -141,7 +141,7 @@ Each adapter registers its own FSM observer:
 
 ```
 POST /jobs  →  202 { job_id }
-                └─ BackgroundTask: read → extract → upload images → INSERT recipes → DONE
+                └─ dispatcher claims the pending row, then read → extract → upload images → INSERT recipes → DONE
 GET /jobs/{job_id}  →  { status, stage, progress_pct, recipe_count, error }
 ```
 

@@ -75,6 +75,10 @@ class RegenWorker:
     # ── one poll ─────────────────────────────────────────────────────────
 
     def run_once(self) -> int:
+        from recipeparser.adapters.heavy_slot import run_holding_slot
+        return run_holding_slot(self._run_once_body, 0)
+
+    def _run_once_body(self) -> int:
         # Read before the claim is asked for, so the elapsed time measured from it
         # is never shorter than the age of the claim (see _release_claim).
         claimed_at = self._clock()

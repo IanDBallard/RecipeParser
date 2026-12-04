@@ -189,12 +189,14 @@ async def _lifespan(_app: FastAPI):
     # Ingest liveness runs whatever the regen flag says: a dead import blocks every device and
     # every api deploy either way (Cayenne F-001). It needs only the service client.
     liveness: Optional[asyncio.Task] = None
+    dispatcher: Optional[asyncio.Task] = None
     liveness_sb = _get_supabase_service_client()
     if liveness_sb is not None:
         from recipeparser.adapters import ingest_liveness as _il  # noqa: PLC0415
         liveness = asyncio.create_task(
             _il.run_liveness(liveness_sb, _ingest.liveness_view, stop)
         )
+        dispatcher = asyncio.create_task(_ingest.serve(stop))
     else:
         logger.warning(
             "No Supabase service client: ingest liveness is off, so an import whose process "
@@ -204,7 +206,7 @@ async def _lifespan(_app: FastAPI):
         yield
     finally:
         stop.set()
-        await _stop_background([t for t in (task, liveness) if t is not None])
+        await _stop_background([t for t in (task, liveness, dispatcher) if t is not None])
         _close_search_clients()
 
 
@@ -439,6 +441,7 @@ _ingest = IngestJobs(
     job_rows=_job_rows,
     picture_source=lambda: _picture_source(),
     food_check_for=lambda client: _food_check_for(client),
+    model_client=lambda: _get_client(),
 )
 _active_jobs = _ingest.active_jobs
 _job_signals = _ingest.job_signals

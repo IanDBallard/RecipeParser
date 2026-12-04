@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+from recipeparser.adapters.job_claim import claim_pending
 from recipeparser.adapters.recat_worker import STALE_LEASE_MINUTES
 from recipeparser.core.clock import utc_timestamp
 from recipeparser.io.writers.image_store import BUCKET
@@ -144,36 +145,32 @@ class ShareWorker:
         return 1
 
     def _claim(self) -> Optional[Dict[str, Any]]:
-        jobs = (
+        # No stage on a share claim: ingestion_jobs' stage check has no copying value,
+        # and no screen reads a share job's stage — the client follows the items.
+        claimed = claim_pending(self._sb, "share_accept")
+        if claimed is not None:
+            return claimed
+        jobs = self._stale_running_jobs()
+        if jobs:
+            job = jobs[0]
+            # RecatWorker's reclaim guard (Fix Roadmap F-112): a reclaim rewrites
+            # `running` to `running`, so only the updated_at that was read can tell
+            # the winner from the loser. Do not pass the stale row through claim_pending.
+            claimed = (
+                self._sb.table("ingestion_jobs")
+                .update({"status": "running", "updated_at": _now()})
+                .eq("id", job["id"]).eq("status", "running")
+                .eq("updated_at", job["updated_at"])
+                .execute().data
+            )
+            return job if claimed else None
+        # A cancel the endpoint wrote that no worker has wound down yet: the wind-down is
+        # what writes stage DONE, so IDLE marks one still owed. Idempotent, so not claimed.
+        return next(iter(
             self._sb.table("ingestion_jobs").select("*")
-            .eq("kind", "share_accept").eq("status", "pending")
+            .eq("kind", "share_accept").eq("status", "cancelled").eq("stage", "IDLE")
             .order("created_at").limit(1).execute().data or []
-        )
-        prior_status = "pending"
-        if not jobs:
-            jobs = self._stale_running_jobs()
-            prior_status = "running"
-        if not jobs:
-            # A cancel the endpoint wrote that no worker has wound down yet: the wind-down is
-            # what writes stage DONE, so IDLE marks one still owed. Idempotent, so not claimed.
-            return next(iter(
-                self._sb.table("ingestion_jobs").select("*")
-                .eq("kind", "share_accept").eq("status", "cancelled").eq("stage", "IDLE")
-                .order("created_at").limit(1).execute().data or []
-            ), None)
-        job = jobs[0]
-        # `stage` is left as queued (IDLE): ingestion_jobs' stage check has no copying value,
-        # and no screen reads a share job's stage — the client follows the items instead.
-        claim = (
-            self._sb.table("ingestion_jobs")
-            .update({"status": "running", "updated_at": _now()})
-            .eq("id", job["id"]).eq("status", prior_status)
-        )
-        if prior_status == "running":
-            # RecatWorker's reclaim guard (Fix Roadmap F-112): only one of two workers that
-            # read the same stale row matches the updated_at it read.
-            claim = claim.eq("updated_at", job["updated_at"])
-        return job if claim.execute().data else None
+        ), None)
 
     def _stale_running_jobs(self) -> List[Dict[str, Any]]:
         cutoff = utc_timestamp(datetime.now(timezone.utc) - timedelta(minutes=STALE_LEASE_MINUTES))

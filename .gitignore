@@ -46,3 +46,7 @@ Thumbs.db
 
 # Claude Code worktrees
 .claude/worktrees/
+
+# Local git worktrees and subagent-driven-development scratch
+.worktrees/
+.superpowers/

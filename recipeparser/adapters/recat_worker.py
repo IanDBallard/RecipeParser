@@ -21,6 +21,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from recipeparser import usage
+from recipeparser.adapters.job_claim import claim_pending
 from recipeparser.core.clock import utc_timestamp
 from recipeparser.core.stages.categorize import filter_batch_result
 from recipeparser.core.stages.tag import TAG_BATCH_SIZE
@@ -157,6 +158,10 @@ class RecatWorker:
     # ── one poll: at most one batch ─────────────────────────────────────
 
     def run_once(self) -> int:
+        from recipeparser.adapters.heavy_slot import run_holding_slot
+        return run_holding_slot(self._run_once_body, 0)
+
+    def _run_once_body(self) -> int:
         """
         Claim a job if none is held, then run ONE batch of it (or finish it).
         Returns 1 when it did anything, 0 when there was no job to work on.
@@ -215,36 +220,27 @@ class RecatWorker:
         return 1
 
     def _claim(self) -> Optional[Dict[str, Any]]:
-        jobs = (
-            self._sb.table("ingestion_jobs").select("*")
-            .eq("kind", "recategorize").eq("status", "pending")
-            .order("created_at").limit(1).execute().data or []
-        )
-        prior_status = "pending"
-        if not jobs:
-            # Nothing waiting: look for a job a restart left `running`. Without this
-            # such a job is never touched again -- it is not `pending`, so the poll
-            # above skips it forever, and it sits at whatever progress it reached.
-            jobs = self._stale_running_jobs()
-            prior_status = "running"
+        claimed = claim_pending(self._sb, "recategorize", {"stage": "CATEGORIZING"})
+        if claimed is not None:
+            return claimed
+        # Nothing waiting: look for a job a restart left `running`. Without this
+        # such a job is never touched again -- it is not `pending`, so the poll
+        # skips it forever, and it sits at whatever progress it reached.
+        # Do not pass the stale row through claim_pending: a reclaim rewrites
+        # `running` to `running`, so the status alone cannot tell the winner from
+        # the loser (Fix Roadmap F-112, 2026-09-29). The winner's write moves
+        # `updated_at`, so matching the value we read lets exactly one through.
+        jobs = self._stale_running_jobs()
         if not jobs:
             return None
         job = jobs[0]
-        # Compare-and-swap on the status we read, so two workers racing for the same
-        # row cannot both win it: the second update matches nothing.
-        claim = (
+        claimed = (
             self._sb.table("ingestion_jobs")
             .update({"status": "running", "stage": "CATEGORIZING", "updated_at": _now()})
-            .eq("id", job["id"]).eq("status", prior_status)
+            .eq("id", job["id"]).eq("status", "running")
+            .eq("updated_at", job["updated_at"])
+            .execute().data
         )
-        if prior_status == "running":
-            # A reclaim rewrites `running` to `running`, so the status alone cannot
-            # tell the winner from the loser: two workers that read the same stale
-            # row both matched it (Fix Roadmap F-112, 2026-09-29). The winner's
-            # write moves `updated_at`, so matching the value we read lets exactly
-            # one of them through.
-            claim = claim.eq("updated_at", job["updated_at"])
-        claimed = claim.execute().data
         return job if claimed else None
 
     # ── the job ──────────────────────────────────────────────────────────

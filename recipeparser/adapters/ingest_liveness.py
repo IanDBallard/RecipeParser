@@ -15,7 +15,7 @@ Three parts, one loop:
   ``STALL_MINUTES`` — no Gemini attempt, no back-off wait, no stage, no progress — is hung, not
   slow. The heartbeat used to keep such a job alive for ever; now the tick ends its row with
   ``STALLED_MESSAGE`` and cancels it. The job's ``JobSignal`` is what tells the two apart.
-- **Reaper.** Every tick ends any ingest row still ``pending`` or ``running`` whose ``updated_at``
+- **Reaper.** Every tick ends any ingest row still ``running`` whose ``updated_at``
   is older than the lease. Because a live job on *any* instance keeps its own row fresh, a row
   only goes stale when the process that owned it is gone: that is a real restart, and only that
   case says so (``INTERRUPTED_MESSAGE``).
@@ -111,7 +111,7 @@ def reap_stale_ingests(sb: Any, now: datetime.datetime) -> List[str]:
             "updated_at": _stamp(now),
         })
         .eq("kind", "ingest")
-        .in_("status", ["pending", "running"])
+        .eq("status", "running")
         .lt("updated_at", cutoff)
         .execute()
     )

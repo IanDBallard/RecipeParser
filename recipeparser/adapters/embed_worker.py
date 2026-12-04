@@ -49,6 +49,10 @@ class EmbedWorker:
         self._usage_client = usage_client
 
     def run_once(self) -> int:
+        from recipeparser.adapters.heavy_slot import run_holding_slot
+        return run_holding_slot(self._run_once_body, 0)
+
+    def _run_once_body(self) -> int:
         rows = self._sb.rpc("claim_stale_embeddings", {"p_limit": self._batch}).execute().data or []
         if not rows:
             return 0

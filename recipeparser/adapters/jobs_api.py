@@ -11,6 +11,7 @@ jobs fill; they are shared, not copied.
 from __future__ import annotations
 
 import logging
+import os
 import uuid
 from typing import Any, Callable, Dict, Optional, Tuple
 
@@ -80,7 +81,7 @@ def _owned_job_row(get_service_client: Callable[[], Any], job_id: str, sub: str)
         return None
     try:
         rows = (
-            sb.table("ingestion_jobs").select("id,status,kind")
+            sb.table("ingestion_jobs").select("id,status,kind,params")
             .eq("id", job_id).eq("user_id", sub)
             .limit(1).execute().data or []
         )
@@ -219,29 +220,57 @@ def build_router(
         job_id: str,
         user: dict[str, Any] = Depends(verify_jwt),
     ) -> JobStatusResponse:
-        """Return the current FSM status of the caller's running job.
+        """Return the status of the caller's job, read from its row.
 
-        Returns 404 if the job is not in the active registry (already completed
-        or never existed) or is not owned by the caller.
+        A pending ingest is only a row, so the row answers. When this process holds the job's
+        controller and it is paused, pausing or cancelling, that FSM value is shown instead:
+        the row has no such status. 404 if there is no such job of the caller's.
         """
-        controller = _owned_controller(active_jobs, job_id, user)
-        return JobStatusResponse(job_id=job_id, status=controller.status.value)
+        sub = user.get("sub", "")
+        if blank_subject(sub):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Job '{job_id}' not found.")
+        row = _owned_job_row(get_service_client, job_id, sub)
+        if row is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Job '{job_id}' not found.")
+        shown = row.get("status") or ""
+        entry = active_jobs.get(job_id)
+        if entry is not None and entry[0] == sub:
+            fsm = entry[1].status.value
+            if fsm in ("paused", "pausing", "cancelling"):
+                shown = fsm
+        return JobStatusResponse(job_id=job_id, status=shown)
 
     # ---------------------------------------------------------------------------
     # POST /jobs/{job_id}/pause|resume|cancel  — control endpoints
     # ---------------------------------------------------------------------------
 
+    def _local_controller(job_id: str, user: dict[str, Any]) -> PipelineController:
+        """The caller's controller for a job this process runs. Otherwise 404 when the caller
+        has no such job row, and 409 when the row exists but nothing here can pause it (a
+        pending ingest is only a row)."""
+        sub = user.get("sub", "")
+        try:
+            return _owned_controller(active_jobs, job_id, user)
+        except HTTPException:
+            pass  # no controller of the caller's here: the row decides between 404 and 409
+        if blank_subject(sub) or _owned_job_row(get_service_client, job_id, sub) is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Job '{job_id}' not found.")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Job '{job_id}' is not running here, so it cannot be paused or resumed.",
+        )
+
     @router.post("/jobs/{job_id}/pause", status_code=200)
     def pause_job(job_id: str, user: dict[str, Any] = Depends(verify_jwt)) -> dict[str, str]:
-        """Request a pause on the caller's running job."""
-        controller = _owned_controller(active_jobs, job_id, user)
+        """Request a pause on the caller's running job; 409 when this process does not run it."""
+        controller = _local_controller(job_id, user)
         controller.request_pause()
         return {"job_id": job_id, "status": controller.status.value}
 
     @router.post("/jobs/{job_id}/resume", status_code=200)
     def resume_job(job_id: str, user: dict[str, Any] = Depends(verify_jwt)) -> dict[str, str]:
-        """Resume the caller's paused job."""
-        controller = _owned_controller(active_jobs, job_id, user)
+        """Resume the caller's paused job; 409 when this process does not run it."""
+        controller = _local_controller(job_id, user)
         controller.request_resume()
         return {"job_id": job_id, "status": controller.status.value}
 
@@ -286,14 +315,28 @@ def build_router(
                     detail=f"Job '{job_id}' has already finished ({current}).",
                 )
             sb = get_service_client()
+            won_pending: list[Any] = []
             if sb is not None:
-                sb.table("ingestion_jobs").update({
-                    "status": "cancelled",
-                    "updated_at": utc_timestamp(),
-                }).eq("id", job_id).eq("user_id", sub).in_("status", ["pending", "running"]).execute()
+                cancelled = {"status": "cancelled", "updated_at": utc_timestamp()}
+                if current == "pending" and row.get("kind") == "ingest":
+                    won_pending = sb.table("ingestion_jobs").update(cancelled).eq("id", job_id).eq(
+                        "user_id", sub,
+                    ).eq("status", "pending").execute().data or []
+                if not won_pending:
+                    sb.table("ingestion_jobs").update(cancelled).eq("id", job_id).eq("user_id", sub).in_(
+                        "status", ["pending", "running"],
+                    ).execute()
             if row.get("kind") == "recategorize":
                 logger.info("Recategorise job %s cancelled by its owner.", job_id)
                 return {"job_id": job_id, "status": "cancelled"}
+            # Only a pending ingest's upload is deleted, and only when this cancel's pending-only update
+            # won the row: a job claimed meanwhile is running and may still be reading the file.
+            path = (row.get("params") or {}).get("path") if won_pending else None
+            if path:
+                try:
+                    os.unlink(path)
+                except OSError:
+                    logger.exception("Job %s: could not delete the upload after cancel.", job_id)
 
         if local:
             signal = job_signals.get(job_id)
