@@ -2501,13 +2501,34 @@ def _stated(path: Path) -> Replies:
     return replies
 
 
+def _recompute_replies(path: Path) -> Mapping[str, Said]:
+    """Class 1's replies: of this model and prompt, since each is read for its each or total."""
+    with lock(path):
+        replies = _held(path)
+    if replies.cut:
+        print(f"1 cut line, of {replies.cut} bytes, at the end of the replies file is not read")
+    return replies.said
+
+
+def _write_asked(report: Report, to_ask: Optional[Path], listing: Optional[Path]) -> None:
+    """Class 1's keys to ask, one a line, and its listing: the lines moved, then the lines left."""
+    if to_ask is not None:
+        with to_ask.open("x", encoding="ascii", newline="\n") as out:
+            out.writelines(key + "\n" for key in sorted(report.to_ask))
+    if listing is not None:
+        write_lines([*({"kind": "moved", **m} for m in report.moved), *({"kind": "left", **x} for x in report.left)],
+                    listing)
+
+
 def _plan_command(args: argparse.Namespace) -> int:
     replies: Union[Mapping[str, Said], Replies]
     sheet: Sheet
     if args.classes == (STATE,):
         replies, sheet = _stated(args.replies), {}
+    elif args.classes == (ALSO,):
+        replies, sheet = (_recompute_replies(args.replies) if args.replies is not None else {}), {}
     else:
-        replies, sheet = ({}, {}) if args.classes == (ALSO,) else _planned_sheet(args)
+        replies, sheet = _planned_sheet(args)
     report = Report()
     try:
         changes = plan(
@@ -2517,6 +2538,7 @@ def _plan_command(args: argparse.Namespace) -> int:
     except TooManyUnreadError as exc:
         raise RefusedError(str(exc)) from exc
     write_record(changes, args.record)  # before any SQL that could be run: it is the only way back
+    _write_asked(report, args.to_ask, args.listing)
     files: List[Tuple[str, str]] = []
     for n, part in enumerate(chunks(changes), 1):
         files += [(f"{n:03}.sql", render_sql(part, args.commit)), (f"guards-{n:03}.sql", guards_sql(part))]
@@ -2527,6 +2549,8 @@ def _plan_command(args: argparse.Namespace) -> int:
 
 def _why_not_planned(args: argparse.Namespace) -> Optional[str]:
     """Why ``plan``'s options do not go together."""
+    if args.classes != (ALSO,) and (args.to_ask is not None or args.listing is not None):
+        return "--to-ask and --listing are class 1's"
     if args.classes == CLASSES:
         wanted = args.replies is None or args.sheet is None
         return "--classes 1,2,5,6 needs --replies and --sheet" if wanted else None
@@ -2537,8 +2561,8 @@ def _why_not_planned(args: argparse.Namespace) -> Optional[str]:
         extra = ["--" + name.replace("_", "-") for name in ("sheet", *limits) if getattr(args, name) is not None]
         why = "--classes 3 reads no sheet, and leaves a line with no reply as it is"
         return f"{why}: leave out {', '.join(extra)}" if extra else None
-    extra = ["--" + name.replace("_", "-") for name in ("replies", "sheet", *limits) if getattr(args, name) is not None]
-    return f"--classes 1 reads no reply and no sheet: leave out {', '.join(extra)}" if extra else None
+    extra = ["--" + name.replace("_", "-") for name in ("sheet", *limits) if getattr(args, name) is not None]
+    return f"--classes 1 reads no sheet and has no limits: leave out {', '.join(extra)}" if extra else None
 
 
 def _why_not_sheet(args: argparse.Namespace) -> Optional[str]:
@@ -2558,7 +2582,10 @@ def _why_not(args: argparse.Namespace) -> Optional[str]:
         # The replies file is gone on with, so it may be there.
         return _in_a_repository(args.replies) or _no_folder(args.replies) or _not_there(args)
     outputs = {"snapshot": ["out"], "sheet": ["out"], "plan": ["sql", "record"], "undo": ["out"]}[args.what]
-    for why in filter(None, (_refused(getattr(args, name)) for name in outputs)):
+    given = [getattr(args, name) for name in outputs]
+    if args.what == "plan":
+        given += [path for path in (args.to_ask, args.listing) if path is not None]
+    for why in filter(None, map(_refused, given)):
         return why
     together = {"plan": _why_not_planned, "sheet": _why_not_sheet}.get(args.what)
     if together is not None and (why_not := together(args)):
@@ -2602,7 +2629,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     make.add_argument("--snapshot", type=Path, required=True)
     make.add_argument(
         "--classes", type=_classes, required=True,
-        help="1, or 1,2,5,6 with --replies and --sheet, or 3 with --replies alone.",
+        help="1 (with --replies, its own), or 1,2,5,6 with --replies and --sheet, or 3 with --replies alone.",
     )
     make.add_argument("--replies", type=Path, help="The replies the sheet was built from; for 3, the campaign's.")
     make.add_argument(
@@ -2645,6 +2672,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     put.add_argument("--env-file", type=Path, help="Holds GOOGLE_API_KEY, SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.")
     put.add_argument("--live", action="store_true", help="Make the calls.")
     make.add_argument("--sql", type=Path, required=True, help="A new folder, outside any repository.")
+    make.add_argument("--to-ask", type=Path, help="Class 1: a new file of the keys with no reply, one a line.")
+    make.add_argument("--listing", type=Path, help="Class 1: a new JSONL file of the lines moved and left.")
     make.add_argument("--record", type=Path, required=True, help="A new file, outside any repository.")
     back = subs.add_parser("undo", help="Write the SQL that takes a campaign's writes back.", allow_abbrev=False)
     back.add_argument(

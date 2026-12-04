@@ -1425,8 +1425,7 @@ def test_a_full_plan_needs_the_replies_and_the_sheet(files: Files, missing: str,
 
 
 @pytest.mark.parametrize(
-    "more", [["--replies", "r"], ["--sheet", "s"], ["--allow-unread", "0"],
-             ["--allow-given-up", "0"], ["--allow-queued", "0"]]
+    "more", [["--sheet", "s"], ["--allow-unread", "0"], ["--allow-given-up", "0"], ["--allow-queued", "0"]]
 )
 def test_class_one_takes_none_of_the_full_plans_options(files: Files, more: List[str], capsys: Out) -> None:
     assert f"leave out {more[0]}" in _refused(capsys, lambda: files.plan(*more, classes="1", of=False))

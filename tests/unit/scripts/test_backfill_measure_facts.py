@@ -27,6 +27,7 @@ from recipeparser.core.stored_facts import Reply
 from recipeparser.models import MEASURE_FIELDS as FACTS
 from recipeparser.models import StructuredIngredient
 from scripts import backfill_measure_facts as mod
+from scripts import measure_benchmark
 from scripts.backfill_measure_facts import ALSO, CLASSES, DENSITY, FOOD, ITEM, STATE, Change, Report, Row
 
 NOON = datetime.datetime(2026, 12, 1, 12, tzinfo=datetime.timezone.utc)
@@ -1491,6 +1492,51 @@ def test_plan_writes_a_file_for_each_chunk_and_the_record(
     assert (out / "guards-002.sql").read_text("ascii") == mod.guards_sql([record[1]])
     said = capsys.readouterr().out
     assert "queued: 1" in said and "lines gained: 4" in said and not re.search("flour|egg|milk|chicken", said)
+
+
+def _stamped_replies(path: Path, *texts: Mapping[str, Any]) -> Path:
+    """A replies file as ``ask`` starts one: this model's and prompt's stamp, then a call and its texts."""
+    stamp = {**measure_benchmark.stamp("refine"), "created": "2026-12-01"}
+    records = [stamp, {"call": 1, "at": NOON.isoformat()}, *texts]
+    path.write_bytes(b"".join(json.dumps(record).encode("ascii") + b"\n" for record in records))
+    return path
+
+
+def _said(text: str, each: Optional[str], amount: Optional[float]) -> Dict[str, Any]:
+    return {"key": mod.text_key(text), "outcome": "answered", "answer": _answer("onion", also_each=each),
+            "unit": None, "amount": amount, "state": None, "call": 1, "day": "2026-12-01"}
+
+
+def test_class_one_reads_its_own_replies_and_writes_the_keys_and_the_listing(tmp_path: Path) -> None:
+    snap = _snapshot(tmp_path, _row(_onion(also_amount=400, also_unit="g", also_each="each")))
+    replies = _stamped_replies(tmp_path / "recompute-replies.jsonl", _said("2 onions (300 g)", "each", 2))
+    assert mod.main(["plan", "--snapshot", str(snap), "--classes", "1", "--replies", str(replies),
+                     "--sql", str(tmp_path / "dry"), "--record", str(tmp_path / "dry.jsonl"),
+                     "--to-ask", str(tmp_path / "ask.txt"), "--listing", str(tmp_path / "listing.jsonl")]) == 0
+    assert (tmp_path / "ask.txt").read_text().split() == [mod.text_key("2 onions (300 g)")]
+    listing = [json.loads(x) for x in (tmp_path / "listing.jsonl").read_text().splitlines()]
+    assert listing == [{"kind": "moved", "id": ID % 1, "line": 0, "text": mod.text_key("2 onions (300 g)"),
+                        "outcome": "figure or unit changed", "taken": "each"}]
+
+
+def test_class_one_refuses_a_replies_file_of_another_model(tmp_path: Path) -> None:
+    snap = _snapshot(tmp_path, _row(_onion()))
+    replies = _replies_file(tmp_path / "replies.jsonl")      # the existing helper: stamped {"model": "x"}
+    with pytest.raises(SystemExit):
+        mod.main(["plan", "--snapshot", str(snap), "--classes", "1", "--replies", str(replies),
+                  "--sql", str(tmp_path / "dry"), "--record", str(tmp_path / "dry.jsonl")])
+
+
+@pytest.mark.parametrize("extra", [["--to-ask", "x.txt"], ["--listing", "x.jsonl"]])
+def test_the_keys_and_the_listing_are_class_ones(extra: List[str]) -> None:
+    args = mod.argparse.Namespace(classes=CLASSES, replies=Path("r"), sheet=Path("s"), allow_unread=None,
+                                  allow_given_up=None, allow_queued=None, to_ask=None, listing=None)
+    setattr(args, extra[0][2:].replace("-", "_"), Path(extra[1]))
+    assert mod._why_not_planned(args) == "--to-ask and --listing are class 1's"
+
+
+def test_plan_command_without_the_keys_and_the_listing_is_not_refused_for_them(tmp_path: Path) -> None:
+    assert mod.main(_argv(tmp_path)) == 0
 
 
 def test_plan_commits_only_when_told(tmp_path: Path) -> None:
