@@ -54,7 +54,8 @@ LINE = _read("2 onions (300 g)", 2)
 
 
 def test_a_reply_that_says_each_is_taken() -> None:
-    assert taken_each(LINE, "onion", None, {"also_each": "each"}, None, 2, take_unknown=False) == TakenEach("each", None)
+    got = taken_each(LINE, "onion", None, {"also_each": "each"}, None, 2, take_unknown=False)
+    assert got == TakenEach("each", None)
 
 
 @pytest.mark.parametrize(("unit", "amount"), [(None, 4), ("dozen", 2), ("cup", 2)])

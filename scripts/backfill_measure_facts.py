@@ -67,7 +67,8 @@ words, and asks again only the open count lines whose figure moved; a reply give
 Its replies go in recompute-replies.jsonl, apart from replies.jsonl. Here -r1 is its first pass's, and a second pass
 (-r2) is numbered on:
 
-    # 1. read-only snapshot of production, on the owner's yes
+    # 1. read-only snapshot of production, and a read-only recipes export for measure-census --recipes, on the
+    #    owner's yes
     python scripts/backfill_measure_facts.py snapshot --out <r>/snapshot-r1.jsonl --env-file <env>
     # 2. the dry plan, without replies: the count by outcome, the keys to ask and the listing
     python scripts/backfill_measure_facts.py plan --snapshot <r>/snapshot-r1.jsonl --classes 1 \
@@ -75,7 +76,8 @@ Its replies go in recompute-replies.jsonl, apart from replies.jsonl. Here -r1 is
     # 3. once the facts queue has no claimable work, ask those keys: paid for, the call count stated, the owner's yes
     python scripts/backfill_measure_facts.py ask --snapshot <r>/snapshot-r1.jsonl --keys <r>/ask-r1.txt \
         --replies <r>/recompute-replies.jsonl --max-calls N --env-file <env> --live
-    # 4. the dry plan again with the replies, through Cayenne's measure-census --states, to the owner
+    # 4. the dry plan again with the replies, through Cayenne's measure-census --states <record> --recipes <the
+    #    export of 1>, to the owner
     python scripts/backfill_measure_facts.py plan --snapshot <r>/snapshot-r1.jsonl --classes 1 \
         --replies <r>/recompute-replies.jsonl --sql <r>/dry-r1b --record <r>/dry-r1b.jsonl \
         --listing <r>/listing-r1b.jsonl
@@ -168,6 +170,7 @@ from typing import (
     TypeVar,
     Union,
     cast,
+    get_args,
 )
 from urllib.parse import urlsplit
 
@@ -185,6 +188,7 @@ from recipeparser.core.measure_facts import (  # noqa: E402
     FactKey,
     LineFacts,
     NoKey,
+    WhyNotTaken,
     _as_number,
     _key_text,
     apply_facts,
@@ -234,7 +238,7 @@ ALSO, FOOD, STATE, DENSITY, ITEM = 1, 2, 3, 5, 6
 #: The reply's outcome of its own: an each or total taken from it, beside the outcome of the line's words.
 TAKEN = "each or total from its reply"
 #: Why an asked line is left open, as ``report.left`` lists it.
-_LINE_WHY = frozenset({"not answered", "given up", "its reply counts something else", "unknown", "it says neither"})
+_LINE_WHY = frozenset({"not answered", "given up", *get_args(WhyNotTaken)})
 CLASSES = (ALSO, FOOD, DENSITY, ITEM)
 _FOOD_FIELDS = ("measure_food", "measure_form")
 COLUMNS = (
@@ -2397,7 +2401,12 @@ _KEY = re.compile(r"[0-9a-f]{64}")
 def read_keys(path: Path) -> List[str]:
     """The keys of a file of one a line, unique, in first-seen order. A blank line is dropped."""
     keys: Dict[str, None] = {}
-    for n, line in enumerate(path.read_text(encoding="ascii").splitlines(), 1):
+    try:
+        # A UTF-8 BOM is what some editors write; any other byte beyond ASCII is no key's.
+        text = path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise RefusedError(f"{path} is not ASCII text: write it with plan --to-ask") from exc
+    for n, line in enumerate(text.splitlines(), 1):
         if line.strip():
             if not _KEY.fullmatch(line.strip()):
                 raise RefusedError(f"{path}: line {n} is no text's key")
@@ -2657,6 +2666,11 @@ def _why_not(args: argparse.Namespace) -> Optional[str]:
     given = [getattr(args, name) for name in outputs]
     if args.what == "plan":
         given += [path for path in (args.to_ask, args.listing) if path is not None]
+        named: Dict[Path, str] = {}
+        flags = {"--sql": args.sql, "--record": args.record, "--to-ask": args.to_ask, "--listing": args.listing}
+        for flag, path in flags.items():
+            if path is not None and named.setdefault(path.resolve(), flag) != flag:
+                return f"{named[path.resolve()]} and {flag} must be different paths: both are {path}"
     for why in filter(None, map(_refused, given)):
         return why
     together = {"plan": _why_not_planned, "sheet": _why_not_sheet}.get(args.what)
@@ -2745,7 +2759,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     put.add_argument("--keys", type=Path, help="The recompute's: ask only the texts of these keys, one a line.")
     put.add_argument("--live", action="store_true", help="Make the calls.")
     make.add_argument("--sql", type=Path, required=True, help="A new folder, outside any repository.")
-    make.add_argument("--to-ask", type=Path, help="Class 1: a new file of the keys with no reply, one a line.")
+    make.add_argument(
+        "--to-ask", type=Path, help="Class 1: a new file of the keys of the lines asked again, one a line."
+    )
     make.add_argument("--listing", type=Path, help="Class 1: a new JSONL file of the lines moved and left.")
     make.add_argument("--record", type=Path, required=True, help="A new file, outside any repository.")
     back = subs.add_parser("undo", help="Write the SQL that takes a campaign's writes back.", allow_abbrev=False)

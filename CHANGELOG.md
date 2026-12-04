@@ -9,6 +9,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 The backfill script carries the recompute (Cayenne's measure facts recompute design): its class-1 plan settles every stored line's second measure by step 5's words rule, through one settle function in `measure_facts.py` that restore and `apply_facts` call too, and counts lines by outcome. An open count line whose figure moved is asked again (`plan --to-ask`, `ask --keys`), and only its reply's each or total is taken, through the taking rule the full plan now shares. The snapshot reads each row's regeneration attempts, facts claim and read time, so a skipped row says whether it is stale, held or queued, and `plan --listing` names every recipe a plan does not write. Nothing is deployed and no stored line changes until the owner runs the campaign.
 
+**For Cayenne:** no wire or contract change. The owner runs the campaign by hand.
+
 ---
 
 ## [9.56.0] — 2026-12-03

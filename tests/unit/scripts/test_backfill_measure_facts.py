@@ -2128,11 +2128,78 @@ def test_ask_with_keys_asks_only_them(tmp_path: Path, capsys: pytest.CaptureFixt
     assert "1 texts to ask of 1" in capsys.readouterr().out
 
 
-def test_ask_with_a_missing_keys_file_is_refused(tmp_path: Path) -> None:
+def test_ask_with_a_missing_keys_file_is_refused(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     snap = _snapshot(tmp_path, _row(_onion()))
     with pytest.raises(SystemExit):
         mod.main(["ask", "--snapshot", str(snap), "--replies", str(tmp_path / "r.jsonl"),
                   "--max-calls", "4", "--keys", str(tmp_path / "none.txt")])
+    assert f"{tmp_path / 'none.txt'} does not exist" in " ".join(capsys.readouterr().err.split())
+
+
+def test_a_keys_file_with_a_utf8_bom_is_read(tmp_path: Path) -> None:
+    path = tmp_path / "ask.txt"
+    path.write_bytes(b"\xef\xbb\xbf" + f"{KEY}\r\n".encode("ascii"))
+    assert mod.read_keys(path) == [KEY]
+
+
+@pytest.mark.parametrize("raw", [f"{KEY}\n".encode("utf-16"), b"\xe9\n"], ids=["utf-16", "latin-1"])
+def test_a_keys_file_that_is_not_text_is_refused_by_name(tmp_path: Path, raw: bytes) -> None:
+    path = tmp_path / "ask.txt"
+    path.write_bytes(raw)
+    with pytest.raises(mod.RefusedError, match="ask.txt is not ASCII text"):
+        mod.read_keys(path)
+
+
+def test_a_keys_file_of_other_characters_is_refused_as_no_key(tmp_path: Path) -> None:
+    path = tmp_path / "ask.txt"
+    path.write_bytes("é\n".encode("utf-8"))
+    with pytest.raises(mod.RefusedError, match="line 1 is no text's key"):
+        mod.read_keys(path)
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [("--to-ask", "--listing"), ("--to-ask", "--record"), ("--listing", "--record"), ("--to-ask", "--sql"),
+     ("--listing", "--sql"), ("--record", "--sql")],
+)
+def test_plan_refuses_two_outputs_that_are_one_path(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], first: str, second: str
+) -> None:
+    snap = _snapshot(tmp_path, _row(_onion()))
+    paths = {"--sql": tmp_path / "sql", "--record": tmp_path / "r.jsonl", "--to-ask": tmp_path / "ask.txt",
+             "--listing": tmp_path / "listing.jsonl"}
+    paths[second] = tmp_path / "sub" / ".." / paths[first].name        # the same path, written another way
+    argv = ["plan", "--snapshot", str(snap), "--classes", "1"]
+    for flag, path in paths.items():
+        argv += [flag, str(path)]
+    with pytest.raises(SystemExit) as caught:
+        mod.main(argv)
+    err = capsys.readouterr().err
+    assert caught.value.code == 2 and "must be different paths" in err and first in err and second in err
+    assert "Traceback" not in err
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["snapshot.jsonl"]
+
+
+def test_only_the_second_measure_may_move() -> None:
+    row = _row(_onion(also_amount=400, also_unit="g"))
+    ok = mod.dump([{**row.lines[0], "also_amount": 300}])
+    mod._only_also_moves(row, ok)
+    with pytest.raises(RuntimeError, match="more than a line's second measure"):
+        mod._only_also_moves(row, mod.dump([{**row.lines[0], "measure_food": "shallot"}]))
+
+
+def test_a_no_food_marker_line_takes_its_replys_each_and_keeps_its_marker() -> None:
+    held = _line("2 onions (300 g)", 2, None, measure_food="", also_amount=400, also_unit="g", also_each="each")
+    reply = Reply(_answer("onion", also_each="each"), None, 2)
+    changes = _plan([_row(held)], _by_text({"2 onions (300 g)": reply}), classes=(ALSO,))
+    line = json.loads(changes[0].written)[0]
+    assert (line["also_amount"], line["also_each"], line["measure_food"]) == (300, "each", "")
+
+
+def test_a_line_with_no_food_marker_is_read_by_its_replys_food() -> None:
+    reply = Reply(_answer("onion", also_each="each"), None, 2)
+    assert mod._food_of(_line("2 onions (300 g)", 2, None, measure_food=""), reply) == "onion"
+    assert mod._food_of(_line("2 onions (300 g)", 2, None, measure_food="shallot"), reply) == "shallot"
 
 
 def test_the_recompute_stuck_message_names_class_one(capsys: pytest.CaptureFixture[str]) -> None:
