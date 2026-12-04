@@ -488,6 +488,60 @@ def settle_line(read: StructuredIngredient, held: Mapping[str, object]) -> Settl
     return SettledLine(fields, outcome)
 
 
+def is_asked_again(read: StructuredIngredient, settled: SettledLine) -> bool:
+    """
+    Whether a stored line is asked about again: a counted line that has its food, can be sent, and whose words
+    gave a second measure that is new or moved, with its each or total left open.
+    """
+    return (
+        _askable(read)
+        and not _is_due(read)
+        and is_counted(read.unit, read.amount)
+        and settled.fields["also_amount"] is not None
+        and settled.fields["also_each"] is None
+        and settled.outcome in ("gained", "figure or unit changed")
+    )
+
+
+WhyNotTaken = Literal["its reply counts something else", "unknown", "it says neither"]
+
+
+@dataclass(frozen=True)
+class TakenEach:
+    """The each or total taken from a reply, or None and why not."""
+
+    each: Optional[EachOrTotal]
+    why_not: Optional[WhyNotTaken]
+
+
+def taken_each(
+    read: StructuredIngredient,
+    food: object,
+    form: object,
+    answer: Mapping[str, object],
+    reply_unit: Optional[str],
+    reply_amount: Optional[float],
+    *,
+    take_unknown: bool,
+) -> TakenEach:
+    """
+    The each or total of a reply's ``answer`` for ``read``, the only thing taken of it. None where its reply counts
+    something else than the line does (``key_or_why``, where ``food`` is text), where it says neither, or where it
+    says "unknown" and ``take_unknown`` is not set.
+    """
+    if (
+        isinstance(food, str)
+        and key_or_why(read, food, form if isinstance(form, str) else None, reply_unit, reply_amount) == "disagrees"
+    ):
+        return TakenEach(None, "its reply counts something else")
+    each = check_facts(read.fallback_string, read.unit, read.amount, answer).also_each
+    if each is None:
+        return TakenEach(None, "it says neither")
+    if each == "unknown" and not take_unknown:
+        return TakenEach(None, "unknown")
+    return TakenEach(each, None)
+
+
 # ---------------------------------------------------------------------------
 # What a regeneration keeps
 # ---------------------------------------------------------------------------

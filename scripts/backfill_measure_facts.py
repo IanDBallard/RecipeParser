@@ -162,6 +162,7 @@ from recipeparser.core.measure_facts import (  # noqa: E402
     key_singular,
     line_kind,
     normalised_text,
+    taken_each,
 )
 from recipeparser.core.measure_words import (  # noqa: E402
     _LEADING,
@@ -515,14 +516,19 @@ def _planned_line(
     if not this.settled:
         report.figures["not answered"] += this.asked
         return this.named
+    reply_unit, reply_amount = (this.reply.unit, this.reply.amount) if isinstance(this.reply, Reply) else (None, None)
+    taken = taken_each(
+        this.read, this.named.get("measure_food"), this.named.get("measure_form"), this.answer or {},
+        reply_unit, reply_amount, take_unknown=True,
+    )
+    answer = {**this.answer, "also_each": taken.each} if this.answer else this.answer
     if this.disagrees:
         report.figures[f"none, {this.why_out}"] += 1
-        answer = {**this.answer, "also_each": None} if this.answer else this.answer
         return apply_facts(line, answer, figure=None, keep_own=False)
     own = this.why_own
     figure = sheet.get(this.key) if own is None and this.key is not None else None
     report.figures[f"its own, {own}" if own else "its key has none" if figure is None else "its key's"] += 1
-    return apply_facts(line, this.answer, figure=figure, keep_own=own is not None)
+    return apply_facts(line, answer, figure=figure, keep_own=own is not None)
 
 
 def _planned_lines(
