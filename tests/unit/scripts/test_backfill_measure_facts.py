@@ -1519,12 +1519,17 @@ def test_class_one_reads_its_own_replies_and_writes_the_keys_and_the_listing(tmp
                         "outcome": "figure or unit changed", "taken": "each"}]
 
 
-def test_class_one_refuses_a_replies_file_of_another_model(tmp_path: Path) -> None:
+def test_class_one_refuses_a_replies_file_of_another_model(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     snap = _snapshot(tmp_path, _row(_onion()))
     replies = _replies_file(tmp_path / "replies.jsonl")      # the existing helper: stamped {"model": "x"}
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit) as caught:
         mod.main(["plan", "--snapshot", str(snap), "--classes", "1", "--replies", str(replies),
                   "--sql", str(tmp_path / "dry"), "--record", str(tmp_path / "dry.jsonl")])
+    err = " ".join(capsys.readouterr().err.split())
+    assert caught.value.code == 2 and "replies.jsonl was made with" in err and "and this run is of" in err
+    assert not (tmp_path / "dry").exists() and not (tmp_path / "dry.jsonl").exists()
 
 
 @pytest.mark.parametrize("extra", [["--to-ask", "x.txt"], ["--listing", "x.jsonl"]])
