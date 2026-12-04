@@ -349,10 +349,6 @@ def test_refine_wraps_every_temperature_in_a_temp_token(golden_client, monkeypat
 #: The fixtures whose lines are asked: REFINE's recorded reply, then the facts ask's, one for each recipe.
 FACTS_FIXTURES = ("dual-units.epub", "imperial-measures.paprikarecipes", "counted-sizes.paprikarecipes")
 MEASURED_FIXTURES = (*FACTS_FIXTURES, "au-measures.paprikarecipes")
-#: Weight lines whose recorded reply gives no grams per millilitre, though the rules ask for one on every such
-#: line (the saffron's gives a weight of one instead, which its line cannot hold). A missing figure is safe, so
-#: they are stored without one.
-_UNANSWERED = {"1 stone potatoes", "2 drams saffron"}
 
 
 def _old_refine_replies(test):
@@ -441,7 +437,7 @@ def test_each_line_holds_the_facts_its_kind_can_hold(fixture, golden_client, mon
             if kind(line["unit"]) is None:
                 assert line["g_each"] is not None and line["g_per_ml"] is None, line
             else:
-                assert (line["g_per_ml"] is None) == (line["fallback_string"] in _UNANSWERED), line
+                assert line["g_per_ml"] is not None, line
                 assert line["g_each"] is None and line["also_each"] is None, line
             assert line["measure_food"] and line["measure_food"] in normalise_food(line["fallback_string"]), line
 

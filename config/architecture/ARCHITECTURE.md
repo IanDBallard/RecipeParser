@@ -157,9 +157,9 @@ what RecipeParser is held to.
   its pair, and no AI fact. Every writer of a recipe's lines sets `facts_due` to whether one is due. Held by
   tests.
 - **The prompt has a score** (`measure.prompt-has-a-score`). What the facts ask sends about measures changes
-  only with a new score in `config/architecture/measure_benchmark.json`: the measure rules, REFINE's STATE,
-  DUAL MEASURES and CONVERSION rules, which it sends too, and the fact fields of the schema. A test holds
-  their hash (`measure_hash`).
+  only with a new score in `config/architecture/measure_benchmark.json`: the measure rules, REFINE's STATE
+  rule and its shortened DUAL MEASURES rule, which it sends too, and the fact fields of the schema. A test
+  holds their hash (`measure_hash`).
 - **Two askers** (`measure.two-askers`). A model is asked what a food weighs by the measure rules (the facts
   ask, which the facts worker and the benchmark send) and by the shopping classifier, and by no third call.
   REFINE's CONVERSION rule, which asks for the old pair, stays until release step 5 of the design.
