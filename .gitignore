@@ -53,3 +53,6 @@ Thumbs.db
 
 # Supabase CLI link cache
 supabase/.temp/
+
+# uv sync / uv run side effect; the lock is requirements.txt (scripts/ci/lock_requirements.py)
+uv.lock
