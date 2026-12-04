@@ -626,11 +626,16 @@ class IngestJobs:
         if sb is None:
             await asyncio.sleep(10)
             return
-        pending = (
-            sb.table("ingestion_jobs").select("id")
-            .eq("kind", "ingest").eq("status", "pending")
-            .limit(1).execute().data or []
-        )
+        def _probe() -> list:
+            return (
+                sb.table("ingestion_jobs").select("id")
+                .eq("kind", "ingest").eq("status", "pending")
+                .limit(1).execute().data or []
+            )
+
+        # A thread, so a slow database never stalls the event loop; an error in it is raised
+        # here, to ``serve``'s handler.
+        pending = await asyncio.to_thread(_probe)
         if not pending:
             try:
                 await asyncio.wait_for(stop.wait(), timeout=10)

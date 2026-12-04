@@ -298,3 +298,22 @@ def test_a_claimed_row_with_the_gate_flag_runs_with_gate_after_read(monkeypatch)
     jobs._stop = _Stop()
     asyncio.run(jobs.serve(jobs._stop))
     assert seen == {"p1": True, "p2": False}
+
+def test_the_pending_probe_runs_off_the_event_loop_thread():
+    import threading
+
+    seen = {}
+
+    class _ThreadSb:
+        def table(self, _name):
+            seen["probe"] = threading.get_ident()
+            return _Q([[]])
+
+    async def _go():
+        seen["loop"] = threading.get_ident()
+        jobs = _jobs(_ThreadSb(), [])
+        jobs._stop = _Stop()
+        await jobs.serve(jobs._stop)
+
+    asyncio.run(_go())
+    assert seen["probe"] != seen["loop"]
