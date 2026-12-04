@@ -72,8 +72,8 @@ def test_the_reaper_ends_only_stale_unfinished_ingest_rows():
     assert payload["error_message"] == INTERRUPTED_MESSAGE
     # Recategorise resumes after a restart (RecatWorker reclaims it), so only ingest is ended.
     assert ("eq", ("kind", "ingest"), {}) in q.ops
-    # pending too: a process can die between the row's insert and the job's first write.
-    assert ("in_", ("status", ["pending", "running"]), {}) in q.ops
+    assert ("eq", ("status", "running"), {}) in q.ops
+    assert ("in_", ("status", ["pending", "running"]), {}) not in q.ops
     cutoff = (NOW - datetime.timedelta(minutes=LEASE_MINUTES)).isoformat()
     assert ("lt", ("updated_at", cutoff), {}) in q.ops, \
         "unbounded by updated_at, the reaper would end a live job on another instance"
