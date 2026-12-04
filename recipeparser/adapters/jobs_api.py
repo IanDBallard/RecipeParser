@@ -315,19 +315,23 @@ def build_router(
                     detail=f"Job '{job_id}' has already finished ({current}).",
                 )
             sb = get_service_client()
-            cancelled_rows: list[Any] = []
+            won_pending: list[Any] = []
             if sb is not None:
-                cancelled_rows = sb.table("ingestion_jobs").update({
-                    "status": "cancelled",
-                    "updated_at": utc_timestamp(),
-                }).eq("id", job_id).eq("user_id", sub).in_("status", ["pending", "running"]).execute().data or []
+                cancelled = {"status": "cancelled", "updated_at": utc_timestamp()}
+                if current == "pending" and row.get("kind") == "ingest":
+                    won_pending = sb.table("ingestion_jobs").update(cancelled).eq("id", job_id).eq(
+                        "user_id", sub,
+                    ).eq("status", "pending").execute().data or []
+                if not won_pending:
+                    sb.table("ingestion_jobs").update(cancelled).eq("id", job_id).eq("user_id", sub).in_(
+                        "status", ["pending", "running"],
+                    ).execute()
             if row.get("kind") == "recategorize":
                 logger.info("Recategorise job %s cancelled by its owner.", job_id)
                 return {"job_id": job_id, "status": "cancelled"}
-            # Only a pending ingest's upload is deleted, and only when this cancel won the row:
-            # a running job may still be reading the file.
-            pending_upload = current == "pending" and row.get("kind") == "ingest" and bool(cancelled_rows)
-            path = (row.get("params") or {}).get("path") if pending_upload else None
+            # Only a pending ingest's upload is deleted, and only when this cancel's pending-only update
+            # won the row: a job claimed meanwhile is running and may still be reading the file.
+            path = (row.get("params") or {}).get("path") if won_pending else None
             if path:
                 try:
                     os.unlink(path)

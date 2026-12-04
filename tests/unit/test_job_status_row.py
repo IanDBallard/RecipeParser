@@ -195,6 +195,43 @@ def test_cancel_that_matched_no_row_leaves_the_file_in_place(api_client, monkeyp
     assert path.exists()
 
 
+class _ClaimedMeanwhile(FakeSupabase):
+    """Read as pending, then claimed before the cancel's update: the pending-only update matches
+    nothing, and the update that follows matches the now-running row."""
+
+    def __init__(self, rows: List[Dict[str, Any]]):
+        super().__init__(rows)
+        self.answers: List[List[Dict[str, Any]]] = [[], [{"id": r["id"]} for r in rows]]
+
+    def table(self, _name):
+        fake = self
+
+        class _Q(_Query):
+            def execute(self):
+                if any(op[0] == "update" for op in self.ops):
+                    self.fake.queries.append(self)
+                    return _Result(fake.answers.pop(0))
+                return super().execute()
+
+        return _Q(self)
+
+
+def test_cancel_of_a_row_claimed_meanwhile_cancels_it_and_leaves_the_file(api_client, monkeypatch, tmp_path):
+    api, client = api_client
+    path = tmp_path / "page.pdf"
+    path.write_bytes(b"x")
+    fake = _ClaimedMeanwhile([_row("pending", params={"path": path.as_posix()})])
+    monkeypatch.setattr(api, "_get_supabase_service_client", lambda: fake)
+
+    response = client.post("/jobs/job-1/cancel")
+
+    assert response.status_code == 200
+    first, second = fake.updates()
+    assert ("eq", ("status", "pending"), {}) in first.ops
+    assert ("in_", ("status", ["pending", "running"]), {}) in second.ops
+    assert path.exists(), "the running job may still be reading it"
+
+
 def test_cancel_pending_with_a_missing_file_still_cancels(api_client, monkeypatch, tmp_path):
     api, client = api_client
     gone = tmp_path / "already-gone.pdf"

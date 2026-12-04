@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 import uuid
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
@@ -102,6 +101,16 @@ def job_error_reason(exc: BaseException) -> Optional[dict[str, str]]:
     if isinstance(exc, SiteRefusedError):
         return {"code": "site_blocked", "host": exc.host}
     return None
+
+
+def ended(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """A terminal row payload, with ``error_message`` and ``error_reason`` cleared unless it sets them.
+
+    A job that ends during a quota wait must not keep the waiting sentence or its ``quota_wait`` code.
+    """
+    payload.setdefault("error_message", None)
+    payload.setdefault("error_reason", None)
+    return payload
 
 
 def source_key_of(chunks: List[Chunk]) -> Optional[str]:
@@ -362,7 +371,8 @@ class IngestJobs:
                 else:  # paprika
                     chunks = await asyncio.to_thread(_PaprikaReader().read, path)
             finally:
-                os.unlink(path)
+                # A cancel may have deleted the upload already; that must not become the job's error.
+                Path(path).unlink(missing_ok=True)
             return client, chunks
 
         return _read
@@ -522,7 +532,7 @@ class IngestJobs:
                     # The controller is back at IDLE by now, so the flag is the only
                     # thing that still knows the user pressed Cancel (spec 5.1). The signal
                     # also knows a cancel that came before the controller left IDLE.
-                    sink.finalize_payload(True, cancelled=controller.cancel_requested or signal.cancelled),
+                    ended(sink.finalize_payload(True, cancelled=controller.cancel_requested or signal.cancelled)),
                 )
                 if url_host and sink.recipe_count > 0 and not stopped:
                     await asyncio.to_thread(self.note_refusal, url_host, False)
@@ -536,7 +546,7 @@ class IngestJobs:
                     if sink is not None
                     else {"status": "cancelled", "stage": "DONE", "updated_at": utc_timestamp()}
                 )
-                await asyncio.to_thread(self._job_rows.finalize, job_id, payload)
+                await asyncio.to_thread(self._job_rows.finalize, job_id, ended(payload))
             except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: logged and written to the job row as its error  # fail-loud.quota-cancel-ok: a quota stop is the job's error sentence and a cancel is caught above
                 if isinstance(exc, AiRefusal):
                     logger.warning("%s %s refused by the AI gate: %s", log_label, job_id, exc)
@@ -558,7 +568,7 @@ class IngestJobs:
                     payload["error_reason"] = reason
                 if isinstance(exc, SiteRefusedError):
                     await asyncio.to_thread(self.note_refusal, exc.host, True)
-                await asyncio.to_thread(self._job_rows.finalize, job_id, payload)
+                await asyncio.to_thread(self._job_rows.finalize, job_id, ended(payload))
             finally:
                 quota_wait.install(None)
                 self.active_jobs.pop(job_id, None)
@@ -647,25 +657,45 @@ class IngestJobs:
             job = await asyncio.to_thread(claim_pending, sb, "ingest")
             if job is None:
                 return
-            params = dict(job.get("params") or {})
-            path = params.get("path")
-            if path and not Path(path).is_file():
-                await asyncio.to_thread(
-                    self._job_rows.finalize, job["id"],
-                    {"status": "error", "stage": "ERROR", "error_message": INTERRUPTED_MESSAGE,
-                     "updated_at": utc_timestamp()},
-                )
-                return
-            controller = self.register(job["id"], job["user_id"])
-            pictures: List[Tuple[Optional[str], str]] = []
-            await self.run(
-                job["id"], job["user_id"], controller,
-                self.build_read(params, pictures),
-                params.get("url") or params.get("filename"),
-                "Job",
-                gate_after_read=bool(params.get("gate_after_read")),
-                url_host=host_of(params["url"]) if params.get("url") else None,
-                pictures_lost=pictures,
-            )
+            await self.run_claimed(job)
         finally:
             heavy_slot.release()
+
+    async def run_claimed(self, job: Dict[str, Any]) -> None:
+        """Run one claimed ingest row to its end: what ``serve`` does after a successful claim.
+
+        ``job`` is the row the claim returned (``id``, ``user_id`` and ``params``). An upload that
+        is gone ends the row as interrupted. A read that cannot be built, or a job that cannot be
+        registered, ends the row as an error and leaves nothing in the registries.
+        """
+        job_id, user_id = job["id"], job["user_id"]
+        params = dict(job.get("params") or {})
+        path = params.get("path")
+        if path and not Path(path).is_file():
+            await asyncio.to_thread(
+                self._job_rows.finalize, job_id,
+                ended({"status": "error", "stage": "ERROR", "error_message": INTERRUPTED_MESSAGE,
+                       "updated_at": utc_timestamp()}),
+            )
+            return
+        name = params.get("url") or params.get("filename")
+        pictures: List[Tuple[Optional[str], str]] = []
+        try:
+            read = self.build_read(params, pictures)
+            controller = self.register(job_id, user_id)
+        except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: logged and written to the job row as its error  # fail-loud.quota-cancel-ok: building a read and registering call no model and meet no checkpoint
+            logger.error("Job %s could not start: %s", job_id, exc, exc_info=True)
+            self.active_jobs.pop(job_id, None)
+            self.job_signals.pop(job_id, None)
+            await asyncio.to_thread(
+                self._job_rows.finalize, job_id,
+                ended({"status": "error", "stage": "ERROR", "error_message": job_error_message(name, exc),
+                       "updated_at": utc_timestamp()}),
+            )
+            return
+        await self.run(
+            job_id, user_id, controller, read, name, "Job",
+            gate_after_read=bool(params.get("gate_after_read")),
+            url_host=host_of(params["url"]) if params.get("url") else None,
+            pictures_lost=pictures,
+        )

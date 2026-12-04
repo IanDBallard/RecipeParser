@@ -22,7 +22,9 @@ KEY = "0f8fad5b-d9cb-469f-a165-70867728950e"
 def jobs(monkeypatch) -> List[str]:
     """Records each job row the endpoint asks for; nothing runs and nothing is written."""
     made: List[str] = []
-    monkeypatch.setattr(api._job_rows, "create", lambda job_id, user_id, source_hint=None: made.append(job_id))
+    monkeypatch.setattr(
+        api._job_rows, "create", lambda job_id, user_id, source_hint=None, *, params=None: made.append(job_id),
+    )
 
     async def _no_run(*_a: Any, **_k: Any) -> None:
         return None
@@ -86,7 +88,7 @@ def test_a_repeat_while_the_first_is_still_running_is_409(client, jobs, monkeypa
     """Review Focus 1: the second request arrives while the first holds its claim."""
     entered, release = threading.Event(), threading.Event()
 
-    def _slow_create(job_id, user_id, source_hint=None):
+    def _slow_create(job_id, user_id, source_hint=None, *, params=None):
         entered.set()
         release.wait(5)
         jobs.append(job_id)

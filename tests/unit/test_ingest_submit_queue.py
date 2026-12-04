@@ -52,21 +52,33 @@ def test_url_submit_inserts_pending_params_and_does_not_register(client, monkeyp
     assert api._active_jobs == {}
 
 
+class _Boom:
+    def insert(self, _payload):
+        return self
+
+    def execute(self):
+        raise RuntimeError("down")
+
+
+class _DownSb:
+    def table(self, _name):
+        return _Boom()
+
+
 def test_a_failed_insert_is_503(client, monkeypatch):
-    class _Boom:
-        def insert(self, _payload):
-            return self
-
-        def execute(self):
-            raise RuntimeError("down")
-
-    class _Sb:
-        def table(self, _name):
-            return _Boom()
-
-    monkeypatch.setattr(api, "_get_supabase_service_client", lambda: _Sb())
+    monkeypatch.setattr(api, "_get_supabase_service_client", lambda: _DownSb())
     response = client.post("/jobs", json={"url": "https://example.com/r"})
     assert response.status_code == 503
+    assert api._active_jobs == {}
+
+
+def test_a_failed_file_insert_is_503_and_deletes_the_upload(client, monkeypatch, tmp_path):
+    from recipeparser.adapters import ingest_api
+    monkeypatch.setattr(ingest_api.tempfile, "tempdir", str(tmp_path))
+    monkeypatch.setattr(api, "_get_supabase_service_client", lambda: _DownSb())
+    response = client.post("/jobs/file", files={"file": ("book.pdf", b"%PDF-1.4", "application/pdf")})
+    assert response.status_code == 503
+    assert list(tmp_path.iterdir()) == []
     assert api._active_jobs == {}
 
 

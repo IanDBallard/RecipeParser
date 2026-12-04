@@ -396,7 +396,10 @@ def test_a_photo_cancelled_mid_retry_ends_cancelled_not_failed(monkeypatch):
         raise AssertionError(f"the read must not finish: {text}")
 
     finalized = _run_job(monkeypatch, _read)
-    assert finalized == [{"status": "cancelled", "stage": "DONE", "updated_at": finalized[0]["updated_at"]}]
+    assert finalized == [{
+        "status": "cancelled", "stage": "DONE", "updated_at": finalized[0]["updated_at"],
+        "error_message": None, "error_reason": None,
+    }]
     assert client.models.generate_content.call_count == 1
 
 
@@ -670,7 +673,8 @@ def test_the_api_view_hands_liveness_each_jobs_signal(api_client):
 
 
 def test_a_used_up_daily_quota_is_its_own_sentence_on_the_job_row():
-    """The server never waits for the quota (#161): the job ends, and says why, without the file name."""
+    """When the quota stops a job (#161), after the import's wait gives up or outside one, the job ends
+    and says why, without the file name."""
     from recipeparser.exceptions import DailyQuotaExhaustedError
 
     exc = DailyQuotaExhaustedError(17040.0)

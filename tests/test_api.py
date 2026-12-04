@@ -16,7 +16,6 @@ import asyncio
 import io
 import os
 import re
-import time
 import uuid
 from typing import Any, Optional
 from unittest.mock import MagicMock, patch
@@ -45,6 +44,7 @@ from recipeparser.config import MAX_UPLOAD_BYTES  # noqa: E402
 from recipeparser.core.fsm import PipelineController, PipelineStatus  # noqa: E402
 from recipeparser.io.readers.url import PAGE_HEADERS, PageMeta  # noqa: E402
 from recipeparser.io.writers.image_store import SupabaseImageStore  # noqa: E402
+from tests.queued_ingest import QueuedIngests  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Mock targets
@@ -77,6 +77,19 @@ def clear_active_jobs() -> Any:
     _active_jobs.clear()
     yield
     _active_jobs.clear()
+
+
+_QUEUED = QueuedIngests()
+
+
+@pytest.fixture(autouse=True)
+def queued_rows(monkeypatch: Any) -> Any:
+    """A submit only inserts its pending row; keep each one so ``_QUEUED.run`` can run it as the
+    dispatcher does after its claim."""
+    _QUEUED.rows.clear()
+    monkeypatch.setattr("recipeparser.adapters.api._job_rows.create", _QUEUED.create)
+    yield _QUEUED
+    _QUEUED.rows.clear()
 
 
 def _make_recipe() -> MagicMock:
@@ -202,9 +215,7 @@ class TestPostJobs:
             resp = tc.post("/jobs", json={"url": "https://example.com/recipe"})
             assert resp.status_code == 202
             job_id = resp.json()["job_id"]
-            deadline = time.monotonic() + 5.0
-            while job_id in _active_jobs and time.monotonic() < deadline:
-                time.sleep(0.05)
+            _QUEUED.run(job_id, tc)
 
     def test_results_are_written_via_the_sink(self) -> None:
         """RecipePipeline.run() must be handed a live on_result callback — the
@@ -222,9 +233,7 @@ class TestPostJobs:
             assert resp.status_code == 202
             job_id = resp.json()["job_id"]
 
-            deadline = time.monotonic() + 5.0
-            while job_id in _active_jobs and time.monotonic() < deadline:
-                time.sleep(0.05)
+            _QUEUED.run(job_id, tc)
 
         mock_pipeline_cls.assert_called_once()
         _assert_pipeline_run_wired_to_a_live_sink(mock_pipeline_cls)
@@ -237,9 +246,7 @@ class TestPostJobs:
             resp = tc.post("/jobs", json={"text": "1 cup flour", "uom_system": "UK", "measure_preference": "Weight"})
             assert resp.status_code == 202
             job_id = resp.json()["job_id"]
-            deadline = time.monotonic() + 5.0
-            while job_id in _active_jobs and time.monotonic() < deadline:
-                time.sleep(0.05)
+            _QUEUED.run(job_id, tc)
         kwargs = mock_pipeline_cls.call_args.kwargs
         assert "uom_system" not in kwargs and "measure_preference" not in kwargs
 
@@ -268,9 +275,7 @@ class TestPostJobs:
             assert resp.status_code == 202
             job_id = resp.json()["job_id"]
 
-            deadline = time.monotonic() + 5.0
-            while job_id in _active_jobs and time.monotonic() < deadline:
-                time.sleep(0.05)
+            _QUEUED.run(job_id, tc)
 
         mock_write.assert_called_once()
         assert mock_write.call_args.args[0] is recipe
@@ -310,9 +315,7 @@ class TestPostJobs:
             resp = tc.post("/jobs", json={"url": "https://cooking.nytimes.com/recipes/1020732-noodles"})
             assert resp.status_code == 202
             job_id = resp.json()["job_id"]
-            deadline = time.monotonic() + 5.0
-            while job_id in _active_jobs and time.monotonic() < deadline:
-                time.sleep(0.05)
+            _QUEUED.run(job_id, tc)
 
         meta.assert_awaited_once_with("https://cooking.nytimes.com/recipes/1020732-noodles")
         upload.assert_awaited_once()
@@ -360,9 +363,7 @@ class TestPostJobs:
             resp = tc.post("/jobs", json={"url": "https://cooking.nytimes.com/recipes/1020732-noodles"})
             assert resp.status_code == 202
             job_id = resp.json()["job_id"]
-            deadline = time.monotonic() + 5.0
-            while job_id in _active_jobs and time.monotonic() < deadline:
-                time.sleep(0.05)
+            _QUEUED.run(job_id, tc)
 
         upload.assert_awaited_once()
         assert upload.await_args.args[0] == "https://cdn.site.test/uploads/dish.jpg"  # the photo, not the badge
@@ -397,9 +398,7 @@ class TestPostJobs:
             resp = tc.post("/jobs", json={"url": "https://cooking.nytimes.com/recipes/1020732-noodles"})
             assert resp.status_code == 202
             job_id = resp.json()["job_id"]
-            deadline = time.monotonic() + 5.0
-            while job_id in _active_jobs and time.monotonic() < deadline:
-                time.sleep(0.05)
+            _QUEUED.run(job_id, tc)
 
         upload.assert_awaited_once()
         assert upload.await_args.args[0] == "https://cdn.site.test/uploads/dish.jpg"
@@ -418,9 +417,7 @@ class TestPostJobs:
             resp = tc.post("/jobs", json={"text": "Boil water. Add pasta."})
             assert resp.status_code == 202
             job_id = resp.json()["job_id"]
-            deadline = time.monotonic() + 5.0
-            while job_id in _active_jobs and time.monotonic() < deadline:
-                time.sleep(0.05)
+            _QUEUED.run(job_id, tc)
 
         assert order == ["total_chunks=1 hint=None", "run"]
 
@@ -505,9 +502,7 @@ class TestPostJobsFile:
             assert resp.status_code == 202
             job_id = resp.json()["job_id"]
 
-            deadline = time.monotonic() + 5.0
-            while job_id in _active_jobs and time.monotonic() < deadline:
-                time.sleep(0.05)
+            _QUEUED.run(job_id, tc)
 
         mock_reader_cls.assert_called_once()          # built with the Gemini client
         assert mock_reader_cls.call_args.args[0] is mock_client.return_value
@@ -601,9 +596,7 @@ class TestPostJobsFile:
             )
             assert resp.status_code == 202
             job_id = resp.json()["job_id"]
-            deadline = time.monotonic() + 5.0
-            while job_id in _active_jobs and time.monotonic() < deadline:
-                time.sleep(0.05)
+            _QUEUED.run(job_id, tc)
         mock_reader_cls.return_value.read.assert_called_once()
         mock_paprika_cls.return_value.read.assert_not_called()
 
@@ -627,9 +620,7 @@ class TestPostJobsFile:
             )
             assert resp.status_code == 202
             job_id = resp.json()["job_id"]
-            deadline = time.monotonic() + 5.0
-            while job_id in _active_jobs and time.monotonic() < deadline:
-                time.sleep(0.05)
+            _QUEUED.run(job_id, tc)
         assert seen == [body]
 
     def test_paprikarecipes_flow_b_writes_pre_parsed_directly(self) -> None:
@@ -686,9 +677,7 @@ class TestPostJobsFile:
             # Poll until the background task completes: the task's finally-block
             # calls _active_jobs.pop(job_id), so absence means the run has finished.
             # Timeout after 5 s to avoid hanging CI on unexpected failures.
-            deadline = time.monotonic() + 5.0
-            while job_id in _active_jobs and time.monotonic() < deadline:
-                time.sleep(0.05)
+            _QUEUED.run(job_id, tc)
 
         # Assertions run after the context manager exits — patches are still
         # active above, so the mocks were used by the background task.
@@ -1048,9 +1037,7 @@ class TestCancelledJobsFinalizeAsCancelled:
         resp = tc.post("/jobs", json=payload)
         assert resp.status_code == 202
         job_id = resp.json()["job_id"]
-        deadline = time.monotonic() + 5.0
-        while job_id in _active_jobs and time.monotonic() < deadline:
-            time.sleep(0.05)
+        _QUEUED.run(job_id, tc)
         return job_id
 
     def test_a_cancelled_url_job_writes_status_cancelled(self, monkeypatch: Any) -> None:
@@ -1101,9 +1088,7 @@ class TestTotalChunks:
         return calls
 
     def _drain(self, tc: TestClient, job_id: str) -> None:
-        deadline = time.monotonic() + 5.0
-        while job_id in _active_jobs and time.monotonic() < deadline:
-            time.sleep(0.05)
+        _QUEUED.run(job_id, tc)
 
     def test_a_url_job_records_one_chunk(self, monkeypatch: Any) -> None:
         calls = self._captured(monkeypatch)
@@ -1481,9 +1466,7 @@ class TestUnreadableInputMessages:
         return captured
 
     def _drain(self, job_id: str) -> None:
-        deadline = time.monotonic() + 5.0
-        while job_id in _active_jobs and time.monotonic() < deadline:
-            time.sleep(0.05)
+        _QUEUED.run(job_id)
 
     def _upload_epub(self, tc: TestClient) -> str:
         resp = tc.post(
@@ -1585,7 +1568,7 @@ class TestUnreadableInputMessages:
         assert captured["status"] == "error"
         assert captured["error_message"] == "https://example.com/gone could not be fetched (HTTP 404)."
         # Not a refusal: nothing for the client to name (F-480).
-        assert "error_reason" not in captured
+        assert captured["error_reason"] is None
 
     def test_a_url_blocked_by_bot_protection_is_named_in_one_sentence(self, monkeypatch: Any) -> None:
         """

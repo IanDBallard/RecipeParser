@@ -1,4 +1,5 @@
 import asyncio
+import os
 
 from recipeparser.adapters.heavy_slot import heavy_slot
 from recipeparser.adapters.ingest_jobs import IngestJobs
@@ -178,7 +179,8 @@ def test_the_wait_is_written_and_cleared_without_touching_status_stage_or_progre
     assert clear["error_message"] is None and clear["error_reason"] is None
     for payload in (wait, clear):
         assert set(payload) == {"error_message", "error_reason", "updated_at"}
-    assert sb.matched == [("id", "job-1"), ("id", "job-1")]
+    # Only a running row: a late write must not land on a row that has already finished.
+    assert sb.matched == [("id", "job-1"), ("status", "running"), ("id", "job-1"), ("status", "running")]
 
 
 def test_the_installed_policy_writes_the_wait_only_for_the_import_that_met_the_quota(monkeypatch):
@@ -298,6 +300,85 @@ def test_a_claimed_row_with_the_gate_flag_runs_with_gate_after_read(monkeypatch)
     jobs._stop = _Stop()
     asyncio.run(jobs.serve(jobs._stop))
     assert seen == {"p1": True, "p2": False}
+
+class _Finalized:
+    def __init__(self):
+        self.payloads = []
+
+    def finalize(self, job_id, payload):
+        self.payloads.append((job_id, payload))
+
+    def stage_callback(self, job_id):
+        return lambda _stage: None
+
+
+def test_a_read_that_cannot_be_built_ends_the_row_and_registers_nothing(tmp_path):
+    upload = tmp_path / "book.pdf"
+    upload.write_bytes(b"%PDF")
+    rows = _Finalized()
+    ran = []
+    jobs = _jobs(None, ran, rows=rows)
+    # No "reader" in params: building the read raises.
+    row = {"id": "job-1", "user_id": "u", "params": {"path": upload.as_posix(), "filename": "book.pdf"}}
+    asyncio.run(jobs.run_claimed(row))
+    assert ran == []
+    ((job_id, payload),) = rows.payloads
+    assert job_id == "job-1"
+    assert payload["status"] == "error"
+    assert payload["error_message"] == "book.pdf: 'reader'"
+    assert payload["error_reason"] is None
+    assert jobs.active_jobs == {} and jobs.job_signals == {}
+
+
+def test_the_read_is_built_before_register_and_a_failed_register_leaks_nothing():
+    rows = _Finalized()
+    ran = []
+    jobs = _jobs(None, ran, rows=rows)
+    order = []
+    build_read = jobs.build_read
+
+    def _build_read(params, pictures):
+        order.append("build_read")
+        return build_read(params, pictures)
+
+    def _register(job_id, user_id):
+        order.append("register")
+        jobs.job_signals[job_id] = object()
+        raise RuntimeError("no room")
+
+    jobs.build_read = _build_read
+    jobs.register = _register
+    asyncio.run(jobs.run_claimed({"id": "job-1", "user_id": "u", "params": {"url": "https://example.com/a"}}))
+    assert order == ["build_read", "register"]
+    assert ran == []
+    ((_job_id, payload),) = rows.payloads
+    assert payload["status"] == "error"
+    assert payload["error_message"] == "https://example.com/a: no room"
+    assert jobs.active_jobs == {} and jobs.job_signals == {}
+
+
+def test_the_readers_unlink_of_an_upload_already_gone_does_not_raise(tmp_path, monkeypatch):
+    """A cancel may delete a pending upload; the read's own unlink must not raise over it."""
+    upload = tmp_path / "book.pdf"
+    upload.write_bytes(b"%PDF")
+
+    class _Reader:
+        def __init__(self, client=None):
+            pass
+
+        def read(self, path):
+            os.unlink(path)  # gone before the read's own clean-up
+            return []
+
+    monkeypatch.setattr("recipeparser.adapters.ingest_jobs._PdfReader", _Reader)
+    jobs = IngestJobs(
+        service_client=lambda: None, ai_gate=lambda: None, job_rows=_Finalized(),
+        picture_source=lambda: None, food_check_for=lambda _client: None, model_client=lambda: "client",
+    )
+    read = jobs.build_read({"path": upload.as_posix(), "filename": "book.pdf", "reader": "pdf"}, [])
+    assert asyncio.run(read()) == ("client", [])
+    assert not upload.exists()
+
 
 def test_the_pending_probe_runs_off_the_event_loop_thread():
     import threading

@@ -197,7 +197,8 @@ class JobRecords:
         """Tell the cook the job is waiting for the daily AI quota to reset.
 
         Writes ``error_message`` and ``error_reason`` only; the job stays ``running`` at its stage
-        and percentage. A failed write is raised: the caller (the quota wait's ``on_pause``) logs it.
+        and percentage. Only a ``running`` row is written, so a late write never lands on a row that
+        has already finished. A failed write is raised: the caller (the quota wait's ``on_pause``) logs it.
         """
         if self._live_writes_blocked():
             logger.warning("Test run: skipping the quota-wait write for job %s.", job_id)
@@ -209,10 +210,11 @@ class JobRecords:
             "error_message": f"Waiting for the daily AI quota. It resets in about {_duration(delay)}.",
             "error_reason": {"code": "quota_wait", "retry_after_secs": int(delay)},
             "updated_at": utc_timestamp(),
-        }).eq("id", job_id).execute()
+        }).eq("id", job_id).eq("status", "running").execute()
 
     def clear_quota_wait(self, job_id: str) -> None:
-        """Remove the quota-wait message once a call goes through. A failed write is raised."""
+        """Remove the quota-wait message once a call goes through, from a ``running`` row only.
+        A failed write is raised."""
         if self._live_writes_blocked():
             logger.warning("Test run: skipping the quota-wait clear for job %s.", job_id)
             return
@@ -223,7 +225,7 @@ class JobRecords:
             "error_message": None,
             "error_reason": None,
             "updated_at": utc_timestamp(),
-        }).eq("id", job_id).execute()
+        }).eq("id", job_id).eq("status", "running").execute()
 
     def update_total_chunks(self, job_id: str, total: int, source_hint: Optional[str] = None) -> None:
         """Record how many chunks this job will attempt, and which source they carry.
