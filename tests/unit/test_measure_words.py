@@ -206,6 +206,18 @@ def test_the_rebuilt_also_bracket_reads_its_examples(line: str) -> None:
         # Another ingredient's figure after the bracket read leaves it read.
         ("2 cans (400 g each), drained, 1 tbsp oil (optional)", "cans", 2, (400, "g", "each")),
         ("1 onion (150 g), diced, 1 tsp salt (see note)", None, 1, (150, "g", "each")),
+        ("9 oz / 250 g puff pastry, or ½ recipe", "oz", 9, (250, "g", None)),  # a recipe as the alternative
+        ("Grated zest of 1 lime (about 2 teaspoons)", None, 1, (2, "teaspoons", "each")),  # the part is the food
+        # A pounds-and-ounces lead is the line's own measure, stored as its first figure or the whole in pounds.
+        ("1 lb 3 oz (540 g) beef", "lb", 1.1875, (540, "g", None)),
+        ("1 lb 3 oz (540 g) beef", "lb", 1, (540, "g", None)),
+        ("1 lb 5 oz / 600 g lamb", "lb", 1.3125, (600, "g", None)),
+        # A count of pieces to the weight does not make a bracket unreadable, nor the prawns' preparation beside it.
+        ("10 oz prawns (285 g, 21/25 count)", "oz", 10, (285, "g", None)),
+        ("12 oz prawns (340 g, 31/40 size, peeled and deveined)", "oz", 12, (340, "g", None)),
+        # A count line's total in a bracket; a state that names the figure's own weight is no change.
+        ("3 leeks (about 450 g / 1 lb total)", None, 3, (450, "g", "total")),
+        ("2 leeks (about 400 g, total trimmed weight)", None, 2, (400, "g", "total")),
         # A slash on a count line is a total, unless the count of one covers it.
         ("3 eggs / 150 g", None, 3, (150, "g", "total")),
         ("1 lemon / 50 g", None, 1, (50, "g", "each")),
@@ -241,7 +253,6 @@ def test_the_words_give_the_second_measure(line: str, unit: str | None, amount: 
         ("2 or 3 cups milk", "cups", 2),
         ("1 lb (450-500 g) beef", "lb", 1),
         ("200 g / ¾ cup plus 2 tbsp sugar", "g", 200),
-        ("1 lb 5 oz / 600 g lamb", "lb", 1),
         ("2 lb chicken breasts (6 oz each)", "lb", 2),
         # A container's size on a weight or volume line, and two sizes on a count line.
         ("2 cups (one 15-ounce can) beans", "cups", 2),
@@ -253,7 +264,6 @@ def test_the_words_give_the_second_measure(line: str, unit: str | None, amount: 
         ("1 can - 400 g tomatoes", "can", 1),
         ("1 cup oats or rice 160 grams", "cup", 1),
         ("1 cup oats, rinsed 160 grams", "cup", 1),
-        ("1 lb 5 oz (600 g) lamb", "lb", 1),  # the line's own measure is in two units
         # A bracket of another food, of a substitute, or listing two foods; a figure after a stray full stop.
         ("500 g stewed beef, plus some (generous 1/2 cup) of its stock", "g", 500),
         ("2 cups gravy or from 2 (10-ounce) jars", "cups", 2),
@@ -263,6 +273,19 @@ def test_the_words_give_the_second_measure(line: str, unit: str | None, amount: 
         # On a count line, "or" has no measure of the line's own to stand beside.
         ("A 3-inch piece or ½ tsp ground ginger", "inch piece", 3),
         ("plain flour 3 heaped tbsp", "heaped tbsp", 3),  # the line's own figure, written after its food
+        # The owner's refusals (2026-12-03): a change of state, an explanation, a fraction of a recipe, a substitute,
+        # a spoon's size, a packet, a part of the food, and a bracket in the lead.
+        ("2 lb peas (3 cups, shelled)", "lb", 2),
+        ("0.5 oz dried mushrooms (½ cup after soaking)", "oz", 0.5),
+        ("4 bananas, about 400 g once peeled", None, 4),
+        ("1 cup leeks (sliced; 1 cup = about 1 leek/90 g)", "cup", 1),
+        ("¼ recipe pesto (¼ cup; 60 ml)", "recipe", 0.25),
+        ("60 ml oil/4 tbsp butter", "ml", 60),
+        ("1 x 15 ml tablespoon olive oil", "tablespoon", 1),
+        ("2 ¼ tsp yeast (one 7-gram packet)", "tsp", 2.25),
+        ("1 lemon, ½ juiced (about 30 ml)", None, 1),
+        ("4 (packed) cups/3 oz arugula", "cups", 4),
+        ("1 lb 3 oz (540 g) beef", "lb", 2),  # an amount that is neither its first figure nor between it and the next
         # A temperature is not a volume.
         ("2 cups water (at 180 C)", "cups", 2),
     ],

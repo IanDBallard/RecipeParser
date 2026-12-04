@@ -330,11 +330,12 @@ _RUN_ENDS = re.compile(r"\s*(?:$|[,;(\[])")
 _SUM = re.compile(r"\s*(?:\bplus\b|\+|\bminus\b|\band\b)\s*", re.IGNORECASE)
 _EACH_AFTER = re.compile(r"\s*each\b", re.IGNORECASE)
 _SAID_TOTAL = re.compile(r"\b(?:total|in\s+total|in\s+all|altogether)\b", re.IGNORECASE)
-#: A fraction of a recipe: "½ the recipe", "a third of the batter".
+_A_FRACTION = rf"(?:\b(?:half|third|thirds|quarter|quarters)|[{_GLYPH}]|\d+/\d+)\s+(?:of\s+)?"
+_OF_A_RECIPE = r"(?:recipe|batch|batter|dough|mixture|quantity|amount)\b"
+#: A fraction of a recipe: "½ the recipe", "a third of the batter", and a line that opens "¼ recipe pesto" ("or ½
+#: recipe" after a shop-bought pastry's measure is its alternative, and the measure stands).
 _PART_OF_A_RECIPE = re.compile(
-    rf"(?:\b(?:half|third|thirds|quarter|quarters)|[{_GLYPH}]|\d+/\d+)\s+(?:of\s+)?(?:the|this|a)\s+"
-    r"(?:recipe|batch|batter|dough|mixture|quantity|amount)\b",
-    re.IGNORECASE,
+    rf"{_A_FRACTION}(?:the|this|a)\s+{_OF_A_RECIPE}|^\s*{_A_FRACTION}{_OF_A_RECIPE}", re.IGNORECASE
 )
 #: Before a bracket's figure: a sub-recipe, a page, another food, a use or a yield ("(see crust, 250 g)").
 _ELSEWHERE = re.compile(
@@ -422,9 +423,21 @@ def _a_list(inside: str) -> bool:
     return sum(1 for p in parts if set(_letters(_WRITTEN.sub(" ", p))) - _SIZE_TALK) > 1
 
 
+#: A count of pieces to a weight: "21/25 count", "31/40 size", "51 to 60 size". Prawns are sold so, as prepared.
+_SIZE_COUNT = re.compile(r"\d+\s*(?:/|-|–|to)\s*\d+\s*(?:count|ct|size)\b", re.IGNORECASE)
+#: A state that names what the figure weighs: "total trimmed weight" is the figure, not a change after it.
+_STATE_WEIGHT = re.compile(r"\b[^\W\d_]+\s+weight\b", re.IGNORECASE)
+
+
 def _another_state(segment: str, rest: str) -> bool:
-    """Whether ``segment`` gives the food a state its line's other words do not: "(200 g uncooked)"."""
-    return bool(set(_letters(segment)) & _STATES - set(_letters(rest)))
+    """
+    Whether ``segment`` gives the food a state its line's other words do not: "(200 g uncooked)". A state that names
+    the figure's own weight ("trimmed weight"), or one beside a count of pieces ("21/25 count, peeled"), is the food
+    as it is weighed, not a change to it.
+    """
+    if _SIZE_COUNT.search(segment):
+        return False
+    return bool(set(_letters(_STATE_WEIGHT.sub(" ", segment))) & _STATES - set(_letters(rest)))
 
 
 def _ends_a_range(line: str, figures: "list[re.Match[str]]", m: "re.Match[str]", unit: str) -> bool:
@@ -491,11 +504,11 @@ def _scan(reading: "_Reading", unit: Optional[str], amount: float) -> _Scan:
                 and _unit_words(first.group("word")) == _unit_words(_measured(unit))
             )
         ):
-            own_end, written = first.end(), written[1:]
-            while written and _SUM.fullmatch(line[own_end : written[0].start()]) and (
-                _system(written[0].group("word")) == _system(unit)
-            ):
-                own_end, written = written[0].end(), written[1:]
+            own, written = first, written[1:]
+            # A sum ("¾ cup plus 1 tbsp") or a second unit ("1 lb 3 oz") is part of the line's own measure.
+            while written and _adds_to(line, own, written[0]) and kind(written[0].group("word")) == kind(unit):
+                own, written = written[0], written[1:]
+            own_end = own.end()
     elif (
         written
         and _unit_words(written[0].group("word")) == _unit_words(_measured(unit))
@@ -568,7 +581,7 @@ def _in_a_bracket(
     each = _EACH_AFTER.match(part) is not None
     if not reading.counted:
         return None if each else (value, word, None)
-    said: Settled = "each" if each else "total" if _SAID_TOTAL.search(part) else None
+    said: Settled = "each" if each else "total" if _SAID_TOTAL.search(line, m.end(), bracket[1]) else None
     opens = _outermost(line, m.start())
     if said is None and not reading.dozen and opens is not None and _LEADING_ANY_CASE.fullmatch(line[:opens]):
         said = "each"  # straight after the count: "2 (14-oz [400-g]) cans"
@@ -677,21 +690,43 @@ def _kept_by_the_lead(
     return found
 
 
+def _in_two_units(reading: _Reading, unit: Optional[str]) -> Optional[float]:
+    """
+    The leading figure of a weight or volume line whose own measure is written in two units ("1 lb 3 oz"), else None.
+    The stored amount is that figure or the whole in the first unit, between it and the next whole one (1.1875).
+    """
+    if reading.counted:
+        return None
+    lead = _LEADING_ANY_CASE.match(reading.line)
+    written = list(_WRITTEN.finditer(reading.line))
+    if lead is None or len(written) < 2 or written[0].start() >= lead.end():
+        return None
+    first, second = written[:2]
+    if reading.line[first.end() : second.start()].strip() or kind(first.group("word")) != kind(second.group("word")):
+        return None
+    if _unit_words(first.group("word")) != _unit_words(unit) or kind(unit) is None:
+        return None
+    return _figure_value(first.group("num"))
+
+
 def _today_refused(reading: _Reading, unit: Optional[str]) -> bool:
     """
     Whether what the words read before step 5 found is refused now: on a weight or volume line one of the same kind
     and system ("½ pint (1 cup)"), and on a count line a bracket's figure after another ingredient's ("1 egg, ⅛ tsp
-    salt, and ½ tsp oil (3 ml)").
+    salt, and ½ tsp oil (3 ml)") or after a part of the food ("1 lemon, ½ juiced (about 30 ml)").
     """
     if not reading.counted:
         return reading.found is not None and _system(reading.found[1]) == _system(unit)
-    other = _ANOTHER_INGREDIENT.search(reading.line)
-    if other is None or reading.found is None:
+    if reading.found is None:
         return False
     value = reading.found[0]
     found_at = [m.start() for m in _size_brackets(reading.line) if (_written_size(m) or (None,))[0] == value]
     found_at += [m.start() for m in _EACH_OUTSIDE.finditer(reading.line) if _figure_value(m.group("num")) == value]
-    return not found_at or min(found_at) > other.start()
+    count = _ANY_FIGURE.search(reading.line)
+    if found_at and count is not None and _A_PART.search(reading.line, count.end(), min(found_at)):
+        return True  # a part named after the count is not the counted food; "zest of 1 lime (…)" names its food
+    other = _ANOTHER_INGREDIENT.search(reading.line)
+    return other is not None and (not found_at or min(found_at) > other.start())
 
 
 def read_second_measure(line: str, unit: Optional[str], amount: float) -> Optional[Tuple[float, str, Settled]]:
@@ -707,4 +742,8 @@ def read_second_measure(line: str, unit: Optional[str], amount: float) -> Option
         if reading.counted:
             return None
         reading = reading._replace(found=None)
-    return _kept_by_the_lead(reading, amount, reading.found or _second_figure(reading, unit, amount))
+    found = reading.found or _second_figure(reading, unit, amount)
+    whole = _in_two_units(reading, unit)
+    if found is not None and whole is not None and whole < amount < whole + 1:
+        return found  # "1 lb 3 oz (540 g)" stored as 1.1875 lb: the line's own amount, in its first unit
+    return _kept_by_the_lead(reading, amount, found)

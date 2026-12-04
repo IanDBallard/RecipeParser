@@ -20,7 +20,7 @@ RecipeParser stops writing the old pair and reads a line's second measure by one
 - `scripts/backfill_f888.py` and `scripts/backfill_ingredient_headings.py`, with their tests. `scripts/backfill_measure_facts.py` stays, to carry the recompute, and is now deleted at step 7 with the dated exception.
 
 ### 📊 Census (private run, counts only)
-Over the stored library, the new rule against what lines hold: kept 6,996; figure changed 151 (mostly the first-figure rule); each-or-total changed 28; gained 177; lost 241 (not a weight or volume 183, same kind and system 15, sums 7, other 36); substitutes dropped 27. The census records hold household text, are not committed, and are deleted on 2027-01-02.
+Over the stored library, the new rule against what lines hold: kept 7,007; figure changed 151 (mostly the first-figure rule); each-or-total changed 29; gained 189; lost 232 (not a weight or volume 183, same kind and system 15, sums 7, other 27); substitutes dropped 24. The census records hold household text, are not committed, and are deleted on 2027-01-02.
 
 ### 🧪 Benchmark
 Held-out refine accuracy, 3 runs: cup 72% ±4, spoon 67% ±1, weight 63% ±1, item 55% ±4. These pass against today's 50/25/43/0 (`config/architecture/measure_benchmark.json`). Cups and spoons are below step 1's 86.5% and 78.5%; the owner is weighing that before the deploy.
