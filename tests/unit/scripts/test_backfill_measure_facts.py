@@ -2091,3 +2091,57 @@ def test_class_3_sql_writes_the_state_and_its_undo_takes_it_back(pg: Any, tmp_pa
     assert mod.plan(list(_pg_rows(pg).values()), _stated({"1 cup milk": "liquid"}), {}, (STATE,)) == []
     assert _pg_undo(pg, changes, tmp_path) == [(1, 1)]
     assert _pg_rows(pg)[ID % 1].text == first[ID % 1].text and _pg_rows(pg) == first
+
+
+KEY = mod.text_key("2 onions (300 g)")
+
+
+def test_keys_are_resolved_against_the_snapshot() -> None:
+    texts = mod.keyed_texts([_row(_onion())], [KEY])
+    assert list(texts) == [KEY] and texts[KEY].fallback_string == "2 onions (300 g)"
+
+
+def test_a_key_of_no_line_is_refused() -> None:
+    with pytest.raises(mod.RefusedError, match="1 keys are of no line"):
+        mod.keyed_texts([_row(_onion())], [KEY, "0" * 64])
+
+
+def test_a_key_of_a_line_in_a_skipped_row_is_of_no_line() -> None:
+    with pytest.raises(mod.RefusedError, match="1 keys are of no line"):
+        mod.keyed_texts([_row(_onion(), derived_rev=2)], [KEY])
+
+
+def test_a_keys_file_drops_blanks_and_repeats_and_refuses_a_bad_line(tmp_path: Path) -> None:
+    path = tmp_path / "ask.txt"
+    path.write_text(f"{KEY}\n\n{KEY}\n", encoding="ascii")
+    assert mod.read_keys(path) == [KEY]
+    path.write_text(f"{KEY}\nonions\n", encoding="ascii")
+    with pytest.raises(mod.RefusedError, match="line 2 is no text's key"):
+        mod.read_keys(path)
+
+
+def test_ask_with_keys_asks_only_them(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    snap = _snapshot(tmp_path, _row(_onion(), _line("3 eggs", 3, None)))
+    (tmp_path / "ask.txt").write_text(KEY + "\n", encoding="ascii")
+    assert mod.main(["ask", "--snapshot", str(snap), "--replies", str(tmp_path / "recompute-replies.jsonl"),
+                     "--max-calls", "4", "--keys", str(tmp_path / "ask.txt")]) == mod.DONE
+    assert "1 texts to ask of 1" in capsys.readouterr().out
+
+
+def test_ask_with_a_missing_keys_file_is_refused(tmp_path: Path) -> None:
+    snap = _snapshot(tmp_path, _row(_onion()))
+    with pytest.raises(SystemExit):
+        mod.main(["ask", "--snapshot", str(snap), "--replies", str(tmp_path / "r.jsonl"),
+                  "--max-calls", "4", "--keys", str(tmp_path / "none.txt")])
+
+
+def test_the_recompute_stuck_message_names_class_one(capsys: pytest.CaptureFixture[str]) -> None:
+    replies = mod.Replies({}, tried=Counter({KEY: 9}))
+    mod._say_stuck({KEY: StructuredIngredient.model_validate(_onion())}, replies, recompute=True)
+    assert "go on to plan --classes 1 with these replies" in capsys.readouterr().out
+
+
+def test_the_full_plan_stuck_message_is_unchanged(capsys: pytest.CaptureFixture[str]) -> None:
+    replies = mod.Replies({}, tried=Counter({KEY: 9}))
+    mod._say_stuck({KEY: StructuredIngredient.model_validate(_onion())}, replies, recompute=False)
+    assert "go on to sheet and plan" in capsys.readouterr().out

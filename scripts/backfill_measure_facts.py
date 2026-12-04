@@ -2302,7 +2302,8 @@ def _refused(path: Path) -> Optional[str]:
 
 def _not_there(args: argparse.Namespace) -> Optional[str]:
     """Which file a command reads is missing. ``ask`` starts its replies file where there is none."""
-    reads = ["snapshot", "sheet", "truth", "previous", "overrides", *([] if args.what == "ask" else ["replies"])]
+    reads = ["snapshot", "sheet", "truth", "previous", "overrides", "keys"]
+    reads += [] if args.what == "ask" else ["replies"]
     for path in (getattr(args, name, None) for name in reads):
         if path is not None and not path.is_file():
             return f"{path} does not exist"
@@ -2358,12 +2359,46 @@ def _held(path: Path) -> Replies:
     return replies
 
 
+_KEY = re.compile(r"[0-9a-f]{64}")
+
+
+def read_keys(path: Path) -> List[str]:
+    """The keys of a file of one a line, unique, in first-seen order. A blank line is dropped."""
+    keys: Dict[str, None] = {}
+    for n, line in enumerate(path.read_text(encoding="ascii").splitlines(), 1):
+        if line.strip():
+            if not _KEY.fullmatch(line.strip()):
+                raise RefusedError(f"{path}: line {n} is no text's key")
+            keys.setdefault(line.strip())
+    return list(keys)
+
+
+def keyed_texts(rows: Sequence[Row], keys: Sequence[str]) -> Dict[str, StructuredIngredient]:
+    """For each key, the first line of that ``text_key`` among the rows a plan holds."""
+    wanted = set(keys)
+    found: Dict[str, StructuredIngredient] = {}
+    for row in rows:
+        if _why_skipped(row) is None:
+            for line in row.lines:
+                key = _key_of(line)
+                if key in wanted and key not in found:
+                    found[key] = StructuredIngredient.model_validate(
+                        {**line, "measure_food": None} if line.get("measure_food") == "" else line
+                    )
+    if len(found) < len(wanted):
+        raise RefusedError(
+            f"{len(wanted) - len(found)} keys are of no line of this snapshot: plan --classes 1 --to-ask from this "
+            "snapshot"
+        )
+    return {key: found[key] for key in keys}
+
+
 def _to_ask(args: argparse.Namespace) -> Tuple[Replies, List[Row], Dict[str, StructuredIngredient], int]:
     """The replies held, the snapshot's rows, the texts they need, and how many calls they are, re-asks aside."""
     replies, rows = _held(args.replies), load_rows(args.snapshot)
     if replies.cut:
         print(f"1 cut line, of {replies.cut} bytes, is dropped from the end of the replies file")
-    texts = texts_to_ask(rows)
+    texts = texts_to_ask(rows) if args.keys is None else keyed_texts(rows, read_keys(args.keys))
     left, calls = len(texts.keys() - replies.said.keys()), len(batches_to_ask(texts, replies))
     if left:
         print(f"{left} texts to ask of {len(texts)}: {calls} calls, and up to as many again for re-asks")
@@ -2377,10 +2412,15 @@ def asked_alone(tried: int) -> bool:
     return tried > 0 and batch_size(tried - 1) == 1
 
 
-def _say_stuck(texts: Mapping[str, StructuredIngredient], replies: Replies) -> None:
+def _say_stuck(texts: Mapping[str, StructuredIngredient], replies: Replies, recompute: bool) -> None:
     """Prints how to finish without the texts that were asked by themselves and are unread still."""
     stuck = sum(asked_alone(replies.tried[key]) for key in texts.keys() - replies.said.keys())
-    if stuck:
+    if stuck and recompute:
+        print(
+            f"{stuck} texts were asked by themselves and are unread still. To finish without them go on to plan "
+            "--classes 1 with these replies: their lines stay open and are listed."
+        )
+    elif stuck:
         print(
             f"{stuck} texts were asked by themselves and are unread still. To finish without them go on to sheet and "
             f"plan: their recipes are queued for the worker. Where plan refuses, pass --allow-unread {stuck}, or the "
@@ -2395,7 +2435,7 @@ def _ask(args: argparse.Namespace) -> int:
         replies, _, texts, calls = _to_ask(args)
         if calls:
             print("nothing was called: pass --live to ask them")
-        _say_stuck(texts, replies)
+        _say_stuck(texts, replies, recompute=args.keys is not None)
         return DONE
     keys = live_keys(args.env_file)
     with lock(args.replies):
@@ -2415,7 +2455,7 @@ def _ask(args: argparse.Namespace) -> int:
             for queue in brakes.last:
                 print(queue.text())
             print(report.text(client.made, replies))
-            _say_stuck(texts, replies)
+            _say_stuck(texts, replies, recompute=args.keys is not None)
             journal.close()
 
 
@@ -2670,6 +2710,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     put.add_argument("--max-calls", type=_above_nothing, required=True, help="This run's calls, retries included.")
     put.add_argument("--daily-ceiling", type=_above_nothing, help="The calls of any 24 hours, every run's on the file.")
     put.add_argument("--env-file", type=Path, help="Holds GOOGLE_API_KEY, SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.")
+    put.add_argument("--keys", type=Path, help="The recompute's: ask only the texts of these keys, one a line.")
     put.add_argument("--live", action="store_true", help="Make the calls.")
     make.add_argument("--sql", type=Path, required=True, help="A new folder, outside any repository.")
     make.add_argument("--to-ask", type=Path, help="Class 1: a new file of the keys with no reply, one a line.")
