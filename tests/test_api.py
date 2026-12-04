@@ -710,6 +710,16 @@ class TestPostJobsFile:
 # ===========================================================================
 
 class TestGetJobStatus:
+    """GET answers from the caller's row; a local controller overlays only paused, pausing, cancelling."""
+
+    @staticmethod
+    def _row_for(job_id: str, status: str) -> MagicMock:
+        sb = MagicMock()
+        row = {"id": job_id, "status": status, "kind": "ingest", "user_id": os.environ["TEST_USER_ID"]}
+        sb.table.return_value.select.return_value.eq.return_value.eq.return_value.limit.return_value \
+            .execute.return_value.data = [row]
+        return sb
+
     def test_unknown_job_returns_404(self, client: TestClient) -> None:
         resp = client.get("/jobs/nonexistent-job-id")
         assert resp.status_code == 404
@@ -720,19 +730,32 @@ class TestGetJobStatus:
         controller.transition("start")  # IDLE → RUNNING
         _active_jobs[job_id] = (os.environ["TEST_USER_ID"], controller)
 
-        resp = client.get(f"/jobs/{job_id}")
+        with patch(_SERVICE_CLIENT, return_value=self._row_for(job_id, "running")):
+            resp = client.get(f"/jobs/{job_id}")
         assert resp.status_code == 200
 
-    def test_status_reflects_fsm_state(self, client: TestClient) -> None:
+    def test_status_reflects_the_row(self, client: TestClient) -> None:
         job_id = str(uuid.uuid4())
         controller = PipelineController()
         controller.transition("start")  # IDLE → RUNNING
         _active_jobs[job_id] = (os.environ["TEST_USER_ID"], controller)
 
-        resp = client.get(f"/jobs/{job_id}")
+        with patch(_SERVICE_CLIENT, return_value=self._row_for(job_id, "running")):
+            resp = client.get(f"/jobs/{job_id}")
         body = resp.json()
         assert body["job_id"] == job_id
         assert body["status"] == PipelineStatus.RUNNING.value  # "running"
+
+    def test_a_local_pause_shows_over_the_row(self, client: TestClient) -> None:
+        job_id = str(uuid.uuid4())
+        controller = PipelineController()
+        controller.transition("start")
+        controller.transition("pause")  # RUNNING → PAUSING
+        _active_jobs[job_id] = (os.environ["TEST_USER_ID"], controller)
+
+        with patch(_SERVICE_CLIENT, return_value=self._row_for(job_id, "running")):
+            resp = client.get(f"/jobs/{job_id}")
+        assert resp.json()["status"] == PipelineStatus.PAUSING.value
 
 
 # ===========================================================================
