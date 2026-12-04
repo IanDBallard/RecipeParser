@@ -41,7 +41,8 @@ def _line(text: str, amount: Any, unit: Optional[str], **over: Any) -> Dict[str,
 
 def _row(*lines: Any, n: int = 1, **over: Any) -> Row:
     record = {
-        "id": ID % n, "text": json.dumps(list(lines)), "body_rev": 3, "derived_rev": 3, "facts_due": False, **SNAP, **over,
+        "id": ID % n, "text": json.dumps(list(lines)), "body_rev": 3, "derived_rev": 3, "facts_due": False,
+        **SNAP, **over,
     }
     return mod.read_row(record)
 

@@ -620,6 +620,10 @@ def _only_state_moves(row: Row, written: str) -> None:
         raise RuntimeError(f"recipe {row.id}: the plan moves more than a line's state")
 
 
+def _food_not_text(line: Mapping[str, Any]) -> bool:
+    return not isinstance(line.get("measure_food"), (str, type(None)))
+
+
 def _why_skipped(row: Row) -> Optional[str]:
     if row.facts_due:
         queued = {"body_rev": row.body_rev, "derived_rev": row.derived_rev, "facts_claimed_at": row.facts_claimed_at}
@@ -638,14 +642,17 @@ def _why_skipped(row: Row) -> Optional[str]:
         due_dicts(row.lines)
     except ValidationError:
         return "a line the model refuses"
-    if any(not isinstance(line.get("measure_food"), (str, type(None))) for line in row.lines):
+    if any(_food_not_text(line) for line in row.lines):
         # The model reads it as null and the rules do not fill it, so the line would be due for ever.
         return "a food that is not text"
     return None
 
 
 def _left(row: Row, why: str) -> Dict[str, object]:
-    """One recipe not written, by id and why; a stale one with its revisions and attempts, a line by its place."""
+    """
+    One recipe not written, by id and why; a stale one with its revisions and attempts, a line by its place
+    (``line`` is the 0-based place, as in ``due_dicts``).
+    """
     entry: Dict[str, object] = {"id": row.id, "why": why}
     if why == "stale":
         entry.update(
@@ -656,16 +663,14 @@ def _left(row: Row, why: str) -> Dict[str, object]:
         place = next(i for i, line in enumerate(row.lines) if not _model_reads(line))
         entry.update(line=place, text=_key_of(row.lines[place]))
     elif why == "a food that is not text":
-        place = next(
-            i for i, line in enumerate(row.lines) if not isinstance(line.get("measure_food"), (str, type(None)))
-        )
+        place = next(i for i, line in enumerate(row.lines) if _food_not_text(line))
         entry.update(line=place, text=_key_of(row.lines[place]))
     return entry
 
 
 def _model_reads(line: Any) -> bool:
     try:
-        StructuredIngredient.model_validate(line)
+        due_dicts([line])
     except ValidationError:
         return False
     return True
