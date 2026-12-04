@@ -333,9 +333,10 @@ _SAID_TOTAL = re.compile(r"\b(?:total|in\s+total|in\s+all|altogether)\b", re.IGN
 _A_FRACTION = rf"(?:\b(?:half|third|thirds|quarter|quarters)|[{_GLYPH}]|\d+/\d+)\s+(?:of\s+)?"
 _OF_A_RECIPE = r"(?:recipe|batch|batter|dough|mixture|quantity|amount)\b"
 #: A fraction of a recipe: "½ the recipe", "a third of the batter", and a line that opens "¼ recipe pesto" ("or ½
-#: recipe" after a shop-bought pastry's measure is its alternative, and the measure stands).
+#: recipe" after a shop-bought pastry's measure is its alternative, and the measure stands; "½ batter (100 g)"
+#: names no recipe).
 _PART_OF_A_RECIPE = re.compile(
-    rf"{_A_FRACTION}(?:the|this|a)\s+{_OF_A_RECIPE}|^\s*{_A_FRACTION}{_OF_A_RECIPE}", re.IGNORECASE
+    rf"{_A_FRACTION}(?:the|this|a)\s+{_OF_A_RECIPE}|^\s*{_A_FRACTION}(?:recipe|batch)\b", re.IGNORECASE
 )
 #: Before a bracket's figure: a sub-recipe, a page, another food, a use or a yield ("(see crust, 250 g)").
 _ELSEWHERE = re.compile(
@@ -425,19 +426,22 @@ def _a_list(inside: str) -> bool:
 
 #: A count of pieces to a weight: "21/25 count", "31/40 size", "51 to 60 size". Prawns are sold so, as prepared.
 _SIZE_COUNT = re.compile(r"\d+\s*(?:/|-|–|to)\s*\d+\s*(?:count|ct|size)\b", re.IGNORECASE)
-#: A state that names what the figure weighs: "total trimmed weight" is the figure, not a change after it.
-_STATE_WEIGHT = re.compile(r"\b[^\W\d_]+\s+weight\b", re.IGNORECASE)
+#: How prawns sold by count are prepared: beside a count of pieces, "peeled and deveined" is the food as sold.
+_AS_SOLD = frozenset({"peeled"})
+#: "total trimmed weight" is what the figure weighs, not a change after it; "cooked weight" and "dry weight" are.
+_TRIMMED_WEIGHT = re.compile(r"\btrimmed\s+weight\b", re.IGNORECASE)
 
 
 def _another_state(segment: str, rest: str) -> bool:
     """
-    Whether ``segment`` gives the food a state its line's other words do not: "(200 g uncooked)". A state that names
-    the figure's own weight ("trimmed weight"), or one beside a count of pieces ("21/25 count, peeled"), is the food
-    as it is weighed, not a change to it.
+    Whether ``segment`` gives the food a state its line's other words do not: "(200 g uncooked)". "trimmed weight"
+    names the figure's own weight, and beside a count of pieces ("21/25 count, peeled and deveined") "peeled" is the
+    food as sold; neither is a change. "before", "after" and "once", and any other state, still are.
     """
+    states = set(_letters(_TRIMMED_WEIGHT.sub(" ", segment))) & _STATES - set(_letters(rest))
     if _SIZE_COUNT.search(segment):
-        return False
-    return bool(set(_letters(_STATE_WEIGHT.sub(" ", segment))) & _STATES - set(_letters(rest)))
+        states -= _AS_SOLD
+    return bool(states)
 
 
 def _ends_a_range(line: str, figures: "list[re.Match[str]]", m: "re.Match[str]", unit: str) -> bool:
@@ -554,6 +558,31 @@ def _a_count_settles(reading: "_Reading", m: "re.Match[str]", said: Settled) -> 
     return said
 
 
+def _after_another_food(line: str, start: int, opens: int) -> bool:
+    """
+    Whether a weight or volume line's bracket follows "or", a figure and another food: "1 lb knuckle or 2 trotters
+    (900 g)" is the substitute's size. A bracket before the "or" ("1 lb 5 oz (600 g) knuckle or 2 lb (900 g)
+    trotter") is not, nor one after a list of the food's names ("4 oz feta or queso fresco (about 1 cup)").
+    """
+    return _OR_A_COUNT.search(re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", line[start:opens])) is not None
+
+
+def _a_total(line: str, m: "re.Match[str]", value: float, closes: int) -> bool:
+    """
+    Whether a bracket says its figure ``m`` is the total. Another figure in ``m``'s own unit beside it ("(450 g; 900 g
+    total)", "(450 g; total 900 g)") is what "total" names, and leaves ``m`` open; the same total in another unit
+    ("(about 1 ¼ pounds; 560 g total)") does not.
+    """
+    tail = line[m.end() : closes]
+    if not _SAID_TOTAL.search(tail):
+        return False
+    own = _unit_words(m.group("word"))
+    for w in _WRITTEN.finditer(tail):
+        if _unit_words(w.group("word")) == own and not _close(_figure_value(w.group("num")), value):
+            return False
+    return True
+
+
 def _in_a_bracket(
     reading: "_Reading", scan: _Scan, m: "re.Match[str]", value: float, bracket: Tuple[int, int], sizes: int
 ) -> Optional[Tuple[float, str, Settled]]:
@@ -573,6 +602,8 @@ def _in_a_bracket(
         reading.counted and (_OR_A_COUNT.search(between, scan.lead_end) or _A_PART.search(between, scan.lead_end))
     ):
         return None  # another food's bracket ("…, plus some (¾ cup) stock"), a substitute's, or a part's
+    if not reading.counted and _after_another_food(line, scan.lead_end, bracket[0]):
+        return None
     outside = line[: bracket[0]] + line[bracket[1] + 1 :]
     if _a_list(inside) or _another_state(inside, outside) or (reading.counted and _A_PART.search(inside)):
         return None
@@ -581,7 +612,7 @@ def _in_a_bracket(
     each = _EACH_AFTER.match(part) is not None
     if not reading.counted:
         return None if each else (value, word, None)
-    said: Settled = "each" if each else "total" if _SAID_TOTAL.search(line, m.end(), bracket[1]) else None
+    said: Settled = "each" if each else "total" if _a_total(line, m, value, bracket[1]) else None
     opens = _outermost(line, m.start())
     if said is None and not reading.dozen and opens is not None and _LEADING_ANY_CASE.fullmatch(line[:opens]):
         said = "each"  # straight after the count: "2 (14-oz [400-g]) cans"

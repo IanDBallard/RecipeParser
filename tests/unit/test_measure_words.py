@@ -218,6 +218,19 @@ def test_the_rebuilt_also_bracket_reads_its_examples(line: str) -> None:
         # A count line's total in a bracket; a state that names the figure's own weight is no change.
         ("3 leeks (about 450 g / 1 lb total)", None, 3, (450, "g", "total")),
         ("2 leeks (about 400 g, total trimmed weight)", None, 2, (400, "g", "total")),
+        ("1 lb 5 oz (600 g) knuckle or 2 lb (900 g) trotter", "lb", 1.3125, (600, "g", None)),
+        ("4 oz feta or queso fresco (about 1 cup)", "oz", 4, (1, "cup", None)),  # the food's names, no substitute
+        ("1 cup 2 tbsp milk (270 ml)", "cup", 1, (270, "ml", None)),  # a two-unit spoon and cup lead reads too
+        # "total" names another figure in the read one's unit; the same total in another unit settles it.
+        ("3 leeks (450 g; 900 g total)", None, 3, (450, "g", None)),
+        ("3 leeks (450 g; total 900 g)", None, 3, (450, "g", None)),
+        ("2 pork chops (about 1 ¼ pounds; 560 g total)", None, 2, (1.25, "pounds", "total")),
+        # Read by today's bracket reader, which leaves it open; "approx." takes the widened reader, which settles it.
+        ("3 leeks (about 450 g / 1 lb total trimmed weight)", None, 3, (450, "g", None)),
+        ("3 leeks (approx. 450 g / 1 lb total trimmed weight)", None, 3, (450, "g", "total")),
+        # The start-of-line fraction names a recipe or a batch only.
+        ("½ batter (100 g)", None, 0.5, (100, "g", None)),
+        ("1/2 amount sugar (100 g)", None, 0.5, (100, "g", None)),
         # A slash on a count line is a total, unless the count of one covers it.
         ("3 eggs / 150 g", None, 3, (150, "g", "total")),
         ("1 lemon / 50 g", None, 1, (50, "g", "each")),
@@ -286,6 +299,19 @@ def test_the_words_give_the_second_measure(line: str, unit: str | None, amount: 
         ("1 lemon, ½ juiced (about 30 ml)", None, 1),
         ("4 (packed) cups/3 oz arugula", "cups", 4),
         ("1 lb 3 oz (540 g) beef", "lb", 2),  # an amount that is neither its first figure nor between it and the next
+        # The census rulings' loosenings stay narrow (review of 75d943f): beside a count of pieces only "peeled" is let
+        # off; "after", "once" and a state the line contradicts still refuse.
+        ("1 lb shrimp (16/20 count, 300 g after peeling)", "lb", 1),
+        ("1 lb shrimp (16/20 count; 2 cups once cooked)", "lb", 1),
+        ("10 oz raw prawns (285 g, 21/25 count, cooked)", "oz", 10),
+        ("2 lb peas (3 cups, shelled, 21-25 size)", "lb", 2),
+        # Only "trimmed weight" names the figure's own weight.
+        ("1 lb raw chicken (450 g cooked weight)", "lb", 1),
+        ("2 cups cooked rice (400 g dry weight)", "cups", 2),
+        # A bracket after "or" and another food is the substitute's.
+        ("1 lb 5 oz knuckle or 2 trotters (900 g)", "lb", 1.3125),
+        ("1 lb 5 oz pork or 1 lb 2 oz (500 g) tofu", "lb", 1.3125),
+        ("1 lb knuckle or 2 trotters (900 g)", "lb", 1),
         # A temperature is not a volume.
         ("2 cups water (at 180 C)", "cups", 2),
     ],
