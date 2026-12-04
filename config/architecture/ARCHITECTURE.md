@@ -164,7 +164,7 @@ what RecipeParser is held to.
   rule and its shortened DUAL MEASURES rule, which it sends too, and the fact fields of the schema. A test
   holds their hash (`measure_hash`).
 - **Two askers** (`measure.two-askers`). A model is asked what a food weighs by the measure rules (the facts
-  ask, which the facts worker and the benchmark send) and by the shopping classifier, and by no third call.
+  ask, which the facts worker, the benchmark and the backfill's ask command send) and by the shopping classifier, and by no third call.
   Reviewed, not detected.
 - **Food and form from the line** (`measure.food-form-from-the-line`). `measure_food` and
   `measure_form` hold only words the line writes, put through one function (`normalise_food`). Held by

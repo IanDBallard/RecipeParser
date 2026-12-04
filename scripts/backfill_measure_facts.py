@@ -4,8 +4,9 @@ Design: Cayenne docs/superpowers/specs/2026-11-29-measure-facts-design.md, *The 
 
 Classes, planned together and reported apart. A plan is of class 1 alone, of 1, 2, 5 and 6, or of class 3 alone: a
 class of 2, 5 and 6 planned by itself loses something a later one could not give back.
-    1  the writer's second measure, from the line's own words
-    2  the food and form a reply names, and each-or-total beside a stored second measure
+    1  the writer's second measure, settled from the line's own words on every line; an open count line its reply's
+       each-or-total (the recompute)
+    2  the food and form a reply names, and each-or-total beside a stored second measure (the full plan's)
     3  the state a text's stored reply gave, on a weight or volume line with an amount and none
     5  the key's figure on a weight or volume line
     6  the key's figure on a counted line
@@ -16,7 +17,8 @@ as the database writes it, body_rev, derived_rev and not facts_due, so an edit, 
 queued recipe between the read and the write wins. Numbers the script does not change are written back as read.
 
 A campaign, in order. <r> is the records folder: made by hand, outside every repository, as its files hold owner data.
-Each file is new at every pass (here -1 is pass 1's) but replies.jsonl, which the whole campaign goes on with.
+Each file is new at every pass (here -1 is pass 1's) but replies.jsonl, which the whole campaign goes on with. That
+file is step 3's; the recompute keeps its own, recompute-replies.jsonl.
 
     # 1. read; <env> holds SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY, and for --live GOOGLE_API_KEY
     python scripts/backfill_measure_facts.py snapshot --out <r>/snapshot-1.jsonl --env-file <env>
@@ -39,7 +41,8 @@ Each file is new at every pass (here -1 is pass 1's) but replies.jsonl, which th
     # 8. guards-001.sql (read-only: how many rows 001.sql would change), then dry-1/001.sql, then sql-1/001.sql, its
     #    verification read, then the rest, one file at a time
     psql -v ON_ERROR_STOP=1 -f <r>/sql-1/001.sql
-    # 9. once the facts queue is drained, again from 1, with the sheet of the pass before and every record so far
+    # 9. once the facts queue has no claimable work, again from 1, with the sheet of the pass before and every
+    #    record so far
     python scripts/backfill_measure_facts.py sheet ... --out <r>/sheet-2.csv --previous <r>/sheet-1.csv
     python scripts/backfill_measure_facts.py undo <r>/record-1.jsonl <r>/record-2.jsonl --out <r>/undo-2 --commit
 
@@ -59,6 +62,35 @@ every record so far, and so does its undo. Here -s is its pass's:
 
 It runs again, from a new snapshot (-s numbered on), until a plan has no recipe.
 
+The recompute is a campaign of its own, after class 3's. It settles every stored line's second measure from its own
+words, and asks again only the open count lines whose figure moved; a reply gives it each or total and nothing else.
+Its replies go in recompute-replies.jsonl, apart from replies.jsonl. Here -r1 is its first pass's, and a second pass
+(-r2) is numbered on:
+
+    # 1. read-only snapshot of production, on the owner's yes
+    python scripts/backfill_measure_facts.py snapshot --out <r>/snapshot-r1.jsonl --env-file <env>
+    # 2. the dry plan, without replies: the count by outcome, the keys to ask and the listing
+    python scripts/backfill_measure_facts.py plan --snapshot <r>/snapshot-r1.jsonl --classes 1 \
+        --sql <r>/dry-r1 --record <r>/dry-r1.jsonl --to-ask <r>/ask-r1.txt --listing <r>/listing-r1.jsonl
+    # 3. once the facts queue has no claimable work, ask those keys: paid for, the call count stated, the owner's yes
+    python scripts/backfill_measure_facts.py ask --snapshot <r>/snapshot-r1.jsonl --keys <r>/ask-r1.txt \
+        --replies <r>/recompute-replies.jsonl --max-calls N --env-file <env> --live
+    # 4. the dry plan again with the replies, through Cayenne's measure-census --states, to the owner
+    python scripts/backfill_measure_facts.py plan --snapshot <r>/snapshot-r1.jsonl --classes 1 \
+        --replies <r>/recompute-replies.jsonl --sql <r>/dry-r1b --record <r>/dry-r1b.jsonl \
+        --listing <r>/listing-r1b.jsonl
+    # 5. the committed plan, which writes record-r1.jsonl; nothing is run yet
+    python scripts/backfill_measure_facts.py plan --snapshot <r>/snapshot-r1.jsonl --classes 1 \
+        --replies <r>/recompute-replies.jsonl --sql <r>/sql-r1 --record <r>/record-r1.jsonl \
+        --listing <r>/listing-r1c.jsonl --commit
+    # 6. the way back, BEFORE anything is committed: every record so far, oldest first; then guards-001.sql,
+    #    dry-r1b/001.sql, and sql-r1/001.sql and the rest, one file at a time
+    python scripts/backfill_measure_facts.py undo <r>/record-1.jsonl ... <r>/record-r1.jsonl --out <r>/undo-r1 \
+        --commit
+    # 7. one more pass from a new snapshot (-r2), once the facts queue has no claimable work, by the same gates
+
+The recompute ends when a pass plans no recipe; its listing then names every recipe it did not write, with its reason.
+
 Without ON_ERROR_STOP psql goes on after a failed statement. No savepoint and no ON_ERROR_ROLLBACK: a chunk is one
 transaction, and the verification asks which rows this one wrote. A chunk that fails, or is a deadlock's victim, has
 written nothing: run the same file again. A row that a file run twice has written is left, by its guard.
@@ -71,9 +103,9 @@ one that is there twice, and any that are not in the order of their times. It ca
 or that a dry plan's is there. After the whole campaign was undone and begun again, only the records made since are
 given: an older one's writes are gone.
 
-To delete when the undo window has passed, and class 3 is run, all in <r>: snapshot-*.jsonl, replies.jsonl and
-replies.jsonl.lock, sheet-*.csv and every copy a spreadsheet made, dry-* and sql-* (folders and records), undo-*, and
-record-*.jsonl, the before-images, last.
+To delete when the undo window has passed, and class 3 and the recompute are run, all in <r>: snapshot-*.jsonl,
+replies.jsonl and recompute-replies.jsonl and their .lock files, ask-*.txt, listing-*.jsonl, sheet-*.csv and every
+copy a spreadsheet made, dry-* and sql-* (folders and records), undo-*, and record-*.jsonl, the before-images, last.
 
 ``ask`` goes on where its replies file ends, and refuses one made with another model, prompt, batch or truth file, one
 another run holds, a model that was not scored, and a database that holds none of the snapshot's recipes. The model's
