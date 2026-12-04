@@ -1,7 +1,8 @@
 """An archive's second measures and facts (Cayenne's measure facts design, "Old archives").
 
-A restore runs no REFINE, so the reader maps the old pair, reads the new shape as it is, and drops what
-no line may store.
+A restore runs no REFINE, so the reader reads each line's second measure from its words, settles a line that
+held one against what it held, ignores the old pair, and drops what no line may store (measure facts step 5
+design, goal 6).
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ import json
 import logging
 import time
 import zipfile
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from unittest.mock import MagicMock, patch
@@ -21,7 +23,14 @@ import pytest
 from recipeparser import config
 from recipeparser.adapters.job_sink import JobSink
 from recipeparser.core.fsm import PipelineController
-from recipeparser.core.measure_facts import also_measure, check_facts, drop_bad_facts, due, dump_lines, from_old_pair
+from recipeparser.core.measure_facts import (
+    also_measure,
+    check_facts,
+    drop_bad_facts,
+    due,
+    dump_lines,
+    read_archive_line,
+)
 from recipeparser.core.models import Chunk
 from recipeparser.core.pipeline import RecipePipeline, chunk_calls_ai, chunk_stages
 from recipeparser.core.rate_limiter import GlobalRateLimiter
@@ -29,6 +38,8 @@ from recipeparser.io.readers.paprika import PaprikaReader
 from recipeparser.models import MEASURE_FIELDS, StructuredIngredient
 
 NULLS: Dict[str, Any] = dict.fromkeys(MEASURE_FIELDS)
+#: The old pair an archive holds: read past, and no longer written (measure facts step 5).
+PAIR = ("converted_amount", "converted_unit", "is_ai_converted")
 VECTOR = [0.1] * 1536
 
 
@@ -71,21 +82,25 @@ def _facts(line: Dict[str, Any]) -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# from_old_pair
+# read_archive_line: an archive's lines by their words
 # ---------------------------------------------------------------------------
+
+
+def _also(line: Dict[str, Any]) -> tuple:
+    return line["also_amount"], line["also_unit"], line["also_each"]
 
 
 @pytest.mark.parametrize(
     ("line", "also"),
     [
-        # the writer's pair, or the line's own words
+        # the line's own words, whatever the pair beside them says
         (_old("1 cup (240 g) flour", 1, "cup", (240, "g", False)), (240, "g", None)),
         (_old("2 (5-pound) chickens", 2, None, (5, "pound", False)), (5, "pound", "each")),
         (_old("2 limes (60 ml)", 2, None, (60, "ml", False)), (60, "ml", None)),  # the words do not settle it
-        (_old("1 (14-ounce/400 g) can", 1, "can", (400, "g", False)), (14, "ounce", "each")),  # the words win
+        (_old("1 (14-ounce/400 g) can", 1, "can", (400, "g", False)), (14, "ounce", "each")),
         (_old("2 (5-pound) chickens", "2", None, ("5", "pound", False)), (5, "pound", "each")),  # as the model reads
-        (_old("2 (5-pound) chickens", 2), (5, "pound", "each")),  # the words, with no pair at all
-        # the AI's pair is nothing, and so is a writer's the line does not write
+        (_old("2 (5-pound) chickens", 2), (5, "pound", "each")),  # no pair at all
+        # a pair the line does not write is nothing, the AI's and the writer's alike
         (_old("1 cup flour", 1, "cup", (120, "g", True)), None),
         (_old("1 cup flour", 1, "cup", (120, "g", False)), None),
         (_old("CAKE (240 g)", 1, "cup", (240, "g", False), kind="heading"), None),
@@ -93,51 +108,77 @@ def _facts(line: Dict[str, Any]) -> Dict[str, Any]:
         (_old("2 limes", 2), None),
     ],
 )
-def test_the_old_pair(line: Dict[str, Any], also: Optional[tuple]) -> None:
+def test_a_line_with_no_facts_reads_by_its_words(line: Dict[str, Any], also: Optional[tuple]) -> None:
     before = copy.deepcopy(line)
-    got = from_old_pair(line)
+    got, reread = read_archive_line(line)
     amount, unit, each = also or (None, None, None)
     assert got == {**before, **NULLS, "also_amount": amount, "also_unit": unit, "also_each": each}
+    assert reread is False  # it held no second measure
     assert line == before
+    askable = got["kind"] == "ingredient" and got["amount"] is not None
+    assert due([StructuredIngredient.model_validate(got)]) is askable  # no food, so due when it can be asked
 
 
 def test_words_the_ai_answered_for_are_still_the_writers() -> None:
-    """The AI's pair becomes nothing; the size the line itself writes is the writer's all the same."""
-    got = from_old_pair(_old("2 (5-pound) chickens", 2, None, (2268, "g", True)))
-    assert (got["also_amount"], got["also_unit"], got["also_each"]) == (5, "pound", "each")
+    """The AI's pair is nothing; the size the line itself writes is the writer's all the same."""
+    got, _ = read_archive_line(_old("2 (5-pound) chickens", 2, None, (2268, "g", True)))
+    assert _also(got) == (5, "pound", "each")
 
 
-@pytest.mark.parametrize(("by_the_ai", "also"), [(False, (200, "g", None)), (True, (None, None, None))])
-def test_the_ais_pair_is_not_the_writers_even_where_the_line_writes_its_figure(by_the_ai: bool, also: tuple) -> None:
-    read = from_old_pair(_old("1 cup/200 g flour", 1, "cup", (200, "g", by_the_ai)))
-    assert (read["also_amount"], read["also_unit"], read["also_each"]) == also
+@pytest.mark.parametrize("by_the_ai", [False, True])
+def test_the_ais_pair_and_the_writers_are_both_ignored(by_the_ai: bool) -> None:
+    got, _ = read_archive_line(_old("1 cup/200 g flour", 1, "cup", (200, "g", by_the_ai)))
+    assert _also(got) == (200, "g", None)  # the words write it
+    got, _ = read_archive_line(_old("1 cup/200 g flour", 1, "cup", (999, "kg", by_the_ai)))
+    assert _also(got) == (200, "g", None)
+    got, _ = read_archive_line(_new("1 cup flour", 1, "cup", (120, "g", by_the_ai), measure_food="flour"))
+    assert _also(got) == (None, None, None)
 
 
-def test_a_line_that_holds_the_new_keys_is_read_as_it_is() -> None:
-    changeover = _new("2 (5-pound) chickens", 2, None, (5, "pound", False), g_each=2268.0, measure_food="chickens")
-    assert from_old_pair(changeover) == changeover
+def test_a_line_with_facts_is_settled_against_the_files_values() -> None:
+    held = _new("2 onions (300 g)", 2, None, also_amount=300, also_unit="g", also_each="each", measure_food="onions")
+    got, reread = read_archive_line(held)
+    assert got == held and reread is False
+    assert all(got[name] is held[name] for name in ("also_amount", "also_unit", "also_each"))
+
+    moved = {**held, "fallback_string": "2 onions (400 g)"}
+    got, reread = read_archive_line(moved)
+    assert got == {**moved, "also_amount": 400, "also_unit": "g", "also_each": None} and reread is True
+
+    said = {**held, "fallback_string": "2 onions (300 g in total)"}
+    got, reread = read_archive_line(said)
+    assert _also(got) == (300, "g", "total") and reread is True
+
+
+def test_a_line_with_facts_and_no_second_measure_gains_the_words() -> None:
+    changeover = _new("2 (5-pound) chickens", 2, None, (9, "pound", False), g_each=2268.0, measure_food="chickens")
+    got, reread = read_archive_line(changeover)
+    assert got == {**changeover, "also_amount": 5, "also_unit": "pound", "also_each": "each"}
+    assert reread is False  # nothing held changed
 
 
 @pytest.mark.parametrize(
-    "key",
-    [{"also_amount": 9}, {"also_unit": "lb"}, {"also_each": "unknown"}, {"g_per_ml": 0.5}, {"g_each": 2268.0},
-     {"measure_food": "chickens"}, {"measure_form": "large"}],
+    ("key", "reread"),
+    [({"also_amount": 9}, True), ({"also_unit": "lb"}, True), ({"also_each": "unknown"}, True),
+     ({"g_per_ml": 0.5}, False), ({"g_each": 2268.0}, False), ({"measure_food": "chickens"}, False),
+     ({"measure_form": "large"}, False)],
 )
-def test_any_new_key_that_is_not_null_is_the_new_shape(key: Dict[str, Any]) -> None:
-    line = _new("2 (5-pound) chickens", 2, None, (5, "pound", False), **key)
-    assert from_old_pair(line) == line
-    alone = {**_old("2 (5-pound) chickens", 2, None, (5, "pound", False)), **key}
-    assert from_old_pair(alone) == alone
+def test_any_new_key_that_is_not_null_is_settled_by_the_words(key: Dict[str, Any], reread: bool) -> None:
+    for line in (_new("2 (5-pound) chickens", 2, None, (5, "pound", False), **key),
+                 {**_old("2 (5-pound) chickens", 2, None, (5, "pound", False)), **key}):
+        got, changed = read_archive_line(line)
+        assert got == {**line, "also_amount": 5, "also_unit": "pound", "also_each": "each"}
+        assert changed is reread
 
 
 def test_new_keys_that_are_all_null_are_the_old_shape() -> None:
     """A line written before REFINE was asked has the keys, null, beside its pair."""
     writers = _new("1 cup (240 g) flour", 1, "cup", (240, "g", False))
-    assert from_old_pair(writers) == {**writers, "also_amount": 240, "also_unit": "g"}
+    assert read_archive_line(writers) == ({**writers, "also_amount": 240, "also_unit": "g"}, False)
     ai = _new("1 cup flour", 1, "cup", (120, "g", True))
-    assert from_old_pair(ai) == ai
+    assert read_archive_line(ai) == (ai, False)
     one = {**_old("1 cup (240 g) flour", 1, "cup", (240, "g", False)), "also_amount": None}
-    assert from_old_pair(one) == from_old_pair(writers)
+    assert read_archive_line(one) == read_archive_line(writers)
 
 
 @pytest.mark.parametrize(
@@ -146,12 +187,35 @@ def test_new_keys_that_are_all_null_are_the_old_shape() -> None:
         {},
         {k: v for k, v in _old("2 (5-pound) chickens", 2).items() if k != "kind"},
         _old("2 (5-pound) chickens", "two"),
-        _old("2 (5-pound) chickens", 2, None, (5, "pound", None)),
         _old("2 (5-pound) chickens", 2, 7, (5, "pound", False)),
+        _new("2 (5-pound) chickens", 2, 7, also_amount=5, also_unit="pound"),
     ],
 )
 def test_a_line_the_model_refuses_is_left_as_it_is(line: Dict[str, Any]) -> None:
-    assert from_old_pair(line) == line
+    assert read_archive_line(line) == (line, False)
+
+
+@pytest.mark.parametrize(
+    "edited",
+    [
+        {"also_amount": "300", "also_unit": "g", "also_each": "each"},
+        {"also_amount": 300, "also_unit": 5, "also_each": "each"},
+        {"also_amount": Decimal("NaN"), "also_unit": "g", "also_each": "each"},
+        {"also_amount": [300], "also_unit": {"g": 1}, "also_each": ["each"]},
+        {"also_amount": 1e400, "also_unit": "\x00", "also_each": "both", "g_each": "x", "measure_form": 7},
+    ],
+)
+def test_a_hand_edited_line_restores_without_raising(tmp_path: Path, edited: Dict[str, Any]) -> None:
+    """Review Focus 3: a held value it cannot read is nothing held, and the words give the second measure."""
+    line = _new("2 onions (300 g)", 2, None, measure_food="onions", **edited)
+    got, reread = read_archive_line(line)
+    assert _also(got) == (300, "g", None) and reread is True
+    model = StructuredIngredient.model_validate(got)
+    drop_bad_facts(model, got)
+    dump_lines([model])
+    if not isinstance(edited["also_amount"], Decimal):  # JSON holds no Decimal
+        (restored,) = _restored(tmp_path, [line])
+        assert _also(restored) == (300, "g", None)
 
 
 @pytest.mark.parametrize(
@@ -162,8 +226,9 @@ def test_a_line_the_model_refuses_is_left_as_it_is(line: Dict[str, Any]) -> None
     "pair", [(5, "g", False), (float("nan"), "g", False), (float("inf"), "", False), (1e-9, "g", False)]
 )
 def test_no_odd_figure_raises(text: str, amount: float, pair: tuple) -> None:
-    from_old_pair(_old(text, amount, "cup", pair))
-    read = from_old_pair(_old(text, amount, None, pair))
+    read_archive_line(_old(text, amount, "cup", pair))
+    read_archive_line(_new(text, amount, "cup", pair, also_amount=pair[0], also_unit=pair[1], also_each="each"))
+    read, _ = read_archive_line(_old(text, amount, None, pair))
     line = StructuredIngredient.model_validate(read)
     drop_bad_facts(line, read)
     dump_lines([line])
@@ -248,7 +313,7 @@ def test_a_null_food_stays_null_so_the_line_stays_due() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_an_old_archive_keeps_its_writers_measures(tmp_path: Path) -> None:
+def test_an_old_archive_is_read_by_its_words(tmp_path: Path) -> None:
     lines = [
         _old("CHICKENS", kind="heading"),
         _old("2 (5-pound) chickens", 2, None, (5, "pound", False)),
@@ -256,21 +321,26 @@ def test_an_old_archive_keeps_its_writers_measures(tmp_path: Path) -> None:
     ]
     got = _restored(tmp_path, lines)
     assert [_facts(x) for x in got] == [{}, {"also_amount": 5, "also_unit": "pound", "also_each": "each"}, {}]
-    assert [{k: x[k] for k in lines[0]} for x in got] == lines  # the old keys as read
+    # the other keys as read; the pair is not written back
+    assert [{k: x[k] for k in lines[0] if k not in PAIR} for x in got] == [
+        {k: v for k, v in x.items() if k not in PAIR} for x in lines
+    ]
+    assert not any(set(PAIR) & set(x) for x in got)
 
 
-def test_an_archive_from_before_the_questions_keeps_its_writers_measures(tmp_path: Path) -> None:
+def test_an_archive_from_before_the_questions_is_read_by_its_words(tmp_path: Path) -> None:
     got = _restored(tmp_path, [
         _new("1 cup (240 g) flour", 1, "cup", (240, "g", False)), _new("1 cup flour", 1, "cup", (120, "g", True)),
+        _new("1 cup flour", 1, "cup", (120, "g", False)),  # a writer's pair the line does not write
     ])
-    assert [_facts(x) for x in got] == [{"also_amount": 240, "also_unit": "g"}, {}]
+    assert [_facts(x) for x in got] == [{"also_amount": 240, "also_unit": "g"}, {}, {}]
 
 
-def test_a_changeover_archive_is_read_by_its_new_shape(tmp_path: Path) -> None:
+def test_a_changeover_archive_is_settled_against_what_it_held(tmp_path: Path) -> None:
     (got,) = _restored(tmp_path, [_new("2 (5-pound) chickens", 2, None, (9, "pound", False),
                                        also_amount=5, also_unit="pound", also_each="unknown")])
-    assert _facts(got) == {"also_amount": 5, "also_unit": "pound", "also_each": "unknown"}
-    assert (got["converted_amount"], got["converted_unit"]) == (9, "pound")
+    assert _facts(got) == {"also_amount": 5, "also_unit": "pound", "also_each": "each"}  # the words settle it
+    assert not set(PAIR) & set(got)  # the file's pair is ignored, and not written back
 
 
 def test_a_new_archive_is_read_as_it_is(tmp_path: Path) -> None:
@@ -328,7 +398,9 @@ def test_a_very_long_line_restores_at_once(tmp_path: Path, text: str) -> None:
     got = dump_lines(chunk.pre_parsed.structured_ingredients)
     assert time.perf_counter() - start < 2
     assert [_facts(x) for x in got] == [{}, {"g_per_ml": 0.5}, {}]
-    assert [{k: x[k] for k in lines[0]} for x in got] == [{k: x[k] for k in lines[0]} for x in lines]
+    assert [{k: x[k] for k in lines[0] if k not in PAIR} for x in got] == [
+        {k: x[k] for k in lines[0] if k not in PAIR} for x in lines
+    ]
     read = chunk.pre_parsed.structured_ingredients
     assert not due(read)  # never asked, so nothing waits for an answer
 
@@ -344,23 +416,46 @@ def test_a_very_long_word_on_a_short_line_restores_at_once(tmp_path: Path, name:
 
 def test_a_line_at_the_limit_is_read_and_one_over_it_is_not() -> None:
     line = "2 (5-pound) chickens ".ljust(config.MEASURE_LINE_CHARS, "x")
-    assert also_measure(line, None, 2, (None, None, False)) == (5, "pound", "each")
-    assert also_measure(line + "x", None, 2, (None, None, False)) is None
+    assert also_measure(line, None, 2) == (5, "pound", "each")
+    assert also_measure(line + "x", None, 2) is None
     answer = {"food": "chickens", "form": "pound", "g_each": 2268}
     at, over = check_facts(line, None, 2, answer), check_facts(line + "x", None, 2, answer)
     assert (at.food, at.form, at.g_each) == ("chickens", "pound", 2268)
     assert (over.food, over.form, over.g_each) == (None, None, 2268)
     gap = line.replace(" ", " " * 5000)  # a run of spaces is one
-    assert also_measure(gap, None, 2, (None, None, False)) == (5, "pound", "each")
+    assert also_measure(gap, None, 2) == (5, "pound", "each")
 
 
-def test_an_old_archives_measure_its_line_does_not_write_is_logged_without_its_words(
+def test_an_old_archives_pair_its_line_does_not_write_is_ignored_and_not_logged(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    caplog.set_level(logging.INFO, logger="recipeparser.core.measure_facts")
-    _restored(tmp_path, [_old("2 limes", 2, None, (60, "secret jar", False))])
-    logged = [r.getMessage() for r in caplog.records if r.name == "recipeparser.core.measure_facts"]
-    assert logged == ["measure_facts: dropped a second measure, which its line does not write."]
+    caplog.set_level(logging.INFO)
+    (got,) = _restored(tmp_path, [_old("2 limes", 2, None, (60, "secret jar", False))])
+    assert _facts(got) == {}
+    assert not [r for r in caplog.records if "measure_facts" in r.getMessage()]
+
+
+def test_a_restore_counts_the_second_measures_it_re_read_without_their_words(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    held = {"also_amount": 300, "also_unit": "g", "also_each": "each", "measure_food": "onions"}
+    _restored(tmp_path, [
+        _new("2 secret onions (400 g)", 2, None, **held),  # its figure changed
+        _new("2 secret onions (300 g)", 2, None, **held),  # unchanged
+        _new("2 secret onions (300 g)", 2, None, **{**held, "also_unit": 5}),  # nothing readable held
+        _old("2 secret (5-pound) chickens", 2, None, (2268, "g", True)),  # held no second measure
+    ])
+    logged = [r for r in caplog.records if "re-read" in r.getMessage()]
+    assert [(r.name, r.getMessage()) for r in logged] == [
+        ("recipeparser.io.readers.paprika", "measure_facts: a restore re-read 2 second measures from their words.")]
+    assert not [r for r in caplog.records if "secret" in r.getMessage()]
+
+
+def test_a_restore_that_re_read_nothing_logs_no_count(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO)
+    _restored(tmp_path, [_old("2 (5-pound) chickens", 2, None, (5, "pound", False))])
+    assert not [r for r in caplog.records if "re-read" in r.getMessage()]
 
 
 @pytest.mark.parametrize("key", ["id", "measure_food"])
@@ -408,7 +503,7 @@ def _import(chunk: Chunk) -> tuple:
 def test_a_damaged_archives_facts_are_dropped_and_the_recipe_is_inserted(
     live: None, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    caplog.set_level(logging.INFO, logger="recipeparser.core.measure_facts")
+    caplog.set_level(logging.INFO)
     chunk = _read(tmp_path, [
         _new("1 cup flour", 1, "cup", g_per_ml=99, g_each=50, also_amount=240, measure_food=3, id="ing_09"),
         _new("2 cups sugar", 2, "cups", g_per_ml=0.85, measure_food="sugar"),
@@ -418,8 +513,11 @@ def test_a_damaged_archives_facts_are_dropped_and_the_recipe_is_inserted(
     assert row["facts_due"] is True
     assert (sink.recipe_count, sink.skipped_count) == (1, 0)
     logged = [r.getMessage() for r in caplog.records if r.name == "recipeparser.core.measure_facts"]
-    for name in ("g_per_ml", "g_each", "also_amount", "measure_food"):
+    for name in ("g_per_ml", "g_each", "measure_food"):
         assert f"measure_facts: dropped an archive's {name}." in logged
+    # The second measure its words do not write is re-read, and counted.
+    restore = [r.getMessage() for r in caplog.records if r.name == "recipeparser.io.readers.paprika"]
+    assert "measure_facts: a restore re-read 1 second measures from their words." in restore
 
 
 def test_a_restore_with_an_answer_for_every_line_is_not_queued(live: None, tmp_path: Path) -> None:

@@ -59,9 +59,6 @@ def _make_recipe(
         unit="cups",
         name="all-purpose flour",
         fallback_string="1.5 cups all-purpose flour",
-        converted_amount=None,
-        converted_unit=None,
-        is_ai_converted=False,
     )
 
     if fat_tokens:
@@ -633,9 +630,6 @@ def test_an_unquantified_ingredient_serialises_as_null():
         unit=None,
         name="Kosher salt",
         fallback_string="Kosher salt",
-        converted_amount=None,
-        converted_unit=None,
-        is_ai_converted=False,
     )
 
     dumped = ingredient.model_dump()

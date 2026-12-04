@@ -175,26 +175,11 @@ class StructuredIngredient(BaseModel):
     unit: Optional[str] = Field(default=None, description="Unit of measure, e.g., \"cups\".")
     name: str = Field(description="Core name, e.g., \"flour\".")
     fallback_string: str = Field(description="Full original string, e.g., \"1 1/2 cups flour\".")
-    converted_amount: Optional[float] = Field(
-        default=None,
-        description="The OTHER measure's amount: the writer's own second measure, or the AI's in grams or millilitres.",
-    )
-    converted_unit: Optional[str] = Field(
-        default=None, description="The OTHER measure's unit: the writer's own, else \"g\" or \"ml\"."
-    )
-    is_ai_converted: bool = Field(
-        default=False,
-        description=(
-            "True if the AI calculated the conversion; false for the writer's own second "
-            "measure."
-        ),
-    )
     state: Optional[Literal["liquid", "solid"]] = Field(
         default=None,
         description=(
             "Whether the ingredient is pourable as the recipe uses it (liquid) or not (solid). "
-            "Stated before the conversion is computed, because the conversion depends on it "
-            "(cookbook locales D13). null when the line has no amount or no volume/weight unit."
+            "null when the line has no amount or no volume/weight unit."
         ),
     )
     line_index: Optional[int] = Field(

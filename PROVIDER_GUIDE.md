@@ -210,12 +210,10 @@ class MockProvider(LLMProvider):
                 StructuredIngredient(
                     id="ing_01", amount=1.0, unit="cup", name="flour",
                     fallback_string="1 cup flour",
-                    converted_amount=None, converted_unit=None, is_ai_converted=False,
                 ),
                 StructuredIngredient(
                     id="ing_02", amount=2.0, unit=None, name="eggs",
                     fallback_string="2 eggs",
-                    converted_amount=None, converted_unit=None, is_ai_converted=False,
                 ),
             ],
             tokenized_directions=[
@@ -285,6 +283,5 @@ When implementing a new LLM provider, the prompts must produce output that confo
 2. **Mirror the Pydantic schema exactly** in the JSON schema passed to the model.
 3. **Fat Token format** — the `refine_recipe` prompt must instruct the model to produce `{{ing_id|fallback_string}}` tokens in direction text. Reference the existing `GeminiProvider` prompt as the canonical example.
 4. **Ingredient IDs** — must be sequential: `ing_01`, `ing_02`, ... The model must not invent IDs.
-5. **`is_ai_converted`** — must be `true` only when the model performed a Volume-to-Weight conversion using ingredient density knowledge. The model must not set this flag for unit normalization (e.g., `tbsp` → `ml`).
-6. **Measure facts** — the refine prompt does not ask for them, and a fact in its reply is not stored. Since 9.53.0 a call of their own asks (`core/stored_facts.py`): the refine prompt with the measure rules added, whose text is scored and must not be edited without a new score (`config/architecture/ARCHITECTURE.md`, *Measure facts*). A provider returns what the model said; `core/measure_facts.py` checks it.
-7. **Fallback on parse failure** — if the model returns malformed JSON, log the error and return `None` (for `extract_recipes`/`refine_recipe`) or `["Uncategorized"]` (for `categorize`). Never raise an unhandled exception.
+5. **Measure facts** — the refine prompt does not ask for them, and a fact in its reply is not stored. Since 9.53.0 a call of their own asks (`core/stored_facts.py`): the refine prompt with the measure rules added, whose text is scored and must not be edited without a new score (`config/architecture/ARCHITECTURE.md`, *Measure facts*). A provider returns what the model said; `core/measure_facts.py` checks it.
+6. **Fallback on parse failure** — if the model returns malformed JSON, log the error and return `None` (for `extract_recipes`/`refine_recipe`) or `["Uncategorized"]` (for `categorize`). Never raise an unhandled exception.

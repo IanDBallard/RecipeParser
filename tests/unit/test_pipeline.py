@@ -54,9 +54,6 @@ def _make_ingest_response(title: str = "Test Recipe") -> IngestResponse:
                 unit="cups",
                 name="flour",
                 fallback_string="1.5 cups flour",
-                converted_amount=None,
-                converted_unit=None,
-                is_ai_converted=False,
             )
         ],
         tokenized_directions=[
@@ -77,9 +74,6 @@ def _make_refinement(title: str = "Test Recipe") -> CayenneRefinement:
                 unit="cups",
                 name="flour",
                 fallback_string="1.5 cups flour",
-                converted_amount=None,
-                converted_unit=None,
-                is_ai_converted=False,
             )
         ],
         tokenized_directions=[

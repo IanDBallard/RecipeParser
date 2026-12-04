@@ -1,6 +1,7 @@
 """REFINE asks as it did before the measure facts, and stores none of the AI's (Cayenne's measure facts design).
 
-It works out a line's second measure from the line's words and the reply's pair; the facts worker asks for the rest.
+It works out a line's second measure from the line's words alone (measure facts step 5: a reply's old pair is read
+past); the facts worker asks for the rest.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from typing import Any, Dict, List, Optional
 import pytest
 
 from recipeparser import gemini
-from recipeparser.core.measure_facts import apply_facts, due, dump_lines, from_old_pair
+from recipeparser.core.measure_facts import apply_facts, due, dump_lines, read_archive_line
 from recipeparser.core.stages.refine import refine
 from recipeparser.models import MEASURE_FIELDS, CayenneRefinement, RecipeExtraction
 
@@ -112,18 +113,16 @@ def test_a_heading_has_none() -> None:
 
 
 # ---------------------------------------------------------------------------
-# The second measure, from the words and the pair
+# The second measure, from the words
 # ---------------------------------------------------------------------------
 
 
 def test_a_measure_lines_second_measure_is_the_writers() -> None:
-    row = _row("1 cup (120 g) sifted Flour", 1, "cup", converted_amount=120, converted_unit="g")
-    assert _facts(row) == _also(120, "g")
+    assert _facts(_row("1 cup (120 g) sifted Flour", 1, "cup")) == _also(120, "g")
 
 
-def test_a_pair_the_line_writes_outside_brackets_is_the_second_measure() -> None:
-    row = _row("2 cups/250 g plain flour", 2, "cups", converted_amount=250, converted_unit="g")
-    assert _facts(row) == _also(250, "g")
+def test_a_figure_the_line_writes_after_a_slash_is_the_second_measure() -> None:
+    assert _facts(_row("2 cups/250 g plain flour", 2, "cups")) == _also(250, "g")
 
 
 def test_a_counts_size_is_read_from_its_words_and_is_each_items() -> None:
@@ -134,15 +133,16 @@ def test_a_second_measure_comes_from_the_line_and_never_from_the_reply() -> None
     assert _facts(_row("2 onions", 2, None, also_amount=300, also_unit="g", also_each="total")) == NOTHING
 
 
-def test_the_ais_own_conversion_is_no_second_measure() -> None:
+def test_a_replys_old_pair_gives_no_second_measure() -> None:
     row = _row("1 cup flour", 1, "cup", converted_amount=120, converted_unit="g", is_ai_converted=True)
     assert _facts(row) == NOTHING
 
 
-def test_the_pair_is_stored_beside_the_second_measure_as_before() -> None:
-    row = _row("1 cup flour", 1, "cup", converted_amount=120, converted_unit="g", is_ai_converted=True, **CARRIED)
-    (line,) = _refined(row).structured_ingredients
-    assert (line.converted_amount, line.converted_unit, line.is_ai_converted) == (120, "g", True)
+def test_a_replys_old_pair_is_not_stored() -> None:
+    row = _row("1 cup (120 g) flour", 1, "cup", converted_amount=99, converted_unit="ml", is_ai_converted=True)
+    (stored,) = dump_lines(_refined(row).structured_ingredients)
+    assert not {"converted_amount", "converted_unit", "is_ai_converted"} & set(stored)
+    assert (stored["also_amount"], stored["also_unit"]) == (120, "g")
 
 
 def test_a_count_put_back_by_refine_has_its_second_measure_and_is_due() -> None:
@@ -152,9 +152,9 @@ def test_a_count_put_back_by_refine_has_its_second_measure_and_is_due() -> None:
     assert due(_refined(row).structured_ingredients)
 
 
-def test_the_pair_read_is_the_one_refines_checks_leave() -> None:
-    # The words give two sizes and no one measure; the pair is the size _fill_bracketed_sizes has put there.
-    assert _facts(_row("1 (14-ounce) can and 1 (8-ounce) can tomatoes", 2, "can")) == _also(14, "ounce")
+def test_two_sizes_give_no_second_measure() -> None:
+    # The words give two sizes and no one measure. Before step 5 the bracketed size REFINE put in the pair was read.
+    assert _facts(_row("1 (14-ounce) can and 1 (8-ounce) can tomatoes", 2, "can")) == NOTHING
 
 
 # ---------------------------------------------------------------------------
@@ -199,41 +199,40 @@ def test_a_measure_lines_extra_amount_drops_its_second_measure() -> None:
 
 
 @pytest.mark.parametrize(
-    ("line", "amount", "unit", "pair", "each"),
+    ("line", "amount", "unit", "each"),
     [
-        ("2 limes (60 ml), plus 1 to serve", 2, None, None, None),
-        ("2 limes (60 ml total), plus 1 to serve", 2, None, None, None),
-        ("1 onion, plus 1 extra (300 g)", 1, None, None, None),
-        ("1 onion, plus 2 to serve (300 g)", 1, None, None, None),
-        ("60 g (2 oz) coconut cream, plus 100 g extra", 60, "g", None, None),
-        ("1 cup/240 ml milk, plus 1 cup more", 1, "cup", (240, "ml"), None),
-        ("1 chicken, 2 kg, plus 1 extra", 1, None, (2, "kg"), None),
-        ("1 chicken (2 kg), plus 1 extra", 1, None, None, "each"),
-        ("2 (5-pound) chickens, plus 1 extra", 2, None, None, "each"),
-        ("1 (400 g) can, plus 2 to serve", 1, None, None, "each"),
-        ("2 steaks, 150 g each, plus 1 extra", 2, None, None, "each"),
-        ("1 onion, plus 1 extra (300 g)", 4, None, None, "kept"),  # neither its first figure nor the sum
+        ("2 limes (60 ml), plus 1 to serve", 2, None, None),
+        ("2 limes (60 ml total), plus 1 to serve", 2, None, None),
+        ("1 onion, plus 1 extra (300 g)", 1, None, None),
+        ("1 onion, plus 2 to serve (300 g)", 1, None, None),
+        ("60 g (2 oz) coconut cream, plus 100 g extra", 60, "g", None),
+        ("1 cup/240 ml milk, plus 1 cup more", 1, "cup", None),
+        ("1 chicken, 2 kg, plus 1 extra", 1, None, None),
+        ("1 chicken (2 kg), plus 1 extra", 1, None, "each"),
+        ("2 (5-pound) chickens, plus 1 extra", 2, None, "each"),
+        ("1 (400 g) can, plus 2 to serve", 1, None, "each"),
+        ("2 steaks, 150 g each, plus 1 extra", 2, None, "each"),
+        ("1 onion, plus 1 extra (300 g)", 4, None, "kept"),  # neither its first figure nor the sum
         # Not summed: the extra is of another thing, or of another unit, or the figure is not the amount.
-        ("1 can (400 g) tomatoes, plus 1 extra", 1, "can", None, "each"),
-        ("2 eggs (100 g) plus 1 yolk", 2, None, None, "kept"),
-        ("1 cup (200 g) sugar plus 2 tablespoons", 1, "cup", None, "kept"),
-        ("2 limes (60 ml) and 1 extra", 2, None, None, "kept"),
-        ("2 limes (60 ml)", 2, None, None, "kept"),
-        ("a lime (60 ml), plus 1 to serve", 1, None, None, "each"),
-        ("0 (60 ml) limes, plus 1 extra", 0, None, None, None),  # REFINE sums no amount of nothing
+        ("1 can (400 g) tomatoes, plus 1 extra", 1, "can", "each"),
+        ("2 eggs (100 g) plus 1 yolk", 2, None, "kept"),
+        ("1 cup (200 g) sugar plus 2 tablespoons", 1, "cup", "kept"),
+        ("2 limes (60 ml) and 1 extra", 2, None, "kept"),
+        ("2 limes (60 ml)", 2, None, "kept"),
+        ("a lime (60 ml), plus 1 to serve", 1, None, "each"),
+        ("0 (60 ml) limes, plus 1 extra", 0, None, None),  # REFINE sums no amount of nothing
     ],
 )
 def test_the_backfills_second_measure_of_a_summed_line_is_refines(
-    line: str, amount: float, unit: Optional[str], pair: Any, each: Optional[str]
+    line: str, amount: float, unit: Optional[str], each: Optional[str]
 ) -> None:
-    held = {} if pair is None else {"converted_amount": pair[0], "converted_unit": pair[1], "is_ai_converted": False}
-    (new,) = dump_lines(_refined(_row(line, amount, unit, **held)).structured_ingredients)
+    (new,) = dump_lines(_refined(_row(line, amount, unit)).structured_ingredients)
     also = {f: new[f] for f in ("also_amount", "also_unit", "also_each")}
     assert (also["also_amount"] is not None, also["also_each"]) == (
         each is not None, each if each == "each" else None
     )
     # As it is stored now, its amount summed; and as an older one is, from before REFINE summed.
-    for stored in ({**new, **NOTHING}, {**new, **NOTHING, **held, "amount": amount}):
+    for stored in ({**new, **NOTHING}, {**new, **NOTHING, "amount": amount}):
         filled = apply_facts(stored, None, figure=None, keep_own=False)
         assert {f: filled[f] for f in also} == also
         assert apply_facts(filled, None, figure=None, keep_own=False) == filled
@@ -245,6 +244,13 @@ def test_a_figure_that_is_no_number_never_raises(line: str) -> None:
     assert apply_facts(row, None, figure=None, keep_own=False)["fallback_string"] == line
 
 
-def test_the_archive_readers_second_measure_is_not_settled() -> None:
-    stored = {**_row("2 limes (60 ml), plus 1 to serve", 2, None), **NOTHING}
-    assert from_old_pair(stored)["also_amount"] == 60
+def test_the_archive_readers_second_measure_is_settled_as_a_new_imports() -> None:
+    """A summed line with no facts keeps only a second measure that is each item's, as REFINE leaves a new one."""
+    for amount in (2, 3):  # from before REFINE summed, and summed
+        stored = {**_row("2 plums (90 ml), plus 1 to serve", amount, None), **NOTHING}
+        read, reread = read_archive_line(stored)
+        assert [read[f] for f in ("also_amount", "also_unit", "also_each")] == [None, None, None]
+        assert reread is False
+        each = {**_row("2 plums (90 g each), plus 1 to serve", amount, None), **NOTHING}
+        read, _ = read_archive_line(each)
+        assert [read[f] for f in ("also_amount", "also_unit", "also_each")] == [90, "g", "each"]

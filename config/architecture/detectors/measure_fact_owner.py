@@ -1,8 +1,9 @@
 """Host detector for mandate ``measure.fact-owner``.
 
 A stored line's measure facts have one home: ``recipeparser/core/measure_facts.py`` holds every
-rule and check, ``recipeparser/models.py`` declares the fields and ``recipeparser/gemini.py`` asks
-for them. Any other module of the package calls ``measure_facts`` and names no field, so a second
+rule and check on a fact, ``recipeparser/models.py`` declares the fields and ``recipeparser/gemini.py``
+asks for them. ``recipeparser/core/measure_words.py``, the words reader ``measure_facts`` calls, names
+no field. Any other module of the package calls ``measure_facts`` and names no field, so a second
 rule about a fact cannot grow beside the first. This detector reports a module that names one.
 
 A use of a field's name is:

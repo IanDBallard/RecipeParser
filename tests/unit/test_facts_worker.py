@@ -88,8 +88,7 @@ class FakeSupabase:
 
 def _line(text: str = "1 cup flour", amount: Any = 1.0, unit: Any = "cup", **over: Any) -> Dict[str, Any]:
     return {"id": "ing_01", "kind": "ingredient", "amount": amount, "unit": unit, "name": "n",
-            "fallback_string": text, "converted_amount": None, "converted_unit": None,
-            "is_ai_converted": False, **dict.fromkeys(MEASURE_FIELDS), **over}
+            "fallback_string": text, **dict.fromkeys(MEASURE_FIELDS), **over}
 
 
 def _row(*lines: Dict[str, Any], rid: str = "r1", **over: Any) -> Dict[str, Any]:
@@ -192,12 +191,12 @@ def test_the_replys_state_is_written_into_a_due_line_with_none() -> None:
     assert (written["state"], written["measure_food"], written["g_per_ml"]) == ("liquid", "milk", 1.03)
 
 
-def test_no_second_measure_is_added_whatever_the_words_and_the_pair_give() -> None:
+def test_no_second_measure_is_added_whatever_the_words_give() -> None:
     """Code settled it before the line was stored (REFINE, or the archive reader), and may have dropped it."""
     fake = FakeSupabase(_row(
         _line("2 large flour sacks (500 g each)", 2.0, None),
         _line("1 onion, plus 1 extra (300 g)", 2.0, None),
-        _line("1 cup/200 g flour", converted_amount=200, converted_unit="g"),
+        _line("1 cup/200 g flour"),
     ))
     _worker(fake, lambda lines, client: {x.index: {**ANSWER, "also_each": "total"} for x in lines}).run_once()
     written = fake.table_rows[0]["structured_ingredients"]

@@ -247,8 +247,13 @@ def test_a_run_says_what_it_was_run_with(tmp_path: Path) -> None:
     assert record["batch"] == measure_benchmark.BATCH
     assert record["packing"] == "mixed"
     assert record["truth"] == measure_benchmark.truth_hash()
-    run("today", _client(_rows()), tmp_path / "t.json", cases(TRUTH))
-    assert json.loads((tmp_path / "t.json").read_text(encoding="utf-8"))["rules"] is None
+    assert stamp("today")["rules"] is None
+
+
+def test_only_refine_is_asked_and_todays_recorded_runs_are_read() -> None:
+    """Measure facts step 5: "today" read REFINE's old pair, so no new one is asked; step 1's are read."""
+    assert measure_benchmark.RUN_KINDS == ("refine",)
+    assert measure_benchmark.RECORDED_KINDS == ("today", "refine")
 
 
 def test_a_run_is_not_written_over(tmp_path: Path) -> None:
@@ -272,18 +277,14 @@ def test_a_run_asks_refine_with_the_rules_and_reads_the_line_index(tmp_path: Pat
     assert answers(json.loads((tmp_path / "r.json").read_text(encoding="utf-8")), asked) == {1: 1.4}
 
 
-def test_todays_run_asks_todays_prompt_and_keeps_the_pairs(tmp_path: Path) -> None:
-    sent: List[str] = []
-
+def test_a_run_of_today_is_refused_before_any_ask(tmp_path: Path) -> None:
     def refine(prompt: str) -> str:
-        sent.append(prompt)
-        row = {"line_index": 0, "amount": 1, "unit": "cup", "converted_amount": 95, "converted_unit": "g"}
-        return json.dumps({"structured_ingredients": [row]})
+        raise AssertionError("no call may be made")
 
     out = tmp_path / "t.json"
-    run("today", _client(refine), out, cases(TRUTH)[:1])
-    assert "6. MEASURES:" not in sent[0]
-    assert json.loads(out.read_text(encoding="utf-8"))["batches"][0]["reply"][0]["converted_amount"] == 95
+    with pytest.raises(ValueError):
+        run("today", _client(refine), out, cases(TRUTH)[:1])
+    assert not out.exists()
 
 
 def test_a_reply_that_is_not_readable_costs_its_batch(tmp_path: Path) -> None:
@@ -355,7 +356,7 @@ def test_the_record_keeps_the_scores_of_the_other_packing_apart() -> None:
     assert earlier["hash"] != record["hash"] == gemini.measure_hash()
     asked = held_out(cases(json.loads(measure_benchmark.TRUTH.read_text(encoding="utf-8"))))
     for scores in (record["scores"], earlier["scores"]):
-        assert set(scores) == set(measure_benchmark.RUN_KINDS)
+        assert set(scores) == set(measure_benchmark.RECORDED_KINDS)
         for kinds in scores.values():
             assert set(kinds) == set(measure_benchmark.KINDS)
             for kind, found in kinds.items():

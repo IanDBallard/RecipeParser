@@ -34,9 +34,10 @@ def test_the_rules_state_no_unit_size() -> None:
 
 
 def test_the_rules_hold_no_figure_of_the_benchmarks() -> None:
-    # Example words are the rules' own; a figure in them would be copied. Water's is the scale.
+    # Example words are the rules' own; a figure in them would be copied. Water's is the scale, and plain
+    # flour's cup is the volume hint's example: the benchmark's flour rule checks the flours are not all on it.
     figures = re.findall(r"\d+(?:\.\d+)?", gemini._MEASURE_RULES)
-    assert figures == "1 2 1 2 5 2 300 1 2 3 4 5 10 1 1".split()
+    assert figures == "1 2 1 2 5 2 300 1 1 120 2 3 4 5 10 1 1".split()
     assert "USDA FoodData Central" in gemini._MEASURE_RULES
 
 
@@ -47,14 +48,14 @@ def _sha(text: str) -> str:
 @pytest.mark.parametrize(
     ("host", "measures", "sha"),
     [
-        (None, True, "7204cc4656b2bfb3210a51aab15365cc1e8adeb55cf19cbfb2b580e41459662f"),
-        ("taste.com.au", True, "491e8a8f9f3a513b26070897783bb30deba01d0a764c1ed35def4c88e3a4f53b"),
-        (None, False, "fe3ca4c3f85f21644b86be411ddbfeb84051e478155a77acf17d1c3a832fc15a"),
-        ("taste.com.au", False, "19c7d1ec9f650b81278d36ad0437739c343bca0c26b11d9795ad6825bbadd644"),
+        (None, True, "f5d44fd3f860c316195bd60af931a62a5a7d02cd55a80d07fe83b1deb753ac00"),
+        ("taste.com.au", True, "c3dbe9f05ec5cbcee46234f79a1ad95358b7a427e66c0fe6e32dfd167eca9034"),
+        (None, False, "9e230c344a405d5a7b12d153333b9d965be18e68727f44d238034e30a3fa8ef8"),
+        ("taste.com.au", False, "521e3299039d0a71dc8896f978bb3473fc0767bf158da0ac687d741d1cd59b20"),
     ],
 )
 def test_the_prompts_are_byte_identical_to_the_ones_scored(host: Any, measures: bool, sha: str) -> None:
-    # Taken before the three paragraphs became constants: the runs' ask, and REFINE's own ("today"'s).
+    # Taken when the old pair left the prompt (measure facts step 5): the facts ask, and REFINE's own.
     raw = RecipeExtraction(name="Pantry", ingredients=["1 cup flour", "2 onions"], directions=["Put everything away."])
     assert _sha(gemini.build_refine_prompt(raw, host, measures=measures)) == sha
 
@@ -65,15 +66,16 @@ def test_the_prompts_are_byte_identical_to_the_ones_scored(host: Any, measures: 
 
 
 def test_refines_schema_is_byte_identical_to_the_one_before_the_lines_held_facts() -> None:
-    # 9.52.5's. The snapshot compares values, and the order of the keys is sent too.
+    # Measure facts step 5's, without the old pair. The snapshot compares values, and the order of the keys is
+    # sent too.
     assert _sha(json.dumps(gemini.refine_json_schema())) == (
-        "6e195fe5a3fa38ceb34b8e129b9c538c754c74254d1a156e679025d5b0dd421a"
+        "aac3039c3d9f7353ee46042574ad4773724fa7e6d36e0053273af6fdb87d818f"
     )
 
 
 def test_the_facts_asks_schema_is_byte_identical_to_the_one_scored() -> None:
     assert _sha(json.dumps(gemini.refine_measures_schema())) == (
-        "c6f00157f80c6ca9ee3586745bd50acc8099cd9bc811bcc9b5bf397dfaf95916"
+        "bc4460f2381724079127ae59a88294af171c55c5856d966f6060e1da3e6607ca"
     )
 
 
@@ -140,7 +142,7 @@ def test_the_hash_changes_with_the_rules(monkeypatch: pytest.MonkeyPatch) -> Non
 
 
 #: The ingredient rules a score is of too, and the text of REFINE's that is not scored.
-SCORED = ("_STATE_RULE", "_DUAL_MEASURES_RULE", "_CONVERSION_RULE")
+SCORED = ("_STATE_RULE", "_DUAL_MEASURES_RULE")
 UNSCORED = ("_TINS_RULES_TEXT", "_MENTION_USES")
 
 
@@ -155,12 +157,13 @@ def test_the_hash_changes_with_refines_rules_on_states_and_second_measures(
     assert gemini.measure_hash() != hashed
 
 
-def test_the_three_paragraphs_are_whole_and_stand_together() -> None:
-    state, dual, conversion = (getattr(gemini, name) for name in SCORED)
-    starts = [text.split(":", 1)[0].strip(" -") for text in (state, dual, conversion)]
-    assert starts == ["STATE", "DUAL MEASURES", "CONVERSION"]
-    after = gemini.build_refine_prompt("RAW", None).split(f"{state}\n{dual}\n{conversion}\n")[1]
+def test_the_two_paragraphs_are_whole_and_stand_together() -> None:
+    state, dual = (getattr(gemini, name) for name in SCORED)
+    starts = [text.split(":", 1)[0].strip(" -") for text in (state, dual)]
+    assert starts == ["STATE", "DUAL MEASURES"]
+    after = gemini.build_refine_prompt("RAW", None).split(f"{state}\n{dual}\n")[1]
     assert after.startswith("   - Never change a number")
+    assert "_CONVERSION_RULE" not in vars(gemini)
 
 
 @pytest.mark.parametrize("name", UNSCORED)

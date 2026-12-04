@@ -101,18 +101,19 @@ from recipeparser.gemini import build_refine_prompt
 from recipeparser.models import RecipeExtraction, StructuredIngredient
 
 
-def test_refine_prompt_states_liquid_or_solid_before_it_converts():
-    # Cookbook locales D13: the state is a prerequisite of the conversion, so it is asked first.
+def test_refine_prompt_states_liquid_or_solid_and_asks_for_no_conversion():
+    # Measure facts step 5: the CONVERSION rule went with the old pair; the STATE rule stays and is asked
+    # before the writer's first measure.
     raw = RecipeExtraction(
         name="Cake", photo_filename="cake.jpg", servings="4", prep_time="5 mins", cook_time="30 mins",
         ingredients=["1 cup milk", "2 cups flour"], directions=["Mix."],
     )
     prompt = build_refine_prompt(raw, None)
-    state_at = prompt.index("STATE:")
-    conversion_at = prompt.index("CONVERSION:")
-    assert 0 < state_at < conversion_at
+    assert 0 < prompt.index("STATE:") < prompt.index("DUAL MEASURES:")
     assert '"liquid"' in prompt and '"solid"' in prompt
-    assert "Use the state when you compute the conversion" in prompt
+    assert "CONVERSION:" not in prompt
+    assert "compute the conversion" not in prompt
+    assert not {"converted_amount", "converted_unit", "is_ai_converted"} & set(prompt.replace('"', " ").split())
 
 
 def test_refine_prompt_carries_the_host_and_no_reader_context():
@@ -150,12 +151,12 @@ def test_structured_ingredient_carries_an_optional_state():
         StructuredIngredient(id="ing_03", kind="ingredient", name="x", fallback_string="x", state="wet")
 
 
-def test_refine_prompt_sizes_the_imperial_measures_and_names_their_evidence():
-    """Imperial measures D5: REFINE's conversions use Cayenne's sizes, and the pre-metric British
-    measures are evidence of Imperial, the dessertspoon excepted."""
+def test_refine_prompt_names_the_imperial_evidence_and_states_no_sizes():
+    """Imperial measures D5: the pre-metric British measures are evidence of Imperial, the dessertspoon
+    excepted. Their sizes went with the CONVERSION rule (measure facts step 5): Cayenne's units.ts holds them."""
     raw = RecipeExtraction(name="Syllabub", ingredients=["1 gill cream"], directions=["Whip."])
     prompt = build_refine_prompt(raw, None)
-    assert "gill = 142 ml (a US gill = 118 ml); teacup = 142 ml; breakfast cup = 227 ml; dessertspoon = 10 ml; stone = 14 lb; dram = 1/16 oz (a weight)" in prompt
+    assert "gill = 142 ml" not in prompt and "dram = 1/16 oz" not in prompt
     assert '"breakfast cup", "teacup" or "stone" as a measure, or "gill" when nothing points to the US, is Imperial' in prompt
     assert '"dessertspoon" alone is not evidence' in prompt
     assert prompt.index("SOURCE SYSTEM:") < prompt.index("RAW RECIPE:")

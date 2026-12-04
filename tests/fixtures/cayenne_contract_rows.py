@@ -14,8 +14,7 @@ def _ing(id, kind, line_index, name, amount, unit, fallback, state=None, **over)
     facts and lack their keys; a restore writes each as null."""
     return {
         "id": id, "kind": kind, "amount": amount, "unit": unit, "name": name,
-        "fallback_string": fallback, "converted_amount": None, "converted_unit": None,
-        "is_ai_converted": False, "line_index": line_index, "state": state,
+        "fallback_string": fallback, "line_index": line_index, "state": state,
         "also_amount": None, "also_unit": None, "also_each": None, "g_per_ml": None, "g_each": None,
         "measure_food": None, "measure_form": None, **over,
     }
@@ -128,12 +127,10 @@ CHICKENS = {
         _ing("ing_01", "heading", 0, "CHICKENS", None, None, "CHICKENS"),
         _ing(
             "ing_02", "ingredient", 1, "sifted flour", 2, "cups", "2 cups sifted flour", "solid",
-            converted_amount=230, converted_unit="g", is_ai_converted=True,
             g_per_ml=0.4861, measure_food="flour", measure_form="sifted",
         ),
         _ing(
             "ing_03", "ingredient", 2, "chickens", 2, None, "2 (5-pound) chickens", "solid",
-            converted_amount=5, converted_unit="pound",
             also_amount=5, also_unit="pound", also_each="each", measure_food="chickens",
         ),
     ],

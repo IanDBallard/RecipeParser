@@ -14,9 +14,9 @@ from recipeparser.core.measure_facts import (
     fill_dicts,
     held_state,
     line_kind,
-    normalise_food,
     work_out,
 )
+from recipeparser.core.measure_words import normalise_food
 from recipeparser.models import StructuredIngredient
 
 

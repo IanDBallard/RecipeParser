@@ -10,7 +10,8 @@ import pytest
 from syrupy.assertion import SnapshotAssertion
 
 from recipeparser import gemini
-from recipeparser.core.measure_facts import due, due_dicts, dump_lines, fill_dicts, normalise_food, writes_measure
+from recipeparser.core.measure_facts import due, due_dicts, dump_lines, fill_dicts
+from recipeparser.core.measure_words import normalise_food, writes_measure
 from recipeparser.core.models import InputType
 from recipeparser.core.numbers import written_measures
 from recipeparser.core.stages.extract import extract
@@ -310,12 +311,10 @@ def test_an_imperial_recipe_is_stored_as_written_and_detected_as_imperial(golden
     assert refined.source_uom_system_detected == "Imperial"
     assert refined.source_uom_system_evidence
     assert refined.source_uom_system_evidence in chunks[0].text
-    from recipeparser.core.unit_kinds import kind
+    # D3: each line writes one measure, so none has a second. The recorded reply's AI pairs (1 lb -> 454 g)
+    # are read past (measure facts step 5).
     for ing in refined.structured_ingredients:
-        if ing.is_ai_converted:
-            assert ing.converted_unit in ("g", "ml"), ing
-            # D3: the OTHER measure. The recorded reply's same-kind pairs (1 lb -> 454 g) are dropped by refine().
-            assert kind(ing.unit) != kind(ing.converted_unit), ing
+        assert (ing.also_amount, ing.also_unit) == (None, None), ing
     # Review Focus 5: an unknown unit word would be shown verbatim in Cayenne and never converted.
     known = known_unit_words()
     unknown = [ing.unit for ing in refined.structured_ingredients if ing.unit and normalise(ing.unit) not in known]
@@ -350,10 +349,6 @@ def test_refine_wraps_every_temperature_in_a_temp_token(golden_client, monkeypat
 #: The fixtures whose lines are asked: REFINE's recorded reply, then the facts ask's, one for each recipe.
 FACTS_FIXTURES = ("dual-units.epub", "imperial-measures.paprikarecipes", "counted-sizes.paprikarecipes")
 MEASURED_FIXTURES = (*FACTS_FIXTURES, "au-measures.paprikarecipes")
-#: Weight lines whose recorded reply gives no grams per millilitre, though the rules ask for one on every such
-#: line (the saffron's gives a weight of one instead, which its line cannot hold). A missing figure is safe, so
-#: they are stored without one.
-_UNANSWERED = {"1 stone potatoes", "2 drams saffron"}
 
 
 def _old_refine_replies(test):
@@ -399,8 +394,7 @@ def test_the_second_measure_is_the_writers_and_never_the_ais(fixture, golden_cli
     lines = [i for r in _refined(fixture, golden_client(fixture), monkeypatch) for i in r.structured_ingredients]
     assert lines
     for line in lines:
-        # dual-units' replies predate the rule on two measures: they hold no pair, and a slash is no bracket.
-        if len(written_measures(line.fallback_string)) < 2 or fixture == "dual-units.epub":
+        if len(written_measures(line.fallback_string)) < 2:
             assert (line.also_amount, line.also_unit, line.also_each) == (None, None, None), line
         else:
             assert writes_measure(line.fallback_string, line.also_amount, line.also_unit), line
@@ -443,7 +437,7 @@ def test_each_line_holds_the_facts_its_kind_can_hold(fixture, golden_client, mon
             if kind(line["unit"]) is None:
                 assert line["g_each"] is not None and line["g_per_ml"] is None, line
             else:
-                assert (line["g_per_ml"] is None) == (line["fallback_string"] in _UNANSWERED), line
+                assert line["g_per_ml"] is not None, line
                 assert line["g_each"] is None and line["also_each"] is None, line
             assert line["measure_food"] and line["measure_food"] in normalise_food(line["fallback_string"]), line
 

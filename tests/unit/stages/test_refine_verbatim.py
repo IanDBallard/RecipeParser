@@ -1,9 +1,13 @@
-"""REFINE: the writer's two measures, AI conversions in g or ml, and a verified source system (D3, D5)."""
+"""REFINE: the writer's second measure, from the line's own words, and a verified source system (D3, D5).
+
+Since measure facts step 5 the reply carries no old pair (converted_*): a reply that still does has it read past,
+and the second measure (also_*) is the words reader's (core.measure_words), whatever the reply said.
+"""
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from recipeparser.core.stages.refine import fill_bracketed_size, refine
+from recipeparser.core.stages.refine import refine
 from recipeparser.models import CayenneRefinement, RecipeExtraction, StructuredIngredient, TokenizedDirection
 
 _PATCH = "recipeparser.core.stages.refine.refine_recipe_for_cayenne"
@@ -22,8 +26,7 @@ RAW = RecipeExtraction(
 def _pecorino(**over) -> StructuredIngredient:
     fields = dict(
         id="ing_01", amount=1.0, unit="ounce", name="grated pecorino Romano",
-        fallback_string=RAW.ingredients[0], converted_amount=0.333, converted_unit="cup",
-        is_ai_converted=False, line_index=0,
+        fallback_string=RAW.ingredients[0], line_index=0,
     )
     fields.update(over)
     fields.setdefault("kind", "ingredient")
@@ -33,7 +36,7 @@ def _pecorino(**over) -> StructuredIngredient:
 def _oil(**over) -> StructuredIngredient:
     fields = dict(
         id="ing_02", amount=1.0, unit="tablespoon", name="olive oil", fallback_string=RAW.ingredients[1],
-        converted_amount=13.5, converted_unit="g", is_ai_converted=True, line_index=1,
+        line_index=1,
     )
     fields.update(over)
     fields.setdefault("kind", "ingredient")
@@ -53,85 +56,68 @@ def _refine(refinement, source_host=None, raw=RAW):
         return refine(raw, client=MagicMock(), source_host=source_host), fn
 
 
+def _also(ing: StructuredIngredient):
+    return ing.also_amount, ing.also_unit
+
+
+#: A reply's old pair, as a recorded reply from before step 5 still carries it.
+OLD_WRITERS = {"converted_amount": 0.25, "converted_unit": "cup", "is_ai_converted": False}
+OLD_AIS = {"converted_amount": 13.5, "converted_unit": "g", "is_ai_converted": True}
+
+
 class TestTheWritersSecondMeasure:
-    def test_a_writer_measure_in_its_own_line_stays_the_writers(self):
+    def test_the_second_measure_is_the_one_the_line_writes(self):
         result, _ = _refine(_refinement(_pecorino()))
+        assert _also(result.structured_ingredients[0]) == (pytest.approx(1 / 3), "cup")
+
+    def test_a_replys_old_pair_is_read_past(self):
+        result, _ = _refine(_refinement(StructuredIngredient.model_validate(
+            {**_pecorino().model_dump(), **OLD_WRITERS})))
         ing = result.structured_ingredients[0]
-        assert (ing.converted_amount, ing.converted_unit, ing.is_ai_converted) == (0.333, "cup", False)
+        assert _also(ing) == (pytest.approx(1 / 3), "cup")
+        assert not set(OLD_WRITERS) & set(ing.model_dump())
 
-    def test_a_measure_its_line_never_writes_is_re_marked_as_the_ais_and_an_ai_cup_dropped(self):
-        result, _ = _refine(_refinement(_pecorino(converted_amount=0.25)))
-        ing = result.structured_ingredients[0]
-        assert (ing.converted_amount, ing.converted_unit, ing.is_ai_converted) == (None, None, False)
-
-    def test_a_re_marked_measure_of_the_other_kind_survives_as_the_ais(self):
-        result, _ = _refine(_refinement(_pecorino(converted_amount=80.0, converted_unit="ml")))
-        ing = result.structured_ingredients[0]
-        assert (ing.converted_amount, ing.converted_unit, ing.is_ai_converted) == (80.0, "ml", True)
-
-
-    # Fix Roadmap F-011 (RecipeParser#59's final review, ruling 7): the check matched the number only, so
-    # a number the line writes under another unit passed as the writer's own second measure.
+    # Fix Roadmap F-011 (RecipeParser#59's final review, ruling 7): a number the line writes under another
+    # unit is not the writer's second measure.
     def test_a_number_the_line_writes_under_another_unit_is_not_the_writers(self):
         line = "1 lb (450 g) potatoes, cut into 2 cm cubes"
-        potatoes = _pecorino(unit="lb", fallback_string=line, converted_amount=2.0, converted_unit="cups")
-        result, _ = _refine(_refinement(potatoes))
-        ing = result.structured_ingredients[0]
-        assert (ing.converted_amount, ing.converted_unit, ing.is_ai_converted) == (None, None, False)
+        result, _ = _refine(_refinement(_pecorino(unit="lb", fallback_string=line)))
+        assert _also(result.structured_ingredients[0]) == (450.0, "g")
 
-    def test_a_metric_measure_under_another_unit_is_re_marked_as_the_ais(self):
+    def test_a_metric_figure_under_another_unit_is_no_second_measure(self):
         line = "1 cup flour, baked at 180 C"
-        flour = _pecorino(unit="cup", fallback_string=line, converted_amount=180.0, converted_unit="g")
-        result, _ = _refine(_refinement(flour))
-        ing = result.structured_ingredients[0]
-        assert (ing.converted_amount, ing.converted_unit, ing.is_ai_converted) == (180.0, "g", True)
+        result, _ = _refine(_refinement(_pecorino(unit="cup", fallback_string=line)))
+        assert _also(result.structured_ingredients[0]) == (None, None)
 
-    def test_the_writers_unit_may_differ_by_case_plural_or_full_stop(self):
-        for line, amount, unit in (
-            ("1 cup (240 mL) milk", 240.0, "ml"),
-            ("250g/2 cups flour", 2.0, "cup"),
-            ("4 oz. (1/2 cup) sugar", 0.5, "cups"),
-            ("1 cup (4.5 oz) flour", 4.5, "oz."),
-        ):
-            ing = _pecorino(fallback_string=line, converted_amount=amount, converted_unit=unit)
-            result, _ = _refine(_refinement(ing))
-            got = result.structured_ingredients[0]
-            assert (got.converted_amount, got.is_ai_converted) == (amount, False), line
+    @pytest.mark.parametrize("line,amount,unit,also", [
+        ("1 cup (240 mL) milk", 1.0, "cup", (240.0, "mL")),
+        ("250g/2 cups flour", 250.0, "g", (2.0, "cups")),
+        ("4 oz. (1/2 cup) sugar", 4.0, "oz.", (0.5, "cup")),
+        ("1 cup (4.5 oz) flour", 1.0, "cup", (4.5, "oz")),
+    ])
+    def test_the_writers_unit_is_kept_as_the_line_writes_it(self, line, amount, unit, also):
+        result, _ = _refine(_refinement(_pecorino(fallback_string=line, amount=amount, unit=unit)))
+        assert _also(result.structured_ingredients[0]) == also
 
 
-class TestAiConversions:
-    def test_an_ai_conversion_in_grams_or_millilitres_is_kept(self):
-        honey = _oil(id="ing_03", amount=20.0, unit="g", name="honey", converted_amount=15.0, converted_unit="ml")
-        result, _ = _refine(_refinement(_oil(), honey))
-        assert [i.converted_unit for i in result.structured_ingredients] == ["g", "ml"]
+class TestNoSecondMeasureFromTheModel:
+    """The CONVERSION rule went with the old pair: a line with one measure has no second one."""
 
-    # Final review of imperial measures: converted_* is the OTHER measure (verbatim ingestion D3). The
-    # recorded Imperial reply gave "1 lb flour" 454 g and "1/2 pint milk" 284 ml; such a pair adds
-    # nothing and leaves the Weight and Volume pills idle, so it is dropped.
-    def test_an_ai_conversion_of_the_same_kind_is_dropped(self):
-        flour = _oil(amount=1.0, unit="lb", name="plain flour", converted_amount=454.0, converted_unit="g")
-        milk = _oil(id="ing_03", amount=0.5, unit="pint", name="milk", converted_amount=284.0, converted_unit="ml")
-        result, _ = _refine(_refinement(flour, milk))
-        assert [(i.converted_amount, i.converted_unit, i.is_ai_converted) for i in result.structured_ingredients] == [(None, None, False)] * 2
-
-    def test_an_ai_conversion_of_an_imperial_measure_into_the_other_kind_is_kept(self):
-        cream = _oil(amount=1.0, unit="gill", name="cream", converted_amount=145.0, converted_unit="g")
-        stone = _oil(id="ing_03", amount=1.0, unit="stone", name="potatoes", converted_amount=9000.0, converted_unit="ml")
-        result, _ = _refine(_refinement(cream, stone))
-        assert [i.converted_unit for i in result.structured_ingredients] == ["g", "ml"]
-
-    # Fix Roadmap F-684: a unit with no kind is a count ("3 st ägg" is three pieces), and the prompt
-    # asks for no conversion on "3 eggs"; until then this test kept it.
-    def test_an_ai_conversion_is_dropped_when_the_line_unit_is_not_a_known_measure(self):
-        eggs = _oil(amount=3.0, unit="st", name="ägg", converted_amount=150.0, converted_unit="g")
-        result, _ = _refine(_refinement(eggs))
-        assert result.structured_ingredients[0].converted_unit is None
-
-    def test_an_ai_conversion_in_cups_is_dropped(self):
-        result, _ = _refine(_refinement(_oil(converted_amount=0.06, converted_unit="cups")))
-        ing = result.structured_ingredients[0]
-        assert (ing.converted_amount, ing.converted_unit, ing.is_ai_converted) == (None, None, False)
-
+    @pytest.mark.parametrize("line,amount,unit", [
+        ("1 tablespoon olive oil", 1.0, "tablespoon"),
+        ("1 lb plain flour", 1.0, "lb"),
+        ("1/2 pint milk", 0.5, "pint"),
+        ("1 gill cream", 1.0, "gill"),
+        ("3 st ägg", 3.0, "st"),
+        # Fix Roadmap F-684: "2 limes, juiced, to get 2 1/2 tbsp" was kept as 2 limes ≈ 37.5 ml.
+        ("2 limes, juiced, to get 2 1/2 tbsp", 2.0, "limes"),
+        ("3 eggs", 3.0, None),
+    ])
+    def test_an_ais_figure_in_the_reply_stores_nothing(self, line, amount, unit):
+        oil = StructuredIngredient.model_validate(
+            {**_oil(fallback_string=line, amount=amount, unit=unit).model_dump(), **OLD_AIS})
+        result, _ = _refine(_refinement(oil), raw=_raw(line))
+        assert _also(result.structured_ingredients[0]) == (None, None)
 
 class TestTheDetectedSystem:
     def test_evidence_the_recipe_writes_is_kept(self):
@@ -366,9 +352,9 @@ class TestRegionalIngredientNames:
             assert result.source_uom_system_detected is None, detected
 
 
+
 def _line(id_, line, amount, unit, name, line_index=0, **over) -> StructuredIngredient:
     fields = dict(id=id_, amount=amount, unit=unit, name=name, fallback_string=line,
-                  converted_amount=None, converted_unit=None, is_ai_converted=False,
                   line_index=line_index, kind="ingredient")
     fields.update(over)
     return StructuredIngredient(**fields)
@@ -378,43 +364,15 @@ def _raw(*lines) -> RecipeExtraction:
     return RecipeExtraction(name="Spaghetti Carbonara", ingredients=list(lines), directions=["Cook."])
 
 
-class TestAConversionOnACount:
-    """Fix Roadmap F-684: "2 limes, juiced, to get 2 1/2 tbsp" was kept as 2 limes ≈ 37.5 ml."""
+def _first(line, amount, unit, **over) -> StructuredIngredient:
+    result, _ = _refine(_refinement(_line("ing_01", line, amount, unit, "thing", **over)), raw=_raw(line))
+    return result.structured_ingredients[0]
 
-    def test_an_ai_conversion_on_a_count_unit_is_dropped(self):
-        line = "2 limes, juiced, to get 2 1/2 tbsp"
-        limes = _line("ing_01", line, 2.0, "limes", "limes", converted_amount=37.5, converted_unit="ml",
-                      is_ai_converted=True)
-        result, _ = _refine(_refinement(limes), raw=_raw(line))
-        ing = result.structured_ingredients[0]
-        assert (ing.converted_amount, ing.converted_unit, ing.is_ai_converted) == (None, None, False)
 
-    def test_an_ai_conversion_on_a_line_with_no_unit_is_dropped(self):
-        line = "3 eggs"
-        eggs = _line("ing_01", line, 3.0, None, "eggs", converted_amount=150.0, converted_unit="g",
-                     is_ai_converted=True)
-        result, _ = _refine(_refinement(eggs), raw=_raw(line))
-        assert result.structured_ingredients[0].converted_amount is None
-
-    @pytest.mark.parametrize(
-        "unit", ["tbsps", "Tbsp.", "Tb", "TB", "tb.", "C", "c.", "kilo", "gms", "fl. oz", "qts", "pound"]
-    )
-    def test_an_ai_conversion_on_a_measure_spelled_any_registry_way_is_kept(self, unit):
-        line = f"2 {unit} butter"
-        butter = _line("ing_01", line, 2.0, unit, "butter", converted_amount=28.0, converted_unit="ml",
-                       is_ai_converted=True)
-        kind_of_unit = "weight" if unit in ("kilo", "gms", "pound") else "volume"
-        if kind_of_unit == "volume":
-            butter.converted_unit = "g"
-        result, _ = _refine(_refinement(butter), raw=_raw(line))
-        assert result.structured_ingredients[0].converted_amount == 28.0
-
-    def test_a_writers_size_on_a_count_is_kept(self):
-        line = "1 (14-ounce) can coconut milk"
-        can = _line("ing_01", line, 1.0, "can", "coconut milk", converted_amount=14.0, converted_unit="ounce")
-        result, _ = _refine(_refinement(can), raw=_raw(line))
-        ing = result.structured_ingredients[0]
-        assert (ing.converted_amount, ing.converted_unit, ing.is_ai_converted) == (14.0, "ounce", False)
+class TestASizeOnACount:
+    def test_a_writers_size_on_a_count_is_each_items(self):
+        got = _first("1 (14-ounce) can coconut milk", 1.0, "can")
+        assert (got.also_amount, got.also_unit, got.also_each) == (14.0, "ounce", "each")
 
 
 class TestABracketedSizeAfterACount:
@@ -429,27 +387,16 @@ class TestABracketedSizeAfterACount:
         ("1 (750 ml) bottle red wine", 750.0, "ml"),
     ])
     def test_the_bracketed_size_becomes_the_writers_second_measure(self, line, amount, unit):
-        ing = _line("ing_01", line, float(line.split()[0]), None, "thing")
-        result, _ = _refine(_refinement(ing), raw=_raw(line))
-        got = result.structured_ingredients[0]
-        assert (got.converted_amount, got.converted_unit, got.is_ai_converted) == (amount, unit, False)
+        got = _first(line, float(line.split()[0]), None)
+        assert (got.also_amount, got.also_unit, got.also_each) == (amount, unit, "each")
 
-    def test_a_size_the_model_misspelt_is_replaced_by_the_lines_own(self):
-        # "oz" is not in the line, so the check re-marks it as the AI's and drops it (not g or ml);
-        # the bracket then gives the writer's own word.
+    def test_a_size_the_model_gave_is_replaced_by_the_lines_own(self):
         line = "1 (14-ounce) can coconut milk"
-        can = _line("ing_01", line, 1.0, "can", "coconut milk", converted_amount=14.0, converted_unit="oz")
+        can = StructuredIngredient.model_validate(
+            {**_line("ing_01", line, 1.0, "can", "coconut milk").model_dump(),
+             "converted_amount": 400.0, "converted_unit": "ml", "is_ai_converted": True})
         result, _ = _refine(_refinement(can), raw=_raw(line))
-        got = result.structured_ingredients[0]
-        assert (got.converted_amount, got.converted_unit, got.is_ai_converted) == (14.0, "ounce", False)
-
-    def test_an_ai_guess_at_the_size_gives_way_to_the_brackets(self):
-        line = "1 (14-ounce) can coconut milk"
-        can = _line("ing_01", line, 1.0, "can", "coconut milk", converted_amount=400.0, converted_unit="ml",
-                    is_ai_converted=True)
-        result, _ = _refine(_refinement(can), raw=_raw(line))
-        got = result.structured_ingredients[0]
-        assert (got.converted_amount, got.converted_unit, got.is_ai_converted) == (14.0, "ounce", False)
+        assert _also(result.structured_ingredients[0]) == (14.0, "ounce")
 
     @pytest.mark.parametrize("line,unit", [
         ("1 (optional) bay leaf", None),
@@ -458,13 +405,11 @@ class TestABracketedSizeAfterACount:
         ("3 (about) eggs", None),
     ])
     def test_a_bracket_that_is_not_a_size_after_a_count_is_ignored(self, line, unit):
-        ing = _line("ing_01", line, float(line.split()[0]), unit, "thing")
-        result, _ = _refine(_refinement(ing), raw=_raw(line))
-        assert result.structured_ingredients[0].converted_amount is None
+        assert _also(_first(line, float(line.split()[0]), unit)) == (None, None)
 
 
 class TestABracketedSizeAfterTheFood:
-    """Fix Roadmap F-858: "1 standing rib roast (about 8 lb)" kept converted_amount null: "≈ 1 roast"."""
+    """Fix Roadmap F-858: "1 standing rib roast (about 8 lb)" had no second measure: "≈ 1 roast"."""
 
     @pytest.mark.parametrize("line,amount,unit", [
         ("1 standing rib roast (about 8 lb)", 8.0, "lb"),
@@ -475,56 +420,45 @@ class TestABracketedSizeAfterTheFood:
         ("1 turkey (12-pound)", 12.0, "pound"),
     ])
     def test_the_bracketed_size_becomes_the_writers_second_measure(self, line, amount, unit):
-        ing = _line("ing_01", line, float(line.split()[0]), None, "thing")
-        result, _ = _refine(_refinement(ing), raw=_raw(line))
-        got = result.structured_ingredients[0]
-        assert (got.converted_amount, got.converted_unit, got.is_ai_converted) == (amount, unit, False)
+        got = _first(line, float(line.split()[0]), None)
+        assert (got.also_amount, got.also_unit, got.also_each) == (amount, unit, "each")
 
     def test_a_count_unit_keeps_the_size_too(self):
-        line = "1 standing rib roast (about 8 lb)"
-        roast = _line("ing_01", line, 1.0, "roast", "standing rib roast")
-        result, _ = _refine(_refinement(roast), raw=_raw(line))
-        got = result.structured_ingredients[0]
-        assert (got.converted_amount, got.converted_unit) == (8.0, "lb")
+        assert _also(_first("1 standing rib roast (about 8 lb)", 1.0, "roast")) == (8.0, "lb")
 
     @pytest.mark.parametrize("line,unit", [
         ("1 onion (or 2 shallots)", None),
         ("1 piece ginger (2 inches)", None),
-        ("2 cups onions (about 300 g)", "cups"),
         ("1 lemon (see note)", None),
         ("1 ham (about 7 lb) or 2 small (3 lb) hams", None),
     ])
     def test_a_bracket_that_is_not_a_lone_size_is_ignored(self, line, unit):
-        ing = _line("ing_01", line, float(line.split()[0]), unit, "thing")
-        result, _ = _refine(_refinement(ing), raw=_raw(line))
-        assert result.structured_ingredients[0].converted_amount is None
+        assert _also(_first(line, float(line.split()[0]), unit)) == (None, None)
 
-    @pytest.mark.parametrize("line,unit", [
-        ("9 large egg whites (about 280-300 gms)", None),
-        ("3 ripe Bosc pears (about 1 pound)", None),
-        ("4 cloves garlic, minced (1 tablespoon)", "cloves"),
-        ("1/2 small head napa cabbage, cored and shredded (about 3 1/2 cups)", "head"),
-        ("2 medium butternut squashes (about 4 pounds), peeled", None),
-        ("2 cans (14.5 oz) diced tomatoes", "cans"),
+    def test_a_bracket_of_the_other_kind_after_a_measured_food_is_its_second_measure(self):
+        # Measure facts step 5: "½ lb mushrooms (about 2 cups)", a census shape the words reader reads.
+        got = _first("2 cups onions (about 300 g)", 2.0, "cups")
+        assert (got.also_amount, got.also_unit, got.also_each) == (300.0, "g", None)
+
+    @pytest.mark.parametrize("line,amount,unit,also", [
+        ("3 ripe Bosc pears (about 1 pound)", 3.0, None, (1.0, "pound")),
+        ("4 cloves garlic, minced (1 tablespoon)", 4.0, "cloves", (1.0, "tablespoon")),
+        ("1/2 small head napa cabbage, cored and shredded (about 3 1/2 cups)", 0.5, "head", (3.5, "cups")),
+        ("2 medium butternut squashes (about 4 pounds), peeled", 2.0, None, (4.0, "pounds")),
+        ("2 cans (14.5 oz) diced tomatoes", 2.0, "cans", (14.5, "oz")),
     ])
-    def test_a_size_after_the_name_with_a_count_other_than_one_is_a_total_and_left(self, line, unit):
-        # Cayenne F-892: "9 large egg whites (about 280-300 gms)" stored 300 g per egg white.
-        first = line.split()[0]
-        amount = 0.5 if first == "1/2" else float(first)
-        ing = _line("ing_01", line, amount, unit, "thing")
-        result, _ = _refine(_refinement(ing), raw=_raw(line))
-        assert result.structured_ingredients[0].converted_amount is None
+    def test_a_size_after_the_name_with_a_count_other_than_one_is_never_each_items(self, line, amount, unit, also):
+        # Cayenne F-892: "9 large egg whites (about 280-300 gms)" stored 300 g per egg white. The words leave
+        # each or total open, and the facts worker settles it.
+        got = _first(line, amount, unit)
+        assert (got.also_amount, got.also_unit, got.also_each) == (*also, None)
+
+    def test_a_range_after_the_name_on_a_count_is_no_second_measure(self):
+        assert _also(_first("9 large egg whites (about 280-300 gms)", 9.0, None)) == (None, None)
 
     def test_each_still_gives_the_size_of_each(self):
-        line = "4 bone-in pork chops (about 8 ounces each)"
-        ing = _line("ing_01", line, 4.0, None, "pork chops")
-        result, _ = _refine(_refinement(ing), raw=_raw(line))
-        got = result.structured_ingredients[0]
-        assert (got.converted_amount, got.converted_unit) == (8.0, "ounces")
-
-    def test_fill_bracketed_size_reports_whether_it_filled(self):
-        assert fill_bracketed_size(_line("i", "1 standing rib roast (about 8 lb)", 1.0, None, "roast")) is True
-        assert fill_bracketed_size(_line("i", "3 ripe Bosc pears (about 1 pound)", 3.0, None, "pears")) is False
+        got = _first("4 bone-in pork chops (about 8 ounces each)", 4.0, None)
+        assert (got.also_amount, got.also_unit, got.also_each) == (8.0, "ounces", "each")
 
 
 class TestADroppedCount:
@@ -536,11 +470,9 @@ class TestADroppedCount:
         ("1 1/2 (400g) tins tomatoes", 1.5, 400.0, "g"),
     ])
     def test_a_count_before_its_bracketed_size_is_put_back(self, line, amount, size, unit):
-        ing = _line("ing_01", line, None, None, "thing")
-        result, _ = _refine(_refinement(ing), raw=_raw(line))
-        got = result.structured_ingredients[0]
+        got = _first(line, None, None)
         assert (got.amount, got.unit) == (amount, None)
-        assert (got.converted_amount, got.converted_unit, got.is_ai_converted) == (size, unit, False)
+        assert (got.also_amount, got.also_unit, got.also_each) == (size, unit, "each")
 
     @pytest.mark.parametrize("line", [
         "Salt to taste",
@@ -549,19 +481,12 @@ class TestADroppedCount:
         "1 (about) handful parsley",
     ])
     def test_a_line_without_a_count_and_a_weighed_or_poured_size_is_left(self, line):
-        ing = _line("ing_01", line, None, None, "thing")
-        result, _ = _refine(_refinement(ing), raw=_raw(line))
-        got = result.structured_ingredients[0]
-        assert got.amount is None and got.converted_amount is None
+        got = _first(line, None, None)
+        assert got.amount is None and got.also_amount is None
 
     def test_an_amount_the_model_gave_is_kept(self):
-        line = "1 (6- to 8-pound) ham"
-        ing = _line("ing_01", line, 8.0, "pounds", "ham")
-        result, _ = _refine(_refinement(ing), raw=_raw(line))
-        assert (result.structured_ingredients[0].amount, result.structured_ingredients[0].unit) == (8.0, "pounds")
-
-    def test_the_backfills_rule_still_leaves_a_line_without_an_amount(self):
-        assert fill_bracketed_size(_line("i", "1 (6- to 8-pound) ham", None, None, "ham")) is False
+        got = _first("1 (6- to 8-pound) ham", 8.0, "pounds")
+        assert (got.amount, got.unit) == (8.0, "pounds")
 
 
 class TestAnExtraAmount:
@@ -569,9 +494,7 @@ class TestAnExtraAmount:
 
     def test_an_extra_amount_in_the_same_unit_is_added_to_the_line(self):
         line = "60g coconut cream, plus 100g extra for the coriander cream"
-        cream = _line("ing_01", line, 60.0, "g", "coconut cream")
-        result, _ = _refine(_refinement(cream), raw=_raw(line))
-        assert result.structured_ingredients[0].amount == 160.0
+        assert _first(line, 60.0, "g").amount == 160.0
 
     def test_the_parts_in_the_method_then_add_up(self):
         line = "60g coconut cream, plus 100g extra for the coriander cream"
@@ -594,20 +517,15 @@ class TestAnExtraAmount:
         ("2 lemons, plus 1 to serve", 2.0, None, 3.0),
     ])
     def test_only_a_figure_in_the_lines_own_unit_is_added(self, line, amount, unit, expected):
-        ing = _line("ing_01", line, amount, unit, "thing")
-        result, _ = _refine(_refinement(ing), raw=_raw(line))
-        assert result.structured_ingredients[0].amount == expected
+        assert _first(line, amount, unit).amount == expected
 
-    def test_an_ai_conversion_grows_with_the_amount(self):
-        line = "2 tbsp olive oil, plus 1 tbsp to serve"
-        oil = _line("ing_01", line, 2.0, "tbsp", "olive oil", converted_amount=27.0, converted_unit="g",
-                    is_ai_converted=True)
-        result, _ = _refine(_refinement(oil), raw=_raw(line))
-        got = result.structured_ingredients[0]
-        assert (got.amount, got.converted_amount, got.converted_unit) == (3.0, 40.5, "g")
+    def test_a_second_measure_that_is_not_each_items_does_not_match_the_total(self):
+        got = _first("100g butter (1/2 cup), plus 25 grams more", 100.0, "g")
+        assert (got.amount, got.also_amount, got.also_unit) == (125.0, None, None)
+
+    def test_each_items_size_stays_beside_the_total(self):
+        got = _first("2 (5-pound) chickens, plus 1 to serve", 2.0, None)
+        assert (got.amount, got.also_amount, got.also_unit, got.also_each) == (3.0, 5.0, "pound", "each")
 
     def test_a_count_plus_another_food_is_not_added(self):
-        line = "2 eggs, plus 1 yolk"
-        eggs = _line("ing_01", line, 2.0, None, "eggs")
-        result, _ = _refine(_refinement(eggs), raw=_raw(line))
-        assert result.structured_ingredients[0].amount == 2.0
+        assert _first("2 eggs, plus 1 yolk", 2.0, None).amount == 2.0

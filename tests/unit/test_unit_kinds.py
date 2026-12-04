@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from recipeparser.core.fat_tokens import _UNIT_ALIASES
-from recipeparser.core.unit_kinds import METRIC_UNITS, VOLUME_WORDS, WEIGHT_WORDS, count_word, kind, singular
+from recipeparser.core.unit_kinds import VOLUME_WORDS, WEIGHT_WORDS, count_word, kind, singular
 
 _REPO = Path(__file__).resolve().parents[2]
 UNIT_KINDS = json.loads((_REPO / "tests" / "fixtures" / "unit_kinds.json").read_text(encoding="utf-8"))
@@ -101,10 +101,15 @@ def test_kind(unit: str | None, measures: str | None) -> None:
     assert kind(unit) == measures
 
 
+def test_no_list_says_what_an_ai_conversion_may_be_written_in() -> None:
+    """METRIC_UNITS served only REFINE's check of the old pair's AI conversion (measure facts step 5)."""
+    with pytest.raises(ImportError):
+        from recipeparser.core.unit_kinds import METRIC_UNITS  # noqa: F401
+
+
 def test_the_fixture_holds_every_unit_word_by_kind() -> None:
     assert VOLUME_WORDS <= VOLUME
     assert WEIGHT_WORDS <= WEIGHT
-    assert METRIC_UNITS <= VOLUME | WEIGHT
     assert not VOLUME & WEIGHT
     for alias, unit in _UNIT_ALIASES.items():
         assert {alias, unit} <= VOLUME or {alias, unit} <= WEIGHT, (alias, unit)

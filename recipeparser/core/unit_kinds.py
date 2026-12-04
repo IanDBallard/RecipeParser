@@ -12,9 +12,6 @@ import re
 import unicodedata
 from typing import Literal, Optional
 
-#: What an AI conversion may be written in (D3): grams and millilitres have one size everywhere.
-METRIC_UNITS = frozenset({"g", "gram", "grams", "ml", "millilitre", "millilitres", "milliliter", "milliliters"})
-
 # Which kind each unit word measures. The words are Cayenne's registry spellings (units.ts ids and
 # aliases); a unit not listed ("pinch", "st", "limes") has no kind, so it is a count.
 VOLUME_WORDS = frozenset({

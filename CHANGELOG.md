@@ -5,6 +5,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.56.0] — 2026-12-03
+
+RecipeParser stops writing the old pair and reads a line's second measure by one rule, the line's own words (Cayenne's measure facts, release step 5). The measure rules in the facts ask change, so the benchmark was re-run and its record rewritten. Stored lines are untouched: bringing the stored library onto the same rule is a design of its own, the recompute.
+
+**For Cayenne:** no wire change. New rows stop carrying `converted_amount`, `converted_unit` and `is_ai_converted`; Cayenne has read none since step 4b. Cayenne's shared-fixture copy follows in its own PR.
+
+### 🔧 Changed
+- **One rule for a line's second measure** (`core/measure_words.py`, a new leaf): which written figure is a line's second measure, and whether the words make it each or total. New, regenerated and restored lines are all read by it. `measure_facts.py` calls it and keeps every rule on a fact; a regeneration or restore settles a figure against what the line held (`settle_against_held`), so a stored each or total is carried only beside the same figure.
+- **The prompt**: the CONVERSION rule is gone, DUAL MEASURES keeps only that the writer's first measure is `amount` and `unit`, and the STATE rule no longer says to use the state for a conversion. REFINE and the facts ask no longer ask for the old pair. `measure_hash` covers the measure rules, the STATE rule and the shortened DUAL MEASURES rule.
+- **The archive reader** (`read_archive_line`, formerly `from_old_pair`) reads an archive's lines by their words and ignores an old file's pair, the writer's and the AI's alike. It stays a permanent reader of a file format.
+- The owner's rulings on the rule: the first figure written is the second measure; refusals are tighter; archives are read by words only; the recompute is split into its own design.
+
+### 🗑️ Removed
+- The pair (`converted_amount`, `converted_unit`, `is_ai_converted`) leaves `StructuredIngredient`, REFINE (its reset, scaling, `_check_conversions`, `fill_bracketed_size`), the writers and the schema. Stored rows keep their old keys until step 6's cleanup class removes them; nothing reads them. `METRIC_UNITS` goes, and `RUN_KINDS` is `("refine",)`.
+- `scripts/backfill_f888.py` and `scripts/backfill_ingredient_headings.py`, with their tests. `scripts/backfill_measure_facts.py` stays, to carry the recompute, and is now deleted at step 7 with the dated exception.
+
+### 📊 Census (private run, counts only)
+Over the stored library, the new rule against what lines hold: kept 7,007; figure changed 151 (mostly the first-figure rule); each-or-total changed 29; gained 189; lost 232 (not a weight or volume 183, same kind and system 15, sums 7, other 27); substitutes dropped 24. The census records hold household text, are not committed, and are deleted on 2027-01-02.
+
+### 🧪 Benchmark
+The measure rules gain one sentence: for a line measured by volume, the model first works out what that volume of the food weighs, and gives its grams per millilitre from that weight.
+Held-out refine accuracy, 3 runs: cup 77% ±5, spoon 69% ±3, weight 64% ±1, item 58% ±1. These pass against today's 50/25/43/0 (`config/architecture/measure_benchmark.json`). Without the sentence the prompt scored cup 72% and spoon 67%. Cups and spoons stay below step 1's prompt, which asked today scores 86% and 77%: removing CONVERSION cost them. A follow-up is filed (F-970): the facts ask writes a working gram figure for a volume line.
+
 ## [9.55.11] — 2026-12-03
 
 The import runner and the two endpoints that start an import leave `api.py` (architecture compliance roadmap, Phase 3c: the `api.py` split, job handling, last part).

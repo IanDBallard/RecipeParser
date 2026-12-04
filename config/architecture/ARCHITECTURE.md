@@ -111,22 +111,22 @@ re-export"), legacy fallbacks, or `hasattr` probes that paper over a missing int
 Prefer explicit types, typed optionals and clear control flow.
 
 **One dated exception, owner-approved (2026-11-29; recorded 2026-11-30): two stored shapes of a
-recipe line's measure.** A line written by this repository holds the old pair (`converted_amount`,
-`converted_unit`, `is_ai_converted`) and, beside it, the measure facts (`also_amount`,
-`also_unit`, `also_each`, `g_per_ml`, `g_each`, `measure_food`, `measure_form`), from release
-step 2 of Cayenne's measure facts design
-(`cy:docs/superpowers/specs/2026-11-29-measure-facts-design.md`, *Release*), once this
-repository's half of that step is deployed; until then only the pair is stored. No app reads
-two shapes: one from before step 4 reads the pair, one after it reads the facts. The exception ends at step 7, the migration whose constraint refuses the old keys (D1),
-and step 7's pull requests remove this paragraph and its twin in Cayenne's doctrine. If the
-work stops after step 4, steps 5 to 7 remain owed: this repository drops the old fields, the
-cleanup removes the old keys from stored rows, and the constraint is added. It covers nothing
-else.
+recipe line's measure.** A line stored by this repository from release step 2 of Cayenne's
+measure facts design (`cy:docs/superpowers/specs/2026-11-29-measure-facts-design.md`, *Release*)
+until step 5 holds the old pair (`converted_amount`, `converted_unit`, `is_ai_converted`) and,
+beside it, the measure facts (`also_amount`, `also_unit`, `also_each`, `g_per_ml`, `g_each`,
+`measure_food`, `measure_form`). No app reads two shapes: one from before step 4 reads the pair,
+one after it reads the facts. Step 5 is done: this repository no longer writes the old pair, so a
+line written from then on holds only the facts, and the pair stays only on rows stored before it.
+The exception ends at step 7, the migration whose constraint refuses the old keys (D1), and step 7's
+pull requests remove this paragraph and its twin in Cayenne's doctrine. Steps 6 and 7 remain owed:
+the cleanup class removes the old keys from stored rows, and the constraint is added. It covers
+nothing else.
 
-The archive reader, which maps the writer's old pair in a Paprika export's `_cayenne_meta` to
-`also_*` (the AI's becomes no fact), is not part of the exception and
-does not end with it. It is a permanent reader of a file format, because old files are permanent,
-and not code kept for an old shape of our own store.
+The archive reader reads an archive's lines by their words, as an import does, and ignores an old
+file's pair in a Paprika export's `_cayenne_meta` (the writer's and the AI's alike). It is not part
+of the exception and does not end with it. It stays a permanent reader of a file format, because old
+files are permanent, and not code kept for an old shape of our own store.
 
 ## Measure facts
 
@@ -136,14 +136,17 @@ Cayenne's (`cy:docs/superpowers/specs/2026-11-29-measure-facts-design.md`); this
 what RecipeParser is held to.
 
 - **One owner** (`measure.fact-owner`). The fields are named in `recipeparser/models.py`, which
-  declares them, `recipeparser/core/measure_facts.py`, which holds every rule and check, and
+  declares them, `recipeparser/core/measure_facts.py`, which holds every rule and check on a fact, and
   `recipeparser/gemini.py`, which holds the rules and schema that ask for them, and nowhere else under `recipeparser/`. Nor is a list of
   them (`MEASURE_FIELDS`, `MeasureAnswer`). Every other module calls `measure_facts`.
+  `recipeparser/core/measure_words.py`, the words reader `measure_facts` calls, names no field: it reads
+  which written figure is a line's second measure, and REFINE and the backfill import from it what they
+  need of the words. It is named here as the words reader, not as a field owner.
   `config/architecture/detectors/measure_fact_owner.py` checks the lines a change adds, on pull
   requests and before every push, and a test holds the whole package at zero. It is a host detector,
   approved as *Quota and cancel propagate* says. No exemption is expected.
 - **No unit sizes** (`measure.no-unit-sizes`). RecipeParser holds no unit's size for converting an
-  amount: Cayenne's `units.ts` is the one table. Two exceptions: the sizes the prompts state, and
+  amount: Cayenne's `units.ts` is the one table. Two exceptions: the sizes the prompts state as evidence of a measuring system (the Imperial evidence), and
   `_ML_SIZES` and `_FL_OZ_SIZES` (`recipeparser/core/stages/refine.py`), which are evidence of a
   recipe's measuring system. Reviewed, not detected.
 - **Unit words** (`measure.unit-kinds-match`). `tests/fixtures/unit_kinds.json` holds the unit words
@@ -153,16 +156,15 @@ what RecipeParser is held to.
   stored as it, and the facts worker adds none. Held by tests and goldens.
 - **REFINE asks none.** The AI's facts are asked in a call of their own (`core/stored_facts.py`), through
   the facts queue, for every recipe. REFINE's prompt and schema hold no measure rule: there they cost it the
-  detected system (the design, *Why REFINE does not ask*). `refine()` writes `also_*` from a line's words and
-  its pair, and no AI fact. Every writer of a recipe's lines sets `facts_due` to whether one is due. Held by
+  detected system (the design, *Why REFINE does not ask*). `refine()` writes `also_*` from a line's words,
+  and no AI fact. Every writer of a recipe's lines sets `facts_due` to whether one is due. Held by
   tests.
 - **The prompt has a score** (`measure.prompt-has-a-score`). What the facts ask sends about measures changes
-  only with a new score in `config/architecture/measure_benchmark.json`: the measure rules, REFINE's STATE,
-  DUAL MEASURES and CONVERSION rules, which it sends too, and the fact fields of the schema. A test holds
-  their hash (`measure_hash`).
+  only with a new score in `config/architecture/measure_benchmark.json`: the measure rules, REFINE's STATE
+  rule and its shortened DUAL MEASURES rule, which it sends too, and the fact fields of the schema. A test
+  holds their hash (`measure_hash`).
 - **Two askers** (`measure.two-askers`). A model is asked what a food weighs by the measure rules (the facts
   ask, which the facts worker and the benchmark send) and by the shopping classifier, and by no third call.
-  REFINE's CONVERSION rule, which asks for the old pair, stays until release step 5 of the design.
   Reviewed, not detected.
 - **Food and form from the line** (`measure.food-form-from-the-line`). `measure_food` and
   `measure_form` hold only words the line writes, put through one function (`normalise_food`). Held by

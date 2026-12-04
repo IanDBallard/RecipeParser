@@ -8,13 +8,14 @@ converts a volume. Nothing is written to a database: this script has no write pa
     python scripts/measure_benchmark.py run KIND --out DIR         ask the model (paid), three runs
     python scripts/measure_benchmark.py report DIR                 score the runs in DIR
 
-"refine" is REFINE's frame with the measure rules, which is the facts ask (core/stored_facts.py), and "today"
-is REFINE's own ask, without them. Every line's facts are asked by that frame (measure facts design, *One
-ask*), so it is the only ask scored. Lines go 20 to a recipe with every kind in it, as REFINE's recipes are; ``--packing
-apart`` puts the weight lines in recipes of their own, which was scored first. A run's file
-holds the rules, batch, packing and truth it was run with, and ``report`` refuses one of another. A run
-that stopped is marked partial and is never scored, and a run's file is never written over. ``run`` needs
-GOOGLE_API_KEY. ``report`` needs today's pairs, which Cayenne's scripts/measure-truth.mjs works out
+"refine" is REFINE's frame with the measure rules, which is the facts ask (core/stored_facts.py). Every line's facts
+are asked by that frame (measure facts design, *One ask*), so it is the only ask scored, and the only one ``run``
+asks. "today" was REFINE's own ask, without them, which read REFINE's old pair: it left with the pair (measure facts
+step 5), and the "today" runs recorded at step 1 are still read beside the new ones. Lines go 20 to a recipe with
+every kind in it, as REFINE's recipes are; ``--packing apart`` puts the weight lines in recipes of their own, which
+was scored first. A run's file holds the rules, batch, packing and truth it was run with, and ``report`` refuses one
+of another. A run that stopped is marked partial and is never scored, and a run's file is never written over.
+``run`` needs GOOGLE_API_KEY. ``report`` needs today's pairs, which Cayenne's scripts/measure-truth.mjs works out
 (``pairs today-*.json``).
 """
 
@@ -42,8 +43,10 @@ if TYPE_CHECKING:
 
 TRUTH = ROOT / "tests" / "fixtures" / "measure_truth.json"
 Kind = Literal["cup", "spoon", "item", "weight"]
-#: What a run asks: REFINE's own prompt, or with the measure rules, as the facts ask sends it.
-RUN_KINDS = ("today", "refine")
+#: What a run asks: REFINE's prompt with the measure rules, as the facts ask sends it.
+RUN_KINDS = ("refine",)
+#: What a report reads: those, and the "today" runs recorded at step 1 (their stamp's rules is None).
+RECORDED_KINDS = ("today", *RUN_KINDS)
 #: Which lines share a recipe, beside ``PACKING``, which the record is of.
 APART = "weight lines apart"
 PACKINGS = {"mixed": PACKING, "apart": APART}
@@ -195,7 +198,7 @@ def packed(asked: Sequence[Case], packing: str = PACKING) -> List[List[Case]]:
 
 def _ask(kind: str, batch: Sequence[Case], client: Any, limiter: Optional["GlobalRateLimiter"] = None) -> Any:
     """One call's answers, REFINE's ingredient rows, asked as stored lines are; None when unreadable."""
-    rows = ask_batch([c.line for c in batch], client, measures=kind != "today", limiter=limiter)
+    rows = ask_batch([c.line for c in batch], client, measures=True, limiter=limiter)
     if rows is None:
         print("  unreadable reply")
     return rows
@@ -211,6 +214,8 @@ def run(
     packing: str = PACKING,
 ) -> None:
     """Ask every case once and write the replies; a run that stops writes what it has, marked partial."""
+    if kind not in RUN_KINDS:
+        raise ValueError(f"{kind!r} is not asked any more; a run is one of {RUN_KINDS}")
     done: List[Dict[str, Any]] = []
     if out.exists():
         raise FileExistsError(f"{out} is a run's file; runs are not written over")
@@ -294,7 +299,7 @@ def report(folder: Path, asked: Sequence[Case], packing: str = PACKING) -> str:
     """The scores of the runs in ``folder`` (all of one ``packing``), like for like with today, and the verdict."""
     lines: List[str] = []
     given: Dict[str, List[Tuple[List[Case], Dict[int, float]]]] = {}
-    for kind in RUN_KINDS:
+    for kind in RECORDED_KINDS:
         for path in sorted(folder.glob(f"{kind}-[0-9].json")):
             try:
                 found = _read_run(folder, path.stem, asked, packing)

@@ -59,10 +59,18 @@ def test_a_reply_as_json_is_read_the_same() -> None:
     assert (line.g_per_ml, line.also_each, line.measure_food, line.g_each) == (None, None, None, 110.0)
 
 
-@pytest.mark.parametrize("bad", [{"kind": "food"}, {"amount": "heavy"}, {"name": 3}, {"is_ai_converted": "maybe"}])
+@pytest.mark.parametrize("bad", [{"kind": "food"}, {"amount": "heavy"}, {"name": 3}, {"state": "wet"}])
 def test_every_other_field_is_as_strict_as_it_was(bad: Dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         StructuredIngredient.model_validate(_row(**bad))
+
+
+def test_an_old_pair_key_passes_through_unread() -> None:
+    """A stored row or recorded reply still holding the old pair validates, and the line holds none of it."""
+    line = StructuredIngredient.model_validate(
+        _row(converted_amount=240.0, converted_unit="g", is_ai_converted="maybe")
+    )
+    assert not {"converted_amount", "converted_unit", "is_ai_converted"} & set(line.model_dump())
 
 
 def test_a_numeric_string_amount_is_still_read() -> None:
@@ -92,8 +100,7 @@ def test_refines_schema_has_none_of_them() -> None:
     line = gemini.refine_json_schema()["$defs"]["StructuredIngredient"]
     assert not set(FIELDS) & (set(line["properties"]) | set(line.get("required", [])))
     assert list(line["properties"]) == [
-        "id", "kind", "amount", "unit", "name", "fallback_string", "converted_amount", "converted_unit",
-        "is_ai_converted", "state", "line_index",
+        "id", "kind", "amount", "unit", "name", "fallback_string", "state", "line_index",
     ]
 
 
