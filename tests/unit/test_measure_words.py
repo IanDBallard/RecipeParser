@@ -334,3 +334,12 @@ def test_or_with_fewer_of_the_foods_words_is_a_substitute() -> None:
 def test_a_range_of_measures_keeps_todays_reading() -> None:
     assert measure_words.read_second_measure("2 to 3 lb (900 g to 1.4 kg) beef", "lb", 2) is None
     assert measure_words.read_second_measure("2 to 3 lb (900 g to 1.4 kg) beef", "lb", 3) is None
+
+
+def test_a_name_after_or_reads_as_the_same_food_a_known_limit() -> None:
+    """
+    A known limit, kept by the owner's ruling until REFINE can mark an alternative ingredient. A bracket after "or" and
+    a figure is the substitute's and is refused, but "or" and a food's name with no figure reads as another name for
+    the same food: "1 lb knuckle or trotters (900 g)" gives 900 g, though the 900 g may be the trotters' alone.
+    """
+    assert measure_words.read_second_measure("1 lb knuckle or trotters (900 g)", "lb", 1) == (900, "g", None)
