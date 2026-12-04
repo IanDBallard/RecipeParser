@@ -7,8 +7,16 @@ from typing import Any, Dict, Optional
 
 import pytest
 
-from recipeparser.core.measure_facts import carry_facts, settle_against_held, work_out
-from recipeparser.models import StructuredIngredient
+from recipeparser.core.measure_facts import (
+    _settled_second_measure,
+    carry_facts,
+    is_counted,
+    read_archive_line,
+    settle_against_held,
+    settle_line,
+    work_out,
+)
+from recipeparser.models import MEASURE_FIELDS, StructuredIngredient
 
 
 def _line(text: str, amount: Optional[float], unit: Optional[str] = None, **facts: object) -> StructuredIngredient:
@@ -154,3 +162,54 @@ def test_words_that_say_what_was_held_return_the_held_each() -> None:
     held = _held(300, "g", "each")
     got = settle_against_held(_line("2 onions (300 g each)", 2), held)
     assert all(got[name] is held[name] for name in held)
+
+ALSO = ("also_amount", "also_unit", "also_each")
+
+
+@pytest.mark.parametrize(
+    ("text", "held", "outcome"),
+    [
+        ("2 onions (300 g)", _held(300, "g", "each"), "unchanged"),
+        ("2 onions (300 g)", _held(Decimal("300.0"), "g", "each"), "unchanged"),
+        ("2 onions (300 g)", _held(300.0001, "g.", "total"), "unchanged"),
+        ("2 onions (300 g)", {}, "gained"),
+        ("2 onions (300 g)", _held(None, None, None), "gained"),
+        ("2 onions (400 g)", _held(300, "g", "each"), "figure or unit changed"),
+        ("2 onions (300 oz)", _held(300, "g", "each"), "figure or unit changed"),
+        ("2 onions (300 g in total)", _held(300, "g", "each"), "each or total changed"),
+        ("2 onions", _held(300, "g", "each"), "cleared"),
+        ("2 onions", {}, "unchanged"),
+    ],
+)
+def test_a_line_is_settled_with_its_outcome(text: str, held: Dict[str, object], outcome: str) -> None:
+    got = settle_line(_line(text, 2), held)
+    assert got.outcome == outcome
+    assert got.fields == settle_against_held(_line(text, 2), held)
+
+
+@pytest.mark.parametrize(
+    ("text", "amount", "unit"),
+    [("2 onions (300 g)", 2, None), ("2 (5-pound) chickens", 2, None), ("2 onions", 2, None),
+     ("1 cup (240 ml) milk", 1, "cup")],
+)
+def test_nothing_held_is_the_words_as_a_new_import_stores_them(text: str, amount: float, unit: Optional[str]) -> None:
+    read = _line(text, amount, unit)
+    words = _settled_second_measure(read)
+    assert settle_line(read, {}).fields == {name: words.get(name) for name in ALSO}
+
+
+def test_restore_flags_only_a_held_second_measure_that_moved() -> None:
+    base = _line("2 onions (400 g)", 2).model_dump()
+    assert read_archive_line({**base, **_held(300, "g", "each")})[1] is True
+    assert read_archive_line({**base, **_held(400, "g", "each")})[1] is False
+    assert read_archive_line({**base, **_held(Decimal("400"), "g", "each")})[1] is False  # by value
+    assert read_archive_line({**base, **dict.fromkeys(MEASURE_FIELDS), "measure_food": "onion"})[1] is False
+
+
+@pytest.mark.parametrize(
+    ("unit", "amount", "counted"),
+    [(None, 2, True), ("clove", 2, True), ("cup", 2, False), ("g", 2, False), (None, 0, False),
+     (None, None, False), (None, -1, False)],
+)
+def test_the_counted_test(unit: Optional[str], amount: Optional[float], counted: bool) -> None:
+    assert is_counted(unit, amount) is counted
