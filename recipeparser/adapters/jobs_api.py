@@ -315,15 +315,19 @@ def build_router(
                     detail=f"Job '{job_id}' has already finished ({current}).",
                 )
             sb = get_service_client()
+            cancelled_rows: list[Any] = []
             if sb is not None:
-                sb.table("ingestion_jobs").update({
+                cancelled_rows = sb.table("ingestion_jobs").update({
                     "status": "cancelled",
                     "updated_at": utc_timestamp(),
-                }).eq("id", job_id).eq("user_id", sub).in_("status", ["pending", "running"]).execute()
+                }).eq("id", job_id).eq("user_id", sub).in_("status", ["pending", "running"]).execute().data or []
             if row.get("kind") == "recategorize":
                 logger.info("Recategorise job %s cancelled by its owner.", job_id)
                 return {"job_id": job_id, "status": "cancelled"}
-            path = (row.get("params") or {}).get("path") if row.get("kind") == "ingest" else None
+            # Only a pending ingest's upload is deleted, and only when this cancel won the row:
+            # a running job may still be reading the file.
+            pending_upload = current == "pending" and row.get("kind") == "ingest" and bool(cancelled_rows)
+            path = (row.get("params") or {}).get("path") if pending_upload else None
             if path:
                 try:
                     os.unlink(path)

@@ -37,12 +37,16 @@ class _Query:
         self.fake.queries.append(self)
         if any(op[0] == "select" for op in self.ops):
             return _Result(self.fake.rows)
+        if any(op[0] == "update" for op in self.ops):
+            return _Result(self.fake.updated)
         return _Result([])
 
 
 class FakeSupabase:
-    def __init__(self, rows: List[Dict[str, Any]]):
+    def __init__(self, rows: List[Dict[str, Any]], updated: List[Dict[str, Any]] | None = None):
         self.rows = rows
+        # What a guarded update returns: the rows it changed. One by default; [] means it matched none.
+        self.updated = [{"id": r["id"]} for r in rows] if updated is None else updated
         self.queries: List[_Query] = []
 
     def table(self, _name):
@@ -161,6 +165,34 @@ def test_cancel_pending_deletes_the_temp_file(api_client, monkeypatch, tmp_path)
     assert ran == [], "a pending ingest is not run to cancel it"
     (update,) = fake.updates()
     assert next(op[1][0] for op in update.ops if op[0] == "update")["status"] == "cancelled"
+
+
+def test_cancel_running_ingest_leaves_the_file_in_place(api_client, monkeypatch, tmp_path):
+    """A running job may still be reading the upload."""
+    api, client = api_client
+    path = tmp_path / "page.pdf"
+    path.write_bytes(b"x")
+    fake = FakeSupabase([_row("running", params={"path": path.as_posix()})])
+    monkeypatch.setattr(api, "_get_supabase_service_client", lambda: fake)
+
+    response = client.post("/jobs/job-1/cancel")
+
+    assert response.status_code == 200
+    assert len(fake.updates()) == 1
+    assert path.exists()
+
+
+def test_cancel_that_matched_no_row_leaves_the_file_in_place(api_client, monkeypatch, tmp_path):
+    """The guarded update lost the race (the job ended meanwhile): the file is not this cancel's to delete."""
+    api, client = api_client
+    path = tmp_path / "page.pdf"
+    path.write_bytes(b"x")
+    fake = FakeSupabase([_row("pending", params={"path": path.as_posix()})], updated=[])
+    monkeypatch.setattr(api, "_get_supabase_service_client", lambda: fake)
+
+    client.post("/jobs/job-1/cancel")
+
+    assert path.exists()
 
 
 def test_cancel_pending_with_a_missing_file_still_cancels(api_client, monkeypatch, tmp_path):
