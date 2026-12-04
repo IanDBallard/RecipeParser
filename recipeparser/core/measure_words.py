@@ -6,7 +6,7 @@ the words make it each item's or the total, or nothing (Cayenne's measure facts 
 It is a leaf: it imports only ``config``, ``count_tokens``, ``numbers`` and ``unit_kinds``, and it names no
 measure field, so ``measure_facts`` stays their one owner and calls it. Pure: no I/O.
 
-REFINE reads the written-measure check from here too, and its restore of dropped counts reads the bracket grammar.
+Its restore of dropped counts reads the bracket grammar.
 """
 
 from __future__ import annotations
@@ -87,7 +87,6 @@ _SIZE_BRACKET = _bracket(rf"(?:{_NUM})", rf"({_NUM})", r"([a-z][a-z. ]*?)", r"(?
 # A count with its size in brackets: "1 (4- to 5-pound) brisket", "2 (14-ounce) cans", "1 (400g) tin".
 _BRACKETED_SIZE_RE = re.compile(rf"^\s*(?:{_NUM})\s*{_SIZE_BRACKET}", re.IGNORECASE)
 _LEADING_COUNT_RE = re.compile(rf"^\s*({_NUM})")
-_EACH_RE = re.compile(r"\beach\b", re.IGNORECASE)
 
 
 def _size_value(token: str) -> float:
@@ -320,13 +319,13 @@ _OR = re.compile(rf"\bor\s+(?:{_ABOUT}\s*)?$", re.IGNORECASE)
 _SLASH = re.compile(rf"\s*/\s*(?:{_ABOUT}\s*)?", re.IGNORECASE)
 #: A count, its words, and a slash: "3 eggs / ".
 _COUNT_SLASH = re.compile(r"(?:[^,;()\[\]/]|\d/\d)*/\s*")
-#: What adds to a figure: "¾ cup plus 2 tbsp", "1 cup minus 1 tbsp".
 #: Words alone before a run-on figure: "1 cup tapioca pearls 160 grams", "50 g rye flour about 1/3 cup".
 _RUN_ON = re.compile(rf"(?:[^\W\d_]|[\s'’-])*?(?:\b{_ABOUT}\s*)?", re.IGNORECASE)
 #: What a run on may not carry: another food, a use, or a substitute.
 _NOT_RUN_ON = re.compile(r"\b(?:or|and|plus|minus|with|for|from|to|than|per|each|makes?|yields?|serves?)\b", re.I)
 #: The end of a run-on figure's words: the line's end, a mark or a bracket.
 _RUN_ENDS = re.compile(r"\s*(?:$|[,;(\[])")
+#: What adds to a figure: "¾ cup plus 2 tbsp", "1 cup minus 1 tbsp".
 _SUM = re.compile(r"\s*(?:\bplus\b|\+|\bminus\b|\band\b)\s*", re.IGNORECASE)
 _EACH_AFTER = re.compile(r"\s*each\b", re.IGNORECASE)
 _SAID_TOTAL = re.compile(r"\b(?:total|in\s+total|in\s+all|altogether)\b", re.IGNORECASE)

@@ -5,9 +5,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [9.56.0] — 2026-12-04
+## [9.56.0] — 2026-12-03
 
 RecipeParser stops writing the old pair and reads a line's second measure by one rule, the line's own words (Cayenne's measure facts, release step 5). The measure rules in the facts ask change, so the benchmark was re-run and its record rewritten. Stored lines are untouched: bringing the stored library onto the same rule is a design of its own, the recompute.
+
+**For Cayenne:** no wire change. New rows stop carrying `converted_amount`, `converted_unit` and `is_ai_converted`; Cayenne has read none since step 4b. Cayenne's shared-fixture copy follows in its own PR.
 
 ### 🔧 Changed
 - **One rule for a line's second measure** (`core/measure_words.py`, a new leaf): which written figure is a line's second measure, and whether the words make it each or total. New, regenerated and restored lines are all read by it. `measure_facts.py` calls it and keeps every rule on a fact; a regeneration or restore settles a figure against what the line held (`settle_against_held`), so a stored each or total is carried only beside the same figure.

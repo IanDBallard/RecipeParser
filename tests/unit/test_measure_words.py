@@ -343,3 +343,18 @@ def test_a_name_after_or_reads_as_the_same_food_a_known_limit() -> None:
     the same food: "1 lb knuckle or trotters (900 g)" gives 900 g, though the 900 g may be the trotters' alone.
     """
     assert measure_words.read_second_measure("1 lb knuckle or trotters (900 g)", "lb", 1) == (900, "g", None)
+
+
+def test_every_metric_unit_word_is_read_as_metric() -> None:
+    """A new metric word in unit_kinds must reach the metric reader, so the two cannot drift."""
+    from recipeparser.core import unit_kinds
+
+    metric = {
+        "g", "gm", "gms", "gram", "grams", "kg", "kgs", "kilo", "kilos", "kilogram", "kilograms",
+        "ml", "mls", "millilitre", "millilitres", "milliliter", "milliliters", "l", "litre", "litres",
+        "liter", "liters", "cl", "dl", "centiliter", "centiliters", "centilitre", "centilitres",
+        "deciliter", "deciliters", "decilitre", "decilitres",
+    }
+    assert metric <= unit_kinds.VOLUME_WORDS | unit_kinds.WEIGHT_WORDS
+    for word in sorted(metric):
+        assert measure_words._METRIC.fullmatch(word), word

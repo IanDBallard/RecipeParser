@@ -198,7 +198,7 @@ def packed(asked: Sequence[Case], packing: str = PACKING) -> List[List[Case]]:
 
 def _ask(kind: str, batch: Sequence[Case], client: Any, limiter: Optional["GlobalRateLimiter"] = None) -> Any:
     """One call's answers, REFINE's ingredient rows, asked as stored lines are; None when unreadable."""
-    rows = ask_batch([c.line for c in batch], client, measures=kind != "today", limiter=limiter)
+    rows = ask_batch([c.line for c in batch], client, measures=True, limiter=limiter)
     if rows is None:
         print("  unreadable reply")
     return rows
@@ -214,6 +214,8 @@ def run(
     packing: str = PACKING,
 ) -> None:
     """Ask every case once and write the replies; a run that stops writes what it has, marked partial."""
+    if kind not in RUN_KINDS:
+        raise ValueError(f"{kind!r} is not asked any more; a run is one of {RUN_KINDS}")
     done: List[Dict[str, Any]] = []
     if out.exists():
         raise FileExistsError(f"{out} is a run's file; runs are not written over")
