@@ -1,0 +1,2 @@
+# CI files acf-doctor reads for its action-pin and llm-row checks.
+ci_files: [.github/workflows]
