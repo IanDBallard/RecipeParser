@@ -34,9 +34,10 @@ def test_the_rules_state_no_unit_size() -> None:
 
 
 def test_the_rules_hold_no_figure_of_the_benchmarks() -> None:
-    # Example words are the rules' own; a figure in them would be copied. Water's is the scale.
+    # Example words are the rules' own; a figure in them would be copied. Water's is the scale, and plain
+    # flour's cup is the volume hint's example: the benchmark's flour rule checks the flours are not all on it.
     figures = re.findall(r"\d+(?:\.\d+)?", gemini._MEASURE_RULES)
-    assert figures == "1 2 1 2 5 2 300 1 2 3 4 5 10 1 1".split()
+    assert figures == "1 2 1 2 5 2 300 1 1 120 2 3 4 5 10 1 1".split()
     assert "USDA FoodData Central" in gemini._MEASURE_RULES
 
 
@@ -47,8 +48,8 @@ def _sha(text: str) -> str:
 @pytest.mark.parametrize(
     ("host", "measures", "sha"),
     [
-        (None, True, "1725896edb149a278949c5de94060412f5ed7184216839c9e8fb30732c4f6b4d"),
-        ("taste.com.au", True, "bb20e375cbc875a322169fea0eb846c1159a4dd43a5db1f0ff77054b2c73079d"),
+        (None, True, "f5d44fd3f860c316195bd60af931a62a5a7d02cd55a80d07fe83b1deb753ac00"),
+        ("taste.com.au", True, "c3dbe9f05ec5cbcee46234f79a1ad95358b7a427e66c0fe6e32dfd167eca9034"),
         (None, False, "9e230c344a405d5a7b12d153333b9d965be18e68727f44d238034e30a3fa8ef8"),
         ("taste.com.au", False, "521e3299039d0a71dc8896f978bb3473fc0767bf158da0ac687d741d1cd59b20"),
     ],

@@ -23,7 +23,8 @@ RecipeParser stops writing the old pair and reads a line's second measure by one
 Over the stored library, the new rule against what lines hold: kept 7,007; figure changed 151 (mostly the first-figure rule); each-or-total changed 29; gained 189; lost 232 (not a weight or volume 183, same kind and system 15, sums 7, other 27); substitutes dropped 24. The census records hold household text, are not committed, and are deleted on 2027-01-02.
 
 ### 🧪 Benchmark
-Held-out refine accuracy, 3 runs: cup 72% ±4, spoon 67% ±1, weight 63% ±1, item 55% ±4. These pass against today's 50/25/43/0 (`config/architecture/measure_benchmark.json`). Cups and spoons are below step 1's 86.5% and 78.5%; the owner is weighing that before the deploy.
+The measure rules gain one sentence: for a line measured by volume, the model first works out what that volume of the food weighs, and gives its grams per millilitre from that weight.
+Held-out refine accuracy, 3 runs: cup 77% ±5, spoon 69% ±3, weight 64% ±1, item 58% ±1. These pass against today's 50/25/43/0 (`config/architecture/measure_benchmark.json`). Without the sentence the prompt scored cup 72% and spoon 67%. Cups and spoons stay below step 1's prompt, which asked today scores 86% and 77%: removing CONVERSION cost them. A follow-up is filed (F-970): the facts ask writes a working gram figure for a volume line.
 
 ## [9.55.11] — 2026-12-03
 

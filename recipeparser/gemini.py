@@ -179,8 +179,7 @@ def _is_transient_server_error(exc: Exception) -> bool:
 # docstring says "Timeout for the request in milliseconds", and
 # google.genai._api_client.get_timeout_in_seconds divides it by 1000.0 before
 # handing it to httpx). HTTP_TIMEOUT_SECS is expressed in seconds, so it must
-# be multiplied by 1000 here — passing it unconverted would give every real
-# call an unusable ~0.18s timeout.
+# be multiplied by 1000 here — passing it unconverted would give every real call an unusable ~0.18s timeout.
 _HTTP_TIMEOUT_MS = HTTP_TIMEOUT_SECS * 1000
 
 # Sampling parameters Google has deprecated (Gemini 4 and 3.6+ ignore them; earlier
@@ -1231,7 +1230,8 @@ _MEASURE_RULES = """\
      flours, sugars, nuts and cheeses differ from one another, and so do a food's forms. Give the figure USDA
      FoodData Central's household measures come to. Water's is 1, and a cut, leafy, flaky or powdered food has
      air in it. It is always the grams in ONE millilitre, never the grams in a cup or a spoon. Null for a line
-     that counts things.
+     that counts things. For a line measured by volume, first work out what that volume of this food, as the
+     recipe uses it, weighs ("1 cup" plain flour weighs about 120 g), and give the figure from that weight.
    - "g_each": for EVERY line that counts things and states how many, the grams of ONE of what it counts, in
      the form and size the line gives: one onion for "2 onions", one clove for "3 cloves garlic", one slice
      for "4 slices bread". The edible part as a recipe uses it. Give the weight USDA FoodData Central gives for

@@ -683,11 +683,11 @@ def _scored(count: int, *figures: float) -> Tuple[BuiltSheet, Dict[str, mod.Shee
 def test_the_score_is_of_the_median_and_of_its_own_answers_on_the_same_rows() -> None:
     built, scores = _scored(4, 1.0, 1.1, 2.0)
     assert (scores["cup"].rows, scores["cup"].right, scores["cup"].share) == (4, 4, 1.0)
-    assert scores["cup"].own == pytest.approx(2 / 3) and scores["cup"].recorded == 0.722
+    assert scores["cup"].own == pytest.approx(2 / 3) and scores["cup"].recorded == 0.774
     assert (scores["spoon"].rows, scores["item"].rows) == (0, 0)
-    assert (scores["spoon"].recorded, scores["item"].recorded) == (0.671, 0.55)
+    assert (scores["spoon"].recorded, scores["item"].recorded) == (0.693, 0.582)
     said = built.text()
-    assert "cup: the median is right on 4 of 4 rows (100.0%), its own answers on 66.7%; recorded 72.2%" in said
+    assert "cup: the median is right on 4 of 4 rows (100.0%), its own answers on 66.7%; recorded 77.4%" in said
     assert "under 30 cup rows matched: no comparison was possible" in said and "glorp" not in said
 
 
