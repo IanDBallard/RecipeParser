@@ -30,7 +30,10 @@ def test_ranges_match_the_fixture():
 
 
 def _ing(i, kind="ingredient"):
-    return StructuredIngredient(id=f"ing_{i:02d}", kind=kind, amount=None, unit=None, name=f"line {i}", fallback_string=f"line {i}", state=None, line_index=i - 1)
+    return StructuredIngredient(
+        id=f"ing_{i:02d}", kind=kind, amount=None, unit=None, name=f"line {i}",
+        fallback_string=f"line {i}", state=None, line_index=i - 1,
+    )
 
 
 ING = [_ing(1, "heading"), _ing(2), _ing(3), _ing(4)]
