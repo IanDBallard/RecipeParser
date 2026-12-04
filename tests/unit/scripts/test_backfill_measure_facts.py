@@ -858,8 +858,63 @@ def test_class_one_alone_adds_second_measures_and_writes_no_flag() -> None:
     assert moved[:2] == [{}, {}] and moved[4] == {}
     assert moved[2] == {"also_amount": 240.0, "also_unit": "ml"}
     assert moved[3] == {"also_amount": 5.0, "also_unit": "pound", "also_each": "each"}
-    assert change.facts_due is None and report.lines == Counter({ALSO: 2})
+    assert change.facts_due is None and report.lines == Counter() and report.outcomes == Counter({"gained": 2})
     assert report.still_due == 0 and report.figures == Counter()
+
+
+def _onion(**over: Any) -> Dict[str, Any]:
+    return _line("2 onions (300 g)", 2, None, measure_food="onion", **over)
+
+
+def test_class_one_counts_by_outcome_and_writes_only_the_second_measure() -> None:
+    report = Report()
+    changes = _plan(
+        [_row(
+            _onion(also_amount=400, also_unit="g", also_each="each"),
+            _line("2 onions", 2, None, measure_food="onion", also_amount=9, also_unit="g", also_each=None),
+        )],
+        {}, classes=(ALSO,), report=report,
+    )
+    written = json.loads(changes[0].written)
+    assert (written[0]["also_amount"], written[0]["also_unit"], written[0]["also_each"]) == (300, "g", None)
+    assert (written[1]["also_amount"], written[1]["also_unit"], written[1]["also_each"]) == (None, None, None)
+    assert report.outcomes == Counter({"figure or unit changed": 1, "cleared": 1})
+    assert report.to_ask == {mod.text_key("2 onions (300 g)")}
+    assert {e["why"] for e in report.left} == {"not answered"} and report.lines == Counter()
+    assert "lines cleared: 1" in report.text() and "texts to ask: 1" in report.text()
+
+
+def test_an_unchanged_line_is_written_as_read_to_the_digit() -> None:
+    text = json.dumps([_onion(also_amount="HELD", also_unit="g")]).replace('"HELD"', "300.0")
+    row = _row(text=text)
+    assert isinstance(row.lines[0]["also_amount"], Decimal)
+    report = Report()
+    assert _plan([row], classes=(ALSO,), report=report) == [] and report.skipped["unchanged"] == 1
+
+
+def test_a_line_with_no_second_measure_keys_gains_none() -> None:
+    bare = {k: v for k, v in _line("2 onions", 2, None, measure_food="onion").items() if not k.startswith("also_")}
+    assert _plan([_row(bare)], {}, classes=(ALSO,)) == []
+
+
+@pytest.mark.parametrize(
+    ("reply", "each", "why"),
+    [
+        (Reply(_answer("onion", also_each="each"), None, 2), "each", None),
+        (Reply(_answer("onion", also_each="each"), None, 4), None, "its reply counts something else"),
+        (Reply(_answer("onion", also_each="unknown"), None, 2), None, "unknown"),
+        ({}, None, "given up"),
+    ],
+)
+def test_an_asked_line_takes_only_its_replys_each_or_total(reply: Any, each: Optional[str], why: Optional[str]) -> None:
+    report = Report()
+    held = _onion(also_amount=400, also_unit="g", also_each="each", g_each=150.0)
+    changes = _plan([_row(held)], _by_text({"2 onions (300 g)": reply}), classes=(ALSO,), report=report)
+    line = json.loads(changes[0].written)[0]
+    assert (line["also_amount"], line["also_unit"], line["also_each"]) == (300, "g", each)
+    assert line["g_each"] == 150.0 and line["measure_food"] == "onion"
+    assert [e["why"] for e in report.left] == ([why] if why else [])
+    assert report.outcomes[mod.TAKEN] == (1 if each else 0)
 
 
 def test_an_each_or_total_beside_a_stored_second_measure_is_class_twos() -> None:
@@ -1435,7 +1490,7 @@ def test_plan_writes_a_file_for_each_chunk_and_the_record(
     assert (out / "002.sql").read_text("ascii") == mod.render_sql([record[1]], commit=False)
     assert (out / "guards-002.sql").read_text("ascii") == mod.guards_sql([record[1]])
     said = capsys.readouterr().out
-    assert "queued: 1" in said and "class 1: 4" in said and not re.search("flour|egg|milk|chicken", said)
+    assert "queued: 1" in said and "lines gained: 4" in said and not re.search("flour|egg|milk|chicken", said)
 
 
 def test_plan_commits_only_when_told(tmp_path: Path) -> None:

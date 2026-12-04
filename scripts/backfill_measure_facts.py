@@ -148,7 +148,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from recipeparser import config, gemini  # noqa: E402
 from recipeparser.core.count_tokens import WORDS  # noqa: E402
 from recipeparser.core.measure_facts import (  # noqa: E402
+    _ALSO,
+    OUTCOMES,
     FactKey,
+    LineFacts,
     NoKey,
     _as_number,
     _key_text,
@@ -157,11 +160,14 @@ from recipeparser.core.measure_facts import (  # noqa: E402
     due_dicts,
     fact_key,
     facts_of,
+    fill_dict,
     held_state,
+    is_asked_again,
     key_or_why,
     key_singular,
     line_kind,
     normalised_text,
+    settle_line,
     taken_each,
 )
 from recipeparser.core.measure_words import (  # noqa: E402
@@ -193,6 +199,10 @@ CHUNK = 100
 #: How deep a recipe's array may be nested: far past any real one, and far short of what Python can walk.
 DEPTH = 100
 ALSO, FOOD, STATE, DENSITY, ITEM = 1, 2, 3, 5, 6
+#: The reply's outcome of its own: an each or total taken from it, beside the outcome of the line's words.
+TAKEN = "each or total from its reply"
+#: Why an asked line is left open, as ``report.left`` lists it.
+_LINE_WHY = frozenset({"not answered", "given up", "its reply counts something else", "unknown", "it says neither"})
 CLASSES = (ALSO, FOOD, DENSITY, ITEM)
 _FOOD_FIELDS = ("measure_food", "measure_form")
 COLUMNS = (
@@ -395,6 +405,10 @@ class Report:
     unread: int = 0
     given_up: int = 0
     lines: "Counter[int]" = field(default_factory=Counter)
+    recompute: bool = False
+    outcomes: "Counter[str]" = field(default_factory=Counter)
+    moved: List[Dict[str, object]] = field(default_factory=list)
+    to_ask: Set[str] = field(default_factory=set)
     skipped: "Counter[str]" = field(default_factory=Counter)
     left: List[Dict[str, object]] = field(default_factory=list)
     figures: "Counter[str]" = field(default_factory=Counter)
@@ -412,8 +426,14 @@ class Report:
             f"  of them for the flag alone: {self.flag_alone}",
             f"  of them queued for the worker: {self.still_due}",
         ]
-        shown = (STATE,) if STATE in self.lines else CLASSES  # class 3 is planned alone
-        rows += [f"  lines of class {cls}: {self.lines[cls]}" for cls in shown]
+        if self.recompute:
+            rows += [f"  lines {outcome}: {self.outcomes[outcome]}" for outcome in OUTCOMES[1:]]
+            rows += [f"  lines {TAKEN}: {self.outcomes[TAKEN]}", f"  texts to ask: {len(self.to_ask)}"]
+            open_lines = Counter(str(e["why"]) for e in self.left if "text" in e and e["why"] in _LINE_WHY)
+            rows += [f"  asked lines left open, {why}: {n}" for why, n in sorted(open_lines.items())]
+        else:
+            shown = (STATE,) if STATE in self.lines else CLASSES  # class 3 is planned alone
+            rows += [f"  lines of class {cls}: {self.lines[cls]}" for cls in shown]
         rows += [f"  a line's figure: {why}: {n}" for why, n in sorted(self.figures.items())]
         rows += [f"recipes skipped, {why}: {n}" for why, n in sorted(self.skipped.items())]
         return "\n".join(rows)
@@ -562,11 +582,61 @@ def _planned_line(
 
 
 def _planned_lines(
-    lines: Sequence[Mapping[str, Any]], replies: Mapping[str, Said], sheet: Sheet, full: bool, report: Report
+    lines: Sequence[Mapping[str, Any]], replies: Mapping[str, Said], sheet: Sheet, report: Report
 ) -> List[Dict[str, Any]]:
-    if full:
-        return [_planned_line(line, replies, sheet, report) for line in lines]
-    return [apply_facts(line, None, figure=None, keep_own=False) for line in lines]
+    return [_planned_line(line, replies, sheet, report) for line in lines]
+
+
+def _food_of(line: Mapping[str, Any], reply: Reply) -> object:
+    food = line.get("measure_food")
+    if isinstance(food, str) and food:
+        return food
+    return apply_facts(line, reply.answer, figure=None, keep_own=False).get("measure_food")
+
+
+def _class_one(row: Row, replies: Mapping[str, Said], report: Report) -> List[Dict[str, Any]]:
+    """
+    Each line of ``row`` as class 1 writes it: its second measure settled against the one it held, and, for a line
+    asked again, the each or total of its text's reply where it takes one. A line settled "unchanged" is the line as
+    read, to the digit. Moved lines are counted by outcome and listed in ``report.moved``; an asked line left open is
+    listed, with why, in ``report.left``.
+    """
+    planned: List[Dict[str, Any]] = []
+    for place, line in enumerate(row.lines):
+        read = StructuredIngredient.model_validate(line)
+        settled = settle_line(read, line)
+        out = dict(line) if settled.outcome == "unchanged" else {**line, **settled.fields}
+        key = text_key(read.fallback_string)
+        taken = None
+        if is_asked_again(read, settled):
+            report.to_ask.add(key)
+            reply = replies.get(key)
+            why: Optional[str]
+            if reply is None:
+                why = "not answered"
+            elif not isinstance(reply, Reply):
+                why = "given up"
+            else:
+                taken = taken_each(
+                    read, _food_of(line, reply), line.get("measure_form"), reply.answer, reply.unit, reply.amount,
+                    take_unknown=False,
+                )
+                why = taken.why_not
+                if taken.each is not None:
+                    out = fill_dict(out, LineFacts(None, None, None, None, taken.each))
+            if why is not None:
+                report.left.append({"id": row.id, "why": why, "line": place, "text": key})
+        got = taken.each if taken is not None else None
+        if settled.outcome != "unchanged":
+            report.outcomes[settled.outcome] += 1
+        if got is not None:
+            report.outcomes[TAKEN] += 1
+        if settled.outcome != "unchanged" or got is not None:
+            report.moved.append(
+                {"id": row.id, "line": place, "text": key, "outcome": settled.outcome, "taken": got}
+            )
+        planned.append(out)
+    return planned
 
 
 def _planned_state(line: Mapping[str, Any], replies: Replies, report: Report) -> Dict[str, Any]:
@@ -608,6 +678,16 @@ def _only_facts_move(row: Row, written: str) -> None:
 
     if rest(parse(written)) != rest(row.lines):
         raise RuntimeError(f"recipe {row.id}: the plan moves more than a line's facts")
+
+
+def _only_also_moves(row: Row, written: str) -> None:
+    """The array about to be written, read back, is the one read in every key but the three ``also_*``, to the digit."""
+
+    def rest(lines: Sequence[Mapping[str, Any]]) -> List[str]:
+        return [dump({k: v for k, v in line.items() if k not in _ALSO}) for line in lines]
+
+    if rest(parse(written)) != rest(row.lines):
+        raise RuntimeError(f"recipe {row.id}: the plan moves more than a line's second measure")
 
 
 def _only_state_moves(row: Row, written: str) -> None:
@@ -752,13 +832,14 @@ def plan(
     """
     if tuple(classes) not in ((ALSO,), (STATE,), CLASSES):
         raise ValueError(f"a plan's classes are {(ALSO,)}, {(STATE,)} or {CLASSES}")
-    full, state = tuple(classes) == CLASSES, tuple(classes) == (STATE,)
+    full, state, one = tuple(classes) == CLASSES, tuple(classes) == (STATE,), tuple(classes) == (ALSO,)
     if state != isinstance(replies, Replies):
         raise TypeError("class 3, and only class 3, takes the Replies read, for their states")
     said: Mapping[str, Said] = {} if isinstance(replies, Replies) else replies
     report = Report() if report is None else report
     if state:
         report.lines[STATE] += 0  # so that the report is of class 3, whatever it writes
+    report.recompute = one
     held = _held_rows(rows, report)
     if full:
         _count_unread(held, said, report)
@@ -766,8 +847,10 @@ def plan(
     for row in held:
         if isinstance(replies, Replies):
             planned = [_planned_state(line, replies, report) for line in row.lines]
+        elif one:
+            planned = _class_one(row, said, report)
         else:
-            planned = _planned_lines(row.lines, said, sheet, full, report)
+            planned = _planned_lines(row.lines, said, sheet, report)
         written = dump(planned)
         due = bool(due_dicts(planned)) if full else None
         change = Change(row.id, row.text or "", row.md5, written, row.body_rev, row.derived_rev, due)
@@ -775,14 +858,15 @@ def plan(
             report.skipped["unchanged"] += 1
             report.left.append({"id": row.id, "why": "unchanged"})
             continue
-        (_only_state_moves if state else _only_facts_move)(row, written)
+        (_only_state_moves if state else _only_also_moves if one else _only_facts_move)(row, written)
         changes.append(change)
         report.planned += 1
         report.flag_alone += not change.moves_lines
         report.still_due += bool(due)
-        moved = _state_moved if state else _classes_moved
-        for line, new in zip(row.lines, planned, strict=True):
-            report.lines.update(moved(line, new))
+        if not one:  # class 1 counts by outcome, in ``_class_one``
+            moved = _state_moved if state else _classes_moved
+            for line, new in zip(row.lines, planned, strict=True):
+                report.lines.update(moved(line, new))
     # Only a full plan counts either of them.
     over, texts_over = [], (report.unread + report.given_up) * 100 > report.needed
     if texts_over and report.unread > allow_unread:
