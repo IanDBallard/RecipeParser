@@ -188,7 +188,6 @@ def refine(
 
 - Wraps existing `gem.refine_recipe_for_cayenne()` call
 - Validates Fat Token format: `/\{\{([^|]+)\|([^}]+)\}\}/g`
-- Sets `is_ai_converted = True` on ingredients where UOM conversion occurred
 - Since 9.53.0, works out each line's second measure through `core/measure_facts.py`. The prompt is unchanged and asks for no measure fact: the facts worker asks for them in a call of their own once the recipe is stored (`config/architecture/ARCHITECTURE.md`, *Measure facts*)
 
 ### 3.3 `categorize.py`
@@ -898,12 +897,12 @@ This file contains hard-won prompt engineering and retry logic. **Nothing in it 
 | `extract_recipes()` | Full extraction prompt with hero image, phase, UOM rules | `core/stages/extract.py` | **MOVE** (called inside `extract()`) |
 | `extract_recipe_from_text()` | Simpler prompt for plain-text (Paprika legacy) | `core/stages/extract.py` | **MOVE** (called inside `extract()`) |
 | `extract_text_via_vision()` | OCR fallback for scanned PDFs, 2× scale pixmap | `core/stages/extract.py` | **MOVE** (called inside `extract()`) |
-| `refine_recipe_for_cayenne()` | Fat Token generation + UOM conversion + categorization in one call | `core/stages/refine.py` | **MOVE** (called inside `refine()`) |
+| `refine_recipe_for_cayenne()` | Fat Token generation + categorization in one call | `core/stages/refine.py` | **MOVE** (called inside `refine()`) |
 | `_build_dynamic_grid_schema()` | Runtime Pydantic model for multipolar categorization | `core/stages/refine.py` | **MOVE** (called inside `refine()`) |
 | `_format_axes_for_prompt()` | Formats user axes into prompt section | `core/stages/refine.py` | **MOVE** (called inside `refine()`) |
 | `_UNITS_RULES` | Dict of UOM prompt rules (metric/us/imperial/book) | `core/stages/extract.py` | **MOVE** |
 
-> **Critical:** The `refine_recipe_for_cayenne()` function combines Fat Token generation, UOM conversion, AND categorization in a single Gemini call. This is intentional — splitting them into separate API calls would triple the cost. The `categorize()` stage module wraps the `grid_categories` extraction that already happens inside `refine()`, not a separate API call.
+> **Critical:** The `refine_recipe_for_cayenne()` function combines Fat Token generation AND categorization in a single Gemini call. This is intentional — splitting them into separate API calls would triple the cost. The `categorize()` stage module wraps the `grid_categories` extraction that already happens inside `refine()`, not a separate API call.
 
 ---
 

@@ -31,8 +31,6 @@ of their schema (`refine_measures_schema`): REFINE's own ask (`refine_recipe_for
 
 ## Do not flag
 
-- REFINE's CONVERSION rule (`_CONVERSION_RULE`), which asks for the old pair until the design's release
-  step 5.
 - A weight the recipe states, read from its text (a piece's weight in the yield rules, a
   baker's table).
 - A model asked whether two foods are the same, or to sort, tag or count them.

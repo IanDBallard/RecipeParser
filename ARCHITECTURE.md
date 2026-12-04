@@ -24,7 +24,7 @@ recipeparser/
 │   ├── pipeline.py                # RecipePipeline — routes reader Chunks through the stages, in parallel, rate-limited
 │   ├── stages/                    # One module per stage
 │   │   ├── extract.py             # EXTRACT — raw recipes from text, held to the verbatim rule
-│   │   ├── refine.py              # REFINE — Fat Tokens, measure conversion and the writer's second measure
+│   │   ├── refine.py              # REFINE — Fat Tokens and the writer's second measure
 │   │   ├── tag.py                 # TAG — one axis per call, five recipes per call (F-246)
 │   │   ├── categorize.py          # The rules every tagging answer is held to, shared by TAG and recategorise
 │   │   ├── embed.py               # EMBED — the 1536-dimension vector
@@ -38,7 +38,8 @@ recipeparser/
 │   ├── numbers.py                 # The numbers a text writes, by value
 │   ├── fat_tokens.py              # The Fat Token grammar and the checks on REFINE's output
 │   ├── unit_kinds.py              # What a unit word measures, and a word's singular; a leaf
-│   ├── measure_facts.py           # A line's second measure and its facts: every rule and check, and the one serialiser
+│   ├── measure_words.py           # The words reader: which written figure is a line's second measure, each or total; a leaf
+│   ├── measure_facts.py           # A line's second measure and its facts: every rule and check on a fact, and the one serialiser
 │   ├── stored_facts.py            # The facts ask: the measure rules, in REFINE's frame, of lines already stored
 │   ├── taxonomy.py                # The one walk from a category to its axis
 │   ├── regen.py                   # Pure helpers for regenerating derived recipe data
@@ -480,7 +481,7 @@ def _detect_format(entry: dict) -> str:
     return "cayenne" if "_cayenne_meta" in entry else "paprika"
 ```
 
-- **Cayenne format**: `_cayenne_meta` key present → extract `CayenneRecipe` directly, skip Gemini extraction/refinement. The adapter signals the engine to bypass those stages. A restore keeps the cook's title, time spans, servings (for an archive that predates `servings_source`, `core/servings.py` derives it without the model: a stated or counted yield keeps the exported base with no source, otherwise the tin table gives `tin`, otherwise the base as exported), favourite, measuring system, stale flag and removed tins as exported (`_cayenne_meta` v2), creates any category path the new account lacks (`io/category_sources/restore_paths.py`, depth capped at 4) and copies the recipe's picture into the new account's bucket (`io/writers/picture_copy.py`; a download that fails or comes back empty raises `ImageStoreError`, and the recipe is kept without the picture and the loss reported on the job through `on_picture_lost`). The reader also maps the writer's old pair to `also_*` on a line that holds no measure fact (every new key absent or null), reads one that holds any as it is, and drops a fact its line cannot hold (`core/measure_facts.py`, `from_old_pair` and `drop_bad_facts`); a restored recipe with a line still due is inserted with `facts_due` true, for the facts worker (§13). The restore itself makes no AI call and leaves `ai_processed` false. An entry whose `_cayenne_meta` cannot be read is skipped with a reported line and is never sent to the AI path.
+- **Cayenne format**: `_cayenne_meta` key present → extract `CayenneRecipe` directly, skip Gemini extraction/refinement. The adapter signals the engine to bypass those stages. A restore keeps the cook's title, time spans, servings (for an archive that predates `servings_source`, `core/servings.py` derives it without the model: a stated or counted yield keeps the exported base with no source, otherwise the tin table gives `tin`, otherwise the base as exported), favourite, measuring system, stale flag and removed tins as exported (`_cayenne_meta` v2), creates any category path the new account lacks (`io/category_sources/restore_paths.py`, depth capped at 4) and copies the recipe's picture into the new account's bucket (`io/writers/picture_copy.py`; a download that fails or comes back empty raises `ImageStoreError`, and the recipe is kept without the picture and the loss reported on the job through `on_picture_lost`). The reader reads each line's second measure by its words, as an import does, on a line that holds no measure fact (every new key absent or null), ignoring an old file's pair (the writer's and the AI's alike), reads a line that holds any fact as it is, and drops a fact its line cannot hold (`core/measure_facts.py`, `read_archive_line` and `drop_bad_facts`); a restored recipe with a line still due is inserted with `facts_due` true, for the facts worker (§13). The restore itself makes no AI call and leaves `ai_processed` false. An entry whose `_cayenne_meta` cannot be read is skipped with a reported line and is never sent to the AI path.
 - **Paprika format**: No `_cayenne_meta` → flatten ingredients + directions to plain text → pass through full engine pipeline.
 
 ### Reader Selection (Adapter Logic)
@@ -797,9 +798,9 @@ Workers start from the FastAPI lifespan when `REGEN_WORKER_ENABLED=1` and the se
 
 REFINE's `base_servings` is the model's estimate and is used only when the yield text and the tins give nothing; at ingest `servings_source` records how the base was reached. Both are discarded on regen, being user-owned after ingest, and REFINE returns no tags since 9.8.0, so a regen leaves a recipe's categories as they are. `amount_overrides` is emptied on every successful regen because the new structured entries reflect the rewritten lines.
 
-Since 9.53.0 a line holds its measure facts. REFINE's prompt and schema did not change for them: asked in REFINE's own call, the rules cost REFINE its detected system (Cayenne's measure facts design, *Why REFINE does not ask*). `refine()` works out `also_*` from a line's words and the reply's pair and stores no AI fact, even one the reply carries; the facts worker asks for those once the recipe is stored. `core/measure_facts.py` checks every answer against its own line before it is stored. The rules are in `config/architecture/ARCHITECTURE.md`, *Measure facts*.
+Since 9.53.0 a line holds its measure facts. REFINE's prompt and schema did not change for them: asked in REFINE's own call, the rules cost REFINE its detected system (Cayenne's measure facts design, *Why REFINE does not ask*). `refine()` works out `also_*` from a line's words and stores no AI fact, even one the reply carries; the facts worker asks for those once the recipe is stored. `core/measure_facts.py` checks every answer against its own line before it is stored. The rules are in `config/architecture/ARCHITECTURE.md`, *Measure facts*.
 
-`scripts/backfill_measure_facts.py` (9.54.0) is one-off: it gives the recipes stored before the worker their measure facts. It reads a snapshot, asks each text once through `ask_lines`, works out one figure for each key and plans guarded SQL with an undo, which the owner runs; it has no write path to the database. Its snapshot, replies, sheet, records and SQL hold household data and stay outside the repository, which it refuses to write in. It is deleted with `scripts/backfill_f888.py` at release step 5 of Cayenne's measure facts design.
+`scripts/backfill_measure_facts.py` (9.54.0) is one-off: it gives the recipes stored before the worker their measure facts. It reads a snapshot, asks each text once through `ask_lines`, works out one figure for each key and plans guarded SQL with an undo, which the owner runs; it has no write path to the database. Its snapshot, replies, sheet, records and SQL hold household data and stay outside the repository, which it refuses to write in. It is deleted at step 7 of Cayenne's measure facts design, with the dated exception, because it will carry the recompute.
 
 ## 14. Recipe Sharing
 

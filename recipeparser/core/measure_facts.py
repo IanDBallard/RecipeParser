@@ -1,5 +1,5 @@
 """
-recipeparser/core/measure_facts.py — a line's second measure and its facts: every rule and check.
+recipeparser/core/measure_facts.py — a line's second measure and its facts: every rule and check on a fact.
 
 A fact is what relates weight, volume and count for a line's food: grams per millilitre on a weight
 or volume line, grams of one on a counted line (Cayenne's measure facts design, 2026-11-29). The
