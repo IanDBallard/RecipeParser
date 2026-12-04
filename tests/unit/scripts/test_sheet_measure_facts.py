@@ -24,6 +24,8 @@ from scripts import measure_benchmark
 from scripts.backfill_measure_facts import CLASSES, BuiltSheet, RefusedError, Row, SheetRow
 
 ID = "00000000-0000-4000-8000-%012d"
+SNAP = {"derived_attempts": 0, "derived_attempts_rev": 0, "facts_claimed_at": None,
+        "read_at": "2026-12-01T12:00:00+00:00"}
 TRUTH = json.loads(measure_benchmark.TRUTH.read_text(encoding="utf-8"))
 NO_TRUTH: Dict[str, Any] = {"densities": [], "items": []}
 
@@ -39,7 +41,7 @@ def _line(text: str, amount: Any, unit: Optional[str], **over: Any) -> Dict[str,
 
 def _row(*lines: Any, n: int = 1, **over: Any) -> Row:
     record = {
-        "id": ID % n, "text": json.dumps(list(lines)), "body_rev": 3, "derived_rev": 3, "facts_due": False, **over,
+        "id": ID % n, "text": json.dumps(list(lines)), "body_rev": 3, "derived_rev": 3, "facts_due": False, **SNAP, **over,
     }
     return mod.read_row(record)
 
@@ -222,7 +224,7 @@ def test_a_workers_figure_is_read_as_a_number_and_checked() -> None:
     text = mod.dump([_worker("1 cup of glorp", None), _worker("1 full cup glorp", None)])
     for figure in ("0.55550000000000000001", "99.5"):
         text = text.replace('"g_per_ml": null', f'"g_per_ml": {figure}', 1)
-    record = {"id": ID % 1, "text": text, "body_rev": 3, "derived_rev": 3, "facts_due": False}
+    record = {"id": ID % 1, "text": text, "body_rev": 3, "derived_rev": 3, "facts_due": False, **SNAP}
     built = mod.build_sheet([mod.read_row(record)], {}, NO_TRUTH)
     assert (_only(built).lines, _only(built).texts, _only(built).median) == (2, 1, 0.5555)
 
@@ -257,7 +259,8 @@ def _planned(rows: Sequence[Row], replies: Mapping[str, Any], sheet: Any) -> Lis
 
 def _after(row: Row, changes: Sequence[mod.Change]) -> Row:
     [change] = changes
-    return mod.read_row({"id": row.id, "text": change.written, "body_rev": 3, "derived_rev": 3, "facts_due": False})
+    return mod.read_row({"id": row.id, "text": change.written, "body_rev": 3, "derived_rev": 3, "facts_due": False,
+                          **SNAP})
 
 
 def test_the_replies_vote_as_they_did_once_their_lines_are_written() -> None:
@@ -1052,7 +1055,9 @@ class Files:
         self.snapshot.unlink(missing_ok=True)
         mod.write_lines(
             [{"id": r.id, "text": r.text, "body_rev": r.body_rev, "derived_rev": r.derived_rev,
-              "facts_due": r.facts_due} for r in rows], self.snapshot,
+              "facts_due": r.facts_due, "derived_attempts": r.derived_attempts,
+              "derived_attempts_rev": r.derived_attempts_rev, "facts_claimed_at": r.facts_claimed_at,
+              "read_at": r.read_at} for r in rows], self.snapshot,
         )
 
     def write_replies(self, **stamp: Any) -> None:

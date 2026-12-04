@@ -30,6 +30,8 @@ from scripts import backfill_measure_facts as mod
 from scripts import measure_benchmark
 
 ID = "00000000-0000-4000-8000-%012d"
+SNAP = {"derived_attempts": 0, "derived_attempts_rev": 0, "facts_claimed_at": None,
+        "read_at": "2026-12-01T12:00:00+00:00"}
 DAY = "2026-12-01"
 NOON = datetime.datetime(2026, 12, 1, 12, tzinfo=datetime.timezone.utc)
 AT = NOON.isoformat()
@@ -161,7 +163,9 @@ class Run:
         self.snapshot(*map(_line, _texts(1)))
 
     def snapshot(self, *lines: Dict[str, Any]) -> None:
-        self.records([{"id": ID % 1, "text": json.dumps(lines), "body_rev": 1, "derived_rev": 1, "facts_due": False}])
+        self.records([
+            {"id": ID % 1, "text": json.dumps(lines), "body_rev": 1, "derived_rev": 1, "facts_due": False, **SNAP},
+        ])
 
     def records(self, records: Sequence[Dict[str, Any]]) -> None:
         path = self.folder / "snapshot.jsonl"
@@ -281,7 +285,7 @@ def test_what_is_asked_is_what_the_plan_needs(run: Run) -> None:
         _line("4 cups oats", 4, "cups", measure_food=""), _line("salt", None, None), _line("  ", 1, None),
         {**_line("For the top", 1, None), "kind": "heading"}, _line("5 cups " + "x" * 2000, 5, "cups"),
     ]
-    good = {"body_rev": 1, "derived_rev": 1, "facts_due": False}
+    good = {"body_rev": 1, "derived_rev": 1, "facts_due": False, **SNAP}
     run.records([
         {"id": ID % 1, "text": json.dumps(lines), **good},
         {"id": ID % 2, "text": json.dumps([_line("6 cups queued")]), **good, "facts_due": True},
@@ -1103,7 +1107,7 @@ def test_another_database_than_the_snapshots_is_refused(run: Run, capsys: pytest
 
 
 def test_a_database_that_holds_one_of_the_snapshots_recipes_is_its_own(run: Run) -> None:
-    good = {"body_rev": 1, "derived_rev": 1, "facts_due": False}
+    good = {"body_rev": 1, "derived_rev": 1, "facts_due": False, **SNAP}
     run.records([{"id": ID % n, "text": json.dumps([_line(f"{n} cups rye")]), **good} for n in range(1, 200)])
     run.base.ids = {ID % 3}
     model = Model()

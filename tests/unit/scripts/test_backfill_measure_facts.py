@@ -30,6 +30,8 @@ from scripts import backfill_measure_facts as mod
 from scripts.backfill_measure_facts import ALSO, CLASSES, DENSITY, FOOD, ITEM, STATE, Change, Report, Row
 
 NOON = datetime.datetime(2026, 12, 1, 12, tzinfo=datetime.timezone.utc)
+SNAP = {"derived_attempts": 0, "derived_attempts_rev": 0, "facts_claimed_at": None,
+        "read_at": "2026-12-01T12:00:00+00:00"}
 
 
 @pytest.fixture(autouse=True)
@@ -50,7 +52,7 @@ def _line(line: str, amount: Any, unit: Optional[str], **over: Any) -> Dict[str,
 def _row(*lines: Any, n: int = 1, text: Optional[str] = None, **over: Any) -> Row:
     record = {
         "id": ID % n, "text": json.dumps(list(lines)) if text is None else text,
-        "body_rev": 3, "derived_rev": 3, "facts_due": False, **over,
+        "body_rev": 3, "derived_rev": 3, "facts_due": False, **SNAP, **over,
     }
     return mod.read_row(record)
 
@@ -217,10 +219,12 @@ def test_a_rows_hash_is_of_its_text_as_read() -> None:
 @pytest.mark.parametrize(
     "over",
     [{"id": "x'; drop"}, {"id": None}, {"body_rev": "3"}, {"body_rev": True}, {"derived_rev": None}, 
-     {"facts_due": None}, {"facts_due": 0}, {"text": 5}, {"text": [1]}, {"text": b"[]"}],
+     {"facts_due": None}, {"facts_due": 0}, {"text": 5}, {"text": [1]}, {"text": b"[]"},
+     {"derived_attempts": "1"}, {"derived_attempts_rev": None}, {"facts_claimed_at": 5},
+     {"read_at": "yesterday"}, {"read_at": "2026-12-01T12:00:00"}],
 )
 def test_a_row_of_the_wrong_types_is_refused(over: Dict[str, Any]) -> None:
-    record = {"id": ID % 1, "text": "[]", "body_rev": 3, "derived_rev": 3, "facts_due": False, **over}
+    record = {"id": ID % 1, "text": "[]", "body_rev": 3, "derived_rev": 3, "facts_due": False, **SNAP, **over}
     with pytest.raises((TypeError, ValueError)):
         mod.read_row(record)
 
@@ -271,31 +275,39 @@ class _Client:
 
 def _records(count: int) -> List[Dict[str, Any]]:
     ids = range(1, count + 1)
-    return [{"id": ID % n, "text": "[]", "body_rev": n, "derived_rev": n, "facts_due": False} for n in ids]
+    keys = {k: v for k, v in SNAP.items() if k != "read_at"}  # the database has no read_at
+    return [{"id": ID % n, "text": "[]", "body_rev": n, "derived_rev": n, "facts_due": False, **keys} for n in ids]
+
+
+def _unread(records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    return [{k: v for k, v in r.items() if k != "read_at"} for r in records]
 
 
 def test_the_snapshot_reads_the_array_as_the_database_writes_it() -> None:
     client = _Client(_records(1))
-    assert mod.snapshot(client) == _records(1)
-    assert client.selected[0] == "id,text:structured_ingredients::text,body_rev,derived_rev,facts_due"
+    assert _unread(mod.snapshot(client)) == _records(1)
+    assert client.selected[0] == (
+        "id,text:structured_ingredients::text,body_rev,derived_rev,facts_due,derived_attempts,"
+        "derived_attempts_rev,facts_claimed_at"
+    )
 
 
 @pytest.mark.parametrize("cap", [1, 2, 10])
 def test_the_snapshot_reads_every_page(cap: int, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(mod, "PAGE", 3)
-    assert mod.snapshot(_Client(_records(7), cap)) == _records(7)
+    assert _unread(mod.snapshot(_Client(_records(7), cap))) == _records(7)
 
 
 def test_a_recipe_deleted_between_pages_hides_no_other(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(mod, "PAGE", 3)
     client = _Client(_records(7))
     client.between.append(lambda: client.rows.pop(0))
-    assert mod.snapshot(client) == _records(7)
+    assert _unread(mod.snapshot(client)) == _records(7)
 
 
 def test_a_snapshot_is_written_once_and_read_back(tmp_path: Path) -> None:
     path = tmp_path / "s.jsonl"
-    records = _records(2)
+    records = [{**r, "read_at": SNAP["read_at"]} for r in _records(2)]
     records[0]["text"] = '[{"a": "cr\u00e8me \u2028 1"}]'
     mod.write_lines(records, path)
     assert mod.load_rows(path) == [mod.read_row(r) for r in records]
@@ -318,6 +330,27 @@ def test_a_file_that_is_no_snapshot_is_refused_and_the_command_is_named(tmp_path
         mod.main(["plan", "--snapshot", str(path), "--classes", "1", "--sql", str(tmp_path / "sql"),
                   "--record", str(tmp_path / "r.jsonl")])
     assert caught.value.code == 2 and not (tmp_path / "r.jsonl").exists()
+
+
+def test_a_stale_row_is_listed_with_its_attempts() -> None:
+    report = Report()
+    _plan([_row(*ROW, derived_rev=2, derived_attempts=3, derived_attempts_rev=3)], report=report)
+    assert report.left == [{"id": ID % 1, "why": "stale", "body_rev": 3, "derived_rev": 2,
+                            "derived_attempts": 3, "derived_attempts_rev": 3}]
+
+
+def test_a_line_the_model_refuses_is_listed_by_its_place() -> None:
+    report = Report()
+    _plan([_row(_line("3 eggs", 3, None), {"id": "a"})], report=report)
+    assert report.left == [{"id": ID % 1, "why": "a line the model refuses", "line": 1, "text": None}]
+
+
+def test_the_snapshot_stamps_each_row_with_when_it_was_read() -> None:
+    rows = _records(2)
+    got = mod.snapshot(_Client(rows))
+    assert _unread(got) == _records(2)
+    assert all(mod._TIME.validate_python(r["read_at"]).tzinfo is not None for r in got)
+    assert all("read_at" not in r for r in rows)   # the rows read are not changed in place
 
 
 def test_a_row_read_twice_is_refused() -> None:
@@ -368,6 +401,10 @@ def test_each_class_and_each_reason_is_counted_and_no_word_is_kept() -> None:
     ("over", "reason"),
     [
         ({"facts_due": True}, "queued"),
+        ({"facts_due": True, "derived_rev": 2}, "stale"),
+        ({"facts_due": True, "derived_rev": 2, "facts_claimed_at": "2026-12-02T12:00:00+00:00"}, "stale"),
+        ({"facts_due": True, "facts_claimed_at": "2026-12-02T12:00:00+00:00"}, "queued, held"),
+        ({"facts_due": True, "facts_claimed_at": "2026-12-01T11:00:00+00:00"}, "queued"),
         ({"derived_rev": 2}, "stale"),
         ({"derived_rev": 4}, "stale"),
         ({"text": None}, "no lines"),
@@ -392,7 +429,8 @@ def test_each_class_and_each_reason_is_counted_and_no_word_is_kept() -> None:
     ],
 )
 def test_a_row_that_is_skipped_is_counted(over: Dict[str, Any], reason: str) -> None:
-    record = {"id": ID % 1, "text": json.dumps(ROW), "body_rev": 3, "derived_rev": 3, "facts_due": False, **over}
+    record = {"id": ID % 1, "text": json.dumps(ROW), "body_rev": 3, "derived_rev": 3, "facts_due": False,
+              **SNAP, **over}
     report = Report()
     assert _plan([mod.read_row(record), _row(*ROW, n=2)], report=report)[0].id == ID % 2
     assert report.skipped == Counter({reason: 1}) and report.planned == 1
@@ -401,7 +439,7 @@ def test_a_row_that_is_skipped_is_counted(over: Dict[str, Any], reason: str) -> 
 def test_an_unreadable_row_costs_no_other(tmp_path: Path) -> None:
     path = tmp_path / "s.jsonl"
     bad = {**_records(1)[0], "text": "[" + "9" * 5000 + "]"}
-    mod.write_lines([bad, *_records(2)[1:]], path)
+    mod.write_lines([{**r, "read_at": SNAP["read_at"]} for r in [bad, *_records(2)[1:]]], path)
     assert [r.id for r in mod.load_rows(path)] == [ID % 1, ID % 2]
 
 
@@ -1187,7 +1225,7 @@ class Table:
     def rows(self) -> List[Row]:
         names = ("text", "body_rev", "derived_rev", "facts_due")
         return [
-            mod.read_row({"id": id_, **dict(zip(names, (*row[:3], bool(row[3])), strict=True))})
+            mod.read_row({"id": id_, **SNAP, **dict(zip(names, (*row[:3], bool(row[3])), strict=True))})
             for id_, row in self.state().items()
         ]
 
@@ -1369,7 +1407,9 @@ def test_a_record_cut_short_is_refused(tmp_path: Path) -> None:
 def _snapshot(tmp_path: Path, *rows: Row) -> Path:
     path = tmp_path / "snapshot.jsonl"
     mod.write_lines(
-        [{"id": r.id, "text": r.text, "body_rev": r.body_rev, "derived_rev": r.derived_rev, "facts_due": r.facts_due}
+        [{"id": r.id, "text": r.text, "body_rev": r.body_rev, "derived_rev": r.derived_rev, "facts_due": r.facts_due,
+          "derived_attempts": r.derived_attempts, "derived_attempts_rev": r.derived_attempts_rev,
+          "facts_claimed_at": r.facts_claimed_at, "read_at": r.read_at}
          for r in rows], path,
     )
     return path
@@ -1733,7 +1773,7 @@ def _pg_rows(conn: Any) -> Dict[str, Row]:
         "order by id"
     )
     names = ("id", "text", "body_rev", "derived_rev", "facts_due")
-    return {r[0]: mod.read_row(dict(zip(names, r, strict=True))) for r in cur.fetchall()}
+    return {r[0]: mod.read_row({**SNAP, **dict(zip(names, r, strict=True))}) for r in cur.fetchall()}
 
 
 def _pg_run(conn: Any, sql: str) -> Any:

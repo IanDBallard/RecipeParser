@@ -195,7 +195,10 @@ DEPTH = 100
 ALSO, FOOD, STATE, DENSITY, ITEM = 1, 2, 3, 5, 6
 CLASSES = (ALSO, FOOD, DENSITY, ITEM)
 _FOOD_FIELDS = ("measure_food", "measure_form")
-COLUMNS = "id,text:structured_ingredients::text,body_rev,derived_rev,facts_due"
+COLUMNS = (
+    "id,text:structured_ingredients::text,body_rev,derived_rev,facts_due,derived_attempts,derived_attempts_rev,"
+    "facts_claimed_at"
+)
 
 #: A reply as the ask leaves it: the row's, or an empty one for a line given up. A text never read has none.
 Said = Union[Reply, Mapping[str, object]]
@@ -252,6 +255,10 @@ class Row:
     body_rev: int
     derived_rev: int
     facts_due: bool
+    derived_attempts: int
+    derived_attempts_rev: int
+    facts_claimed_at: Optional[str]
+    read_at: str
 
     @property
     def md5(self) -> str:
@@ -269,6 +276,20 @@ def _checked(record: Mapping[str, Any]) -> None:
     for name in ("body_rev", "derived_rev"):
         if type(record[name]) is not int:
             raise TypeError(f"{name} must be an integer")
+
+
+def _checked_read(record: Mapping[str, Any]) -> None:
+    """What a snapshot's row holds beyond a change's: its attempts, its claim and when it was read."""
+    for name in ("derived_attempts", "derived_attempts_rev"):
+        if type(record[name]) is not int:
+            raise TypeError(f"{name} must be an integer")
+    claimed = record["facts_claimed_at"]
+    if claimed is not None and not isinstance(claimed, str):
+        raise TypeError("facts_claimed_at must be None or a string")
+    try:
+        _TIME.validate_python(record["read_at"])
+    except ValidationError as err:
+        raise TypeError("read_at must be a time with its zone") from err
 
 
 #: A row's lines when its text holds what cannot be read and written back.
@@ -291,10 +312,14 @@ def read_row(record: Mapping[str, Any]) -> Row:
     """
     text, due = record["text"], record["facts_due"]
     _checked(record)
+    _checked_read(record)
     if type(due) is not bool or not (text is None or isinstance(text, str)):
         raise TypeError("facts_due must be a boolean and text a string")
     lines = None if text is None else _lines_of(text)
-    return Row(record["id"], text, lines, record["body_rev"], record["derived_rev"], due)
+    return Row(
+        record["id"], text, lines, record["body_rev"], record["derived_rev"], due, record["derived_attempts"],
+        record["derived_attempts_rev"], record["facts_claimed_at"], record["read_at"],
+    )
 
 
 def snapshot(client: Any) -> List[Dict[str, Any]]:
@@ -305,7 +330,8 @@ def snapshot(client: Any) -> List[Dict[str, Any]]:
         page = (query.gt("id", records[-1]["id"]) if records else query).execute().data or []
         if not page:
             return records
-        records.extend(page)
+        at = _now().isoformat()  # when this page came back
+        records.extend({**record, "read_at": at} for record in page)
 
 
 def write_lines(records: Sequence[Mapping[str, Any]], path: Path) -> None:
@@ -325,7 +351,10 @@ def load_rows(path: Path) -> List[Row]:
     Raises:
         RefusedError: a line of it is not a snapshot's, as the census's are not.
     """
-    wanted = {"id", "text", "body_rev", "derived_rev", "facts_due"}
+    wanted = {
+        "id", "text", "body_rev", "derived_rev", "facts_due", "derived_attempts", "derived_attempts_rev",
+        "facts_claimed_at", "read_at",
+    }
     try:
         records = _read_lines(path)
     except (ValueError, RecursionError):
@@ -367,6 +396,7 @@ class Report:
     given_up: int = 0
     lines: "Counter[int]" = field(default_factory=Counter)
     skipped: "Counter[str]" = field(default_factory=Counter)
+    left: List[Dict[str, object]] = field(default_factory=list)
     figures: "Counter[str]" = field(default_factory=Counter)
 
     def texts(self) -> List[str]:
@@ -592,7 +622,10 @@ def _only_state_moves(row: Row, written: str) -> None:
 
 def _why_skipped(row: Row) -> Optional[str]:
     if row.facts_due:
-        return "queued"
+        queued = {"body_rev": row.body_rev, "derived_rev": row.derived_rev, "facts_claimed_at": row.facts_claimed_at}
+        return {"stale": "stale", "held": "queued, held", "waiting": "queued"}[
+            _claimable(queued, _TIME.validate_python(row.read_at))
+        ]
     if row.derived_rev != row.body_rev:
         return "stale"
     if row.text is None:
@@ -611,8 +644,41 @@ def _why_skipped(row: Row) -> Optional[str]:
     return None
 
 
-def _held_rows(rows: Sequence[Row], skipped: "Counter[str]") -> List[Row]:
-    """The rows a plan is of; the others are counted by why they are not."""
+def _left(row: Row, why: str) -> Dict[str, object]:
+    """One recipe not written, by id and why; a stale one with its revisions and attempts, a line by its place."""
+    entry: Dict[str, object] = {"id": row.id, "why": why}
+    if why == "stale":
+        entry.update(
+            body_rev=row.body_rev, derived_rev=row.derived_rev, derived_attempts=row.derived_attempts,
+            derived_attempts_rev=row.derived_attempts_rev,
+        )
+    elif why == "a line the model refuses":
+        place = next(i for i, line in enumerate(row.lines) if not _model_reads(line))
+        entry.update(line=place, text=_key_of(row.lines[place]))
+    elif why == "a food that is not text":
+        place = next(
+            i for i, line in enumerate(row.lines) if not isinstance(line.get("measure_food"), (str, type(None)))
+        )
+        entry.update(line=place, text=_key_of(row.lines[place]))
+    return entry
+
+
+def _model_reads(line: Any) -> bool:
+    try:
+        StructuredIngredient.model_validate(line)
+    except ValidationError:
+        return False
+    return True
+
+
+def _key_of(line: Any) -> Optional[str]:
+    """A line's ``text_key``, or None where its ``fallback_string`` is not text (or the line is no object)."""
+    text = line.get("fallback_string") if isinstance(line, dict) else None
+    return text_key(text) if isinstance(text, str) else None
+
+
+def _held_rows(rows: Sequence[Row], report: Report) -> List[Row]:
+    """The rows a plan is of; the others are counted by why they are not, and each is left in ``report.left``."""
     if len({row.id for row in rows}) < len(rows):
         raise ValueError("a recipe was read twice")
     held: List[Row] = []
@@ -621,7 +687,8 @@ def _held_rows(rows: Sequence[Row], skipped: "Counter[str]") -> List[Row]:
         if why is None:
             held.append(row)
         else:
-            skipped[why] += 1
+            report.skipped[why] += 1
+            report.left.append(_left(row, why))
     return held
 
 
@@ -687,7 +754,7 @@ def plan(
     report = Report() if report is None else report
     if state:
         report.lines[STATE] += 0  # so that the report is of class 3, whatever it writes
-    held = _held_rows(rows, report.skipped)
+    held = _held_rows(rows, report)
     if full:
         _count_unread(held, said, report)
     changes: List[Change] = []
@@ -701,6 +768,7 @@ def plan(
         change = Change(row.id, row.text or "", row.md5, written, row.body_rev, row.derived_rev, due)
         if not change.moves_lines and not due:
             report.skipped["unchanged"] += 1
+            report.left.append({"id": row.id, "why": "unchanged"})
             continue
         (_only_state_moves if state else _only_facts_move)(row, written)
         changes.append(change)
@@ -1821,8 +1889,8 @@ def build_sheet(
     """
     tallies: Dict[FactKey, _Tally] = defaultdict(_Tally)
     out: "Counter[str]" = Counter()
-    skipped: "Counter[str]" = Counter()
-    held, asked = _held_rows(rows, skipped), Report()
+    asked = Report()
+    held = _held_rows(rows, asked)
     _count_unread(held, replies, asked)
     for row in held:
         for line in row.lines:
@@ -1846,7 +1914,7 @@ def build_sheet(
     scores = score_sheet(truth, {key: (row.median, votes) for key, (row, votes) in made.items()})
     found = [*kept, *(row for row, _ in made.values())]
     found.sort(key=lambda row: (-row.lines, *_key_cells(row.key)))
-    return BuiltSheet(found, scores, skipped, out, asked, len(kept))
+    return BuiltSheet(found, scores, asked.skipped, out, asked, len(kept))
 
 
 def _flag_neighbours(
