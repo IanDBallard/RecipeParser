@@ -2,13 +2,15 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Merged:** [#230](https://github.com/IanDBallard/RecipeParser/pull/230), squash `2b39d53`, 2026-12-04; deployed to the Cayenne VM the same night. Tasks 1–9 all shipped; every step is ticked. It went out without a version of its own: 9.56.0 (#231) is the first release that carries it (CHANGELOG.md).
+
 **Goal:** Accept every well-formed ingest, keep it as a `pending` `ingestion_jobs` row, run one heavy Gemini job at a time, and wait out a daily quota inside that running ingest instead of ending it.
 
 **Architecture:** Submit inserts `kind=ingest`, `status=pending`, and `params`, then returns 202. A lifespan task on `IngestJobs` claims the oldest pending row, holds `heavy_slot` for the whole run, and calls the existing `IngestJobs.run`. `QuotaWait` is installed only for that run. Regen, recategorise, facts, and embed take the same lock with `acquire(False)` and skip the poll when it is held. Share-copy and maintenance do not.
 
 **Tech Stack:** Python 3, FastAPI, asyncio, `threading.Lock`, Supabase `ingestion_jobs`, pytest.
 
-**Spec:** `docs/superpowers/specs/2026-12-03-ingest-job-queue-design.md` (Draft v4).
+**Spec:** `docs/superpowers/specs/2026-12-03-ingest-job-queue-design.md` (v4, implemented in #230).
 
 ## Global Constraints
 
@@ -39,7 +41,7 @@
 - Consumes: existing `QuotaWait.wait`, `succeeded`, `install`.
 - Produces: `QuotaWait.__init__(..., wait_when: Callable[[], bool] | None = None, on_resume: Callable[[], None] | None = None)`. `wait_when is None` always sleeps. A false `wait_when()` raises `DailyQuotaExhaustedError` before `on_pause` and before `sleep`. `succeeded()` calls `on_resume` after clearing the episode. `config.QUOTA_WAIT_CHUNK_SECS = 30`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Append to `tests/unit/test_daily_quota.py`:
 
@@ -81,13 +83,13 @@ def test_succeeded_calls_on_resume_after_the_episode_clears():
     assert resumed == ["cleared"]
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `pytest tests/unit/test_daily_quota.py::test_wait_when_false_raises_without_sleeping_or_pausing tests/unit/test_daily_quota.py::test_wait_when_none_still_sleeps tests/unit/test_daily_quota.py::test_succeeded_calls_on_resume_after_the_episode_clears -v`
 
 Expected: FAIL, `TypeError` on unexpected keyword `wait_when` / `on_resume`.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 In `recipeparser/config.py`, after `BACKOFF_MAX_SECS`:
 
@@ -127,13 +129,13 @@ At the end of the `with self._lock` block in `succeeded`, after clearing `_episo
 
 Replace the module docstring's last paragraph and `install`'s docstring. The server does install a policy, for one claimed ingest run, and clears it in `finally`. A process-lifetime install is still wrong.
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `pytest tests/unit/test_daily_quota.py -v`
 
 Expected: PASS, including the three new tests and the existing CLI wait tests.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add recipeparser/core/quota_wait.py recipeparser/config.py tests/unit/test_daily_quota.py
@@ -156,7 +158,7 @@ git commit -m "feat: let QuotaWait refuse a wait for any action but import"
 - Consumes: nothing from Task 1.
 - Produces: `recipeparser.adapters.heavy_slot.heavy_slot`, a `threading.Lock`, and `run_holding_slot(body, idle)`. Regen, recat, facts, and embed `run_once` call that helper and return `idle` when the slot is held. The helper is the only copy of the acquire / try / release block. Share and maintenance are unchanged.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Create `tests/unit/test_heavy_slot.py`:
 
@@ -183,13 +185,13 @@ def test_gemini_workers_skip_the_poll_when_the_slot_is_held():
     assert _held(lambda: EmbedWorker(object(), object()).run_once()) == 0
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pytest tests/unit/test_heavy_slot.py -v`
 
 Expected: FAIL. `object()` has no `rpc` / `table`, so `run_once` raises instead of returning the idle value.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 `recipeparser/adapters/heavy_slot.py`:
 
@@ -236,13 +238,13 @@ Rename each of the four current `run_once` bodies to `_run_once_body`. The new `
 
 Do not edit `ShareWorker.run_once` or `MaintenanceWorker.run_once`.
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `pytest tests/unit/test_heavy_slot.py tests/unit/test_regen_worker.py tests/unit/test_recat_worker.py -v`
 
 Expected: PASS. Existing worker tests still reach the body because the slot is free.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add recipeparser/adapters/heavy_slot.py recipeparser/adapters/regen_worker.py recipeparser/adapters/recat_worker.py recipeparser/adapters/facts_worker.py recipeparser/adapters/embed_worker.py tests/unit/test_heavy_slot.py
@@ -263,7 +265,7 @@ git commit -m "feat: skip a heavy Gemini poll while another heavy job holds the 
 - Consumes: nothing from earlier tasks.
 - Produces: `claim_pending(sb, kind: str, extra: dict | None = None) -> dict | None`. Selects the oldest `status=pending` row of `kind`, compare-and-swaps it to `running`, and merges `extra` into the update. Returns the row only when the update matched. Does not select stale `running`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Create `tests/unit/test_job_claim.py` using the same `FakeSupabase` pattern as `tests/unit/test_ingest_liveness.py` if that fake records `eq` / `update` / `order`. If it does not record `order`, assert on the helper with a two-call stub:
 
@@ -328,13 +330,13 @@ def test_claim_pending_returns_none_when_nothing_is_pending():
     assert claim_pending(sb, "ingest") is None
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pytest tests/unit/test_job_claim.py -v`
 
 Expected: FAIL with `ModuleNotFoundError: recipeparser.adapters.job_claim`.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 `recipeparser/adapters/job_claim.py`:
 
@@ -375,13 +377,13 @@ def claim_pending(sb: Any, kind: str, extra: Optional[dict] = None) -> Optional[
 
 `ShareWorker._claim` calls `claim_pending(self._sb, "share_accept")` with no extra. On None, keep the stale-running select and the cancelled-IDLE select.
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `pytest tests/unit/test_job_claim.py tests/unit/test_recat_worker.py tests/unit/test_share_worker.py -v`
 
 Expected: PASS. Recat's pending update still sets `stage=CATEGORIZING`. Share's pending update still does not.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add recipeparser/adapters/job_claim.py recipeparser/adapters/recat_worker.py recipeparser/adapters/share_worker.py tests/unit/test_job_claim.py
@@ -401,7 +403,7 @@ git commit -m "feat: claim a pending ingestion job through one compare-and-swap"
 - Consumes: nothing.
 - Produces: `JobRecords.create(job_id, user_id, source_hint=None, *, params: dict | None = None)`. The insert sets `kind="ingest"`, `status="pending"`, `stage="IDLE"`, and `params` (`{}` when `params` is None). A Supabase error propagates. `sb is None` still returns without inserting.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Create `tests/unit/test_job_records_create.py`:
 
@@ -457,13 +459,13 @@ def test_create_raises_when_the_insert_fails():
         rows.create("job-1", "user-1")
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pytest tests/unit/test_job_records_create.py -v`
 
 Expected: FAIL. The insert status is `running`, `kind` and `params` are absent, and the insert error is swallowed.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 Change `create` so the insert dict includes `"kind": "ingest"`, `"status": "pending"`, and `"params": params or {}`. Delete the `try` / `except` around `execute()`. Update the docstring: a failed insert is raised, because the row is the queue. Keep the `sb is None` early return.
 
@@ -475,13 +477,13 @@ python -c "import json,acf.detectors.fail_loud_ratchet as r,pathlib;print(json.d
 
 `recipeparser/adapters/job_records.py` must be 4, one below the previous 5. `ingest_api.py` must still be absent.
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `pytest tests/unit/test_job_records_create.py tests/unit/test_ingestion_endpoints.py -v`
 
 Expected: PASS. Fix any existing test that asserted `status == "running"` on create or that a failed create returns.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add recipeparser/adapters/job_records.py config/architecture/fail_loud_ratchet.json tests/unit/test_job_records_create.py
@@ -501,7 +503,7 @@ git commit -m "feat: insert an ingest as pending and raise when the row cannot b
 - Consumes: `JobRecords.create(..., params=)`.
 - Produces: both submits return 202 after the insert. Neither calls `ingest.register` or `asyncio.create_task`. URL params are `{"url": body.url}`. Text params are `{"text": body.text}` plus `source_url` when set. File params are `{"path": Path(tmp_path).as_posix(), "filename": filename, "reader": reader_tag}`. `source_hint` stays `body.url or None` or the filename. Insert failure is HTTP 503 and deletes the temp file when one was created.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Create `tests/unit/test_ingest_submit_queue.py`. `tests/unit/test_ingest_cancel.py` already builds `TestClient(api.app)` under `DISABLE_AUTH`. Use that same client. Record inserts:
 
@@ -585,13 +587,13 @@ rg -n "create_task" recipeparser/adapters/ingest_api.py
 
 Expected today: lines 190 and 281.
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pytest tests/unit/test_ingest_submit_queue.py -v`
 
 Expected: FAIL. The insert status is `running` or `params` is missing, and `run` was scheduled.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 Delete `ingest.register` and `asyncio.create_task(ingest.run(...))` from both endpoints. Keep auth, the AI gate, idempotency, reader selection, the size check, and the temp-file copy.
 
@@ -628,13 +630,13 @@ Re-run the census. Expected: no hits.
 rg -n "create_task" recipeparser/adapters/ingest_api.py
 ```
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `pytest tests/unit/test_ingest_submit_queue.py tests/unit/test_ingestion_endpoints.py tests/unit/test_job_endpoint_auth.py -v`
 
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add recipeparser/adapters/ingest_api.py config/architecture/fail_loud_ratchet.json tests/unit/test_ingest_submit_queue.py
@@ -655,7 +657,7 @@ git commit -m "feat: queue an ingest on insert and answer 503 when the row canno
 - Consumes: `claim_pending`, `heavy_slot`, `JobRecords.create` params, `QuotaWait`.
 - Produces: `IngestJobs.serve(stop: asyncio.Event) -> None`, started with `asyncio.create_task` beside liveness. `IngestJobs.build_read(params, pictures_lost) -> Callable` is the old URL/text/file `_read`, reading those fields from `params`. `run` installs `QuotaWait` after `usage.attributed` is entered and calls `quota_wait.install(None)` in a `finally` that runs before `serve` releases `heavy_slot`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 Create `tests/unit/test_ingest_dispatcher.py`:
 
@@ -812,13 +814,13 @@ def test_run_clears_the_installed_policy_when_the_read_raises(monkeypatch):
 
 Add module-level imports in `ingest_jobs.py`: `Path` from `pathlib`, `claim_pending`, `heavy_slot`, `INTERRUPTED_MESSAGE`, and `_duration` from `recipeparser.exceptions`. The tests patch `recipeparser.adapters.ingest_jobs.claim_pending`.
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `pytest tests/unit/test_ingest_dispatcher.py -v`
 
 Expected: FAIL with `AttributeError: serve`.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 Move the two `_read` bodies onto `IngestJobs.build_read`. URL/text uses `params["url"]` or `params["text"]` and optional `params["source_url"]`. File uses `params["path"]`, `params["filename"]`, and `params["reader"]`, and still unlinks the path in `finally`. Keep the reader calls as they are in `ingest_api.py` today.
 
@@ -930,13 +932,13 @@ In `api.py` lifespan, next to the liveness task, when the service client exists:
 
 Include `dispatcher` in the `_stop_background` list. This is the only new `create_task` in `api.py`.
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `pytest tests/unit/test_ingest_dispatcher.py tests/unit/test_ingest_submit_queue.py tests/unit/test_daily_quota.py -v`
 
 Expected: PASS. `rg -n "stale_running" recipeparser/adapters/ingest_jobs.py` prints nothing.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add recipeparser/adapters/ingest_jobs.py recipeparser/adapters/ingest_api.py recipeparser/adapters/api.py tests/unit/test_ingest_dispatcher.py config/architecture/fail_loud_ratchet.json
@@ -956,7 +958,7 @@ git commit -m "feat: run one claimed ingest at a time and wait out its daily quo
 - Consumes: nothing from the dispatcher.
 - Produces: `reap_stale_ingests` filters `kind=ingest` and `status=running` only.
 
-- [ ] **Step 1: Change the existing assertion so it states the new contract**
+- [x] **Step 1: Change the existing assertion so it states the new contract**
 
 In `test_reap_stale_ingests_ends_only_ingest_rows_past_the_lease` (the test that currently asserts `["pending", "running"]`):
 
@@ -967,23 +969,23 @@ In `test_reap_stale_ingests_ends_only_ingest_rows_past_the_lease` (the test that
 
 Delete the comment that says a pending row is reaped because the process can die before the first write.
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pytest tests/unit/test_ingest_liveness.py::test_reap_stale_ingests_ends_only_ingest_rows_past_the_lease -v`
 
 Expected: FAIL. The reaper still uses `.in_("status", ["pending", "running"])`.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 In `reap_stale_ingests`, replace `.in_("status", ["pending", "running"])` with `.eq("status", "running")`. Leave the stall update's `pending`/`running` filter alone. Update the module docstring sentence that says the reaper ends pending rows.
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `pytest tests/unit/test_ingest_liveness.py -v`
 
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add recipeparser/adapters/ingest_liveness.py tests/unit/test_ingest_liveness.py
@@ -1003,7 +1005,7 @@ git commit -m "fix: leave a pending ingest queued when its row is old"
 - Consumes: `_owned_job_row` (`jobs_api.py:70-90`). Do not add a second owner-scoped select.
 - Produces: GET returns the row's `status` (`pending`, `running`, `done`, `error`, `cancelled`). When this process holds that job's controller and it is `paused`, `pausing`, or `cancelling`, GET returns that FSM value instead. A caller's pending row is 200, not 404. Pause and resume of a row with no local controller are 409. Cancel of a pending ingest still writes `cancelled`, and deletes `params.path` when that key is set.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```python
 def test_get_pending_reads_the_callers_row():
@@ -1029,13 +1031,13 @@ def test_cancel_pending_deletes_the_temp_file(tmp_path):
 
 Widen `_owned_job_row`'s select only if these tests need `params`. GET needs `status`. Cancel of a file needs `params`. Add `params` to the existing select string `"id,status,kind"` so it becomes `"id,status,kind,params"`. That is the same function, not a new select.
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `pytest tests/unit/test_job_status_row.py -v`
 
 Expected: FAIL. GET uses `_owned_controller` and 404s when the job is not in the registry.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement**
 
 `get_job_status`:
 
@@ -1070,13 +1072,13 @@ Expected: FAIL. GET uses `_owned_controller` and 404s when the job is not in the
 
 A pending ingest has no local controller, so the existing `if local` branch does not run the pipeline. Do not add a `run` call.
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `pytest tests/unit/test_job_status_row.py tests/unit/test_ingest_cancel.py tests/unit/test_job_endpoint_auth.py -v`
 
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add recipeparser/adapters/jobs_api.py tests/unit/test_job_status_row.py
@@ -1096,7 +1098,7 @@ git commit -m "feat: answer job GET from the caller's row"
 - Consumes: the behavior from Tasks 5-8.
 - Produces: the three docs describe submit as inserting a pending row, and GET as the caller's row rather than the in-memory registry.
 
-- [ ] **Step 1: Write the failing check**
+- [x] **Step 1: Write the failing check**
 
 ```bash
 rg -n "BackgroundTask" ARCHITECTURE.md GEMINI.md
@@ -1106,7 +1108,7 @@ rg -n "in-memory registry of running jobs" ARCHITECTURE.md
 
 Expected before the edit: hits at `ARCHITECTURE.md:636`, `ARCHITECTURE.md:648`, `README.md:285`, and `GEMINI.md:144`.
 
-- [ ] **Step 2: Edit the three documents**
+- [x] **Step 2: Edit the three documents**
 
 `ARCHITECTURE.md` diagram: the POST arm inserts `kind=ingest`, `status=pending`, `params`, and returns 202. A dispatcher later claims the row and runs the pipeline. Replace the GET sentence at 648-651 with: GET reads the caller's `ingestion_jobs` row; a missing row is 404; a paused controller in this process overlays `paused`, `pausing`, or `cancelling`.
 
@@ -1116,7 +1118,7 @@ Expected before the edit: hits at `ARCHITECTURE.md:636`, `ARCHITECTURE.md:648`, 
 
 Do not edit `ARCHITECTURE.md` §12.
 
-- [ ] **Step 3: Re-run the check**
+- [x] **Step 3: Re-run the check**
 
 ```bash
 rg -n "in-memory registry of running jobs" ARCHITECTURE.md
@@ -1125,7 +1127,7 @@ rg -n "Over the in-memory job registry" README.md
 
 Expected: no hits.
 
-- [ ] **Step 4: Commit**
+- [x] **Step 4: Commit**
 
 ```bash
 git add ARCHITECTURE.md README.md GEMINI.md

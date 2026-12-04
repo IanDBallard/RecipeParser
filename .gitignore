@@ -50,3 +50,6 @@ Thumbs.db
 # Local git worktrees and subagent-driven-development scratch
 .worktrees/
 .superpowers/
+
+# Supabase CLI link cache
+supabase/.temp/

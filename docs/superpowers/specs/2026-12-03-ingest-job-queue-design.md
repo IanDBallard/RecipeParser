@@ -1,7 +1,7 @@
 # Ingest job queue and quota deferral — design
 
 Date: 2026-12-03
-Status: Draft v4 (revised 2026-12-03)
+Status: Implemented — v4 (revised 2026-12-03), merged in [#230](https://github.com/IanDBallard/RecipeParser/pull/230) (`2b39d53`, 2026-12-04)
 
 **Adversarial review:** v4 — 2026-12-03, verification pass over the v3 full run (BLOCKED; all blocking findings precision-class, absorbed and re-measured), user-approved (repo @ c124365fbbd801b110109445dd933336e314c826)
 Scope: RecipeParser API (`adapters/ingest_api.py`, `adapters/ingest_jobs.py`,

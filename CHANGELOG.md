@@ -28,6 +28,16 @@ Over the stored library, the new rule against what lines hold: kept 7,007; figur
 The measure rules gain one sentence: for a line measured by volume, the model first works out what that volume of the food weighs, and gives its grams per millilitre from that weight.
 Held-out refine accuracy, 3 runs: cup 77% ±5, spoon 69% ±3, weight 64% ±1, item 58% ±1. These pass against today's 50/25/43/0 (`config/architecture/measure_benchmark.json`). Without the sentence the prompt scored cup 72% and spoon 67%. Cups and spoons stay below step 1's prompt, which asked today scores 86% and 77%: removing CONVERSION cost them. A follow-up is filed (F-970): the facts ask writes a working gram figure for a volume line.
 
+### 📥 Also in this release: ingest jobs are queued (#230)
+[#230](https://github.com/IanDBallard/RecipeParser/pull/230) merged before this release without a version or an entry of its own; 9.56.0 is the first release that carries it. Spec `docs/superpowers/specs/2026-12-03-ingest-job-queue-design.md`, plan `docs/superpowers/plans/2026-12-03-ingest-job-queue.md`.
+
+**For Cayenne:** `GET /jobs/{id}` now answers from the caller's `ingestion_jobs` row, so a finished job is no longer 404; a missing row still is. Pause and resume are 409 until this process has claimed the job. No migration: `kind` and `params` are Cayenne's migration 013. A follow-up for the app (show a quota wait on a `running` row) is filed in Cayenne's FIX_ROADMAP.
+
+- **Submit queues the row and does not start the pipeline.** `POST /jobs` and `POST /jobs/file` insert `kind=ingest`, `status=pending` with its `params`, and return 202. An insert that fails is 503 instead of a job that never ran.
+- **A dispatcher runs one claimed ingest at a time** (`IngestJobs`, a lifespan task). It claims the oldest pending row through one compare-and-swap (`adapters/job_claim.py`, shared with the recategorise worker) and holds the heavy-job lock (`adapters/heavy_slot.py`) for the whole run; other heavy Gemini polls skip while it is held.
+- **A used-up daily quota is waited out inside the running ingest.** `QuotaWait` waits only for an import; any other action raises `DailyQuotaExhaustedError` as before. The row stays `running` while it waits, with `error_reason.code` `quota_wait`.
+- **A pending ingest is the queue, not a dead process:** the liveness sweep leaves an old pending row queued. Cancelling a pending upload deletes its file only when the cancel wins.
+
 ## [9.55.11] — 2026-12-03
 
 The import runner and the two endpoints that start an import leave `api.py` (architecture compliance roadmap, Phase 3c: the `api.py` split, job handling, last part).
