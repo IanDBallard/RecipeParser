@@ -318,7 +318,7 @@ def test_nothing_due_clears_the_flag_behind_the_guard_with_no_call() -> None:
     [
         {"body_rev": 5},  # an edit
         {"derived_rev": 5},  # a regeneration
-        {"facts_due": False, "facts_claimed_at": None},  # a regeneration or the backfill filled it
+        {"facts_due": False, "facts_claimed_at": None},  # a regeneration filled it
         {"facts_claimed_at": NEWER},  # a newer claim
         {"facts_due": False},
     ],
