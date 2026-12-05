@@ -60,8 +60,6 @@ def test_tags_the_clear_forms(step, expected):
 @pytest.mark.parametrize("step", [
     "Bake in a moderate oven.",
     "Add 2 C flour.",
-    "Fry at 170-180°C until golden.",
-    "Fry at 170°C-180°C until golden.",
     "Bake at 350 for an hour.",
     "Leave at room temperature.",
     "Bake at {{temp:180C,oven|180°C}}.",
@@ -74,6 +72,8 @@ def test_tags_the_clear_forms(step, expected):
     "Turn off the gas 5 minutes before serving.",
     "Leave the gas 2 hours.",
     "The butter should be between 65 and 70°F (18 and 21°C); if not, refrigerate.",
+    "Bake at 180–200°C (160–180°C fan).",
+    "Fry at 180-170°C until golden.",
 ])
 def test_leaves_alone_what_it_cannot_tag_for_certain(step):
     assert tag(step) == step
@@ -84,6 +84,9 @@ def test_leaves_alone_what_it_cannot_tag_for_certain(step):
     ("Bake at 350 for an hour.", True),
     ("Preheat the oven to {{temp:350F,oven|350°F}}.", False),
     ("Fry at 170-180°C until golden.", False),
+    ("Bake at 350-375 for an hour.", True),
+    ("Roast at 350 to 375 degrees.", True),
+    ("Fry at 350-375 until golden.", False),
     ("Bake for 25 minutes.", False),
     ("Roast 2 chickens.", False),
     ("Preheat the oven to 350.", True),
@@ -140,6 +143,8 @@ def test_a_placed_mention_that_is_part_of_a_range_is_dropped():
     ("setting, 500 to {{temp:550F,oven|550°}}F (260 to 288°C).", "setting, 500 to 550°F (260 to 288°C)."),
     ("setting, {{temp:500F,oven|500 to 550°}}F (260 to 288°C).", "setting, 500 to 550°F (260 to 288°C)."),
     ("between 65 and 70°F (18 and {{temp:21C|21°C}}); if not", "between 65 and 70°F (18 and 21°C); if not"),
+    ("Cook to {{temp:155F-160F,core|155–160°F}}.", "Cook to {{temp:155F-160F,core|155–160°F}}."),
+    ("Cook to {{temp:155F,core|155–160°F}}.", "Cook to 155–160°F."),
     ("Bake at {{temp:180C,oven|180°C}} with the {{ing_01|flour|all}}.",
      "Bake at {{temp:180C,oven|180°C}} with the {{ing_01|flour|all}}."),
 ])
@@ -148,3 +153,28 @@ def test_repair_tokens(text, expected):
     out, _ = repair_tokens(text)
     assert out == expected
     assert strip_fat_tokens(out) == strip_fat_tokens(text)  # no word changes
+
+
+# Cayenne temperature ranges (P2, P3): a range a value can hold is tagged as one reading.
+@pytest.mark.parametrize("step, expected", [
+    ("Cook until it reads 155–160°F.", "Cook until it reads {{temp:155F-160F|155–160°F}}."),
+    ("Cook to 155°F–160°F.", "Cook to {{temp:155F-160F|155°F–160°F}}."),
+    ("Cook to 150°F to 155°F.", "Cook to {{temp:150F-155F|150°F to 155°F}}."),
+    ("Cook to 155-160 degrees F.", "Cook to {{temp:155F-160F|155-160 degrees F}}."),
+    ("Fry at 170-180°C until golden.", "Fry at {{temp:170C-180C|170-180°C}} until golden."),
+    ("Fry at 170°C-180°C until golden.", "Fry at {{temp:170C-180C|170°C-180°C}} until golden."),
+    ("Bake at 180–200°C.", "Bake at {{temp:180C-200C,oven|180–200°C}}."),
+    ("Rest until 120-125°F (49-52°C) for rare.", "Rest until {{temp:120F-125F|120-125°F (49-52°C)}} for rare."),
+    ("Cook until it reaches 160–175°F [70–80°C].", "Cook until it reaches {{temp:160F-175F|160–175°F [70–80°C]}}."),
+])
+def test_tags_a_range(step, expected):
+    assert tag(step) == expected
+
+
+def test_a_placed_range_mention_is_kept_and_a_single_end_still_dropped():
+    text = "Preheat oven to highest possible temperature setting, 500 to 550°F (260 to 288°C)."
+    out, dropped = place_temperature_mentions(text, [("500 to 550°F", "setting, 500 to 550°F", "500F-550F,oven")])
+    assert out == text.replace("500 to 550°F", "{{temp:500F-550F,oven|500 to 550°F}}")
+    assert dropped == []
+    out, dropped = place_temperature_mentions(text, [("550°", "setting, 500 to 550°F", "550F,oven")])
+    assert out == text and len(dropped) == 1
