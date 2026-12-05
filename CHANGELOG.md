@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.59.0] — 2026-12-05
+
+A temperature range is a temperature token value (Cayenne's temperature ranges design, F-299): `155F-160F`, in one scale with the low end first, may take `,core` or `,oven` but never a fan figure. `parse_temp_value` reads it, and `TempValue` gains a trailing `high`. The core band check takes both ends, and one converter, `fat_tokens.celsius`, replaces the copies in `pans.py` and `temperatures.py`. The deterministic splice tags the range forms it can read ("155–160°F", "150°F to 155°F", "120-125°F (49-52°C)", with square brackets as well as round). "18 and 21°C", a range with a fan figure and one end of any range stay untagged. REFINE's TEMPERATURES rule and the backfill prompt ask for ranges, and a bare oven range ("bake at 350-375") now goes to the model. `scripts/backfill_temperatures.py` prints how many recipes need the model before it calls it, and `--limit 0` stops there.
+
+**For Cayenne:** pairs with the Cayenne pull request that reads and shows range values (Cayenne ships first; an older Cayenne shows a range token's words as written). No data changes until the owner runs the backfills.
+
+---
+
 ## [9.58.0] — 2026-12-04
 
 The old measure pair leaves RecipeParser for good (Cayenne's measure facts, step 7). The backfill script `scripts/backfill_measure_facts.py` and its tests are deleted, as is the doctrine's dated exception for two stored shapes of a recipe line's measure. So are the helpers only the script called: in `measure_facts.py`, `apply_facts`, `OUTCOMES`, `is_asked_again`, `taken_each`, `fact_key`, `TakenEach`, `key_or_why`, `WhyNotTaken`, `_TALLIES`, `_SAME_AMOUNT`, `FactKey`, `_key_form`, `_key_count_word`, `_counts_its_food`, `NoKey`, `_SIZE_PARTS`, `_AFTER_A_FOOD`, `_key_name`, `_key_size`, `_key_text` and `_HYPHENS`; in `stored_facts.py`, `read_reply` and `Reply`; in `unit_kinds.py`, `count_word` and `_last_singular`, whose only caller was the deleted `_key_count_word`. No stored-row fixture holds the old names any more; the archive reader's tests and the model-reply tests keep them on purpose.

@@ -99,3 +99,14 @@ def test_repair_mends_existing_tokens_only():
     assert [p[3] for p in result.proposals] == ["repair", "repair"]
     assert bt.plan_repair(row(["Bake at {{temp:180C,oven|180°C}}."])).status == "none-found"
     assert bt.plan_repair(row(["Heat oven to {{temp:350F,oven|350}} degrees."], derived_rev=1)).status == "stale"
+
+
+# Cayenne temperature ranges P5: the count of paid calls is known before any is made.
+def test_probe_counts_the_recipes_that_need_the_model_with_no_call():
+    rows = [row(["Bake at 350 for an hour."], id="a"), row(["Bake at 180°C."], id="b"),
+            row(["Roast at 400 until done."], id="c")]
+    calls = []
+    ready, todo, needing = bt._probe(rows, lambda steps, system: calls.append(steps) or [], force=False, limit=0)
+    assert (len(ready), len(todo), needing, calls) == (1, 0, 2, [])
+    ready, todo, needing = bt._probe(rows, lambda steps, system: [], force=False, limit=None)
+    assert (len(ready), [r["id"] for r in todo], needing) == (1, ["a", "c"], 2)
