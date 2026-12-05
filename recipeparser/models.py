@@ -221,7 +221,7 @@ class TokenizedDirection(BaseModel):
         description=(
             "Direction text with Fat Tokens {{id|words|use}}: words exactly as written, use one of "
             "all, rest, none, or an amount such as '0.5 cup'; and temperature tokens "
-            "{{temp:VALUE|words}}, VALUE such as '180C,oven,fan=160C', '350F' or 'gas4'."
+            "{{temp:VALUE|words}}, VALUE such as '180C,oven,fan=160C', '350F', 'gas4' or '155F-160F,core'."
         )
     )
 
@@ -257,7 +257,9 @@ class TemperatureMention(BaseModel):
             "step."
         ),
     )
-    value: str = Field(description="What the writer meant: '180C,oven', '350F', 'gas4', '180C,oven,fan=160C'.")
+    value: str = Field(
+        description="What the writer meant: '180C,oven', '350F', 'gas4', '180C,oven,fan=160C', '350F-375F'."
+    )
 
 
 # Yield kinds (Cayenne yield kinds 11.3). Words are plain strings, not Literals: a word outside the

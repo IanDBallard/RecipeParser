@@ -15,6 +15,7 @@ from typing import Iterable, List, Optional, Sequence, Set, Tuple
 from recipeparser.core.fat_tokens import (
     TEMP_PREFIX,
     TOKEN_RE,
+    celsius,
     fold,
     is_pan_id,
     is_temp_id,
@@ -153,10 +154,9 @@ def check_bake(
     return kind, step
 
 
-def _core_in_band(main: Tuple[str, float]) -> bool:
-    scale, n = main
-    c = n if scale == "C" else (n - 32) * 5 / 9
-    return _CORE_MIN_C <= c <= _CORE_MAX_C
+def _core_in_band(main: Tuple[str, float], high: Optional[Tuple[str, float]] = None) -> bool:
+    """Both ends of a range, or the one reading, between 30 and 110 C."""
+    return all(_CORE_MIN_C <= celsius(*r) <= _CORE_MAX_C for r in (main, high) if r is not None)
 
 
 def _without_core(value: str) -> str:
@@ -180,7 +180,7 @@ def check_core_flags(directions: Sequence[TokenizedDirection]) -> Tuple[List[Tok
         if "core" not in [p.strip() for p in value.split(",")]:
             return m.group(0)
         parsed = parse_temp_value(value)
-        if parsed is not None and parsed.core and parsed.main is not None and _core_in_band(parsed.main):
+        if parsed is not None and parsed.core and parsed.main is not None and _core_in_band(parsed.main, parsed.high):
             return m.group(0)
         if parsed is None and parse_temp_value(_without_core(value)) is None:
             return m.group(0)
@@ -278,7 +278,7 @@ def mark_core(text: str, quotes: Sequence[str]) -> Tuple[str, List[str]]:
             if (
                 parsed is None or parsed.oven or parsed.fan is not None
                 or flagged is None or not flagged.core or flagged.main is None
-                or flagged.main[0] == "gas" or not _core_in_band(flagged.main)
+                or flagged.main[0] == "gas" or not _core_in_band(flagged.main, flagged.high)
             ):
                 notes.append(f"core not marked: {m.group(0)}")
             else:

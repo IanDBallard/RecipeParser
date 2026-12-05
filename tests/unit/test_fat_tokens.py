@@ -339,6 +339,21 @@ def test_parse_temp_value_refuses_what_the_client_refuses(raw):
     assert parse_temp_value(raw) is None
 
 
+@pytest.mark.parametrize("raw, expected", [
+    ("155F-160F", TempValue(("F", 155.0), None, False, False, ("F", 160.0))),
+    ("155F-160F,core", TempValue(("F", 155.0), None, False, True, ("F", 160.0))),
+    ("180C-200C,oven", TempValue(("C", 180.0), None, True, False, ("C", 200.0))),
+])
+def test_parse_temp_value_reads_a_range(raw, expected):
+    assert parse_temp_value(raw) == expected
+
+
+@pytest.mark.parametrize("raw", ["160F-155F", "160F-160F", "70C-160F", "180C-200C,oven,fan=160C", "gas4-gas6",
+                                 "180C-400C", "155-160F"])
+def test_parse_temp_value_refuses_a_bad_range(raw):
+    assert parse_temp_value(raw) is None
+
+
 def test_temp_token_and_is_temp_id():
     assert temp_token("180C,oven", "180°C") == "{{temp:180C,oven|180°C}}"
     assert is_temp_id("temp:180C") and not is_temp_id("ing_01")

@@ -1332,6 +1332,7 @@ RULES:
      and the whole run when it gives one setting several ways: "180°C/160°C fan/gas mark 4" is ONE
      token. VALUE is what the writer meant, in the writer's own unit:
        * the figure: a number and C or F ("180C", "350F"), or a Gas Mark ("gas4", "gas0.5", "gas0.25");
+         a range in one unit is ONE figure, low end first ("155F-160F"), and takes no fan figure;
        * then ",oven" when it is an oven setting (bake, roast, preheat, a described oven);
        * then ",fan=160C" (or F) when the writer also gives the fan-oven figure;
        * "fan=160C" alone when the writer gives only a fan-oven figure.
@@ -1339,8 +1340,7 @@ RULES:
          the doneness check: "until the centre reads 200°F", "an internal temperature of 93°C".
      A number with no unit ("bake at 180") or a described oven: decide from the recipe and its
      SOURCE SYSTEM; a described oven is slow 150C, moderate 180C, hot 220C, very hot 230C, each
-     with ",oven". Never wrap a range ("170-180°C") or words with no figure ("room temperature",
-     "warm", "lukewarm").
+     with ",oven". Never wrap words with no figure ("room temperature", "warm", "lukewarm").
    - Examples:
        "Preheat the oven to 350°F" -> "Preheat the oven to {{{{temp:350F,oven|350°F}}}}"
        "Bake at 180°C/160°C fan/gas mark 4" -> "Bake at {{{{temp:180C,oven,fan=160C|180°C/160°C fan/gas mark 4}}}}"
@@ -1578,14 +1578,14 @@ RULES:
    - Report every temperature figure with no C or F after it ("bake at 180", "350 degrees", "375°",
      "a 400° oven", "preheat to 425") and every described oven ("a moderate oven", "a hot oven"). A
      degree sign alone is not a unit. Skip anything inside {{{{ }}}} and any figure already followed
-     by C, F, Celsius or Fahrenheit.
+     by C, F, Celsius or Fahrenheit. A range is ONE mention, low end first: "350-375" -> "350F-375F,oven".
    - "quote" is the words to wrap, copied character for character from that step; "context" is the
      quote with about five words around it, copied the same way.
    - "value" is what the writer meant, in the writer's unit: a number and C or F ("180C", "350F"),
      then ",oven" when it is an oven setting. Decide the unit from the SOURCE SYSTEM and the figure:
      US recipes write Fahrenheit; UK, EU and AU recipes write Celsius; an oven figure above 260 is
      Fahrenheit. A described oven is slow 150C, moderate 180C, hot 220C, very hot 230C, each with ",oven".
-   - Never report a range ("170-180"), an angle ("turn it 90°"), a time, a weight, a size or a count.
+   - Never report an angle ("turn it 90°"), a time, a weight, a size or a count.
    - An oven, grill or baking figure is always reported, even when the unit must be inferred.
 
 SOURCE SYSTEM: {source_system or "unknown"}

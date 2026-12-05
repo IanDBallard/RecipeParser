@@ -107,3 +107,16 @@ def test_a_bare_figure_takes_in_its_unit_words_and_a_range_end_is_unwrapped():
         result = refine(raw, client=MagicMock())
     assert result.tokenized_directions[0].text == "Heat oven to {{temp:350F,oven|350 degrees}}."
     assert result.tokenized_directions[1].text == "Heat to 500 to 550°F."
+
+
+def test_a_range_token_survives_refine():
+    from recipeparser.core.stages.refine import refine
+    raw = RecipeExtraction(name="Roast", ingredients=["1 cup flour"], directions=["Roast until it reads 155–160°F."])
+    refinement = CayenneRefinement(
+        title="Roast", base_servings=4, structured_ingredients=[FLOUR],
+        tokenized_directions=[
+            TokenizedDirection(step=1, text="Roast until it reads {{temp:155F-160F,core|155–160°F}}.")],
+    )
+    with patch("recipeparser.core.stages.refine.refine_recipe_for_cayenne", return_value=refinement):
+        result = refine(raw, client=MagicMock())
+    assert result.tokenized_directions[0].text == "Roast until it reads {{temp:155F-160F,core|155–160°F}}."
