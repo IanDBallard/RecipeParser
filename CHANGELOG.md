@@ -5,6 +5,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.58.0] — 2026-12-04
+
+The old measure pair leaves RecipeParser for good (Cayenne's measure facts, step 7). The backfill script `scripts/backfill_measure_facts.py` and its tests are deleted, as is the doctrine's dated exception that let the script name `converted_amount`, `converted_unit` and `is_ai_converted`. So are the helpers only the script called: in `measure_facts.py`, `apply_facts`, `OUTCOMES`, `is_asked_again`, `taken_each`, `fact_key`, `TakenEach`, `key_or_why`, `WhyNotTaken`, `_TALLIES`, `_SAME_AMOUNT`, `FactKey`, `_key_form`, `_key_count_word`, `_counts_its_food`, `NoKey`, `_SIZE_PARTS`, `_AFTER_A_FOOD`, `_key_name`, `_key_size`, `_key_text` and `_HYPHENS`; in `stored_facts.py`, `read_reply` and `Reply`. No stored-row test fixture holds the old names any more, except the archive reader's and the tests that show a reply holding them is ignored.
+
+**For Cayenne:** pairs with the Cayenne pull request whose migration refuses the old keys (`recipes_structured_ingredients_no_old_pair`); no wire change.
+
+---
+
 ## [9.57.0] — 2026-12-04
 
 The backfill script carries the recompute (Cayenne's measure facts recompute design): its class-1 plan settles every stored line's second measure by step 5's words rule, through one settle function in `measure_facts.py` that restore and `apply_facts` call too, and counts lines by outcome. An open count line whose figure moved is asked again (`plan --to-ask`, `ask --keys`), and only its reply's each or total is taken, through the taking rule the full plan now shares. The snapshot reads each row's regeneration attempts, facts claim and read time, so a skipped row says whether it is stale, held or queued, and `plan --listing` names every recipe a plan does not write. Nothing is deployed and no stored line changes until the owner runs the campaign.

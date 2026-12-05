@@ -429,7 +429,7 @@ FACTS = LineFacts("limes", "large", None, 67.0, "total")
 
 
 def test_fill_writes_only_null_fields_and_keeps_every_other_key() -> None:
-    stored = {"id": "i", "odd": [1], "amount": "2", "measure_food": "lime", "g_each": None, "converted_amount": 5}
+    stored = {"id": "i", "odd": [1], "amount": "2", "measure_food": "lime", "g_each": None, "other_key": 1}
     before = json.loads(json.dumps(stored))
     assert fill_dict(stored, FACTS) == {
         **before, "g_each": 67.0, "measure_form": "large"
