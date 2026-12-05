@@ -8,7 +8,7 @@ missing figure is safe and a wrong one is not. Pure: no I/O.
 
 The second measure, ``also_measure``, is the words reader's (``measure_words``) alone, for a new line, a
 regenerated one and a restored one. A line read again is settled against the second measure it held
-(``settle_against_held``).
+(``settle_against_held``), and ``settle_line`` says what that settling did to it.
 """
 
 from __future__ import annotations
@@ -86,6 +86,11 @@ def line_kind(unit: Optional[str]) -> Optional[Literal["volume", "weight"]]:
     return kind(unit)
 
 
+def is_counted(unit: Optional[str], amount: Optional[float]) -> bool:
+    """Whether a line counts its food: a unit that measures nothing (or none) and an amount above 0."""
+    return line_kind(unit) is None and amount is not None and amount > 0
+
+
 def _words(text: str) -> list[str]:
     return [singular(w) for w in re.findall(r"\w+", text)]
 
@@ -139,7 +144,7 @@ def check_facts(line: str, unit: Optional[str], amount: Optional[float], raw: Ma
     """
     measures = line_kind(unit)
     has_amount = amount is not None and amount > 0
-    counted = measures is None and has_amount
+    counted = is_counted(unit, amount)
     each = raw.get("also_each")
     return LineFacts(
         food=None if _too_long(line, unit) else _of_the_line(raw.get("food"), line) or _own_text(line, unit) or None,
@@ -387,10 +392,10 @@ def apply_facts(
     except ValidationError:
         return out
     if all(line.get(name) is None for name in _ALSO):
-        out.update({name: value for name, value in _settled_second_measure(read).items() if value is not None})
+        out.update({name: value for name, value in settle_line(read, line).fields.items() if value is not None})
     if answer is None or not _askable(read):
         return out
-    mine = "g_each" if line_kind(read.unit) is None else "g_per_ml"
+    mine = "g_each" if is_counted(read.unit, read.amount) else "g_per_ml"
     said = answer if keep_own else {**answer, "g_per_ml": None, "g_each": None, mine: _as_number(figure)}
     facts = facts_of(read.fallback_string, read.unit, read.amount, said)
     if facts.food is None or line.get("measure_food") not in (None, _NO_FOOD):
@@ -443,6 +448,98 @@ def settle_against_held(read: StructuredIngredient, held: Mapping[str, object]) 
         said = kept if each in (None, kept) else each
         return {"also_amount": same, "also_unit": held["also_unit"], "also_each": said}
     return {"also_amount": amount, "also_unit": unit, "also_each": each}
+
+
+Outcome = Literal["unchanged", "gained", "figure or unit changed", "each or total changed", "cleared"]
+#: Every outcome of ``settle_line``, in the order a report prints them.
+OUTCOMES: Tuple[Outcome, ...] = ("unchanged", "gained", "figure or unit changed", "each or total changed", "cleared")
+
+
+@dataclass(frozen=True)
+class SettledLine:
+    """A line's second measure as ``settle_against_held`` settles it (``fields``), and what that did to it."""
+
+    fields: dict[str, object]
+    outcome: Outcome
+
+
+def settle_line(read: StructuredIngredient, held: Mapping[str, object]) -> SettledLine:
+    """
+    ``read`` settled against ``held`` (``settle_against_held``), with the outcome, decided by value. "gained" is a
+    second measure where none was held, "cleared" none where one was held, "figure or unit changed" a held one
+    whose figure (beyond ``_tolerance``) or unit word moved, and "each or total changed" the same figure and unit
+    with another each or total. Anything else, a line with none either side included, is "unchanged".
+    """
+    fields = settle_against_held(read, held)
+    held_any = any(held.get(name) is not None for name in _ALSO)
+    new, old = _as_number(fields["also_amount"]), _as_number(held.get("also_amount"))
+    old_unit = measure_text(held.get("also_unit"))
+    outcome: Outcome
+    if new is None:
+        outcome = "cleared" if held_any else "unchanged"
+    elif old is None or old_unit is None:
+        outcome = "gained"
+    elif not _figures_meet(new, old) or _unit_words(old_unit) != _unit_words(cast(str, fields["also_unit"])):
+        outcome = "figure or unit changed"
+    elif fields["also_each"] != held.get("also_each"):
+        outcome = "each or total changed"
+    else:
+        outcome = "unchanged"
+    return SettledLine(fields, outcome)
+
+
+def is_asked_again(read: StructuredIngredient, settled: SettledLine) -> bool:
+    """
+    Whether a stored line is asked about again: a counted line that has its food, can be sent, and whose words
+    gave a second measure that is new or moved, with its each or total left open.
+    """
+    return (
+        _askable(read)
+        and not _is_due(read)
+        and is_counted(read.unit, read.amount)
+        and settled.fields["also_amount"] is not None
+        and settled.fields["also_each"] is None
+        and settled.outcome in ("gained", "figure or unit changed")
+    )
+
+
+WhyNotTaken = Literal["its reply counts something else", "unknown", "it says neither"]
+
+
+@dataclass(frozen=True)
+class TakenEach:
+    """The each or total taken from a reply, or None and why not."""
+
+    each: Optional[EachOrTotal]
+    why_not: Optional[WhyNotTaken]
+
+
+def taken_each(
+    read: StructuredIngredient,
+    food: object,
+    form: object,
+    answer: Mapping[str, object],
+    reply_unit: Optional[str],
+    reply_amount: Optional[float],
+    *,
+    take_unknown: bool,
+) -> TakenEach:
+    """
+    The each or total of a reply's ``answer`` for ``read``, the only thing taken of it. None where its reply counts
+    something else than the line does (``key_or_why``, where ``food`` is text), where it says neither, or where it
+    says "unknown" and ``take_unknown`` is not set.
+    """
+    if (
+        isinstance(food, str)
+        and key_or_why(read, food, form if isinstance(form, str) else None, reply_unit, reply_amount) == "disagrees"
+    ):
+        return TakenEach(None, "its reply counts something else")
+    each = check_facts(read.fallback_string, read.unit, read.amount, answer).also_each
+    if each is None:
+        return TakenEach(None, "it says neither")
+    if each == "unknown" and not take_unknown:
+        return TakenEach(None, "unknown")
+    return TakenEach(each, None)
 
 
 # ---------------------------------------------------------------------------
@@ -696,7 +793,7 @@ def key_or_why(
     name = _key_name(food)
     if line.kind == "heading" or line.amount is None or not line.amount > 0:
         return "shape"
-    if line_kind(line.unit) is not None:
+    if not is_counted(line.unit, line.amount):
         return FactKey("density", name, _key_form(form, None), "") if name else "shape"
     amount = _as_number(reply_amount)
     if amount is not None and not math.isclose(amount, line.amount, rel_tol=_SAME_AMOUNT):
@@ -768,15 +865,12 @@ def read_archive_line(line: Mapping[str, object]) -> tuple[dict[str, object], bo
         return out, False
     if not any(line.get(name) is not None for name in MEASURE_FIELDS):
         out.update(dict.fromkeys(MEASURE_FIELDS))
-        out.update(_settled_second_measure(read))
+        out.update(settle_line(read, line).fields)
         return out, False
-    out.update(settle_against_held(read, line))
+    settled = settle_line(read, line)
+    out.update(settled.fields)
     held = any(line.get(name) is not None for name in _ALSO)
-    return out, held and any(not _same(out[name], line.get(name)) for name in _ALSO)
-
-
-def _same(a: object, b: object) -> bool:
-    return a is b or (type(a) is type(b) and a == b)
+    return out, held and settled.outcome != "unchanged"
 
 
 def drop_bad_facts(line: StructuredIngredient, read: Mapping[str, object]) -> None:

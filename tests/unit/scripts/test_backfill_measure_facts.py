@@ -27,9 +27,12 @@ from recipeparser.core.stored_facts import Reply
 from recipeparser.models import MEASURE_FIELDS as FACTS
 from recipeparser.models import StructuredIngredient
 from scripts import backfill_measure_facts as mod
+from scripts import measure_benchmark
 from scripts.backfill_measure_facts import ALSO, CLASSES, DENSITY, FOOD, ITEM, STATE, Change, Report, Row
 
 NOON = datetime.datetime(2026, 12, 1, 12, tzinfo=datetime.timezone.utc)
+SNAP = {"derived_attempts": 0, "derived_attempts_rev": 0, "facts_claimed_at": None,
+        "read_at": "2026-12-01T12:00:00+00:00"}
 
 
 @pytest.fixture(autouse=True)
@@ -50,7 +53,7 @@ def _line(line: str, amount: Any, unit: Optional[str], **over: Any) -> Dict[str,
 def _row(*lines: Any, n: int = 1, text: Optional[str] = None, **over: Any) -> Row:
     record = {
         "id": ID % n, "text": json.dumps(list(lines)) if text is None else text,
-        "body_rev": 3, "derived_rev": 3, "facts_due": False, **over,
+        "body_rev": 3, "derived_rev": 3, "facts_due": False, **SNAP, **over,
     }
     return mod.read_row(record)
 
@@ -217,10 +220,12 @@ def test_a_rows_hash_is_of_its_text_as_read() -> None:
 @pytest.mark.parametrize(
     "over",
     [{"id": "x'; drop"}, {"id": None}, {"body_rev": "3"}, {"body_rev": True}, {"derived_rev": None}, 
-     {"facts_due": None}, {"facts_due": 0}, {"text": 5}, {"text": [1]}, {"text": b"[]"}],
+     {"facts_due": None}, {"facts_due": 0}, {"text": 5}, {"text": [1]}, {"text": b"[]"},
+     {"derived_attempts": "1"}, {"derived_attempts_rev": None}, {"facts_claimed_at": 5},
+     {"read_at": "yesterday"}, {"read_at": "2026-12-01T12:00:00"}],
 )
 def test_a_row_of_the_wrong_types_is_refused(over: Dict[str, Any]) -> None:
-    record = {"id": ID % 1, "text": "[]", "body_rev": 3, "derived_rev": 3, "facts_due": False, **over}
+    record = {"id": ID % 1, "text": "[]", "body_rev": 3, "derived_rev": 3, "facts_due": False, **SNAP, **over}
     with pytest.raises((TypeError, ValueError)):
         mod.read_row(record)
 
@@ -271,31 +276,39 @@ class _Client:
 
 def _records(count: int) -> List[Dict[str, Any]]:
     ids = range(1, count + 1)
-    return [{"id": ID % n, "text": "[]", "body_rev": n, "derived_rev": n, "facts_due": False} for n in ids]
+    keys = {k: v for k, v in SNAP.items() if k != "read_at"}  # the database has no read_at
+    return [{"id": ID % n, "text": "[]", "body_rev": n, "derived_rev": n, "facts_due": False, **keys} for n in ids]
+
+
+def _unread(records: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    return [{k: v for k, v in r.items() if k != "read_at"} for r in records]
 
 
 def test_the_snapshot_reads_the_array_as_the_database_writes_it() -> None:
     client = _Client(_records(1))
-    assert mod.snapshot(client) == _records(1)
-    assert client.selected[0] == "id,text:structured_ingredients::text,body_rev,derived_rev,facts_due"
+    assert _unread(mod.snapshot(client)) == _records(1)
+    assert client.selected[0] == (
+        "id,text:structured_ingredients::text,body_rev,derived_rev,facts_due,derived_attempts,"
+        "derived_attempts_rev,facts_claimed_at"
+    )
 
 
 @pytest.mark.parametrize("cap", [1, 2, 10])
 def test_the_snapshot_reads_every_page(cap: int, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(mod, "PAGE", 3)
-    assert mod.snapshot(_Client(_records(7), cap)) == _records(7)
+    assert _unread(mod.snapshot(_Client(_records(7), cap))) == _records(7)
 
 
 def test_a_recipe_deleted_between_pages_hides_no_other(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(mod, "PAGE", 3)
     client = _Client(_records(7))
     client.between.append(lambda: client.rows.pop(0))
-    assert mod.snapshot(client) == _records(7)
+    assert _unread(mod.snapshot(client)) == _records(7)
 
 
 def test_a_snapshot_is_written_once_and_read_back(tmp_path: Path) -> None:
     path = tmp_path / "s.jsonl"
-    records = _records(2)
+    records = [{**r, "read_at": SNAP["read_at"]} for r in _records(2)]
     records[0]["text"] = '[{"a": "cr\u00e8me \u2028 1"}]'
     mod.write_lines(records, path)
     assert mod.load_rows(path) == [mod.read_row(r) for r in records]
@@ -318,6 +331,27 @@ def test_a_file_that_is_no_snapshot_is_refused_and_the_command_is_named(tmp_path
         mod.main(["plan", "--snapshot", str(path), "--classes", "1", "--sql", str(tmp_path / "sql"),
                   "--record", str(tmp_path / "r.jsonl")])
     assert caught.value.code == 2 and not (tmp_path / "r.jsonl").exists()
+
+
+def test_a_stale_row_is_listed_with_its_attempts() -> None:
+    report = Report()
+    _plan([_row(*ROW, derived_rev=2, derived_attempts=3, derived_attempts_rev=3)], report=report)
+    assert report.left == [{"id": ID % 1, "why": "stale", "body_rev": 3, "derived_rev": 2,
+                            "derived_attempts": 3, "derived_attempts_rev": 3}]
+
+
+def test_a_line_the_model_refuses_is_listed_by_its_place() -> None:
+    report = Report()
+    _plan([_row(_line("3 eggs", 3, None), {"id": "a"})], report=report)
+    assert report.left == [{"id": ID % 1, "why": "a line the model refuses", "line": 1, "text": None}]
+
+
+def test_the_snapshot_stamps_each_row_with_when_it_was_read() -> None:
+    rows = _records(2)
+    got = mod.snapshot(_Client(rows))
+    assert _unread(got) == _records(2)
+    assert all(mod._TIME.validate_python(r["read_at"]).tzinfo is not None for r in got)
+    assert all("read_at" not in r for r in rows)   # the rows read are not changed in place
 
 
 def test_a_row_read_twice_is_refused() -> None:
@@ -368,6 +402,10 @@ def test_each_class_and_each_reason_is_counted_and_no_word_is_kept() -> None:
     ("over", "reason"),
     [
         ({"facts_due": True}, "queued"),
+        ({"facts_due": True, "derived_rev": 2}, "stale"),
+        ({"facts_due": True, "derived_rev": 2, "facts_claimed_at": "2026-12-02T12:00:00+00:00"}, "stale"),
+        ({"facts_due": True, "facts_claimed_at": "2026-12-02T12:00:00+00:00"}, "queued, held"),
+        ({"facts_due": True, "facts_claimed_at": "2026-12-01T11:00:00+00:00"}, "queued"),
         ({"derived_rev": 2}, "stale"),
         ({"derived_rev": 4}, "stale"),
         ({"text": None}, "no lines"),
@@ -392,7 +430,8 @@ def test_each_class_and_each_reason_is_counted_and_no_word_is_kept() -> None:
     ],
 )
 def test_a_row_that_is_skipped_is_counted(over: Dict[str, Any], reason: str) -> None:
-    record = {"id": ID % 1, "text": json.dumps(ROW), "body_rev": 3, "derived_rev": 3, "facts_due": False, **over}
+    record = {"id": ID % 1, "text": json.dumps(ROW), "body_rev": 3, "derived_rev": 3, "facts_due": False,
+              **SNAP, **over}
     report = Report()
     assert _plan([mod.read_row(record), _row(*ROW, n=2)], report=report)[0].id == ID % 2
     assert report.skipped == Counter({reason: 1}) and report.planned == 1
@@ -401,7 +440,7 @@ def test_a_row_that_is_skipped_is_counted(over: Dict[str, Any], reason: str) -> 
 def test_an_unreadable_row_costs_no_other(tmp_path: Path) -> None:
     path = tmp_path / "s.jsonl"
     bad = {**_records(1)[0], "text": "[" + "9" * 5000 + "]"}
-    mod.write_lines([bad, *_records(2)[1:]], path)
+    mod.write_lines([{**r, "read_at": SNAP["read_at"]} for r in [bad, *_records(2)[1:]]], path)
     assert [r.id for r in mod.load_rows(path)] == [ID % 1, ID % 2]
 
 
@@ -820,8 +859,63 @@ def test_class_one_alone_adds_second_measures_and_writes_no_flag() -> None:
     assert moved[:2] == [{}, {}] and moved[4] == {}
     assert moved[2] == {"also_amount": 240.0, "also_unit": "ml"}
     assert moved[3] == {"also_amount": 5.0, "also_unit": "pound", "also_each": "each"}
-    assert change.facts_due is None and report.lines == Counter({ALSO: 2})
+    assert change.facts_due is None and report.lines == Counter() and report.outcomes == Counter({"gained": 2})
     assert report.still_due == 0 and report.figures == Counter()
+
+
+def _onion(**over: Any) -> Dict[str, Any]:
+    return _line("2 onions (300 g)", 2, None, measure_food="onion", **over)
+
+
+def test_class_one_counts_by_outcome_and_writes_only_the_second_measure() -> None:
+    report = Report()
+    changes = _plan(
+        [_row(
+            _onion(also_amount=400, also_unit="g", also_each="each"),
+            _line("2 onions", 2, None, measure_food="onion", also_amount=9, also_unit="g", also_each=None),
+        )],
+        {}, classes=(ALSO,), report=report,
+    )
+    written = json.loads(changes[0].written)
+    assert (written[0]["also_amount"], written[0]["also_unit"], written[0]["also_each"]) == (300, "g", None)
+    assert (written[1]["also_amount"], written[1]["also_unit"], written[1]["also_each"]) == (None, None, None)
+    assert report.outcomes == Counter({"figure or unit changed": 1, "cleared": 1})
+    assert report.to_ask == {mod.text_key("2 onions (300 g)")}
+    assert {e["why"] for e in report.left} == {"not answered"} and report.lines == Counter()
+    assert "lines cleared: 1" in report.text() and "texts to ask: 1" in report.text()
+
+
+def test_an_unchanged_line_is_written_as_read_to_the_digit() -> None:
+    text = json.dumps([_onion(also_amount="HELD", also_unit="g")]).replace('"HELD"', "300.0")
+    row = _row(text=text)
+    assert isinstance(row.lines[0]["also_amount"], Decimal)
+    report = Report()
+    assert _plan([row], classes=(ALSO,), report=report) == [] and report.skipped["unchanged"] == 1
+
+
+def test_a_line_with_no_second_measure_keys_gains_none() -> None:
+    bare = {k: v for k, v in _line("2 onions", 2, None, measure_food="onion").items() if not k.startswith("also_")}
+    assert _plan([_row(bare)], {}, classes=(ALSO,)) == []
+
+
+@pytest.mark.parametrize(
+    ("reply", "each", "why"),
+    [
+        (Reply(_answer("onion", also_each="each"), None, 2), "each", None),
+        (Reply(_answer("onion", also_each="each"), None, 4), None, "its reply counts something else"),
+        (Reply(_answer("onion", also_each="unknown"), None, 2), None, "unknown"),
+        ({}, None, "given up"),
+    ],
+)
+def test_an_asked_line_takes_only_its_replys_each_or_total(reply: Any, each: Optional[str], why: Optional[str]) -> None:
+    report = Report()
+    held = _onion(also_amount=400, also_unit="g", also_each="each", g_each=150.0)
+    changes = _plan([_row(held)], _by_text({"2 onions (300 g)": reply}), classes=(ALSO,), report=report)
+    line = json.loads(changes[0].written)[0]
+    assert (line["also_amount"], line["also_unit"], line["also_each"]) == (300, "g", each)
+    assert line["g_each"] == 150.0 and line["measure_food"] == "onion"
+    assert [e["why"] for e in report.left] == ([why] if why else [])
+    assert report.outcomes[mod.TAKEN] == (1 if each else 0)
 
 
 def test_an_each_or_total_beside_a_stored_second_measure_is_class_twos() -> None:
@@ -1187,7 +1281,7 @@ class Table:
     def rows(self) -> List[Row]:
         names = ("text", "body_rev", "derived_rev", "facts_due")
         return [
-            mod.read_row({"id": id_, **dict(zip(names, (*row[:3], bool(row[3])), strict=True))})
+            mod.read_row({"id": id_, **SNAP, **dict(zip(names, (*row[:3], bool(row[3])), strict=True))})
             for id_, row in self.state().items()
         ]
 
@@ -1369,7 +1463,9 @@ def test_a_record_cut_short_is_refused(tmp_path: Path) -> None:
 def _snapshot(tmp_path: Path, *rows: Row) -> Path:
     path = tmp_path / "snapshot.jsonl"
     mod.write_lines(
-        [{"id": r.id, "text": r.text, "body_rev": r.body_rev, "derived_rev": r.derived_rev, "facts_due": r.facts_due}
+        [{"id": r.id, "text": r.text, "body_rev": r.body_rev, "derived_rev": r.derived_rev, "facts_due": r.facts_due,
+          "derived_attempts": r.derived_attempts, "derived_attempts_rev": r.derived_attempts_rev,
+          "facts_claimed_at": r.facts_claimed_at, "read_at": r.read_at}
          for r in rows], path,
     )
     return path
@@ -1395,7 +1491,57 @@ def test_plan_writes_a_file_for_each_chunk_and_the_record(
     assert (out / "002.sql").read_text("ascii") == mod.render_sql([record[1]], commit=False)
     assert (out / "guards-002.sql").read_text("ascii") == mod.guards_sql([record[1]])
     said = capsys.readouterr().out
-    assert "queued: 1" in said and "class 1: 4" in said and not re.search("flour|egg|milk|chicken", said)
+    assert "queued: 1" in said and "lines gained: 4" in said and not re.search("flour|egg|milk|chicken", said)
+
+
+def _stamped_replies(path: Path, *texts: Mapping[str, Any]) -> Path:
+    """A replies file as ``ask`` starts one: this model's and prompt's stamp, then a call and its texts."""
+    stamp = {**measure_benchmark.stamp("refine"), "created": "2026-12-01"}
+    records = [stamp, {"call": 1, "at": NOON.isoformat()}, *texts]
+    path.write_bytes(b"".join(json.dumps(record).encode("ascii") + b"\n" for record in records))
+    return path
+
+
+def _said(text: str, each: Optional[str], amount: Optional[float]) -> Dict[str, Any]:
+    return {"key": mod.text_key(text), "outcome": "answered", "answer": _answer("onion", also_each=each),
+            "unit": None, "amount": amount, "state": None, "call": 1, "day": "2026-12-01"}
+
+
+def test_class_one_reads_its_own_replies_and_writes_the_keys_and_the_listing(tmp_path: Path) -> None:
+    snap = _snapshot(tmp_path, _row(_onion(also_amount=400, also_unit="g", also_each="each")))
+    replies = _stamped_replies(tmp_path / "recompute-replies.jsonl", _said("2 onions (300 g)", "each", 2))
+    assert mod.main(["plan", "--snapshot", str(snap), "--classes", "1", "--replies", str(replies),
+                     "--sql", str(tmp_path / "dry"), "--record", str(tmp_path / "dry.jsonl"),
+                     "--to-ask", str(tmp_path / "ask.txt"), "--listing", str(tmp_path / "listing.jsonl")]) == 0
+    assert (tmp_path / "ask.txt").read_text().split() == [mod.text_key("2 onions (300 g)")]
+    listing = [json.loads(x) for x in (tmp_path / "listing.jsonl").read_text().splitlines()]
+    assert listing == [{"kind": "moved", "id": ID % 1, "line": 0, "text": mod.text_key("2 onions (300 g)"),
+                        "outcome": "figure or unit changed", "taken": "each"}]
+
+
+def test_class_one_refuses_a_replies_file_of_another_model(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    snap = _snapshot(tmp_path, _row(_onion()))
+    replies = _replies_file(tmp_path / "replies.jsonl")      # the existing helper: stamped {"model": "x"}
+    with pytest.raises(SystemExit) as caught:
+        mod.main(["plan", "--snapshot", str(snap), "--classes", "1", "--replies", str(replies),
+                  "--sql", str(tmp_path / "dry"), "--record", str(tmp_path / "dry.jsonl")])
+    err = " ".join(capsys.readouterr().err.split())
+    assert caught.value.code == 2 and "replies.jsonl was made with" in err and "and this run is of" in err
+    assert not (tmp_path / "dry").exists() and not (tmp_path / "dry.jsonl").exists()
+
+
+@pytest.mark.parametrize("extra", [["--to-ask", "x.txt"], ["--listing", "x.jsonl"]])
+def test_the_keys_and_the_listing_are_class_ones(extra: List[str]) -> None:
+    args = mod.argparse.Namespace(classes=CLASSES, replies=Path("r"), sheet=Path("s"), allow_unread=None,
+                                  allow_given_up=None, allow_queued=None, to_ask=None, listing=None)
+    setattr(args, extra[0][2:].replace("-", "_"), Path(extra[1]))
+    assert mod._why_not_planned(args) == "--to-ask and --listing are class 1's"
+
+
+def test_plan_command_without_the_keys_and_the_listing_is_not_refused_for_them(tmp_path: Path) -> None:
+    assert mod.main(_argv(tmp_path)) == 0
 
 
 def test_plan_commits_only_when_told(tmp_path: Path) -> None:
@@ -1733,7 +1879,7 @@ def _pg_rows(conn: Any) -> Dict[str, Row]:
         "order by id"
     )
     names = ("id", "text", "body_rev", "derived_rev", "facts_due")
-    return {r[0]: mod.read_row(dict(zip(names, r, strict=True))) for r in cur.fetchall()}
+    return {r[0]: mod.read_row({**SNAP, **dict(zip(names, r, strict=True))}) for r in cur.fetchall()}
 
 
 def _pg_run(conn: Any, sql: str) -> Any:
@@ -1945,3 +2091,124 @@ def test_class_3_sql_writes_the_state_and_its_undo_takes_it_back(pg: Any, tmp_pa
     assert mod.plan(list(_pg_rows(pg).values()), _stated({"1 cup milk": "liquid"}), {}, (STATE,)) == []
     assert _pg_undo(pg, changes, tmp_path) == [(1, 1)]
     assert _pg_rows(pg)[ID % 1].text == first[ID % 1].text and _pg_rows(pg) == first
+
+
+KEY = mod.text_key("2 onions (300 g)")
+
+
+def test_keys_are_resolved_against_the_snapshot() -> None:
+    texts = mod.keyed_texts([_row(_onion())], [KEY])
+    assert list(texts) == [KEY] and texts[KEY].fallback_string == "2 onions (300 g)"
+
+
+def test_a_key_of_no_line_is_refused() -> None:
+    with pytest.raises(mod.RefusedError, match="1 keys are of no line"):
+        mod.keyed_texts([_row(_onion())], [KEY, "0" * 64])
+
+
+def test_a_key_of_a_line_in_a_skipped_row_is_of_no_line() -> None:
+    with pytest.raises(mod.RefusedError, match="1 keys are of no line"):
+        mod.keyed_texts([_row(_onion(), derived_rev=2)], [KEY])
+
+
+def test_a_keys_file_drops_blanks_and_repeats_and_refuses_a_bad_line(tmp_path: Path) -> None:
+    path = tmp_path / "ask.txt"
+    path.write_text(f"{KEY}\n\n{KEY}\n", encoding="ascii")
+    assert mod.read_keys(path) == [KEY]
+    path.write_text(f"{KEY}\nonions\n", encoding="ascii")
+    with pytest.raises(mod.RefusedError, match="line 2 is no text's key"):
+        mod.read_keys(path)
+
+
+def test_ask_with_keys_asks_only_them(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    snap = _snapshot(tmp_path, _row(_onion(), _line("3 eggs", 3, None)))
+    (tmp_path / "ask.txt").write_text(KEY + "\n", encoding="ascii")
+    assert mod.main(["ask", "--snapshot", str(snap), "--replies", str(tmp_path / "recompute-replies.jsonl"),
+                     "--max-calls", "4", "--keys", str(tmp_path / "ask.txt")]) == mod.DONE
+    assert "1 texts to ask of 1" in capsys.readouterr().out
+
+
+def test_ask_with_a_missing_keys_file_is_refused(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    snap = _snapshot(tmp_path, _row(_onion()))
+    with pytest.raises(SystemExit):
+        mod.main(["ask", "--snapshot", str(snap), "--replies", str(tmp_path / "r.jsonl"),
+                  "--max-calls", "4", "--keys", str(tmp_path / "none.txt")])
+    assert f"{tmp_path / 'none.txt'} does not exist" in " ".join(capsys.readouterr().err.split())
+
+
+def test_a_keys_file_with_a_utf8_bom_is_read(tmp_path: Path) -> None:
+    path = tmp_path / "ask.txt"
+    path.write_bytes(b"\xef\xbb\xbf" + f"{KEY}\r\n".encode("ascii"))
+    assert mod.read_keys(path) == [KEY]
+
+
+@pytest.mark.parametrize("raw", [f"{KEY}\n".encode("utf-16"), b"\xe9\n"], ids=["utf-16", "latin-1"])
+def test_a_keys_file_that_is_not_text_is_refused_by_name(tmp_path: Path, raw: bytes) -> None:
+    path = tmp_path / "ask.txt"
+    path.write_bytes(raw)
+    with pytest.raises(mod.RefusedError, match="ask.txt is not ASCII text"):
+        mod.read_keys(path)
+
+
+def test_a_keys_file_of_other_characters_is_refused_as_no_key(tmp_path: Path) -> None:
+    path = tmp_path / "ask.txt"
+    path.write_bytes("é\n".encode("utf-8"))
+    with pytest.raises(mod.RefusedError, match="line 1 is no text's key"):
+        mod.read_keys(path)
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [("--to-ask", "--listing"), ("--to-ask", "--record"), ("--listing", "--record"), ("--to-ask", "--sql"),
+     ("--listing", "--sql"), ("--record", "--sql")],
+)
+def test_plan_refuses_two_outputs_that_are_one_path(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], first: str, second: str
+) -> None:
+    snap = _snapshot(tmp_path, _row(_onion()))
+    paths = {"--sql": tmp_path / "sql", "--record": tmp_path / "r.jsonl", "--to-ask": tmp_path / "ask.txt",
+             "--listing": tmp_path / "listing.jsonl"}
+    paths[second] = tmp_path / "sub" / ".." / paths[first].name        # the same path, written another way
+    argv = ["plan", "--snapshot", str(snap), "--classes", "1"]
+    for flag, path in paths.items():
+        argv += [flag, str(path)]
+    with pytest.raises(SystemExit) as caught:
+        mod.main(argv)
+    err = capsys.readouterr().err
+    assert caught.value.code == 2 and "must be different paths" in err and first in err and second in err
+    assert "Traceback" not in err
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["snapshot.jsonl"]
+
+
+def test_only_the_second_measure_may_move() -> None:
+    row = _row(_onion(also_amount=400, also_unit="g"))
+    ok = mod.dump([{**row.lines[0], "also_amount": 300}])
+    mod._only_also_moves(row, ok)
+    with pytest.raises(RuntimeError, match="more than a line's second measure"):
+        mod._only_also_moves(row, mod.dump([{**row.lines[0], "measure_food": "shallot"}]))
+
+
+def test_a_no_food_marker_line_takes_its_replys_each_and_keeps_its_marker() -> None:
+    held = _line("2 onions (300 g)", 2, None, measure_food="", also_amount=400, also_unit="g", also_each="each")
+    reply = Reply(_answer("onion", also_each="each"), None, 2)
+    changes = _plan([_row(held)], _by_text({"2 onions (300 g)": reply}), classes=(ALSO,))
+    line = json.loads(changes[0].written)[0]
+    assert (line["also_amount"], line["also_each"], line["measure_food"]) == (300, "each", "")
+
+
+def test_a_line_with_no_food_marker_is_read_by_its_replys_food() -> None:
+    reply = Reply(_answer("onion", also_each="each"), None, 2)
+    assert mod._food_of(_line("2 onions (300 g)", 2, None, measure_food=""), reply) == "onion"
+    assert mod._food_of(_line("2 onions (300 g)", 2, None, measure_food="shallot"), reply) == "shallot"
+
+
+def test_the_recompute_stuck_message_names_class_one(capsys: pytest.CaptureFixture[str]) -> None:
+    replies = mod.Replies({}, tried=Counter({KEY: 9}))
+    mod._say_stuck({KEY: StructuredIngredient.model_validate(_onion())}, replies, recompute=True)
+    assert "go on to plan --classes 1 with these replies" in capsys.readouterr().out
+
+
+def test_the_full_plan_stuck_message_is_unchanged(capsys: pytest.CaptureFixture[str]) -> None:
+    replies = mod.Replies({}, tried=Counter({KEY: 9}))
+    mod._say_stuck({KEY: StructuredIngredient.model_validate(_onion())}, replies, recompute=False)
+    assert "go on to sheet and plan" in capsys.readouterr().out

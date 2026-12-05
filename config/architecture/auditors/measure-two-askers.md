@@ -22,7 +22,8 @@ A prompt, or a response schema sent with one, that asks a model for what a food 
 density, or for a conversion between weight, volume and count, and is neither of the two:
 
 - the measure rules (`_MEASURE_RULES` and the rules beside it), sent by the facts ask alone
-  (`ask_batch`, `recipeparser/core/stored_facts.py`), which the facts worker and the benchmark call.
+  (`ask_batch`, `recipeparser/core/stored_facts.py`), which the facts worker, the benchmark and the backfill's
+  ask command call.
   They build it with `build_refine_prompt(measures=True)`, and state no rule of their own;
 - the shopping classifier (`build_classify_prompt`), for what a shopper buys.
 

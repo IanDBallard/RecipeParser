@@ -4,8 +4,9 @@ Design: Cayenne docs/superpowers/specs/2026-11-29-measure-facts-design.md, *The 
 
 Classes, planned together and reported apart. A plan is of class 1 alone, of 1, 2, 5 and 6, or of class 3 alone: a
 class of 2, 5 and 6 planned by itself loses something a later one could not give back.
-    1  the writer's second measure, from the line's own words
-    2  the food and form a reply names, and each-or-total beside a stored second measure
+    1  the writer's second measure, settled from the line's own words on every line; an open count line its reply's
+       each-or-total (the recompute)
+    2  the food and form a reply names, and each-or-total beside a stored second measure (the full plan's)
     3  the state a text's stored reply gave, on a weight or volume line with an amount and none
     5  the key's figure on a weight or volume line
     6  the key's figure on a counted line
@@ -16,7 +17,8 @@ as the database writes it, body_rev, derived_rev and not facts_due, so an edit, 
 queued recipe between the read and the write wins. Numbers the script does not change are written back as read.
 
 A campaign, in order. <r> is the records folder: made by hand, outside every repository, as its files hold owner data.
-Each file is new at every pass (here -1 is pass 1's) but replies.jsonl, which the whole campaign goes on with.
+Each file is new at every pass (here -1 is pass 1's) but replies.jsonl, which the whole campaign goes on with. That
+file is step 3's; the recompute keeps its own, recompute-replies.jsonl.
 
     # 1. read; <env> holds SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY, and for --live GOOGLE_API_KEY
     python scripts/backfill_measure_facts.py snapshot --out <r>/snapshot-1.jsonl --env-file <env>
@@ -39,7 +41,8 @@ Each file is new at every pass (here -1 is pass 1's) but replies.jsonl, which th
     # 8. guards-001.sql (read-only: how many rows 001.sql would change), then dry-1/001.sql, then sql-1/001.sql, its
     #    verification read, then the rest, one file at a time
     psql -v ON_ERROR_STOP=1 -f <r>/sql-1/001.sql
-    # 9. once the facts queue is drained, again from 1, with the sheet of the pass before and every record so far
+    # 9. once the facts queue has no claimable work, again from 1, with the sheet of the pass before and every
+    #    record so far
     python scripts/backfill_measure_facts.py sheet ... --out <r>/sheet-2.csv --previous <r>/sheet-1.csv
     python scripts/backfill_measure_facts.py undo <r>/record-1.jsonl <r>/record-2.jsonl --out <r>/undo-2 --commit
 
@@ -59,6 +62,37 @@ every record so far, and so does its undo. Here -s is its pass's:
 
 It runs again, from a new snapshot (-s numbered on), until a plan has no recipe.
 
+The recompute is a campaign of its own, after class 3's. It settles every stored line's second measure from its own
+words, and asks again only the open count lines whose figure moved; a reply gives it each or total and nothing else.
+Its replies go in recompute-replies.jsonl, apart from replies.jsonl. Here -r1 is its first pass's, and a second pass
+(-r2) is numbered on:
+
+    # 1. read-only snapshot of production, and a read-only recipes export for measure-census --recipes, on the
+    #    owner's yes
+    python scripts/backfill_measure_facts.py snapshot --out <r>/snapshot-r1.jsonl --env-file <env>
+    # 2. the dry plan, without replies: the count by outcome, the keys to ask and the listing
+    python scripts/backfill_measure_facts.py plan --snapshot <r>/snapshot-r1.jsonl --classes 1 \
+        --sql <r>/dry-r1 --record <r>/dry-r1.jsonl --to-ask <r>/ask-r1.txt --listing <r>/listing-r1.jsonl
+    # 3. once the facts queue has no claimable work, ask those keys: paid for, the call count stated, the owner's yes
+    python scripts/backfill_measure_facts.py ask --snapshot <r>/snapshot-r1.jsonl --keys <r>/ask-r1.txt \
+        --replies <r>/recompute-replies.jsonl --max-calls N --env-file <env> --live
+    # 4. the dry plan again with the replies, through Cayenne's measure-census --states <record> --recipes <the
+    #    export of 1>, to the owner
+    python scripts/backfill_measure_facts.py plan --snapshot <r>/snapshot-r1.jsonl --classes 1 \
+        --replies <r>/recompute-replies.jsonl --sql <r>/dry-r1b --record <r>/dry-r1b.jsonl \
+        --listing <r>/listing-r1b.jsonl
+    # 5. the committed plan, which writes record-r1.jsonl; nothing is run yet
+    python scripts/backfill_measure_facts.py plan --snapshot <r>/snapshot-r1.jsonl --classes 1 \
+        --replies <r>/recompute-replies.jsonl --sql <r>/sql-r1 --record <r>/record-r1.jsonl \
+        --listing <r>/listing-r1c.jsonl --commit
+    # 6. the way back, BEFORE anything is committed: every record so far, oldest first; then guards-001.sql,
+    #    dry-r1b/001.sql, and sql-r1/001.sql and the rest, one file at a time
+    python scripts/backfill_measure_facts.py undo <r>/record-1.jsonl ... <r>/record-r1.jsonl --out <r>/undo-r1 \
+        --commit
+    # 7. one more pass from a new snapshot (-r2), once the facts queue has no claimable work, by the same gates
+
+The recompute ends when a pass plans no recipe; its listing then names every recipe it did not write, with its reason.
+
 Without ON_ERROR_STOP psql goes on after a failed statement. No savepoint and no ON_ERROR_ROLLBACK: a chunk is one
 transaction, and the verification asks which rows this one wrote. A chunk that fails, or is a deadlock's victim, has
 written nothing: run the same file again. A row that a file run twice has written is left, by its guard.
@@ -71,9 +105,9 @@ one that is there twice, and any that are not in the order of their times. It ca
 or that a dry plan's is there. After the whole campaign was undone and begun again, only the records made since are
 given: an older one's writes are gone.
 
-To delete when the undo window has passed, and class 3 is run, all in <r>: snapshot-*.jsonl, replies.jsonl and
-replies.jsonl.lock, sheet-*.csv and every copy a spreadsheet made, dry-* and sql-* (folders and records), undo-*, and
-record-*.jsonl, the before-images, last.
+To delete when the undo window has passed, and class 3 and the recompute are run, all in <r>: snapshot-*.jsonl,
+replies.jsonl and recompute-replies.jsonl and their .lock files, ask-*.txt, listing-*.jsonl, sheet-*.csv and every
+copy a spreadsheet made, dry-* and sql-* (folders and records), undo-*, and record-*.jsonl, the before-images, last.
 
 ``ask`` goes on where its replies file ends, and refuses one made with another model, prompt, batch or truth file, one
 another run holds, a model that was not scored, and a database that holds none of the snapshot's recipes. The model's
@@ -136,6 +170,7 @@ from typing import (
     TypeVar,
     Union,
     cast,
+    get_args,
 )
 from urllib.parse import urlsplit
 
@@ -148,8 +183,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from recipeparser import config, gemini  # noqa: E402
 from recipeparser.core.count_tokens import WORDS  # noqa: E402
 from recipeparser.core.measure_facts import (  # noqa: E402
+    _ALSO,
+    OUTCOMES,
     FactKey,
+    LineFacts,
     NoKey,
+    WhyNotTaken,
     _as_number,
     _key_text,
     apply_facts,
@@ -157,11 +196,15 @@ from recipeparser.core.measure_facts import (  # noqa: E402
     due_dicts,
     fact_key,
     facts_of,
+    fill_dict,
     held_state,
+    is_asked_again,
     key_or_why,
     key_singular,
     line_kind,
     normalised_text,
+    settle_line,
+    taken_each,
 )
 from recipeparser.core.measure_words import (  # noqa: E402
     _LEADING,
@@ -192,9 +235,16 @@ CHUNK = 100
 #: How deep a recipe's array may be nested: far past any real one, and far short of what Python can walk.
 DEPTH = 100
 ALSO, FOOD, STATE, DENSITY, ITEM = 1, 2, 3, 5, 6
+#: The reply's outcome of its own: an each or total taken from it, beside the outcome of the line's words.
+TAKEN = "each or total from its reply"
+#: Why an asked line is left open, as ``report.left`` lists it.
+_LINE_WHY = frozenset({"not answered", "given up", *get_args(WhyNotTaken)})
 CLASSES = (ALSO, FOOD, DENSITY, ITEM)
 _FOOD_FIELDS = ("measure_food", "measure_form")
-COLUMNS = "id,text:structured_ingredients::text,body_rev,derived_rev,facts_due"
+COLUMNS = (
+    "id,text:structured_ingredients::text,body_rev,derived_rev,facts_due,derived_attempts,derived_attempts_rev,"
+    "facts_claimed_at"
+)
 
 #: A reply as the ask leaves it: the row's, or an empty one for a line given up. A text never read has none.
 Said = Union[Reply, Mapping[str, object]]
@@ -251,6 +301,10 @@ class Row:
     body_rev: int
     derived_rev: int
     facts_due: bool
+    derived_attempts: int
+    derived_attempts_rev: int
+    facts_claimed_at: Optional[str]
+    read_at: str
 
     @property
     def md5(self) -> str:
@@ -268,6 +322,20 @@ def _checked(record: Mapping[str, Any]) -> None:
     for name in ("body_rev", "derived_rev"):
         if type(record[name]) is not int:
             raise TypeError(f"{name} must be an integer")
+
+
+def _checked_read(record: Mapping[str, Any]) -> None:
+    """What a snapshot's row holds beyond a change's: its attempts, its claim and when it was read."""
+    for name in ("derived_attempts", "derived_attempts_rev"):
+        if type(record[name]) is not int:
+            raise TypeError(f"{name} must be an integer")
+    claimed = record["facts_claimed_at"]
+    if claimed is not None and not isinstance(claimed, str):
+        raise TypeError("facts_claimed_at must be None or a string")
+    try:
+        _TIME.validate_python(record["read_at"])
+    except ValidationError as err:
+        raise TypeError("read_at must be a time with its zone") from err
 
 
 #: A row's lines when its text holds what cannot be read and written back.
@@ -290,10 +358,14 @@ def read_row(record: Mapping[str, Any]) -> Row:
     """
     text, due = record["text"], record["facts_due"]
     _checked(record)
+    _checked_read(record)
     if type(due) is not bool or not (text is None or isinstance(text, str)):
         raise TypeError("facts_due must be a boolean and text a string")
     lines = None if text is None else _lines_of(text)
-    return Row(record["id"], text, lines, record["body_rev"], record["derived_rev"], due)
+    return Row(
+        record["id"], text, lines, record["body_rev"], record["derived_rev"], due, record["derived_attempts"],
+        record["derived_attempts_rev"], record["facts_claimed_at"], record["read_at"],
+    )
 
 
 def snapshot(client: Any) -> List[Dict[str, Any]]:
@@ -304,7 +376,8 @@ def snapshot(client: Any) -> List[Dict[str, Any]]:
         page = (query.gt("id", records[-1]["id"]) if records else query).execute().data or []
         if not page:
             return records
-        records.extend(page)
+        at = _now().isoformat()  # when this page came back
+        records.extend({**record, "read_at": at} for record in page)
 
 
 def write_lines(records: Sequence[Mapping[str, Any]], path: Path) -> None:
@@ -324,7 +397,10 @@ def load_rows(path: Path) -> List[Row]:
     Raises:
         RefusedError: a line of it is not a snapshot's, as the census's are not.
     """
-    wanted = {"id", "text", "body_rev", "derived_rev", "facts_due"}
+    wanted = {
+        "id", "text", "body_rev", "derived_rev", "facts_due", "derived_attempts", "derived_attempts_rev",
+        "facts_claimed_at", "read_at",
+    }
     try:
         records = _read_lines(path)
     except (ValueError, RecursionError):
@@ -365,7 +441,12 @@ class Report:
     unread: int = 0
     given_up: int = 0
     lines: "Counter[int]" = field(default_factory=Counter)
+    recompute: bool = False
+    outcomes: "Counter[str]" = field(default_factory=Counter)
+    moved: List[Dict[str, object]] = field(default_factory=list)
+    to_ask: Set[str] = field(default_factory=set)
     skipped: "Counter[str]" = field(default_factory=Counter)
+    left: List[Dict[str, object]] = field(default_factory=list)
     figures: "Counter[str]" = field(default_factory=Counter)
 
     def texts(self) -> List[str]:
@@ -381,8 +462,14 @@ class Report:
             f"  of them for the flag alone: {self.flag_alone}",
             f"  of them queued for the worker: {self.still_due}",
         ]
-        shown = (STATE,) if STATE in self.lines else CLASSES  # class 3 is planned alone
-        rows += [f"  lines of class {cls}: {self.lines[cls]}" for cls in shown]
+        if self.recompute:
+            rows += [f"  lines {outcome}: {self.outcomes[outcome]}" for outcome in OUTCOMES[1:]]
+            rows += [f"  lines {TAKEN}: {self.outcomes[TAKEN]}", f"  texts to ask: {len(self.to_ask)}"]
+            open_lines = Counter(str(e["why"]) for e in self.left if "text" in e and e["why"] in _LINE_WHY)
+            rows += [f"  asked lines left open, {why}: {n}" for why, n in sorted(open_lines.items())]
+        else:
+            shown = (STATE,) if STATE in self.lines else CLASSES  # class 3 is planned alone
+            rows += [f"  lines of class {cls}: {self.lines[cls]}" for cls in shown]
         rows += [f"  a line's figure: {why}: {n}" for why, n in sorted(self.figures.items())]
         rows += [f"recipes skipped, {why}: {n}" for why, n in sorted(self.skipped.items())]
         return "\n".join(rows)
@@ -515,22 +602,77 @@ def _planned_line(
     if not this.settled:
         report.figures["not answered"] += this.asked
         return this.named
+    reply_unit, reply_amount = (this.reply.unit, this.reply.amount) if isinstance(this.reply, Reply) else (None, None)
+    taken = taken_each(
+        this.read, this.named.get("measure_food"), this.named.get("measure_form"), this.answer or {},
+        reply_unit, reply_amount, take_unknown=True,
+    )
+    answer = {**this.answer, "also_each": taken.each} if this.answer else this.answer
     if this.disagrees:
         report.figures[f"none, {this.why_out}"] += 1
-        answer = {**this.answer, "also_each": None} if this.answer else this.answer
         return apply_facts(line, answer, figure=None, keep_own=False)
     own = this.why_own
     figure = sheet.get(this.key) if own is None and this.key is not None else None
     report.figures[f"its own, {own}" if own else "its key has none" if figure is None else "its key's"] += 1
-    return apply_facts(line, this.answer, figure=figure, keep_own=own is not None)
+    return apply_facts(line, answer, figure=figure, keep_own=own is not None)
 
 
 def _planned_lines(
-    lines: Sequence[Mapping[str, Any]], replies: Mapping[str, Said], sheet: Sheet, full: bool, report: Report
+    lines: Sequence[Mapping[str, Any]], replies: Mapping[str, Said], sheet: Sheet, report: Report
 ) -> List[Dict[str, Any]]:
-    if full:
-        return [_planned_line(line, replies, sheet, report) for line in lines]
-    return [apply_facts(line, None, figure=None, keep_own=False) for line in lines]
+    return [_planned_line(line, replies, sheet, report) for line in lines]
+
+
+def _food_of(line: Mapping[str, Any], reply: Reply) -> object:
+    food = line.get("measure_food")
+    if isinstance(food, str) and food:
+        return food
+    return apply_facts(line, reply.answer, figure=None, keep_own=False).get("measure_food")
+
+
+def _class_one(row: Row, replies: Mapping[str, Said], report: Report) -> List[Dict[str, Any]]:
+    """
+    Each line of ``row`` as class 1 writes it: its second measure settled against the one it held, and, for a line
+    asked again, the each or total of its text's reply where it takes one. A line settled "unchanged" is the line as
+    read, to the digit. Moved lines are counted by outcome and listed in ``report.moved``; an asked line left open is
+    listed, with why, in ``report.left``.
+    """
+    planned: List[Dict[str, Any]] = []
+    for place, line in enumerate(row.lines):
+        read = StructuredIngredient.model_validate(line)
+        settled = settle_line(read, line)
+        out = dict(line) if settled.outcome == "unchanged" else {**line, **settled.fields}
+        key = text_key(read.fallback_string)
+        taken = None
+        if is_asked_again(read, settled):
+            report.to_ask.add(key)
+            reply = replies.get(key)
+            why: Optional[str]
+            if reply is None:
+                why = "not answered"
+            elif not isinstance(reply, Reply):
+                why = "given up"
+            else:
+                taken = taken_each(
+                    read, _food_of(line, reply), line.get("measure_form"), reply.answer, reply.unit, reply.amount,
+                    take_unknown=False,
+                )
+                why = taken.why_not
+                if taken.each is not None:
+                    out = fill_dict(out, LineFacts(None, None, None, None, taken.each))
+            if why is not None:
+                report.left.append({"id": row.id, "why": why, "line": place, "text": key})
+        got = taken.each if taken is not None else None
+        if settled.outcome != "unchanged":
+            report.outcomes[settled.outcome] += 1
+        if got is not None:
+            report.outcomes[TAKEN] += 1
+        if settled.outcome != "unchanged" or got is not None:
+            report.moved.append(
+                {"id": row.id, "line": place, "text": key, "outcome": settled.outcome, "taken": got}
+            )
+        planned.append(out)
+    return planned
 
 
 def _planned_state(line: Mapping[str, Any], replies: Replies, report: Report) -> Dict[str, Any]:
@@ -574,6 +716,16 @@ def _only_facts_move(row: Row, written: str) -> None:
         raise RuntimeError(f"recipe {row.id}: the plan moves more than a line's facts")
 
 
+def _only_also_moves(row: Row, written: str) -> None:
+    """The array about to be written, read back, is the one read in every key but the three ``also_*``, to the digit."""
+
+    def rest(lines: Sequence[Mapping[str, Any]]) -> List[str]:
+        return [dump({k: v for k, v in line.items() if k not in _ALSO}) for line in lines]
+
+    if rest(parse(written)) != rest(row.lines):
+        raise RuntimeError(f"recipe {row.id}: the plan moves more than a line's second measure")
+
+
 def _only_state_moves(row: Row, written: str) -> None:
     """The array about to be written, read back, is the one read in every key but ``state``, to the digit."""
 
@@ -584,9 +736,16 @@ def _only_state_moves(row: Row, written: str) -> None:
         raise RuntimeError(f"recipe {row.id}: the plan moves more than a line's state")
 
 
+def _food_not_text(line: Mapping[str, Any]) -> bool:
+    return not isinstance(line.get("measure_food"), (str, type(None)))
+
+
 def _why_skipped(row: Row) -> Optional[str]:
     if row.facts_due:
-        return "queued"
+        queued = {"body_rev": row.body_rev, "derived_rev": row.derived_rev, "facts_claimed_at": row.facts_claimed_at}
+        return {"stale": "stale", "held": "queued, held", "waiting": "queued"}[
+            _claimable(queued, _TIME.validate_python(row.read_at))
+        ]
     if row.derived_rev != row.body_rev:
         return "stale"
     if row.text is None:
@@ -599,14 +758,48 @@ def _why_skipped(row: Row) -> Optional[str]:
         due_dicts(row.lines)
     except ValidationError:
         return "a line the model refuses"
-    if any(not isinstance(line.get("measure_food"), (str, type(None))) for line in row.lines):
+    if any(_food_not_text(line) for line in row.lines):
         # The model reads it as null and the rules do not fill it, so the line would be due for ever.
         return "a food that is not text"
     return None
 
 
-def _held_rows(rows: Sequence[Row], skipped: "Counter[str]") -> List[Row]:
-    """The rows a plan is of; the others are counted by why they are not."""
+def _left(row: Row, why: str) -> Dict[str, object]:
+    """
+    One recipe not written, by id and why; a stale one with its revisions and attempts, a line by its place
+    (``line`` is the 0-based place, as in ``due_dicts``).
+    """
+    entry: Dict[str, object] = {"id": row.id, "why": why}
+    if why == "stale":
+        entry.update(
+            body_rev=row.body_rev, derived_rev=row.derived_rev, derived_attempts=row.derived_attempts,
+            derived_attempts_rev=row.derived_attempts_rev,
+        )
+    elif why == "a line the model refuses":
+        place = next(i for i, line in enumerate(row.lines) if not _model_reads(line))
+        entry.update(line=place, text=_key_of(row.lines[place]))
+    elif why == "a food that is not text":
+        place = next(i for i, line in enumerate(row.lines) if _food_not_text(line))
+        entry.update(line=place, text=_key_of(row.lines[place]))
+    return entry
+
+
+def _model_reads(line: Any) -> bool:
+    try:
+        due_dicts([line])
+    except ValidationError:
+        return False
+    return True
+
+
+def _key_of(line: Any) -> Optional[str]:
+    """A line's ``text_key``, or None where its ``fallback_string`` is not text (or the line is no object)."""
+    text = line.get("fallback_string") if isinstance(line, dict) else None
+    return text_key(text) if isinstance(text, str) else None
+
+
+def _held_rows(rows: Sequence[Row], report: Report) -> List[Row]:
+    """The rows a plan is of; the others are counted by why they are not, and each is left in ``report.left``."""
     if len({row.id for row in rows}) < len(rows):
         raise ValueError("a recipe was read twice")
     held: List[Row] = []
@@ -615,7 +808,8 @@ def _held_rows(rows: Sequence[Row], skipped: "Counter[str]") -> List[Row]:
         if why is None:
             held.append(row)
         else:
-            skipped[why] += 1
+            report.skipped[why] += 1
+            report.left.append(_left(row, why))
     return held
 
 
@@ -674,36 +868,41 @@ def plan(
     """
     if tuple(classes) not in ((ALSO,), (STATE,), CLASSES):
         raise ValueError(f"a plan's classes are {(ALSO,)}, {(STATE,)} or {CLASSES}")
-    full, state = tuple(classes) == CLASSES, tuple(classes) == (STATE,)
+    full, state, one = tuple(classes) == CLASSES, tuple(classes) == (STATE,), tuple(classes) == (ALSO,)
     if state != isinstance(replies, Replies):
         raise TypeError("class 3, and only class 3, takes the Replies read, for their states")
     said: Mapping[str, Said] = {} if isinstance(replies, Replies) else replies
     report = Report() if report is None else report
     if state:
         report.lines[STATE] += 0  # so that the report is of class 3, whatever it writes
-    held = _held_rows(rows, report.skipped)
+    report.recompute = one
+    held = _held_rows(rows, report)
     if full:
         _count_unread(held, said, report)
     changes: List[Change] = []
     for row in held:
         if isinstance(replies, Replies):
             planned = [_planned_state(line, replies, report) for line in row.lines]
+        elif one:
+            planned = _class_one(row, said, report)
         else:
-            planned = _planned_lines(row.lines, said, sheet, full, report)
+            planned = _planned_lines(row.lines, said, sheet, report)
         written = dump(planned)
         due = bool(due_dicts(planned)) if full else None
         change = Change(row.id, row.text or "", row.md5, written, row.body_rev, row.derived_rev, due)
         if not change.moves_lines and not due:
             report.skipped["unchanged"] += 1
+            report.left.append({"id": row.id, "why": "unchanged"})
             continue
-        (_only_state_moves if state else _only_facts_move)(row, written)
+        (_only_state_moves if state else _only_also_moves if one else _only_facts_move)(row, written)
         changes.append(change)
         report.planned += 1
         report.flag_alone += not change.moves_lines
         report.still_due += bool(due)
-        moved = _state_moved if state else _classes_moved
-        for line, new in zip(row.lines, planned, strict=True):
-            report.lines.update(moved(line, new))
+        if not one:  # class 1 counts by outcome, in ``_class_one``
+            moved = _state_moved if state else _classes_moved
+            for line, new in zip(row.lines, planned, strict=True):
+                report.lines.update(moved(line, new))
     # Only a full plan counts either of them.
     over, texts_over = [], (report.unread + report.given_up) * 100 > report.needed
     if texts_over and report.unread > allow_unread:
@@ -1815,8 +2014,8 @@ def build_sheet(
     """
     tallies: Dict[FactKey, _Tally] = defaultdict(_Tally)
     out: "Counter[str]" = Counter()
-    skipped: "Counter[str]" = Counter()
-    held, asked = _held_rows(rows, skipped), Report()
+    asked = Report()
+    held = _held_rows(rows, asked)
     _count_unread(held, replies, asked)
     for row in held:
         for line in row.lines:
@@ -1840,7 +2039,7 @@ def build_sheet(
     scores = score_sheet(truth, {key: (row.median, votes) for key, (row, votes) in made.items()})
     found = [*kept, *(row for row, _ in made.values())]
     found.sort(key=lambda row: (-row.lines, *_key_cells(row.key)))
-    return BuiltSheet(found, scores, skipped, out, asked, len(kept))
+    return BuiltSheet(found, scores, asked.skipped, out, asked, len(kept))
 
 
 def _flag_neighbours(
@@ -2139,7 +2338,8 @@ def _refused(path: Path) -> Optional[str]:
 
 def _not_there(args: argparse.Namespace) -> Optional[str]:
     """Which file a command reads is missing. ``ask`` starts its replies file where there is none."""
-    reads = ["snapshot", "sheet", "truth", "previous", "overrides", *([] if args.what == "ask" else ["replies"])]
+    reads = ["snapshot", "sheet", "truth", "previous", "overrides", "keys"]
+    reads += [] if args.what == "ask" else ["replies"]
     for path in (getattr(args, name, None) for name in reads):
         if path is not None and not path.is_file():
             return f"{path} does not exist"
@@ -2195,12 +2395,51 @@ def _held(path: Path) -> Replies:
     return replies
 
 
+_KEY = re.compile(r"[0-9a-f]{64}")
+
+
+def read_keys(path: Path) -> List[str]:
+    """The keys of a file of one a line, unique, in first-seen order. A blank line is dropped."""
+    keys: Dict[str, None] = {}
+    try:
+        # A UTF-8 BOM is what some editors write; any other byte beyond ASCII is no key's.
+        text = path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise RefusedError(f"{path} is not ASCII text: write it with plan --to-ask") from exc
+    for n, line in enumerate(text.splitlines(), 1):
+        if line.strip():
+            if not _KEY.fullmatch(line.strip()):
+                raise RefusedError(f"{path}: line {n} is no text's key")
+            keys.setdefault(line.strip())
+    return list(keys)
+
+
+def keyed_texts(rows: Sequence[Row], keys: Sequence[str]) -> Dict[str, StructuredIngredient]:
+    """For each key, the first line of that ``text_key`` among the rows a plan holds."""
+    wanted = set(keys)
+    found: Dict[str, StructuredIngredient] = {}
+    for row in rows:
+        if _why_skipped(row) is None:
+            for line in row.lines:
+                key = _key_of(line)
+                if key in wanted and key not in found:
+                    found[key] = StructuredIngredient.model_validate(
+                        {**line, "measure_food": None} if line.get("measure_food") == "" else line
+                    )
+    if len(found) < len(wanted):
+        raise RefusedError(
+            f"{len(wanted) - len(found)} keys are of no line of this snapshot: plan --classes 1 --to-ask from this "
+            "snapshot"
+        )
+    return {key: found[key] for key in keys}
+
+
 def _to_ask(args: argparse.Namespace) -> Tuple[Replies, List[Row], Dict[str, StructuredIngredient], int]:
     """The replies held, the snapshot's rows, the texts they need, and how many calls they are, re-asks aside."""
     replies, rows = _held(args.replies), load_rows(args.snapshot)
     if replies.cut:
         print(f"1 cut line, of {replies.cut} bytes, is dropped from the end of the replies file")
-    texts = texts_to_ask(rows)
+    texts = texts_to_ask(rows) if args.keys is None else keyed_texts(rows, read_keys(args.keys))
     left, calls = len(texts.keys() - replies.said.keys()), len(batches_to_ask(texts, replies))
     if left:
         print(f"{left} texts to ask of {len(texts)}: {calls} calls, and up to as many again for re-asks")
@@ -2214,10 +2453,15 @@ def asked_alone(tried: int) -> bool:
     return tried > 0 and batch_size(tried - 1) == 1
 
 
-def _say_stuck(texts: Mapping[str, StructuredIngredient], replies: Replies) -> None:
+def _say_stuck(texts: Mapping[str, StructuredIngredient], replies: Replies, recompute: bool) -> None:
     """Prints how to finish without the texts that were asked by themselves and are unread still."""
     stuck = sum(asked_alone(replies.tried[key]) for key in texts.keys() - replies.said.keys())
-    if stuck:
+    if stuck and recompute:
+        print(
+            f"{stuck} texts were asked by themselves and are unread still. To finish without them go on to plan "
+            "--classes 1 with these replies: their lines stay open and are listed."
+        )
+    elif stuck:
         print(
             f"{stuck} texts were asked by themselves and are unread still. To finish without them go on to sheet and "
             f"plan: their recipes are queued for the worker. Where plan refuses, pass --allow-unread {stuck}, or the "
@@ -2232,7 +2476,7 @@ def _ask(args: argparse.Namespace) -> int:
         replies, _, texts, calls = _to_ask(args)
         if calls:
             print("nothing was called: pass --live to ask them")
-        _say_stuck(texts, replies)
+        _say_stuck(texts, replies, recompute=args.keys is not None)
         return DONE
     keys = live_keys(args.env_file)
     with lock(args.replies):
@@ -2252,7 +2496,7 @@ def _ask(args: argparse.Namespace) -> int:
             for queue in brakes.last:
                 print(queue.text())
             print(report.text(client.made, replies))
-            _say_stuck(texts, replies)
+            _say_stuck(texts, replies, recompute=args.keys is not None)
             journal.close()
 
 
@@ -2338,13 +2582,34 @@ def _stated(path: Path) -> Replies:
     return replies
 
 
+def _recompute_replies(path: Path) -> Mapping[str, Said]:
+    """Class 1's replies: of this model and prompt, since each is read for its each or total."""
+    with lock(path):
+        replies = _held(path)
+    if replies.cut:
+        print(f"1 cut line, of {replies.cut} bytes, at the end of the replies file is not read")
+    return replies.said
+
+
+def _write_asked(report: Report, to_ask: Optional[Path], listing: Optional[Path]) -> None:
+    """Class 1's keys to ask, one a line, and its listing: the lines moved, then the lines left."""
+    if to_ask is not None:
+        with to_ask.open("x", encoding="ascii", newline="\n") as out:
+            out.writelines(key + "\n" for key in sorted(report.to_ask))
+    if listing is not None:
+        write_lines([*({"kind": "moved", **m} for m in report.moved), *({"kind": "left", **x} for x in report.left)],
+                    listing)
+
+
 def _plan_command(args: argparse.Namespace) -> int:
     replies: Union[Mapping[str, Said], Replies]
     sheet: Sheet
     if args.classes == (STATE,):
         replies, sheet = _stated(args.replies), {}
+    elif args.classes == (ALSO,):
+        replies, sheet = (_recompute_replies(args.replies) if args.replies is not None else {}), {}
     else:
-        replies, sheet = ({}, {}) if args.classes == (ALSO,) else _planned_sheet(args)
+        replies, sheet = _planned_sheet(args)
     report = Report()
     try:
         changes = plan(
@@ -2354,6 +2619,7 @@ def _plan_command(args: argparse.Namespace) -> int:
     except TooManyUnreadError as exc:
         raise RefusedError(str(exc)) from exc
     write_record(changes, args.record)  # before any SQL that could be run: it is the only way back
+    _write_asked(report, args.to_ask, args.listing)
     files: List[Tuple[str, str]] = []
     for n, part in enumerate(chunks(changes), 1):
         files += [(f"{n:03}.sql", render_sql(part, args.commit)), (f"guards-{n:03}.sql", guards_sql(part))]
@@ -2364,6 +2630,8 @@ def _plan_command(args: argparse.Namespace) -> int:
 
 def _why_not_planned(args: argparse.Namespace) -> Optional[str]:
     """Why ``plan``'s options do not go together."""
+    if args.classes != (ALSO,) and (args.to_ask is not None or args.listing is not None):
+        return "--to-ask and --listing are class 1's"
     if args.classes == CLASSES:
         wanted = args.replies is None or args.sheet is None
         return "--classes 1,2,5,6 needs --replies and --sheet" if wanted else None
@@ -2374,8 +2642,8 @@ def _why_not_planned(args: argparse.Namespace) -> Optional[str]:
         extra = ["--" + name.replace("_", "-") for name in ("sheet", *limits) if getattr(args, name) is not None]
         why = "--classes 3 reads no sheet, and leaves a line with no reply as it is"
         return f"{why}: leave out {', '.join(extra)}" if extra else None
-    extra = ["--" + name.replace("_", "-") for name in ("replies", "sheet", *limits) if getattr(args, name) is not None]
-    return f"--classes 1 reads no reply and no sheet: leave out {', '.join(extra)}" if extra else None
+    extra = ["--" + name.replace("_", "-") for name in ("sheet", *limits) if getattr(args, name) is not None]
+    return f"--classes 1 reads no sheet and has no limits: leave out {', '.join(extra)}" if extra else None
 
 
 def _why_not_sheet(args: argparse.Namespace) -> Optional[str]:
@@ -2395,7 +2663,15 @@ def _why_not(args: argparse.Namespace) -> Optional[str]:
         # The replies file is gone on with, so it may be there.
         return _in_a_repository(args.replies) or _no_folder(args.replies) or _not_there(args)
     outputs = {"snapshot": ["out"], "sheet": ["out"], "plan": ["sql", "record"], "undo": ["out"]}[args.what]
-    for why in filter(None, (_refused(getattr(args, name)) for name in outputs)):
+    given = [getattr(args, name) for name in outputs]
+    if args.what == "plan":
+        given += [path for path in (args.to_ask, args.listing) if path is not None]
+        named: Dict[Path, str] = {}
+        flags = {"--sql": args.sql, "--record": args.record, "--to-ask": args.to_ask, "--listing": args.listing}
+        for flag, path in flags.items():
+            if path is not None and named.setdefault(path.resolve(), flag) != flag:
+                return f"{named[path.resolve()]} and {flag} must be different paths: both are {path}"
+    for why in filter(None, map(_refused, given)):
         return why
     together = {"plan": _why_not_planned, "sheet": _why_not_sheet}.get(args.what)
     if together is not None and (why_not := together(args)):
@@ -2439,7 +2715,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     make.add_argument("--snapshot", type=Path, required=True)
     make.add_argument(
         "--classes", type=_classes, required=True,
-        help="1, or 1,2,5,6 with --replies and --sheet, or 3 with --replies alone.",
+        help="1 (with --replies, its own), or 1,2,5,6 with --replies and --sheet, or 3 with --replies alone.",
     )
     make.add_argument("--replies", type=Path, help="The replies the sheet was built from; for 3, the campaign's.")
     make.add_argument(
@@ -2480,8 +2756,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     put.add_argument("--max-calls", type=_above_nothing, required=True, help="This run's calls, retries included.")
     put.add_argument("--daily-ceiling", type=_above_nothing, help="The calls of any 24 hours, every run's on the file.")
     put.add_argument("--env-file", type=Path, help="Holds GOOGLE_API_KEY, SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.")
+    put.add_argument("--keys", type=Path, help="The recompute's: ask only the texts of these keys, one a line.")
     put.add_argument("--live", action="store_true", help="Make the calls.")
     make.add_argument("--sql", type=Path, required=True, help="A new folder, outside any repository.")
+    make.add_argument(
+        "--to-ask", type=Path, help="Class 1: a new file of the keys of the lines asked again, one a line."
+    )
+    make.add_argument("--listing", type=Path, help="Class 1: a new JSONL file of the lines moved and left.")
     make.add_argument("--record", type=Path, required=True, help="A new file, outside any repository.")
     back = subs.add_parser("undo", help="Write the SQL that takes a campaign's writes back.", allow_abbrev=False)
     back.add_argument(
