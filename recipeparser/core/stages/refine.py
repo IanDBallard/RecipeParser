@@ -25,7 +25,7 @@ from recipeparser.core.measure_facts import added_amount, settle_measures, work_
 from recipeparser.core.measure_words import _BRACKETED_SIZE_RE, _LEADING_COUNT_RE, _size_value
 from recipeparser.core.pans import apply_pan_checks, check_core_flags
 from recipeparser.core.rate_limiter import GlobalRateLimiter
-from recipeparser.core.temperatures import repair_tokens
+from recipeparser.core.temperatures import find_temperatures, repair_tokens, splice
 from recipeparser.core.unit_kinds import kind
 from recipeparser.core.yields import check_yield
 from recipeparser.gemini import refine_recipe_for_cayenne
@@ -154,6 +154,17 @@ def _check_temperatures(refinement: CayenneRefinement, raw: RecipeExtraction) ->
         step.text = TOKEN_RE.sub(check, repair_tokens(step.text)[0])
     if unwrapped:
         log.warning("refine(): '%s': temperature token(s) unwrapped: %s", refinement.title, "; ".join(unwrapped))
+    # The finder pass (2026-12-05 live run, where the model left two of six ranges bare): a clear temperature
+    # the model did not tag is tagged by code, as the backfill does, when the recipe writes its words (as
+    # above). It also re-tags a token unwrapped above with the value its words state. ",core" is the model's.
+    added: List[str] = []
+    for step in refinement.tokenized_directions:
+        found = [f for f in find_temperatures(step.text) if _plain(f.words) in source]
+        if found:
+            added.extend(f.words for f in found)
+            step.text = splice(step.text, found)
+    if added:
+        log.info("refine(): '%s': temperature(s) tagged by the finder: %s", refinement.title, "; ".join(added))
 
 
 _ID_PARTS = re.compile(r"^(.*?)(\d+)$")

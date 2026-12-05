@@ -154,6 +154,9 @@ def test_a_placed_mention_that_is_part_of_a_range_is_dropped():
     # A range never holds a fan figure (G2), and a change of setting is not a range.
     ("Bake at {{temp:180C-200C,oven|180–200°C (160–180°C fan)}}.", "Bake at 180–200°C (160–180°C fan)."),
     ("Raise the oven from {{temp:350F-425F,oven|350 to 425°F}}.", "Raise the oven from 350 to 425°F."),
+    # F-978: one end of a range written with its unit on both ends, tagged alone before.
+    ("Bake at 180C-{{temp:200C,oven|200C}}.", "Bake at 180C-200C."),
+    ("Bake at 350 degrees to {{temp:375F,oven|375 degrees F}}.", "Bake at 350 degrees to 375 degrees F."),
     ("Bake at {{temp:180C,oven|180°C}} with the {{ing_01|flour|all}}.",
      "Bake at {{temp:180C,oven|180°C}} with the {{ing_01|flour|all}}."),
 ])
@@ -175,6 +178,15 @@ def test_repair_tokens(text, expected):
     ("Bake at 180–200°C.", "Bake at {{temp:180C-200C,oven|180–200°C}}."),
     ("Rest until 120-125°F (49-52°C) for rare.", "Rest until {{temp:120F-125F|120-125°F (49-52°C)}} for rare."),
     ("Cook until it reaches 160–175°F [70–80°C].", "Cook until it reaches {{temp:160F-175F|160–175°F [70–80°C]}}."),
+    # F-978: a unit on both ends, written as a bare letter or the word "degrees".
+    ("Bake at 180C-200C.", "Bake at {{temp:180C-200C,oven|180C-200C}}."),
+    ("Bake at 180C to 200C.", "Bake at {{temp:180C-200C,oven|180C to 200C}}."),
+    ("Bake at 350 degrees to 375 degrees F.", "Bake at {{temp:350F-375F,oven|350 degrees to 375 degrees F}}."),
+    ("Bake at 350 degrees F to 375 degrees F.", "Bake at {{temp:350F-375F,oven|350 degrees F to 375 degrees F}}."),
+    # Two scales are never one range, and neither end is tagged alone.
+    ("Bake at 180C-400F.", "Bake at 180C-400F."),
+    # A bare letter needs three-digit figures, as for one figure: "1C-2C" is cups.
+    ("Add 1C-2C of milk.", "Add 1C-2C of milk."),
 ])
 def test_tags_a_range(step, expected):
     assert tag(step) == expected
