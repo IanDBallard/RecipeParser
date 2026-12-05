@@ -74,6 +74,9 @@ def test_tags_the_clear_forms(step, expected):
     "The butter should be between 65 and 70°F (18 and 21°C); if not, refrigerate.",
     "Bake at 180–200°C (160–180°C fan).",
     "Fry at 180-170°C until golden.",
+    # A change of setting, not a range (final review, temperature ranges).
+    "Raise the oven from 350 to 425°F and bake.",
+    "Increase the oven temperature from 180 to 220°C.",
 ])
 def test_leaves_alone_what_it_cannot_tag_for_certain(step):
     assert tag(step) == step
@@ -87,6 +90,9 @@ def test_leaves_alone_what_it_cannot_tag_for_certain(step):
     ("Bake at 350-375 for an hour.", True),
     ("Roast at 350 to 375 degrees.", True),
     ("Fry at 350-375 until golden.", False),
+    # Weights and times are not oven figures (final review, temperature ranges).
+    ("Roast 300-400 g of potatoes in the oven.", False),
+    ("Bake for 100-120 minutes.", False),
     ("Bake for 25 minutes.", False),
     ("Roast 2 chickens.", False),
     ("Preheat the oven to 350.", True),
@@ -145,6 +151,9 @@ def test_a_placed_mention_that_is_part_of_a_range_is_dropped():
     ("between 65 and 70°F (18 and {{temp:21C|21°C}}); if not", "between 65 and 70°F (18 and 21°C); if not"),
     ("Cook to {{temp:155F-160F,core|155–160°F}}.", "Cook to {{temp:155F-160F,core|155–160°F}}."),
     ("Cook to {{temp:155F,core|155–160°F}}.", "Cook to 155–160°F."),
+    # A range never holds a fan figure (G2), and a change of setting is not a range.
+    ("Bake at {{temp:180C-200C,oven|180–200°C (160–180°C fan)}}.", "Bake at 180–200°C (160–180°C fan)."),
+    ("Raise the oven from {{temp:350F-425F,oven|350 to 425°F}}.", "Raise the oven from 350 to 425°F."),
     ("Bake at {{temp:180C,oven|180°C}} with the {{ing_01|flour|all}}.",
      "Bake at {{temp:180C,oven|180°C}} with the {{ing_01|flour|all}}."),
 ])

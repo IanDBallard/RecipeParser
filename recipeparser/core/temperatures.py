@@ -46,6 +46,9 @@ _RANGE_BEFORE = re.compile(
     r"(?:\d\s*(?:°\s*[CF]?)?\s*(?:[-–—]|to)|\d\s*/|\d[\d.]*\s*(?:°\s*[CF]?)?\s+and)\s*$", re.IGNORECASE
 )
 _RANGE_AFTER = re.compile(r"^\s*(?:[°º˚]\s*[CF]?\s*)?(?:[-–—]|to)\s*\d", re.IGNORECASE)
+# "from 350 to 425°F" is a change of setting, never a range: tagged, the kitchen would drop the "to".
+_FROM_BEFORE = re.compile(r"\bfrom\s*$", re.IGNORECASE)
+_FAN_WITHIN = re.compile(r"\b" + _FAN_WORD, re.IGNORECASE)
 _RANGE_WITHIN = re.compile(r"\d\s*(?:[°º˚]\s*[CF]?\s*)?(?:[-–—]|to)\s*\d", re.IGNORECASE)
 # The unit words that belong to a figure the model quoted bare: "350" + " degrees", "550°" + "F".
 _UNIT_AFTER = re.compile(
@@ -73,7 +76,7 @@ _BARE_OVEN_NUMBER = re.compile(
 # Two bare oven figures joined as a range ("bake at 350-375"): the model's to read (temperature ranges P3).
 _BARE_OVEN_RANGE = re.compile(
     r"(?<![\d.,/-])([1-4]\d\d|500)\s*(?:[-–—]|to)\s*([1-4]\d\d|500)"
-    r"(?!\d|[.,]\d|\s*(?:[°º˚]\s*[CF]\b|[℃℉]|C\b|F\b))",
+    r"(?!\d|[.,]\d|\s*(?:[°º˚]\s*[CF]\b|[℃℉]|x|×|%|g\b|kg|ml|cm|mm|in\b|inch|min|hour|hr|sec|C\b|F\b))",
     re.IGNORECASE,
 )
 _MARKS = {"¼": 0.25, "1/4": 0.25, "½": 0.5, "1/2": 0.5}
@@ -122,7 +125,8 @@ def _readings(text: str) -> List[_Reading]:
         unit = m.group(4) or m.group(5)
         scale = "F" if unit[0].upper() == "F" or unit == "℉" else "C"
         low, high = float(m.group(1)), float(m.group(3))
-        if (m.group(2) is None or m.group(2).upper() == scale) and low < high:
+        if (m.group(2) is None or m.group(2).upper() == scale) and low < high \
+                and not _FROM_BEFORE.search(text, 0, m.start()):
             found.append(_Reading(m.start(), m.end(), scale, low, high=high))
     for m in _DEGREE.finditer(text):
         unit = m.group(2) or m.group(3)  # a letter or word, or one of the one-character signs ℃ ℉
@@ -285,6 +289,11 @@ def place_temperature_mentions(text: str, mentions: Sequence[Tuple[str, str, str
     return splice(text, placed), dropped
 
 
+def _bad_range(text: str, m: "re.Match[str]") -> bool:
+    """A range token holding a fan figure (G2), or a change of setting ("from 350 to 425°F")."""
+    return bool(_FAN_WITHIN.search(m.group(2)) or _FROM_BEFORE.search(text, 0, m.start()))
+
+
 def _is_range(token_id: str) -> bool:
     parsed = parse_temp_value(token_id[len(TEMP_PREFIX):])
     return parsed is not None and parsed.high is not None
@@ -304,7 +313,7 @@ def repair_tokens(text: str) -> Tuple[str, List[str]]:
         if not m.group(1).startswith(TEMP_PREFIX):
             out.append(m.group(0))
         elif in_range(text, m.start(), m.end(), whole=_is_range(m.group(1))) or (
-                not _is_range(m.group(1)) and _RANGE_WITHIN.search(m.group(2))):
+                _RANGE_WITHIN.search(m.group(2)) and (not _is_range(m.group(1)) or _bad_range(text, m))):
             changes.append(f"unwrapped range {m.group(2)!r}")
             out.append(m.group(2))
         else:

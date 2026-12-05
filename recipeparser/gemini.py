@@ -1578,7 +1578,7 @@ RULES:
    - Report every temperature figure with no C or F after it ("bake at 180", "350 degrees", "375°",
      "a 400° oven", "preheat to 425") and every described oven ("a moderate oven", "a hot oven"). A
      degree sign alone is not a unit. Skip anything inside {{{{ }}}} and any figure already followed
-     by C, F, Celsius or Fahrenheit. A range is ONE mention, low end first: "350-375" -> "350F-375F".
+     by C, F, Celsius or Fahrenheit. A range is ONE mention, low end first: "350-375" -> "350F-375F,oven".
    - "quote" is the words to wrap, copied character for character from that step; "context" is the
      quote with about five words around it, copied the same way.
    - "value" is what the writer meant, in the writer's unit: a number and C or F ("180C", "350F"),
