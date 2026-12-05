@@ -279,3 +279,20 @@ def test_normalise_keeps_a_stovetop_family():
 def test_check_bake_keeps_pie_savoury():
     d = steps("Fill the dish.", "Bake 30 min.")
     assert check_bake("pie-savoury", 1, d, set()) == ("pie-savoury", 1)
+
+
+def test_core_flag_kept_on_a_range_in_band():
+    texts = ["Cook to {{temp:155F-160F,core|155–160°F}}."]
+    out, warnings = check_core_flags(steps(*texts))
+    assert [d.text for d in out] == texts and warnings == []
+
+
+def test_core_flag_removed_when_one_end_of_a_range_is_out_of_band():
+    out, warnings = check_core_flags(steps("Hold at {{temp:100C-120C,core|100–120°C}}."))
+    assert [d.text for d in out] == ["Hold at {{temp:100C-120C|100–120°C}}."]
+    assert len(warnings) == 1
+
+
+def test_mark_core_marks_a_range():
+    assert mark_core("Cook to {{temp:155F-160F|155–160°F}}.", ["155–160°F"]) == (
+        "Cook to {{temp:155F-160F,core|155–160°F}}.", [])

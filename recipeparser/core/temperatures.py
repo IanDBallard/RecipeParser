@@ -15,7 +15,7 @@ import re
 from dataclasses import dataclass
 from typing import List, Optional, Sequence, Tuple
 
-from recipeparser.core.fat_tokens import TEMP_PREFIX, TOKEN_RE, locate, parse_temp_value, temp_token
+from recipeparser.core.fat_tokens import TEMP_PREFIX, TOKEN_RE, celsius, locate, parse_temp_value, temp_token
 
 _DEGREE = re.compile(
     r"(?<![\d.])(-?\d{1,3}(?:\.\d)?)\s*(?:(?:°|º|˚|degrees?\s+|deg\.?\s*)\s*(C|F|Celsius|Centigrade|Fahrenheit)\b|([℃℉]))",
@@ -151,11 +151,10 @@ def _value(text: str, run: List[_Reading]) -> Optional[str]:
     clause = before[max(before.rfind(c) for c in _CLAUSE_START) + 1:]
     tail = text[run[-1].end:]
     clause += tail[:min((i for i in (tail.find(c) for c in _CLAUSE_END) if i >= 0), default=len(tail))]
-    celsius = None if main is None or main.scale == "gas" else (
-        main.number if main.scale == "C" else (main.number - 32) * 5 / 9)
+    main_c = None if main is None or main.scale == "gas" else celsius(main.scale, main.number)
     oven = bool(gas or fan) or (
         _OVEN_WORDS.search(clause) is not None and _PROBE_WORDS.search(clause) is None
-        and celsius is not None and celsius >= 100
+        and main_c is not None and main_c >= 100
     )
     parts: List[str] = []
     if main is not None:
