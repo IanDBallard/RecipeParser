@@ -110,23 +110,12 @@ Do not keep code alive for an old shape: compatibility re-exports ("Backward-com
 re-export"), legacy fallbacks, or `hasattr` probes that paper over a missing interface.
 Prefer explicit types, typed optionals and clear control flow.
 
-**One dated exception, owner-approved (2026-11-29; recorded 2026-11-30): two stored shapes of a
-recipe line's measure.** A line stored by this repository from release step 2 of Cayenne's
-measure facts design (`cy:docs/superpowers/specs/2026-11-29-measure-facts-design.md`, *Release*)
-until step 5 holds the old pair (`converted_amount`, `converted_unit`, `is_ai_converted`) and,
-beside it, the measure facts (`also_amount`, `also_unit`, `also_each`, `g_per_ml`, `g_each`,
-`measure_food`, `measure_form`). No app reads two shapes: one from before step 4 reads the pair,
-one after it reads the facts. Step 5 is done: this repository no longer writes the old pair, so a
-line written from then on holds only the facts, and the pair stays only on rows stored before it.
-The exception ends at step 7, the migration whose constraint refuses the old keys (D1), and step 7's
-pull requests remove this paragraph and its twin in Cayenne's doctrine. Steps 6 and 7 remain owed:
-the cleanup class removes the old keys from stored rows, and the constraint is added. It covers
-nothing else.
-
 The archive reader reads an archive's lines by their words, as an import does, and ignores an old
-file's pair in a Paprika export's `_cayenne_meta` (the writer's and the AI's alike). It is not part
-of the exception and does not end with it. It stays a permanent reader of a file format, because old
-files are permanent, and not code kept for an old shape of our own store.
+file's pair in a Paprika export's `_cayenne_meta` (the writer's and the AI's alike). It stays a
+permanent reader of a file format, because old files are permanent, and not code kept for an old
+shape of our own store. Lines have held only the measure facts since step 5; Cayenne's database
+now enforces it: `cy:supabase/migrations/20261205025846_measure_old_shape_unwritable.sql` adds the
+constraint `recipes_structured_ingredients_no_old_pair`, which refuses the old pair.
 
 ## Measure facts
 
@@ -140,8 +129,8 @@ what RecipeParser is held to.
   `recipeparser/gemini.py`, which holds the rules and schema that ask for them, and nowhere else under `recipeparser/`. Nor is a list of
   them (`MEASURE_FIELDS`, `MeasureAnswer`). Every other module calls `measure_facts`.
   `recipeparser/core/measure_words.py`, the words reader `measure_facts` calls, names no field: it reads
-  which written figure is a line's second measure, and REFINE and the backfill import from it what they
-  need of the words. It is named here as the words reader, not as a field owner.
+  which written figure is a line's second measure, and REFINE imports from it what it
+  needs of the words. It is named here as the words reader, not as a field owner.
   `config/architecture/detectors/measure_fact_owner.py` checks the lines a change adds, on pull
   requests and before every push, and a test holds the whole package at zero. It is a host detector,
   approved as *Quota and cancel propagate* says. No exemption is expected.
@@ -164,7 +153,7 @@ what RecipeParser is held to.
   rule and its shortened DUAL MEASURES rule, which it sends too, and the fact fields of the schema. A test
   holds their hash (`measure_hash`).
 - **Two askers** (`measure.two-askers`). A model is asked what a food weighs by the measure rules (the facts
-  ask, which the facts worker, the benchmark and the backfill's ask command send) and by the shopping
+  ask, which the facts worker and the benchmark send) and by the shopping
   classifier, and by no third call. Reviewed, not detected.
 - **Food and form from the line** (`measure.food-form-from-the-line`). `measure_food` and
   `measure_form` hold only words the line writes, put through one function (`normalise_food`). Held by

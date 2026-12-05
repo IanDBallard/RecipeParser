@@ -66,7 +66,7 @@ def test_every_other_field_is_as_strict_as_it_was(bad: Dict[str, Any]) -> None:
 
 
 def test_an_old_pair_key_passes_through_unread() -> None:
-    """A stored row or recorded reply still holding the old pair validates, and the line holds none of it."""
+    """A reply or an archive still holding the old pair validates, and the line holds none of it."""
     line = StructuredIngredient.model_validate(
         _row(converted_amount=240.0, converted_unit="g", is_ai_converted="maybe")
     )

@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional
 import pytest
 
 from recipeparser import gemini
-from recipeparser.core.measure_facts import apply_facts, due, dump_lines, read_archive_line
+from recipeparser.core.measure_facts import due, dump_lines, read_archive_line
 from recipeparser.core.stages.refine import refine
 from recipeparser.models import MEASURE_FIELDS, CayenneRefinement, RecipeExtraction
 
@@ -193,11 +193,6 @@ def test_a_measure_lines_extra_amount_drops_its_second_measure() -> None:
     assert _facts(_row("60 g (2 oz) coconut cream, plus 100 g extra", 60, "g")) == NOTHING
 
 
-# ---------------------------------------------------------------------------
-# The backfill gives a stored line what REFINE gives a new one
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     ("line", "amount", "unit", "each"),
     [
@@ -223,7 +218,7 @@ def test_a_measure_lines_extra_amount_drops_its_second_measure() -> None:
         ("0 (60 ml) limes, plus 1 extra", 0, None, None),  # REFINE sums no amount of nothing
     ],
 )
-def test_the_backfills_second_measure_of_a_summed_line_is_refines(
+def test_refines_second_measure_of_a_summed_line(
     line: str, amount: float, unit: Optional[str], each: Optional[str]
 ) -> None:
     (new,) = dump_lines(_refined(_row(line, amount, unit)).structured_ingredients)
@@ -231,17 +226,6 @@ def test_the_backfills_second_measure_of_a_summed_line_is_refines(
     assert (also["also_amount"] is not None, also["also_each"]) == (
         each is not None, each if each == "each" else None
     )
-    # As it is stored now, its amount summed; and as an older one is, from before REFINE summed.
-    for stored in ({**new, **NOTHING}, {**new, **NOTHING, "amount": amount}):
-        filled = apply_facts(stored, None, figure=None, keep_own=False)
-        assert {f: filled[f] for f in also} == also
-        assert apply_facts(filled, None, figure=None, keep_own=False) == filled
-
-
-@pytest.mark.parametrize("line", ["1/0 limes (60 ml), plus 1 to serve", "2 limes (60 ml), plus 1/0 to serve"])
-def test_a_figure_that_is_no_number_never_raises(line: str) -> None:
-    row = {**_row(line, 2, None), **NOTHING}
-    assert apply_facts(row, None, figure=None, keep_own=False)["fallback_string"] == line
 
 
 def test_the_archive_readers_second_measure_is_settled_as_a_new_imports() -> None:

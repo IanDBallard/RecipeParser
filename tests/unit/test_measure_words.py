@@ -98,7 +98,7 @@ def _bracket_lines() -> list[str]:
     for name in (
         "test_measure_lines.py", "test_measure_facts.py", "test_measure_key.py", "test_measure_words.py",
         "test_count_tokens.py", "test_fat_tokens.py", "stages/test_refine_verbatim.py",
-        "stages/test_refine_measures.py", "scripts/test_backfill_measure_facts.py", "readers/test_measure_archives.py",
+        "stages/test_refine_measures.py", "readers/test_measure_archives.py",
     ):
         tree = ast.parse((_ROOT / "tests" / "unit" / name).read_text("utf-8"))
         lines |= {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)}

@@ -12,12 +12,12 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Callable, Dict, List, Mapping, Optional, Sequence, TypeVar, Union, overload
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Sequence, TypeVar, Union, overload
 
 from recipeparser import gemini
 from recipeparser.config import GEMINI_MODEL
 from recipeparser.core.measure_facts import normalised_text
-from recipeparser.models import RecipeExtraction, measure_number, measure_text
+from recipeparser.models import RecipeExtraction
 
 if TYPE_CHECKING:
     from recipeparser.core.rate_limiter import GlobalRateLimiter
@@ -42,26 +42,6 @@ class StoredLine:
     line: str
     unit: Optional[str]
     amount: Optional[float]
-
-
-@dataclass(frozen=True)
-class Reply:
-    """What one line's row said: its answer, as ``gemini.read_measures`` reads it, and the row's own unit and
-    amount, each null when it is no text or no number."""
-
-    answer: Mapping[str, object]
-    unit: Optional[str]
-    amount: Optional[float]
-
-    def __post_init__(self) -> None:
-        number = measure_number(self.amount)
-        object.__setattr__(self, "unit", measure_text(self.unit))
-        object.__setattr__(self, "amount", None if number is None else float(number))
-
-
-def read_reply(row: Dict[str, Any]) -> Reply:
-    """A row as a ``Reply``, for ``ask_lines``; a value of any JSON type is read and none raises."""
-    return Reply(gemini.read_measures(row), row.get("unit"), row.get("amount"))
 
 
 def batches(asked: Sequence[T], size: int) -> List[List[T]]:
