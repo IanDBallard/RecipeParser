@@ -9,7 +9,6 @@ recipeparser. ``tests/fixtures/unit_kinds.json`` holds every unit word here and 
 from __future__ import annotations
 
 import re
-import unicodedata
 from typing import Literal, Optional
 
 # Which kind each unit word measures. The words are Cayenne's registry spellings (units.ts ids and
@@ -62,19 +61,3 @@ def singular(word: str) -> str:
     if w.endswith("oes"):
         return w[:-2]
     return w[:-1] if w.endswith("s") else w
-
-
-def _last_singular(text: str) -> str:
-    """``text`` in lower case, single-spaced, NFC, with its last word singular."""
-    *head, last = unicodedata.normalize("NFC", text.lower()).split() or [""]
-    return " ".join([*head, singular(last)])
-
-
-def count_word(unit: Optional[str], food: str) -> str:
-    """
-    What a counted line counts, when not the food itself: its unit, singular and lower case. Empty for
-    no unit, a size word, or a unit that is the whole of ``food`` ("3 bananas"). A unit that is only
-    one word of the name is kept: a clove of "garlic cloves" is not a bare count.
-    """
-    word = _last_singular(unit or "")
-    return "" if word in SIZE_WORDS or word == _last_singular(food) else word

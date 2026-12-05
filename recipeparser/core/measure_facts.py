@@ -402,6 +402,8 @@ def settle_against_held(read: StructuredIngredient, held: Mapping[str, object]) 
 
 
 Outcome = Literal["unchanged", "gained", "figure or unit changed", "each or total changed", "cleared"]
+
+
 @dataclass(frozen=True)
 class SettledLine:
     """A line's second measure as ``settle_against_held`` settles it (``fields``), and what that did to it."""
@@ -558,6 +560,8 @@ def carry_facts(
 
 #: Plurals ``singular`` gets wrong that the key folds and live parsing, which reads ``singular``, does not.
 _KEY_PLURALS = {"halves": "half", "loaves": "loaf"}
+
+
 def key_singular(word: str) -> str:
     """
     ``singular`` for a key alone, where two lines of one food must meet: "-ches", "-shes", "-xes" and "-sses"

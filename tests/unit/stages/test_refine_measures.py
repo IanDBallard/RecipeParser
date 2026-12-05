@@ -193,11 +193,6 @@ def test_a_measure_lines_extra_amount_drops_its_second_measure() -> None:
     assert _facts(_row("60 g (2 oz) coconut cream, plus 100 g extra", 60, "g")) == NOTHING
 
 
-# ---------------------------------------------------------------------------
-# The backfill gives a stored line what REFINE gives a new one
-# ---------------------------------------------------------------------------
-
-
 @pytest.mark.parametrize(
     ("line", "amount", "unit", "each"),
     [
@@ -223,7 +218,7 @@ def test_a_measure_lines_extra_amount_drops_its_second_measure() -> None:
         ("0 (60 ml) limes, plus 1 extra", 0, None, None),  # REFINE sums no amount of nothing
     ],
 )
-def test_the_backfills_second_measure_of_a_summed_line_is_refines(
+def test_refines_second_measure_of_a_summed_line(
     line: str, amount: float, unit: Optional[str], each: Optional[str]
 ) -> None:
     (new,) = dump_lines(_refined(_row(line, amount, unit)).structured_ingredients)

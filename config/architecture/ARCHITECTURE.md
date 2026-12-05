@@ -113,9 +113,9 @@ Prefer explicit types, typed optionals and clear control flow.
 The archive reader reads an archive's lines by their words, as an import does, and ignores an old
 file's pair in a Paprika export's `_cayenne_meta` (the writer's and the AI's alike). It stays a
 permanent reader of a file format, because old files are permanent, and not code kept for an old
-shape of our own store. Cayenne's database refuses the old pair
-(`20261205025846_measure_old_shape_unwritable.sql`), so a line this repository stores holds only the
-measure facts.
+shape of our own store. Lines have held only the measure facts since step 5; Cayenne's database
+now enforces it: `cy:supabase/migrations/20261205025846_measure_old_shape_unwritable.sql` adds the
+constraint `recipes_structured_ingredients_no_old_pair`, which refuses the old pair.
 
 ## Measure facts
 
