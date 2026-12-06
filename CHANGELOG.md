@@ -5,6 +5,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.60.0] — 2026-12-05
+
+REFINE runs the deterministic temperature finder after the model (the 2026-12-05 live run, where the model left two of six ranges bare): a clear temperature the model did not tag is tagged by code, as the backfill does, when the recipe writes its words. It also re-tags a token `_check_temperatures` unwrapped, with the value its words state, so a model slip no longer costs the conversion. `,core` stays the model's. F-978: a range written with its unit on both ends, "180C-200C" or "350 degrees to 375 degrees F", is one range; before, only its high end was tagged. A bare letter counts only on three-digit figures ("1C-2C" is cups), and a range across two scales tags neither end. `repair_tokens` unwraps a stored token that was one end of such a range.
+
+**For Cayenne:** no wire change. Stored recipes change only when the owner runs the backfills.
+
 ## [9.59.0] — 2026-12-05
 
 A temperature range is a temperature token value (Cayenne's temperature ranges design, F-299): `155F-160F`, in one scale with the low end first, may take `,core` or `,oven` but never a fan figure. `parse_temp_value` reads it, and `TempValue` gains a trailing `high`. The core band check takes both ends, and one converter, `fat_tokens.celsius`, replaces the copies in `pans.py` and `temperatures.py`. The deterministic splice tags the range forms it can read ("155–160°F", "150°F to 155°F", "120-125°F (49-52°C)", with square brackets as well as round). "18 and 21°C", a range with a fan figure and one end of any range stay untagged. REFINE's TEMPERATURES rule and the backfill prompt ask for ranges, and a bare oven range ("bake at 350-375") now goes to the model. `scripts/backfill_temperatures.py` prints how many recipes need the model before it calls it, and `--limit 0` stops there.

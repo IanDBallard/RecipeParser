@@ -1,6 +1,6 @@
 """
 recipeparser/core/temperatures.py — find the temperatures a direction states and wrap each in a
-temperature token (Cayenne's oven temperatures design, D2-D5), for the backfill.
+temperature token (Cayenne's oven temperatures design, D2-D5), for the backfill and after REFINE's model.
 
 Deterministic, and only for the forms that leave no doubt: a figure with its unit ("350°F", "180C",
 "350 degrees F"), a Gas Mark, and runs of these that give one setting several ways ("180°C/160°C
@@ -23,10 +23,12 @@ _DEGREE = re.compile(
     r"(?<![\d.])(-?\d{1,3}(?:\.\d)?)\s*(?:(?:°|º|˚|degrees?\s+|deg\.?\s*)\s*(C|F|Celsius|Centigrade|Fahrenheit)\b|([℃℉]))",
     re.IGNORECASE,
 )
-# A range with its unit after the high end: "155–160°F", "155°F–160°F", "150°F to 155°F", "155-160 degrees F".
+# A range with its unit after the high end: "155–160°F", "155°F–160°F", "150°F to 155°F", "155-160 degrees F",
+# "350 degrees to 375 degrees F", and one with a bare letter on both ends, "180C-200C" (F-978).
 _DEGREE_RANGE = re.compile(
-    r"(?<![\d.])(-?\d{1,3}(?:\.\d)?)\s*(?:[°º˚]\s*([CF])?)?\s*(?:[-–—]|to)\s*(-?\d{1,3}(?:\.\d)?)\s*"
-    r"(?:(?:°|º|˚|degrees?\s+|deg\.?\s*)\s*(C|F|Celsius|Centigrade|Fahrenheit)\b|([℃℉]))",
+    r"(?<![\d.])(-?\d{1,3}(?:\.\d)?)\s*(?:[°º˚]\s*([CF])?|degrees?(?:\s+([CF])\b)?|(?-i:([CF]))\b)?"
+    r"\s*(?:[-–—]|to)\s*(-?\d{1,3}(?:\.\d)?)\s*"
+    r"(?:(?:°|º|˚|degrees?\s+|deg\.?\s*)\s*(C|F|Celsius|Centigrade|Fahrenheit)\b|([℃℉])|(?-i:(C|F))\b)",
     re.IGNORECASE,
 )
 _BARE = re.compile(r"(?<![\d.,])(\d{3})\s?(C|F)\b")  # case-sensitive: "180C", "350 F"; never "2 C flour"
@@ -43,9 +45,12 @@ _FAN_BEFORE = re.compile(_FAN_WORD + r"[\s:]*$", re.IGNORECASE)
 _GAP = re.compile(r"^[\s/,()\[\]]*(?:or)?[\s/,()\[\]]*(?:" + _FAN_WORD + r"[\s/,():\[\]]*)?$", re.IGNORECASE)
 _CONVENTIONAL_CLOSE = re.compile(r"^(?:\s*(?:conventional|regular|standard)(?:\s+oven)?)?\s*\)", re.IGNORECASE)
 _RANGE_BEFORE = re.compile(
-    r"(?:\d\s*(?:°\s*[CF]?)?\s*(?:[-–—]|to)|\d\s*/|\d[\d.]*\s*(?:°\s*[CF]?)?\s+and)\s*$", re.IGNORECASE
+    r"(?:\d\s*(?:°\s*[CF]?|degrees?(?:\s+[CF])?|(?-i:[CF]))?\s*(?:[-–—]|to)|\d\s*/|\d[\d.]*\s*(?:°\s*[CF]?)?\s+and)\s*$",
+    re.IGNORECASE,
 )
-_RANGE_AFTER = re.compile(r"^\s*(?:[°º˚]\s*[CF]?\s*)?(?:[-–—]|to)\s*\d", re.IGNORECASE)
+_RANGE_AFTER = re.compile(
+    r"^\s*(?:[°º˚]\s*[CF]?\s*|degrees?(?:\s+[CF]\b)?\s*|(?-i:[CF])\b\s*)?(?:[-–—]|to)\s*\d", re.IGNORECASE
+)
 # "from 350 to 425°F" is a change of setting, never a range: tagged, the kitchen would drop the "to".
 _FROM_BEFORE = re.compile(r"\bfrom\s*$", re.IGNORECASE)
 _FAN_WITHIN = re.compile(r"\b" + _FAN_WORD, re.IGNORECASE)
@@ -122,10 +127,13 @@ def _readings(text: str) -> List[_Reading]:
     spans = token_spans(text)
     found: List[_Reading] = []
     for m in _DEGREE_RANGE.finditer(text):
-        unit = m.group(4) or m.group(5)
+        if m.group(8) and not (m.group(4) and len(m.group(1)) == 3 and len(m.group(5)) == 3):
+            continue  # a bare letter only on both ends of three-digit figures, as _BARE: "180C-200C", never "1C-2C"
+        low_unit = m.group(2) or m.group(3) or m.group(4)
+        unit = m.group(6) or m.group(7) or m.group(8)
         scale = "F" if unit[0].upper() == "F" or unit == "℉" else "C"
-        low, high = float(m.group(1)), float(m.group(3))
-        if (m.group(2) is None or m.group(2).upper() == scale) and low < high \
+        low, high = float(m.group(1)), float(m.group(5))
+        if (low_unit is None or low_unit.upper() == scale) and low < high \
                 and not _FROM_BEFORE.search(text, 0, m.start()):
             found.append(_Reading(m.start(), m.end(), scale, low, high=high))
     for m in _DEGREE.finditer(text):
