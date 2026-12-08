@@ -1,4 +1,4 @@
-# RecipeParser mandate registry (arch-compliance 0.3.2).
+# RecipeParser mandate registry (arch-compliance 0.6.0).
 # Detector rows are the python-service profile's enforced rows; they check added
 # lines only, so existing code is not flagged until it is edited. Reviewed rows
 # (auditor set, call_sites [audit]) run only under /architecture-review and gate
@@ -224,3 +224,27 @@
   status: partial
   arch_anchor: "## Measure facts"
   auditor: config/architecture/auditors/measure-two-askers.md
+
+# Enforced by ruff (TID251 in pyproject.toml and recipeparser/core/ruff.toml) in CI and pre-push.
+- id: model-sdk.owners
+  title: Only declared owner modules import a model SDK (google.genai, anthropic)
+  severity: BLOCK
+  detection: manual
+  detector: pyproject.toml
+  languages: python
+  call_sites: [audit]
+  exemption_tokens: [model-sdk.owners-ok]
+  status: enforced
+  arch_anchor: "## Model SDK owners"
+
+# Enforced by ruff (DTZ in pyproject.toml) in CI and pre-push.
+- id: clock.timezone-aware
+  title: Every datetime constructed in recipeparser is timezone-aware
+  severity: BLOCK
+  detection: manual
+  detector: pyproject.toml
+  languages: python
+  call_sites: [audit]
+  exemption_tokens: [clock.timezone-aware-ok]
+  status: enforced
+  arch_anchor: "## One clock"
