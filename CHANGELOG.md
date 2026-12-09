@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.56.1] — 2026-12-08
+
+Recipes that share a title no longer overwrite each other in a `.paprikarecipes` archive (#241).
+
+### 🐛 Fixed
+- **Each recipe keeps its own archive entry.** The Paprika, Cayenne and bundle writers named each entry from the recipe's title alone, so two recipes with one title wrote one entry name twice; Python only warned, and a reader opening entries by name saw one of them. A book in #241 had eight recipes the model titled "Breakfast Taco Recipe" and two titled "Migas Taco", so eight recipes were hidden behind the others. All three writers now name entries through `io/writers/entry_names.py`: a repeated name (compared without case) is written as "Title (2)", "Title (3)", and each one is logged as a warning. The recipe's own title inside the entry is unchanged.
+
 ## [9.56.0] — 2026-12-03
 
 RecipeParser stops writing the old pair and reads a line's second measure by one rule, the line's own words (Cayenne's measure facts, release step 5). The measure rules in the facts ask change, so the benchmark was re-run and its record rewritten. Stored lines are untouched: bringing the stored library onto the same rule is a design of its own, the recompute.

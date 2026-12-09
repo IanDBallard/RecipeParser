@@ -212,3 +212,11 @@ class TestCreatePaprikaExport:
             raw = zf.read(zf.namelist()[0])
         data = json.loads(gzip.decompress(raw).decode("utf-8"))
         assert data["total_time"] == ""
+
+
+def test_recipes_sharing_a_title_each_keep_an_entry(tmp_path):
+    """Two recipes with one title must not write one entry name twice (#241)."""
+    recipes = [make_recipe("Migas Taco"), make_recipe("Migas Taco")]
+    create_paprika_export(recipes, str(tmp_path), str(tmp_path), "out.paprikarecipes")
+    with zipfile.ZipFile(tmp_path / "out.paprikarecipes") as zf:
+        assert zf.namelist() == ["Migas Taco.paprikarecipe", "Migas Taco (2).paprikarecipe"]
