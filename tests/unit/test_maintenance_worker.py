@@ -6,7 +6,7 @@ from typing import List
 from recipeparser.adapters.maintenance_worker import MaintenanceWorker
 from tests.unit.share_fakes import FakeSupabase
 
-_SWEEPS = ("expire_recipe_shares", "purge_recipe_shares", "expire_household_invites", "purge_household_invites")
+_SWEEPS = ("expire_recipe_shares", "purge_recipe_shares", "expire_household_invites", "purge_household_invites", "purge_invite_requests")
 
 
 def _fake() -> FakeSupabase:
@@ -90,3 +90,17 @@ def test_a_sweep_does_not_keep_the_loop_busy():
     fake.rpcs["expire_recipe_shares"] = lambda p: 3
     assert MaintenanceWorker(fake).run_once() == 0
     assert MaintenanceWorker.keeps_loop_busy is False
+
+def test_old_invite_requests_are_purged_once_per_daily_run():
+    fake = _fake()
+    purged = _counting(fake, "purge_invite_requests")
+    now = [0.0]
+    worker = MaintenanceWorker(fake, clock=lambda: now[0])
+    worker.run_once()
+    assert len(purged) == 1
+    now[0] = 15 * 60
+    worker.run_once()
+    assert len(purged) == 1
+    now[0] = 24 * 60 * 60
+    worker.run_once()
+    assert len(purged) == 2
