@@ -161,7 +161,7 @@ def test_only_due_lines_are_asked_and_only_their_null_fields_written() -> None:
         _line("For the cake:", None, None, kind="heading"),
         _line("Salt", None, None, odd={"kept": [1]}),
         _line("2 cups flour", 2.0, measure_food="white flour"),
-        _line("1 cup flour", g_per_ml=0.6, odd="kept", is_ai_converted=True, converted_amount=120, converted_unit="g"),
+        _line("1 cup flour", g_per_ml=0.6, odd="kept"),
         {"id": "x", "kind": "ingredient", "amount": "3", "unit": "cup", "name": "n", "fallback_string": "3 cups flour"},
     ]
     before = copy.deepcopy(lines)
@@ -318,7 +318,7 @@ def test_nothing_due_clears_the_flag_behind_the_guard_with_no_call() -> None:
     [
         {"body_rev": 5},  # an edit
         {"derived_rev": 5},  # a regeneration
-        {"facts_due": False, "facts_claimed_at": None},  # a regeneration or the backfill filled it
+        {"facts_due": False, "facts_claimed_at": None},  # a regeneration filled it
         {"facts_claimed_at": NEWER},  # a newer claim
         {"facts_due": False},
     ],

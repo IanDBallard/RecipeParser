@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from recipeparser.core.fat_tokens import _UNIT_ALIASES
-from recipeparser.core.unit_kinds import VOLUME_WORDS, WEIGHT_WORDS, count_word, kind, singular
+from recipeparser.core.unit_kinds import VOLUME_WORDS, WEIGHT_WORDS, kind, singular
 
 _REPO = Path(__file__).resolve().parents[2]
 UNIT_KINDS = json.loads((_REPO / "tests" / "fixtures" / "unit_kinds.json").read_text(encoding="utf-8"))
@@ -47,30 +47,6 @@ VOLUME, WEIGHT = set(UNIT_KINDS["volume"]), set(UNIT_KINDS["weight"])
 )
 def test_singular(word: str, one: str) -> None:
     assert singular(word) == one
-
-
-@pytest.mark.parametrize(
-    ("unit", "food", "word"),
-    [
-        (None, "onions", ""),
-        ("", "onions", ""),
-        ("  ", "onions", ""),
-        ("large", "onions", ""),
-        ("Extra-Large", "eggs", ""),
-        ("bananas", "bananas", ""),
-        ("Banana", "bananas", ""),
-        ("bay leaves", "bay leaf", ""),
-        ("cloves", "garlic", "clove"),
-        ("cloves", "garlic cloves", "clove"),
-        ("Cloves.", "garlic", "clove"),
-        ("bananas", "bananas ripe", "banana"),
-        ("leaves", "basil", "leaf"),
-        ("bunches", "parsley", "bunch"),
-        ("bay  leaves", "bay", "bay leaf"),
-    ],
-)
-def test_count_word(unit: str | None, food: str, word: str) -> None:
-    assert count_word(unit, food) == word
 
 
 @pytest.mark.parametrize(

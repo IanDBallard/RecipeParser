@@ -1,0 +1,4 @@
+ci_files:
+  - .github/workflows
+non_rule_headings:
+  - "## Cross-repository rules"

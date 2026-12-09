@@ -219,6 +219,29 @@ def _restore(sb: Any, path: Path, live: bool) -> int:
 STATUSES = ("tagged", "already-tagged", "none-found", "stale", "empty", "malformed", "failed")
 
 
+def _probe(
+    rows: Sequence[Dict[str, Any]], ask: Optional[Asker], force: bool, limit: Optional[int]
+) -> Tuple[List[RowResult], List[Dict[str, Any]], int]:
+    """Probe every row with a stub model first (cheap, never ``ask``), so --limit counts the recipes
+    that will call the real one. A row the rule settles is final after the probe; the others are
+    planned again with the model, up to ``limit`` of them. Returns the rows planned without the model,
+    the rows to send, and how many rows need the model, whatever the limit."""
+    ready: List[RowResult] = []
+    todo: List[Dict[str, Any]] = []
+    needing = 0
+    for row in rows:
+        called: List[bool] = []
+        probe = plan_row(row, (lambda s, sy: called.append(True) or []) if ask is not None else None, force=force)
+        if not called:
+            ready.append(probe)
+            continue
+        needing += 1
+        if limit is None or len(todo) < limit:
+            todo.append(row)
+        # else: over the limit, left unplanned and unwritten.
+    return ready, todo, needing
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Wrap every temperature in the directions in a temperature token.")
     who = ap.add_mutually_exclusive_group(required=True)
@@ -234,7 +257,8 @@ def main() -> int:
     ap.add_argument("--restore", type=Path, help="Write this record's tokenized_directions back; nothing else.")
     ap.add_argument("--force", action="store_true", help="Look again at recipes that already have a temperature token.")
     ap.add_argument("--repair", action="store_true",
-                    help="Only mend existing temperature tokens: take in trailing unit words, unwrap range ends. No model.")
+                    help="Only mend existing temperature tokens: take in trailing unit words, unwrap range ends G1 "
+                         "refuses. No model.")
     ap.add_argument("--verbose", action="store_true", help="Print every tagged recipe's new steps.")
     ap.add_argument("--progress", type=int, default=50, help="Print a progress line every N recipes (0: none).")
     args = ap.parse_args()
@@ -262,21 +286,11 @@ def main() -> int:
     rows = _read_rows(sb, args.user_id, args.recipe_id)
     by_id = {r["id"]: r for r in rows}
 
-    # Probe every row with a stub model first (cheap), so --limit counts the recipes that will call
-    # the real one. A row the rule settles is final after the probe; the others are planned again
-    # with the model, up to --limit of them.
-    ready: List[RowResult] = []  # planned without the model
-    todo: List[Dict[str, Any]] = []  # rows the model must read
-    sent = 0
-    for row in rows if not args.repair else []:
-        called: List[bool] = []
-        probe = plan_row(row, (lambda s, sy: called.append(True) or []) if ask is not None else None, force=args.force)
-        if not called:
-            ready.append(probe)
-        elif args.limit is None or sent < args.limit:
-            todo.append(row)
-            sent += 1
-        # else: over the limit, left unplanned and unwritten.
+    ready, todo, needing = _probe(rows if not args.repair else [], ask, args.force, args.limit)
+    sent = len(todo)
+    if ask is not None:
+        # Cayenne temperature ranges P5: the paid calls are known before any is made (--limit 0 stops here).
+        print(f"model: {needing} recipe(s) need the model, one call each; {sent} will be sent")
     if args.repair:
         ready = [plan_repair(row) for row in rows]
 

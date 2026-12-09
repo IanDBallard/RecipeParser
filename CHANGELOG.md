@@ -5,12 +5,42 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [9.56.1] — 2026-12-08
+## [9.60.1] — 2026-12-08
 
 Recipes that share a title no longer overwrite each other in a `.paprikarecipes` archive (#241).
 
 ### 🐛 Fixed
 - **Each recipe keeps its own archive entry.** The Paprika, Cayenne and bundle writers named each entry from the recipe's title alone, so two recipes with one title wrote one entry name twice; Python only warned, and a reader opening entries by name saw one of them. A book in #241 had eight recipes the model titled "Breakfast Taco Recipe" and two titled "Migas Taco", so eight recipes were hidden behind the others. All three writers now name entries through `io/writers/entry_names.py`: a repeated name (compared without case) is written as "Title (2)", "Title (3)", and each one is logged as a warning. The recipe's own title inside the entry is unchanged.
+
+## [9.60.0] — 2026-12-05
+
+REFINE runs the deterministic temperature finder after the model (the 2026-12-05 live run, where the model left two of six ranges bare): a clear temperature the model did not tag is tagged by code, as the backfill does, when the recipe writes its words. It also re-tags a token `_check_temperatures` unwrapped, with the value its words state, so a model slip no longer costs the conversion. `,core` stays the model's. F-978: a range written with its unit on both ends, "180C-200C" or "350 degrees to 375 degrees F", is one range; before, only its high end was tagged. A bare letter counts only on three-digit figures ("1C-2C" is cups), and a range across two scales tags neither end. `repair_tokens` unwraps a stored token that was one end of such a range.
+
+**For Cayenne:** no wire change. Stored recipes change only when the owner runs the backfills.
+
+## [9.59.0] — 2026-12-05
+
+A temperature range is a temperature token value (Cayenne's temperature ranges design, F-299): `155F-160F`, in one scale with the low end first, may take `,core` or `,oven` but never a fan figure. `parse_temp_value` reads it, and `TempValue` gains a trailing `high`. The core band check takes both ends, and one converter, `fat_tokens.celsius`, replaces the copies in `pans.py` and `temperatures.py`. The deterministic splice tags the range forms it can read ("155–160°F", "150°F to 155°F", "120-125°F (49-52°C)", with square brackets as well as round). "18 and 21°C", a range with a fan figure and one end of any range stay untagged. REFINE's TEMPERATURES rule and the backfill prompt ask for ranges, and a bare oven range ("bake at 350-375") now goes to the model. `scripts/backfill_temperatures.py` prints how many recipes need the model before it calls it, and `--limit 0` stops there.
+
+**For Cayenne:** pairs with the Cayenne pull request that reads and shows range values (Cayenne ships first; an older Cayenne shows a range token's words as written). No data changes until the owner runs the backfills.
+
+---
+
+## [9.58.0] — 2026-12-04
+
+The old measure pair leaves RecipeParser for good (Cayenne's measure facts, step 7). The backfill script `scripts/backfill_measure_facts.py` and its tests are deleted, as is the doctrine's dated exception for two stored shapes of a recipe line's measure. So are the helpers only the script called: in `measure_facts.py`, `apply_facts`, `OUTCOMES`, `is_asked_again`, `taken_each`, `fact_key`, `TakenEach`, `key_or_why`, `WhyNotTaken`, `_TALLIES`, `_SAME_AMOUNT`, `FactKey`, `_key_form`, `_key_count_word`, `_counts_its_food`, `NoKey`, `_SIZE_PARTS`, `_AFTER_A_FOOD`, `_key_name`, `_key_size`, `_key_text` and `_HYPHENS`; in `stored_facts.py`, `read_reply` and `Reply`; in `unit_kinds.py`, `count_word` and `_last_singular`, whose only caller was the deleted `_key_count_word`. No stored-row fixture holds the old names any more; the archive reader's tests and the model-reply tests keep them on purpose.
+
+**For Cayenne:** pairs with the Cayenne pull request whose migration refuses the old keys (`recipes_structured_ingredients_no_old_pair`); no wire change.
+
+---
+
+## [9.57.0] — 2026-12-04
+
+The backfill script carries the recompute (Cayenne's measure facts recompute design): its class-1 plan settles every stored line's second measure by step 5's words rule, through one settle function in `measure_facts.py` that restore and `apply_facts` call too, and counts lines by outcome. An open count line whose figure moved is asked again (`plan --to-ask`, `ask --keys`), and only its reply's each or total is taken, through the taking rule the full plan now shares. The snapshot reads each row's regeneration attempts, facts claim and read time, so a skipped row says whether it is stale, held or queued, and `plan --listing` names every recipe a plan does not write. Nothing is deployed and no stored line changes until the owner runs the campaign.
+
+**For Cayenne:** no wire or contract change. The owner runs the campaign by hand.
+
+---
 
 ## [9.56.0] — 2026-12-03
 

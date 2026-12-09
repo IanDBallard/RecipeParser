@@ -45,6 +45,8 @@ YIELD_PREFIX = "yield:"
 _TEMP_MAIN = re.compile(r"^(-?\d+(?:\.\d+)?)([CF])$", re.ASCII)
 _TEMP_GAS = re.compile(r"^gas(0\.25|0\.5|[1-9])$", re.ASCII)
 _TEMP_FAN = re.compile(r"^fan=(-?\d+(?:\.\d+)?)([CF])$", re.ASCII)
+# A range in one scale, low end first (Cayenne temperature ranges G1); never with a fan figure (G2).
+_TEMP_RANGE = re.compile(r"^(-?\d+(?:\.\d+)?)([CF])-(-?\d+(?:\.\d+)?)([CF])$", re.ASCII)
 _TEMP_MIN_C, _TEMP_MAX_C = -40.0, 300.0
 
 
@@ -53,6 +55,7 @@ class TempValue(NamedTuple):
     fan: Optional[Tuple[str, float]]   # ("C" | "F", number)
     oven: bool
     core: bool = False                 # an internal (probe) temperature (pan-aware scaling D24)
+    high: Optional[Tuple[str, float]] = None  # a range's high end; main is its low end (temperature ranges G4)
 
 
 def _celsius(scale: str, number: float) -> float:
@@ -62,11 +65,15 @@ def _celsius(scale: str, number: float) -> float:
 def parse_temp_value(raw: str) -> Optional[TempValue]:
     """
     The value after ``temp:``, or None when it is malformed (D3, D13): ``[main][,core]`` or
-    ``[main][,oven][,fan=...]``.
+    ``[main][,oven][,fan=...]``, where main may be a range in one scale, low end first, with no fan.
     """
     parts = [p.strip() for p in raw.split(",")]
-    i, main, fan, oven, core = 0, None, None, False, False
-    if (m := _TEMP_MAIN.match(parts[0])):
+    i, main, fan, oven, core, high = 0, None, None, False, False, None
+    if (r := _TEMP_RANGE.match(parts[0])):
+        if r.group(2) != r.group(4) or float(r.group(1)) >= float(r.group(3)):
+            return None
+        main, high, i = (r.group(2), float(r.group(1))), (r.group(4), float(r.group(3))), 1
+    elif (m := _TEMP_MAIN.match(parts[0])):
         main, i = (m.group(2), float(m.group(1))), 1
     elif (g := _TEMP_GAS.match(parts[0])):
         main, oven, i = ("gas", float(g.group(1))), True, 1
@@ -74,14 +81,14 @@ def parse_temp_value(raw: str) -> Optional[TempValue]:
         core, i = True, i + 1
     if not core and i < len(parts) and parts[i] == "oven":
         oven, i = True, i + 1
-    if not core and i < len(parts) and (f := _TEMP_FAN.match(parts[i])):
+    if not core and high is None and i < len(parts) and (f := _TEMP_FAN.match(parts[i])):
         fan, oven, i = (f.group(2), float(f.group(1))), True, i + 1
     if i != len(parts) or (main is None and fan is None):
         return None
-    for reading in (main, fan):
+    for reading in (main, fan, high):
         if reading is not None and reading[0] != "gas" and not _TEMP_MIN_C <= _celsius(*reading) <= _TEMP_MAX_C:
             return None
-    return TempValue(main, fan, oven, core)
+    return TempValue(main, fan, oven, core, high)
 
 
 def is_temp_id(token_id: str) -> bool:
@@ -477,6 +484,7 @@ def splice_mentions(
 #: The placement rule splice_mentions uses, for the temperature and pan backfills.
 locate = _locate
 fold = _fold
+celsius = _celsius
 
 
 def is_tagged(directions: Sequence[TokenizedDirection]) -> bool:

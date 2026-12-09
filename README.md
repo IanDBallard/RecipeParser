@@ -105,7 +105,7 @@ git config core.hooksPath .githooks
 The pre-push hook runs two checks. A pushed release tag (`v*`) must match the version in `pyproject.toml` and `installer.iss`. A pushed branch must pass the architecture-compliance gate (`acf-check-diff`, the mandates in `config/architecture/mandates.yml`). The gate comes from the arch-compliance package. Install it into the same Python that has this project's dependencies:
 
 ```bash
-pip install "git+https://github.com/IanDBallard/arch-compliance-for-superpowers@v0.3.4"
+pip install "git+https://github.com/IanDBallard/arch-compliance-for-superpowers@v0.6.0"
 ```
 
 Pull requests run the same gate, and ruff (all of `recipeparser/`, and changed lines elsewhere), in CI (`.github/workflows/arch-compliance.yml`).
@@ -415,9 +415,6 @@ tests/
 
 recipeparser.spec       PyInstaller build spec
 installer.iss           Inno Setup installer script
-scripts/backfill_measure_facts.py   One-off: the stored library's measure facts. Its files hold
-                        household data and stay outside the repository. Deleted at
-                        step 7 of Cayenne's measure facts design, with the dated exception
 build_installer.ps1     One-click build pipeline (PowerShell)
 ```
 

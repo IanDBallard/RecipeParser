@@ -19,9 +19,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      # The plugin version the local hooks run (arch-compliance 0.3.4), so CI and
+      # The plugin version the local hooks run (arch-compliance 0.6.0), so CI and
       # the pre-push hook apply the same detectors.
-      - uses: IanDBallard/arch-compliance-for-superpowers/.github/actions/check-diff@v0.3.4
+      - uses: IanDBallard/arch-compliance-for-superpowers/.github/actions/check-diff@v0.6.0
 
   ruff:
     runs-on: ubuntu-latest

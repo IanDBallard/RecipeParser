@@ -798,8 +798,6 @@ REFINE's `base_servings` is the model's estimate and is used only when the yield
 
 Since 9.53.0 a line holds its measure facts. REFINE's prompt and schema did not change for them: asked in REFINE's own call, the rules cost REFINE its detected system (Cayenne's measure facts design, *Why REFINE does not ask*). `refine()` works out `also_*` from a line's words and stores no AI fact, even one the reply carries; the facts worker asks for those once the recipe is stored. `core/measure_facts.py` checks every answer against its own line before it is stored. The rules are in `config/architecture/ARCHITECTURE.md`, *Measure facts*.
 
-`scripts/backfill_measure_facts.py` (9.54.0) is one-off: it gives the recipes stored before the worker their measure facts. It reads a snapshot, asks each text once through `ask_lines`, works out one figure for each key and plans guarded SQL with an undo, which the owner runs; it has no write path to the database. Its snapshot, replies, sheet, records and SQL hold household data and stay outside the repository, which it refuses to write in. It is deleted at step 7 of Cayenne's measure facts design, with the dated exception, because it will carry the recompute.
-
 ## 14. Recipe Sharing
 
 Spec: Cayenne's `docs/superpowers/specs/2026-09-30-recipe-sharing-design.md`. Plans: Cayenne's `docs/superpowers/plans/2026-09-30-recipe-sharing-database.md` (the database) and `…-recipe-sharing-recipeparser.md` (this side).

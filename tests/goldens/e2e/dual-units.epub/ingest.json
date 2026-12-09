@@ -147,7 +147,7 @@
         },
         {
           "step": 3,
-          "text": "Press into a tin, dock all over, and bake at 325F for 40 minutes."
+          "text": "Press into a tin, dock all over, and bake at {{temp:325F,oven|325F}} for 40 minutes."
         },
         {
           "step": 4,
@@ -315,7 +315,7 @@
       "tokenized_directions": [
         {
           "step": 1,
-          "text": "Heat the oven to 425F. Line a tray with parchment."
+          "text": "Heat the oven to {{temp:425F,oven|425F}}. Line a tray with parchment."
         },
         {
           "step": 2,
