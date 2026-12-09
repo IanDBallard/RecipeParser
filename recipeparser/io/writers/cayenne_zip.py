@@ -31,10 +31,11 @@ import logging
 import uuid
 import zipfile
 from pathlib import Path
-from typing import Any, Dict, List, Union
+from typing import Any, Dict, List, Set, Union
 
 from recipeparser.core.measure_facts import dump_lines
 from recipeparser.io.writers import RecipeWriter
+from recipeparser.io.writers.entry_names import unique_entry_name
 from recipeparser.models import CayenneRecipe, IngestResponse
 
 log = logging.getLogger(__name__)
@@ -135,6 +136,7 @@ class CayenneZipWriter(RecipeWriter):
         metas = [_build_cayenne_meta(recipe) for recipe in recipes]
 
         try:
+            used_names: Set[str] = set()
             with zipfile.ZipFile(self._output_path, "w", zipfile.ZIP_DEFLATED) as zf:
                 for recipe, meta in zip(recipes, metas, strict=True):
                     recipe_uid = str(uuid.uuid4()).upper()
@@ -185,13 +187,7 @@ class CayenneZipWriter(RecipeWriter):
                     json_str = json.dumps(paprika_dict, ensure_ascii=False)
                     gzipped = gzip.compress(json_str.encode("utf-8"))
 
-                    safe_title = (
-                        "".join(
-                            c for c in recipe.title if c.isalnum() or c in " -_"
-                        ).strip()
-                        or "Untitled_Recipe"
-                    )
-                    zf.writestr(f"{safe_title}.paprikarecipe", gzipped)
+                    zf.writestr(unique_entry_name(recipe.title, used_names), gzipped)
 
         except OSError as exc:
             raise RuntimeError(

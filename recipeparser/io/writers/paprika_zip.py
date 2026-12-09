@@ -25,6 +25,7 @@ from typing import Any, Dict, List, Set, Tuple, Union
 
 from recipeparser.core.fat_tokens import strip_fat_tokens
 from recipeparser.io.writers import RecipeWriter
+from recipeparser.io.writers.entry_names import unique_entry_name
 from recipeparser.models import IngestResponse, RecipeExtraction
 from recipeparser.utils import title_case
 
@@ -62,6 +63,7 @@ def create_paprika_export(
     export_path = os.path.join(output_dir, export_filename)
     log.info("Bundling %d recipe(s) into %s ...", len(recipes), export_filename)
 
+    used_names: Set[str] = set()
     with zipfile.ZipFile(export_path, "w", zipfile.ZIP_DEFLATED) as zip_archive:
         for recipe in recipes:
             recipe_uid = str(uuid.uuid4()).upper()
@@ -124,12 +126,7 @@ def create_paprika_export(
             json_str = json.dumps(paprika_dict, ensure_ascii=False)
             gzipped_content = gzip.compress(json_str.encode("utf-8"))
 
-            safe_title = "".join(
-                c for c in recipe.name if c.isalnum() or c in " -_"
-            ).strip()
-            if not safe_title:
-                safe_title = "Untitled_Recipe"
-            internal_filename = f"{safe_title}.paprikarecipe"
+            internal_filename = unique_entry_name(recipe.name, used_names)
 
             zip_archive.writestr(internal_filename, gzipped_content)
 
@@ -397,16 +394,14 @@ class PaprikaWriter(RecipeWriter):
             return
 
         try:
+            used_names: Set[str] = set()
             with zipfile.ZipFile(self._output_path, "w", zipfile.ZIP_DEFLATED) as zf:
                 for recipe in recipes:
                     paprika_dict = _ingest_to_paprika_dict(recipe)
                     json_str = json.dumps(paprika_dict, ensure_ascii=False)
                     gzipped = gzip.compress(json_str.encode("utf-8"))
 
-                    safe_title = "".join(
-                        c for c in recipe.title if c.isalnum() or c in " -_"
-                    ).strip() or "Untitled_Recipe"
-                    zf.writestr(f"{safe_title}.paprikarecipe", gzipped)
+                    zf.writestr(unique_entry_name(recipe.title, used_names), gzipped)
         except OSError as exc:
             raise RuntimeError(
                 f"PaprikaWriter: could not write archive {self._output_path}: {exc}"

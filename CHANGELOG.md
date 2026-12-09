@@ -5,6 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.60.1] — 2026-12-08
+
+Recipes that share a title no longer overwrite each other in a `.paprikarecipes` archive (#241).
+
+### 🐛 Fixed
+- **Each recipe keeps its own archive entry.** The Paprika, Cayenne and bundle writers named each entry from the recipe's title alone, so two recipes with one title wrote one entry name twice; Python only warned, and a reader opening entries by name saw one of them. A book in #241 had eight recipes the model titled "Breakfast Taco Recipe" and two titled "Migas Taco", so eight recipes were hidden behind the others. All three writers now name entries through `io/writers/entry_names.py`: a repeated name (compared without case) is written as "Title (2)", "Title (3)", and each one is logged as a warning. The recipe's own title inside the entry is unchanged.
+
 ## [9.60.0] — 2026-12-05
 
 REFINE runs the deterministic temperature finder after the model (the 2026-12-05 live run, where the model left two of six ranges bare): a clear temperature the model did not tag is tagged by code, as the backfill does, when the recipe writes its words. It also re-tags a token `_check_temperatures` unwrapped, with the value its words state, so a model slip no longer costs the conversion. `,core` stays the model's. F-978: a range written with its unit on both ends, "180C-200C" or "350 degrees to 375 degrees F", is one range; before, only its high end was tagged. A bare letter counts only on three-digit figures ("1C-2C" is cups), and a range across two scales tags neither end. `repair_tokens` unwraps a stored token that was one end of such a range.

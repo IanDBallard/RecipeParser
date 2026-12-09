@@ -921,3 +921,45 @@ def test_a_recipe_without_a_photo_still_has_no_photo_keys(tmp_path: Path):
     entry = _read_one_entry(out)
     assert "photo" not in entry and "photo_data" not in entry
     assert entry["photo_hash"] == ""
+
+
+# ---------------------------------------------------------------------------
+# Recipes that share a title keep an archive entry each (#241)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("writer_cls", [PaprikaWriter, CayenneZipWriter])
+class TestRecipesSharingATitleEachKeepAnEntry:
+    """Two recipes with one title must not write one entry name twice (#241)."""
+
+    def test_each_recipe_gets_its_own_entry_name(self, tmp_path: Path, writer_cls):
+        recipes = [
+            _make_recipe("Breakfast Taco Recipe"),
+            _make_recipe("Breakfast Taco Recipe"),
+            _make_recipe("breakfast taco recipe"),
+            _make_recipe("Migas Taco"),
+        ]
+        out_path = tmp_path / "out.paprikarecipes"
+
+        writer_cls(output_path=out_path).write(recipes)
+
+        with zipfile.ZipFile(out_path, "r") as zf:
+            names = zf.namelist()
+            titles = [json.loads(gzip.decompress(zf.read(n)))["name"] for n in names]
+        assert len(names) == 4
+        assert len({n.casefold() for n in names}) == 4
+        assert names[:3] == [
+            "Breakfast Taco Recipe.paprikarecipe",
+            "Breakfast Taco Recipe (2).paprikarecipe",
+            "breakfast taco recipe (3).paprikarecipe",
+        ]
+        # The recipe's own title is left as it was; only the entry name changes.
+        assert titles[:2] == ["Breakfast Taco Recipe", "Breakfast Taco Recipe"]
+
+    def test_a_shared_title_is_logged(self, tmp_path: Path, writer_cls, caplog):
+        recipes = [_make_recipe("Migas Taco"), _make_recipe("Migas Taco")]
+        with caplog.at_level("WARNING"):
+            writer_cls(output_path=tmp_path / "out.paprikarecipes").write(recipes)
+        assert any(
+            "Migas Taco" in r.getMessage() and "Migas Taco (2)" in r.getMessage()
+            for r in caplog.records
+        )
