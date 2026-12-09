@@ -3,9 +3,9 @@ recipeparser/adapters/maintenance_worker.py — the timed sweeps (Cayenne's reci
 design, Part 4; household design, Part 3).
 
 Pending shares past expires_at become expired every fifteen minutes, and shares resolved more
-than thirty days ago are deleted once a day; household invites ride the same two timers. Each
-sweep is one database function. A poll does no work of its own between due times, so it never
-keeps run_workers from sleeping.
+than thirty days ago are deleted once a day. Household invites ride the same two timers, and
+declined invite requests are purged on the daily one. Each sweep is one database function. A
+poll does no work of its own between due times, so it never keeps run_workers from sleeping.
 """
 from __future__ import annotations
 
@@ -40,6 +40,7 @@ class MaintenanceWorker:
             self._next_purge = now + PURGE_EVERY_SECONDS
             self._call("purge_recipe_shares")
             self._call("purge_household_invites")
+            self._call("purge_invite_requests")
         return 0
 
     def _call(self, fn: str) -> None:
