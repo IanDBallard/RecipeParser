@@ -24,7 +24,7 @@
       ],
       "embedding": {
         "len": 1536,
-        "sha256": "56d2d3cdfb3979eb270a7067f551eba3c136a9055f21dc858a88c388cdeda6c4"
+        "sha256": "6cb601ac98bb8f6735dbd5b1acc4fd66e47ace8813fe365624ee0d138eb54bd2"
       },
       "grid_categories": {
         "Meal Type": [
@@ -231,7 +231,7 @@
         },
         {
           "step": 2,
-          "text": "Mix the levain ingredients and leave at room temperature for 10 hours."
+          "text": "Mix the {{ing_02|whole wheat flour|all}}, {{ing_03|water|all}}, and {{ing_04|ripe starter|all}} and leave at room temperature for 10 hours."
         },
         {
           "step": 3,
@@ -239,11 +239,11 @@
         },
         {
           "step": 4,
-          "text": "Mix the {{ing_06|flours|all}}, {{ing_07|flours|all}} and {{ing_08|water|all}} and rest for 40 minutes."
+          "text": "Mix the {{ing_06|bread flour|all}}, {{ing_07|whole wheat flour|all}} and {{ing_08|water|all}} and rest for 40 minutes."
         },
         {
           "step": 5,
-          "text": "Add the levain and {{ing_09|salt|all}}, then fold every 30 minutes for 3 hours."
+          "text": "Add the {{ing_02|levain|none}} and {{ing_09|fine salt|all}}, then fold every 30 minutes for 3 hours."
         },
         {
           "step": 6,
@@ -251,7 +251,7 @@
         }
       ],
       "used_as": null,
-      "used_as_detected": null,
+      "used_as_detected": "dish",
       "yield_spec": {
         "area": null,
         "container": null,
@@ -429,13 +429,18 @@
         }
       ],
       "used_as": null,
-      "used_as_detected": null,
+      "used_as_detected": "dish",
       "yield_spec": {
         "area": null,
         "container": null,
         "edited": false,
-        "kind": "servings",
-        "pieces": null
+        "kind": "pieces",
+        "pieces": {
+          "count": 1,
+          "diameter_mm": null,
+          "noun": "loaf",
+          "weight_g": null
+        }
       }
     }
   ]

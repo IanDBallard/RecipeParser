@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "5e7b0bb3ccd4189a191357efd7cb9ff78fadb9b3278e4c08c42512e897ab98b4",
-  "response_text": "{\n  \"title\": \"TO KEEP CITRON\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Citron\",\n      \"fallback_string\": \"Citron\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Place them in a glass vessel which is sealed with plaster and suspended.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"bake_type\": null,\n  \"bake_step\": null\n}"
+  "prompt_sha256": "69e6fe444b012d85a80d7fe140c80ff9f17694d009a923763f8523a93cf824b0",
+  "response_text": "{\n  \"title\": \"TO KEEP CITRON\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Citron\",\n      \"fallback_string\": \"Citron\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Place {{ing_01|them|all}} in a glass vessel which is sealed with plaster and suspended.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"dish\",\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
 }

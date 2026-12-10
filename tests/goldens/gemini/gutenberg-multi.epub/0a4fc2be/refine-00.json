@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "b6efcb09ef896b46f1b7f696e1dfcb6a8d0a13a20987a0d86fd5bc04be6b69c9",
-  "response_text": "{\n  \"title\": \"Beans Sauté\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Fried beans\",\n      \"fallback_string\": \"Fried beans\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Broth\",\n      \"fallback_string\": \"Broth\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_01|Fried beans|all}} are served in {{ing_02|broth|all}}.\"\n    }\n  ]\n}"
+  "prompt_sha256": "7f1b1664ed3b1182e634342232ac249788246b9e7bf69bcd9933da47d4399bce",
+  "response_text": "{\n  \"title\": \"Beans Sauté\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Fried beans\",\n      \"fallback_string\": \"Fried beans\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Broth\",\n      \"fallback_string\": \"Broth\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_01|Fried beans|all}} are served in {{ing_02|broth|all}}.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"dish\"\n}"
 }

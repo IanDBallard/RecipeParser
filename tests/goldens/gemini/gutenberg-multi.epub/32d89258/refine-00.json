@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "2fe3dfc72bc59c24b32d763c5ac5ed4922071fe45511247c4c08ed3aa4ebd364",
-  "response_text": "{\n  \"title\": \"TO KEEP FRIED FISH\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Fried fish\",\n      \"fallback_string\": \"Fried fish\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Hot vinegar\",\n      \"fallback_string\": \"Hot vinegar\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Immediately after they are fried pour {{ing_02|hot vinegar|all}} over {{ing_01|them|none}}.\"\n    }\n  ]\n}"
+  "prompt_sha256": "fc69b7054ca3d840d60b2c1fac1f6fc8c0df8ee6948709ef1e6efb53356540dd",
+  "response_text": "{\n  \"title\": \"TO KEEP FRIED FISH\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Fried fish\",\n      \"fallback_string\": \"Fried fish\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Hot vinegar\",\n      \"fallback_string\": \"Hot vinegar\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Immediately after they are fried pour {{ing_02|hot vinegar|all}} over them.\"\n    }\n  ],\n  \"used_as_detected\": \"component\"\n}"
 }

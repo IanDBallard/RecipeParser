@@ -177,6 +177,7 @@
         'text': 'Mix {{ing_01|1.5 cups flour}} until smooth.',
       }),
     ]),
+    'used_as_detected': None,
     'yield_checked': None,
     'yield_spec': None,
   })

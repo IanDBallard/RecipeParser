@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "717754e770b62e7ed18b9f28fabbe782535cf3558e813c85dc51a59983190b6f",
-  "response_text": "{\n  \"title\": \"Bavarian Cabbage\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Cabbage\",\n      \"fallback_string\": \"Cabbage\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Cook {{ing_01|cabbage|all}} according to traditional Bavarian style.\"\n    }\n  ]\n}"
+  "prompt_sha256": "056f85419e5c2fe96ebe0e1d8780e5a27d2e01c4189da64e286cda66094de8e4",
+  "response_text": "{\n  \"title\": \"Bavarian Cabbage\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Cabbage\",\n      \"fallback_string\": \"Cabbage\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Cook {{ing_01|cabbage|all}} according to traditional Bavarian style.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"dish\",\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
 }

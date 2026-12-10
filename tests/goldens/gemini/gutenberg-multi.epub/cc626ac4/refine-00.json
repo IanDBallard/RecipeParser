@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "4b7828d89cb4902e4492f1afac8827c6b69cac807617d94c9ed0aed980c60a63",
-  "response_text": "{\n  \"title\": \"FRIED EGGS\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Eggs\",\n      \"fallback_string\": \"Eggs\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Wine sauce\",\n      \"fallback_string\": \"Wine sauce\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Fried {{ing_01|Eggs|none}} are finished in {{ing_02|Wine sauce|all}}.\"\n    }\n  ]\n}"
+  "prompt_sha256": "c88c761985f0c6cba7d1c0d1887aeebeffe062cec87caa3505bdb4b15cbf844c",
+  "response_text": "{\n  \"title\": \"FRIED EGGS\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Eggs\",\n      \"fallback_string\": \"Eggs\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Wine sauce\",\n      \"fallback_string\": \"Wine sauce\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Fried {{ing_01|eggs|all}} are finished in {{ing_02|wine sauce|all}}.\"\n    }\n  ],\n  \"used_as_detected\": \"dish\"\n}"
 }

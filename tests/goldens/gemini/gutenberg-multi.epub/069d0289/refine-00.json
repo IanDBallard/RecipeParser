@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "0f819b250c59a24474547646e478bce41ea77de6667db40aa258a64aee529dec",
-  "response_text": "{\n  \"title\": \"Meat ball\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"meat\",\n      \"fallback_string\": \"meat\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Prepare {{ing_01|meat ball|none}}.\"\n    }\n  ]\n}"
+  "prompt_sha256": "d0c029b5f3e921da0c0d6c21fc8c7c5686d09fc02d6fd3efad6027c50f458aac",
+  "response_text": "{\n  \"title\": \"Meat ball\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"meat\",\n      \"fallback_string\": \"meat\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Prepare {{ing_01|meat|all}} ball.\"\n    }\n  ],\n  \"used_as_detected\": \"dish\"\n}"
 }

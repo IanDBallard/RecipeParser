@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "b95605a6e236f150cf950bef83c19ffcb2e2b4c6d85f01c568b1a84e9bac2adb",
-  "response_text": "{\n  \"title\": \"Plain Boiled\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Sea urchins\",\n      \"fallback_string\": \"Sea urchins\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Put the {{ing_01|sea urchins|all}} singly in boiling water, cook, retire, and place on a platter.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+  "prompt_sha256": "1860bda585a110ecd481a7ea457b8e4effb3e718cdd0d99af3b48d97d02ad7c7",
+  "response_text": "{\n  \"title\": \"Plain Boiled\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Sea urchins\",\n      \"fallback_string\": \"Sea urchins\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Put the {{ing_01|sea urchins|all}} singly in boiling water, cook, retire, and place on a platter.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"dish\",\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null\n}"
 }

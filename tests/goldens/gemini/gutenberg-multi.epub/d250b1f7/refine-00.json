@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "3e10b377064ed4fb8a1bbd48e6ec457af6f32b70ca864bad7abee7c7844e3476",
-  "response_text": "{\n  \"title\": \"Grilled Sow’s Womb\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"bran\",\n      \"fallback_string\": \"bran\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"brine\",\n      \"fallback_string\": \"brine\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Envelope in {{ing_01|bran|all}}, afterwards put in {{ing_02|brine|all}} and then cook it.\"\n    }\n  ]\n}"
+  "prompt_sha256": "041aa9b2c594d7349dc686e416a0c9050a7edd28fc52c648fdc767224673413e",
+  "response_text": "{\n  \"title\": \"Grilled Sow’s Womb\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"bran\",\n      \"fallback_string\": \"bran\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"brine\",\n      \"fallback_string\": \"brine\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Envelope in {{ing_01|bran|all}}, afterwards put in {{ing_02|brine|all}} and then cook it.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"dish\",\n  \"pans\": [],\n  \"bake_type\": null,\n  \"bake_step\": null\n}"
 }
