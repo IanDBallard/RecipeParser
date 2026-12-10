@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "eca2c4d502c6db39947bb727a3e4b6906fd7bc8299e6578ab69ba751fb7719cb",
+  "response_text": "{\n  \"title\": \"A DISH OF ANY KIND OF SALT FISH (PATINA EX PISCIBUS QUIBUSLIBET)\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Cured fish\",\n      \"fallback_string\": \"Cured fish\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"oil\",\n      \"fallback_string\": \"oil\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"cooked salt pork or bacon\",\n      \"fallback_string\": \"cooked salt pork or bacon\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"honey wine\",\n      \"fallback_string\": \"honey wine\",\n      \"line_index\": 3\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Fry any kind of {{ing_01|cured fish|all}}, carefully treated, soak and clean.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Place in a pan, cover with sufficient {{ing_02|oil|all}}, lay strips of {{ing_03|cooked salt pork or bacon|all}} over the center, keep it hot.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"When real hot, add a dash of {{ing_04|honey wine|all}} to the gravy and stir it up.\"\n    }\n  ]\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "b347af3ebb210fb52afdc5bfdb062be78f4e998f8ec447aa1678c46e00370951",
+  "response_text": "{\n  \"title\": \"TO PREVENT BIRDS FROM SPOILING\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"SCALDED WITH THE FEATHERS BIRDS WILL NOT ALWAYS BE JUICY; IT IS BETTER TO FIRST EMPTY THEM THROUGH THE NECK AND STEAM THEM SUSPENDED OVER A KETTLE WITH WATER [1].\"\n    }\n  ]\n}"
+}

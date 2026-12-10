@@ -168,6 +168,48 @@ class TestSplitLargeChunk:
         assert parts[0] == text
 
     # -----------------------------------------------------------------------
+    # #241: a part must not end on a recipe's heading, and the last part must
+    # not be a scrap. Austin Breakfast Tacos lost "Barbacoa and Egg Taco" when
+    # the split fell between its small-caps heading and its one-paragraph body.
+    # -----------------------------------------------------------------------
+
+    _PROSE = "This is one line of an interview, long enough to read."
+    _HEADING = ["B", "REAKFAST", "T", "ACO", "R", "ECIPE"]
+    _BODY = "You can always find barbacoa in different stores; finish the eggs with the barbacoa on top."
+
+    def test_a_heading_is_kept_with_the_recipe_after_it(self):
+        """The split that would land just after a heading moves the heading forward."""
+        # Two even parts of ~619 chars: the cut falls inside the heading.
+        lines = [self._PROSE] * 11 + self._HEADING + [self._BODY] + [self._PROSE] * 9
+        parts = split_large_chunk("\n".join(lines), max_chars=1000)
+
+        assert len(parts) == 2
+        heading = "\n".join(self._HEADING)
+        assert f"{heading}\n{self._BODY}" in parts[1]
+        assert parts[0].endswith(self._PROSE)
+
+    def test_the_last_part_is_not_a_scrap(self):
+        """A chapter just over the limit splits into two even parts, not a full one and a tail."""
+        lines = [self._PROSE] * 17 + self._HEADING + [self._BODY]
+        text = "\n".join(lines)
+        assert 1000 < len(text) < 1200  # greedy filling cut this into ~1000 and a scrap
+
+        parts = split_large_chunk(text, max_chars=1000)
+
+        assert len(parts) == 2
+        assert min(len(p) for p in parts) > len(text) / 4
+        heading = "\n".join(self._HEADING)
+        assert f"{heading}\n{self._BODY}" in parts[-1]
+
+    def test_parts_are_even_when_lines_are_equal(self):
+        lines = [f"line {i:02d} " + "word " * 8 for i in range(30)]  # 48 chars each
+        parts = split_large_chunk("\n".join(lines), max_chars=600)
+
+        assert len(parts) == 3
+        assert max(len(p) for p in parts) - min(len(p) for p in parts) <= 50
+        assert all(len(p) <= 600 for p in parts)
+
+    # -----------------------------------------------------------------------
     # Task 7b: EPUB chapter text has single "\n" breaks and no "\n\n" at all,
     # so the paragraph split above never triggers and MAX_CHUNK_CHARS is dead
     # for every EPUB. These tests cover the "\n" fallback fix.

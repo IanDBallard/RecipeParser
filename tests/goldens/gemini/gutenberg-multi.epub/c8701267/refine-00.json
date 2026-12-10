@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "44a6989be2bb3ac8fcbb72c5fce8840fa167e2dae229ba720b29fed347e87180",
+  "response_text": "{\n  \"title\": \"VARRO SAYS OF BULBS\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Bulbs\",\n      \"fallback_string\": \"Bulbs\"\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Pignolia nut\",\n      \"fallback_string\": \"Pignolia nut\"\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Juice of colewort\",\n      \"fallback_string\": \"Juice of colewort\"\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Mustard\",\n      \"fallback_string\": \"Mustard\"\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Pepper\",\n      \"fallback_string\": \"Pepper\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Cooked in water {{ing_01|Bulbs|all}} are served at wedding feasts, seasoned with {{ing_02|pignolia nut|all}} or with the {{ing_03|juice of colewort|all}}, or {{ing_04|mustard|all}}, and {{ing_05|pepper|all}}.\"\n    }\n  ]\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "b844e23adbdc6a6169bb90a9de804c3ded2a5c1414f7b0b081d99d4e94c10272",
+  "response_text": "{\n  \"title\": \"MILK TOAST\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"amount\": 1.0,\n      \"unit\": \"PINT\",\n      \"name\": \"MILK\",\n      \"fallback_string\": \"A PINT OF MILK\",\n      \"state\": \"liquid\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"WATER\",\n      \"fallback_string\": \"WATER\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"ROUND BREAD\",\n      \"fallback_string\": \"ROUND BREAD\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"PUT {{ing_01|A PINT OF MILK|all}} AND SOME {{ing_02|WATER|all}} ON THE FIRE IN A NEW [clean] POT; BREAK {{ing_03|ROUND BREAD|all}} INTO IT [2] DRY, STIR WELL TO PREVENT BURNING; ADD {{ing_02|WATER|none}} AS NECESSARY [3].\"\n    }\n  ],\n  \"pans\": [\n    {\n      \"id\": \"pan_01\",\n      \"raw\": \"A NEW [clean] POT\",\n      \"shape\": \"round\",\n      \"family\": \"stovetop\"\n    }\n  ],\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": {\n    \"kind\": \"servings\"\n  }\n}"
+}

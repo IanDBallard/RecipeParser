@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "4a107720bfdaccd63fad07cd9470a1dbea24915236047715cacd1094fe77f6a2",
+  "response_text": "{\n  \"title\": \"STUFFED HARE\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"pine nuts, almonds, chopped nuts or beechnuts, whole pepper, forcemeat of hare, eggs, pig's caul\",\n      \"fallback_string\": \"WHOLE [pine] NUTS, ALMONDS, CHOPPED NUTS OR BEECHNUTS, WHOLE PEPPER ARE MIXED WITH THE [force] MEAT OF HARE THICKENED WITH EGGS AND WRAPPED IN PIG’S CAUL TO BE ROASTED IN THE OVEN [1].\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"rue, pepper, onion, satury, dates, broth, reduced wine, spiced wine, laser\",\n      \"fallback_string\": \"ANOTHER FORCEMEAT IS MADE WITH RUE, PLENTY OF PEPPER, ONION, SATURY, DATES, BROTH, REDUCED WINE, OR SPICED WINE. THIS IS REDUCED TO THE PROPER CONSISTENCY AND IS LAID UNDER; BUT THE HARE REMAINS IN THE BROTH FLAVORED WITH LASER.\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"WHOLE [pine] NUTS, ALMONDS, CHOPPED NUTS OR BEECHNUTS, WHOLE PEPPER ARE MIXED WITH THE [force] MEAT OF HARE THICKENED WITH EGGS AND WRAPPED IN PIG’S CAUL TO BE ROASTED IN THE OVEN [1]. ANOTHER FORCEMEAT IS MADE WITH RUE, PLENTY OF PEPPER, ONION, SATURY, DATES, BROTH, REDUCED WINE, OR SPICED WINE. THIS IS REDUCED TO THE PROPER CONSISTENCY AND IS LAID UNDER; BUT THE HARE REMAINS IN THE BROTH FLAVORED WITH LASER.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

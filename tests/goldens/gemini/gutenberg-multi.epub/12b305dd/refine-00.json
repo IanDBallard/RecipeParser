@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "7741cf3215ffba32eec7a2a94749d8d0c45a9ea5ebe32e413707dacff0f27552",
+  "response_text": "{\n  \"title\": \"SUCKLING PIG À LA FLACCUS\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"salt\",\n      \"fallback_string\": \"SPRINKLE WITH SALT, PLACE IN THE OVEN.\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"pepper\",\n      \"fallback_string\": \"WHILE BEING DONE PUT IN THE MORTAR PEPPER, LOVAGE, CARRAWAY, CELERY SEED, LASER ROOT, GREEN RUE, AND CRUSH IT, MOISTEN WITH BROTH, WINE AND RAISIN WINE TO TASTE, PUT THIS IN A SAUCE PAN, ADDING A LITTLE OIL, HEAT, BIND WITH ROUX.\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"powdered celery seed\",\n      \"fallback_string\": \"THE ROAST PIG, FREE FROM BONES, SPRINKLE WITH POWDERED CELERY SEED AND SERVE.\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"THE PIG IS GARNISHED LIKE WILD BOAR [2] SPRINKLE WITH {{ing_01|salt|none}}, PLACE IN THE OVEN.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"WHILE BEING DONE PUT IN THE MORTAR {{ing_02|PEPPER|none}}, LOVAGE, CARRAWAY, CELERY SEED, LASER ROOT, GREEN RUE, AND CRUSH IT, MOISTEN WITH BROTH, WINE AND RAISIN WINE TO TASTE, PUT THIS IN A SAUCE PAN, ADDING A LITTLE OIL, HEAT, BIND WITH ROUX.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"THE ROAST PIG, FREE FROM BONES, SPRINKLE WITH {{ing_03|POWDERED CELERY SEED|none}} AND SERVE.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

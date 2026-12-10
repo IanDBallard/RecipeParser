@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "2de7ef26a861b80480e156d393ff1ddb833e775fb54c35e1b6241978aba5a9d5",
+  "response_text": "{\n  \"title\": \"A DISH OF FIELD VEGETABLES (PATINA EX RUSTICIS)\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"FIELD VEGETABLES\",\n      \"fallback_string\": \"FIELD VEGETABLES\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"THYME\",\n      \"fallback_string\": \"THYME\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"GREEN PEPPERS\",\n      \"fallback_string\": \"GREEN PEPPERS\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CUCUMBERS\",\n      \"fallback_string\": \"CUCUMBERS\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SMALL TENDER SPROUTS\",\n      \"fallback_string\": \"SMALL TENDER SPROUTS\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BONELESS PIECES OF FISH OR OF CHICKEN\",\n      \"fallback_string\": \"BONELESS PIECES OF FISH OR OF CHICKEN\",\n      \"line_index\": 5\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"BY FOLLOWING THE ABOVE INSTRUCTIONS YOU MAY MAKE [2] A PIE OF FIELD VEGETABLES, OR OF {{ing_02|THYME|all}} [3] OR OF {{ing_03|GREEN PEPPERS|all}} [4] OR OF {{ing_04|CUCUMBERS|all}} OR OF {{ing_05|SMALL TENDER SPROUTS|all}} [5] SAME AS ABOVE, OR, IF YOU LIKE, MAKE ONE UNDERLAID WITH {{ing_06|BONELESS PIECES OF FISH OR OF CHICKEN|all}} [combined with any of the above vegetables] [6].\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "f43a833d90c8a1019debba5595a0390c713ff781382e9952079d54bd8bd6706b",
+  "response_text": "{\n  \"title\": \"ANOTHER TREATMENT OF ODOR\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CRUSHED FRESH OLIVES\",\n      \"fallback_string\": \"CRUSHED FRESH OLIVES\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"STUFF THE INSIDE WITH {{ing_01|CRUSHED FRESH OLIVES|all}}, SEW UP [the aperture] AND THUS COOK, THEN RETIRE THE COOKED {{ing_01|OLIVES|none}}.\"\n    }\n  ]\n}"
+}

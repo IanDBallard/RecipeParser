@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "9a025dbfc0014319f570fa54413b2d2e2b3e16c336bee2a549c2ed2d4af058b4",
+  "response_text": "{\n  \"title\": \"ANOTHER LOBSTER PREPARATION\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"FOR LOBSTER LET US PROPERLY EMPLOY\",\n      \"fallback_string\": \"FOR LOBSTER LET US PROPERLY EMPLOY [1] PEPPER, LOVAGE, CUMIN, MINT, RUE, NUTS, HONEY, VINEGAR, BROTH, AND WINE.\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"FOR LOBSTER LET US PROPERLY EMPLOY [1] PEPPER, LOVAGE, CUMIN, MINT, RUE, NUTS, HONEY, VINEGAR, BROTH, AND WINE.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

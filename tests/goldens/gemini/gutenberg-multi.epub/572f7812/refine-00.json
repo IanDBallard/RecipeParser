@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "2aa9609e23420fbef494d4ec74def612bcabad46e128ff0eeb6ce176a23e8c99",
+  "response_text": "{\n  \"title\": \"BOILED RAY\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER, LOVAGE, PARSLEY, MINT, ORIGANY, YOLKS OF EGG, HONEY, BROTH, RAISIN WINE. WINE, AND OIL. IF YOU WISH, ADD MUSTARD AND VINEGAR, OR, IF DESIRED RICHER, ADD RAISINS.\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_01|PEPPER|all}}, {{ing_01|LOVAGE|all}}, {{ing_01|PARSLEY|all}}, {{ing_01|MINT|all}}, {{ing_01|ORIGANY|all}}, {{ing_01|YOLKS OF EGG|all}}, {{ing_01|HONEY|all}}, {{ing_01|BROTH|all}}, {{ing_01|RAISIN WINE|all}}. {{ing_01|WINE|all}}, AND {{ing_01|OIL|all}}. IF YOU WISH, ADD {{ing_01|MUSTARD|all}} AND {{ing_01|VINEGAR|all}}, OR, IF DESIRED RICHER, ADD {{ing_01|RAISINS|all}}.\"\n    }\n  ]\n}"
+}

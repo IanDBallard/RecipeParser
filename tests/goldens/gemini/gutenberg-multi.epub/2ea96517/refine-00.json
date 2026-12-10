@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "28e419d3843f285f8fffbcd989c25a570e27a201daf263e74618c0dc66a24bf2",
+  "response_text": "{\n  \"title\": \"ROAST CRANE OR DUCK\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"ROAST BIRD\",\n      \"fallback_string\": \"ROAST BIRD\"\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\"\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"LOVAGE\",\n      \"fallback_string\": \"LOVAGE\"\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"ORIGANY\",\n      \"fallback_string\": \"ORIGANY\"\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\"\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"HONEY\",\n      \"fallback_string\": \"HONEY\"\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"VINEGAR\",\n      \"fallback_string\": \"VINEGAR\"\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"OIL\",\n      \"fallback_string\": \"OIL\"\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"ROUX\",\n      \"fallback_string\": \"ROUX\"\n    },\n    {\n      \"id\": \"ing_10\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PUMPKIN\",\n      \"fallback_string\": \"PUMPKIN\"\n    },\n    {\n      \"id\": \"ing_11\",\n      \"kind\": \"ingredient\",\n      \"name\": \"COLOCASIUM\",\n      \"fallback_string\": \"COLOCASIUM\"\n    },\n    {\n      \"id\": \"ing_12\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CHICKEN FEET\",\n      \"fallback_string\": \"CHICKEN FEET\"\n    },\n    {\n      \"id\": \"ing_13\",\n      \"kind\": \"ingredient\",\n      \"name\": \"GIBLETS\",\n      \"fallback_string\": \"GIBLETS\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"POUR OVER [the roast bird] THIS GRAVY: CRUSH {{ing_02|PEPPER|all}}, {{ing_03|LOVAGE|all}}, {{ing_04|ORIGANY|all}} WITH {{ing_05|BROTH|all}}, {{ing_06|HONEY|all}}, A LITTLE {{ing_07|VINEGAR|all}} AND {{ing_08|OIL|all}}; BOIL IT WELL, THICKEN WITH {{ing_09|ROUX|all}} [strain] IN THIS SAUCE PLACE SMALL PIECES OF PARBOILED {{ing_10|PUMPKIN|all}} OR {{ing_11|COLOCASIUM|all}} SO THAT THEY ARE FINISHED IN THE SAUCE; ALSO COOK WITH IT {{ing_12|CHICKEN FEET|all}} AND {{ing_13|GIBLETS|all}} (all of which) SERVE IN A CHAFING DISH, SPRINKLE WITH FINE {{ing_02|PEPPER|none}} AND SERVE.\"\n    }\n  ]\n}"
+}

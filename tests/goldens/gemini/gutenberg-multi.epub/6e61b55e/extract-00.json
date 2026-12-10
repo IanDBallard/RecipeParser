@@ -1,0 +1,16 @@
+{
+  "stage": "extract",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "343d6d73db8cee3aaa0933fb57e53babe69b98aea4e130ea1ce46507d7ea48a6",
+  "response_text": "{\"recipes\": [{\"name\": \"Tartar Sauce\", \"ingredients\": [\"liquamen\", \"pepper\", \"cayenne\", \"eggs\", \"lemon\", \"olive oil\", \"vinegar\", \"white wine\", \"anchovies\", \"onions\", \"tarragon\", \"pickled cucumbers\", \"parsley\", \"chervil\", \"hard-boiled eggs\", \"capers\", \"green peppers\", \"mustard\"], \"directions\": [\"chop\", \"mix well\", \"serve\"]}, {\"name\": \"Special fruit salad with mayonnaise mousseuse\", \"ingredients\": [\"bananas\", \"oranges\", \"cherries\", \"flavored with bitter almonds\", \"fresh pineapple\", \"lettuce\", \"fresh peaches\", \"plums\", \"figs\", \"grapes\", \"apples\", \"nuts\", \"cream cheese\", \"olive oil\", \"eggs\", \"white wine\", \"vinegar\", \"cayenne\", \"lemon\", \"salt\", \"white pepper\", \"dry mustard\", \"tarragon\", \"rich sour cream\"], \"directions\": [\"chop\", \"mix\", \"whip well\"]}]}"
+}

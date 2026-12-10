@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "a61619d44d45b9f6390ff0c8ca163b4b9608c51bfcf39e4cbef76af16e921a76",
+  "response_text": "{\n  \"title\": \"Another Way\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"THE VEGETABLE, SEASONED AND PREPARED IN THE ABOVE WAY IS STEWED WITH PARBOILED LEEKS.\",\n      \"fallback_string\": \"THE VEGETABLE, SEASONED AND PREPARED IN THE ABOVE WAY IS STEWED WITH PARBOILED LEEKS.\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Stew the {{ing_01|vegetable, seasoned and prepared in the above way|none}}, with {{ing_01|parboiled leeks|none}}.\"\n    }\n  ]\n}"
+}

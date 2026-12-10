@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "dc03635c3bc69bb716a3e2f470c397beb90aed5c416ab1ea9f317031562eb63a",
+  "response_text": "{\n  \"title\": \"MILK-FED PIG, COLD, APICIAN SAUCE\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"pepper\",\n      \"fallback_string\": \"PEPPER\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"lovage\",\n      \"fallback_string\": \"LOVAGE\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"coriander seed\",\n      \"fallback_string\": \"CORIANDER SEED\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"mint\",\n      \"fallback_string\": \"MINT\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"rue\",\n      \"fallback_string\": \"RUE\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"broth\",\n      \"fallback_string\": \"BROTH\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"honey\",\n      \"fallback_string\": \"HONEY\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"wine\",\n      \"fallback_string\": \"WINE\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"boiled milk-fed pig\",\n      \"fallback_string\": \"THE BOILED PIG\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"In a mortar, put {{ing_01|pepper|all}}, {{ing_02|lovage|all}}, {{ing_03|coriander seed|all}}, {{ing_04|mint|all}}, {{ing_05|rue|all}}, and crush it.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Moisten with {{ing_06|broth|all}}.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"Add {{ing_07|honey|all}}, {{ing_08|wine|all}} and {{ing_06|broth|rest}}.\"\n    },\n    {\n      \"step\": 4,\n      \"text\": \"The {{ing_09|boiled milk-fed pig|all}} is wiped off hot with a clean towel, cooled off, covered with the sauce and served.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "bb50857e0194e782c629c341a9f486c2640ed20e3582f29dc8cabff98a6fd723",
+  "response_text": "{\n  \"title\": \"TO COOK PORK SHOULDER\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Ham\",\n      \"fallback_string\": \"Ham\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Water\",\n      \"fallback_string\": \"Water\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Figs\",\n      \"fallback_string\": \"Figs\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Crumbs\",\n      \"fallback_string\": \"Crumbs\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Reduced wine (or spiced wine)\",\n      \"fallback_string\": \"Reduced wine (or spiced wine)\",\n      \"line_index\": 4\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_01|Ham|all}} simply cooked in {{ing_02|water|all}} with {{ing_03|figs|all}} is usually dressed on a platter, sprinkled with {{ing_04|crumbs|all}} and {{ing_05|reduced wine (or spiced wine)|all}}.\"\n    }\n  ]\n}"
+}

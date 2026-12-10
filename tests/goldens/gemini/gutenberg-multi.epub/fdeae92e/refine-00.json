@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "2857ea614de4989cb8dd4d00bc57891905c31902179f6b373b4d71e414a05001",
+  "response_text": "{\n  \"title\": \"A DISH OF SCALLOPS\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SCALLOPS [or the firm part of oysters]\",\n      \"fallback_string\": \"SCALLOPS [or the firm part of oysters]\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"COOKED SPELT\",\n      \"fallback_string\": \"COOKED SPELT\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"EGGS\",\n      \"fallback_string\": \"EGGS\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CAUL\",\n      \"fallback_string\": \"CAUL\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"RICH FISH SAUCE\",\n      \"fallback_string\": \"RICH FISH SAUCE\",\n      \"line_index\": 5\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"[Lightly] COOK {{ing_01|SCALLOPS [or the firm part of oysters]|all}} REMOVE THE HARD AND OBJECTIONABLE PARTS, MINCE THE MEAT VERY FINE, MIX THIS WITH {{ing_02|COOKED SPELT|all}} AND {{ing_03|EGGS|all}}, SEASON WITH {{ing_04|PEPPER|all}}, [shape into croquettes and wrap] IN {{ing_05|CAUL|all}}, FRY, UNDERLAY A {{ing_06|RICH FISH SAUCE|all}} AND SERVE AS A DELICIOUS ENTRÉE.\"\n    }\n  ]\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "501adddfbae90f2072e02da3ebb1b9de3794acd6359a09dbec303f26800bba1c",
+  "response_text": "{\n  \"title\": \"Conditi Paradoxi compositio\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"amount\": 15,\n      \"unit\": \"parts\",\n      \"name\": \"honey\",\n      \"fallback_string\": \"15 parts honey\",\n      \"state\": \"liquid\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"amount\": 2,\n      \"unit\": \"sextarii\",\n      \"name\": \"wine\",\n      \"fallback_string\": \"2 sextarii wine\",\n      \"state\": \"liquid\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"amount\": 4,\n      \"unit\": \"unciae\",\n      \"name\": \"pepper, already ground\",\n      \"fallback_string\": \"4 unciae pepper, already ground\",\n      \"state\": \"solid\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"amount\": 3,\n      \"unit\": \"scrupuli\",\n      \"name\": \"mastic\",\n      \"fallback_string\": \"3 scrupuli mastic\",\n      \"state\": \"solid\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"amount\": null,\n      \"unit\": null,\n      \"name\": \"folii\",\n      \"fallback_string\": \"folii\",\n      \"state\": null,\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"amount\": null,\n      \"unit\": null,\n      \"name\": \"croci\",\n      \"fallback_string\": \"croci\",\n      \"state\": null,\n      \"line_index\": 5\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Mellis partes. xv. in aeneum uas mittuntur in praemissis inde sextariis duobus ut in cocturam {{ing_01|honey|all}} {{ing_02|wine|all}} decoques.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"quod igni lento: & aridis lignis calefactum comotum ferula dum coquitur.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"Si efferuere coeperit uini rore compescitur preter quod subtracto igni in se redit.\"\n    },\n    {\n      \"step\": 4,\n      \"text\": \"cum perfrixerit rursus accenditur Hoc secundo ac tertio fiet ac tum demum remotum a foco postridie despumatur cum {{ing_03|piperis|all}} unciis iiii. iam triti {{ing_04|masticis|all}} scrupulo. iii. {{ing_05|folii|all}} & {{ing_06|croci|all}}\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

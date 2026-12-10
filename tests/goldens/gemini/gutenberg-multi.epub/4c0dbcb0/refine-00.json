@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "ece3de6a8d2ea49ebd8e44658fb022d509f6fe6a35bec0dbde28071427a0ee7f",
+  "response_text": "{\n  \"title\": \"Another Way\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"leeks\",\n      \"fallback_string\": \"COOK THE LEEKS WITH [laurel] BERRIES [1], [and otherwise treat them] AND SERVE AS ABOVE.\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Cook the {{ing_01|leeks|all}} with laurel berries and serve as above.\"\n    }\n  ]\n}"
+}

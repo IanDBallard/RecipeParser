@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "9eccdefb0cdb1789d438986dad6c4211f080e8ae43bfa2d22900a7aa23917041",
+  "response_text": "{\n  \"title\": \"A SIMILAR DISH\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"POLYPODY [1] ROOT\",\n      \"fallback_string\": \"POLYPODY [1] ROOT\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"GROUND PEPPER\",\n      \"fallback_string\": \"GROUND PEPPER\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CUMIN\",\n      \"fallback_string\": \"CUMIN\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"PARBOIL {{ing_01|POLYPODY [1] ROOT|all}} SO AS TO SOFTEN THEM, CUT THEM INTO SMALL PIECES, SEASON WITH {{ing_02|GROUND PEPPER|all}} AND {{ing_03|CUMIN|all}}, ARRANGE IN A BAKING DISH, FINISH ON THE FIRE AND SERVE.\"\n    }\n  ]\n}"
+}

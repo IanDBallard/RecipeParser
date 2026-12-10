@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "21a68d14ed6044568f5cdd18634bbd798893ee571e122e5a6d8b8253f616dcdd",
+  "response_text": "{\n  \"title\": \"BOILED EGGS\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"ARE SEASONED WITH BROTH, OIL, PURE WINE, OR ARE SERVED WITH BROTH, PEPPER AND LASER.\",\n      \"fallback_string\": \"ARE SEASONED WITH BROTH, OIL, PURE WINE, OR ARE SERVED WITH BROTH, PEPPER AND LASER.\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"ARE SEASONED WITH BROTH, OIL, PURE WINE, OR ARE SERVED WITH BROTH, PEPPER AND LASER.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

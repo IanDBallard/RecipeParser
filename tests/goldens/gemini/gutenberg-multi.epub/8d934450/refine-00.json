@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "fb94f10fea8c4c6c5a82a4de25fd8059be39e6ce9aebfb4bbaf869708721dd2d",
+  "response_text": "{\n  \"title\": \"Another Way\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PREPARE THE SPROUTS IN THE ABOVE WAY, COVER THEM WITH BOILED SPELT AND PINE NUTS [1] AND SPRINKLE [2] WITH RAISINS.\",\n      \"fallback_string\": \"PREPARE THE SPROUTS IN THE ABOVE WAY, COVER THEM WITH BOILED SPELT AND PINE NUTS [1] AND SPRINKLE [2] WITH RAISINS.\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Prepare the sprouts in the above way, cover them with boiled spelt and pine nuts and sprinkle with raisins.\"\n    }\n  ],\n  \"pans\": [],\n  \"bake_type\": null,\n  \"bake_step\": null\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "6a6193e2fedab9ca4b3150fb7a05445adcf33c415f4c9a61584c9e2d6c72f61e",
+  "response_text": "{\n  \"title\": \"Another Way to Cook Leeks\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"WRAP THE LEEKS WELL IN CABBAGE LEAVES, HAVING FIRST COOKED THEM AS DIRECTED ABOVE [1] AND THEN FINISH THEM IN THE ABOVE WAY.\",\n      \"fallback_string\": \"WRAP THE LEEKS WELL IN CABBAGE LEAVES, HAVING FIRST COOKED THEM AS DIRECTED ABOVE [1] AND THEN FINISH THEM IN THE ABOVE WAY.\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Wrap the leeks well in cabbage leaves, having first cooked them as directed above and then finish them in the above way.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null\n}"
+}

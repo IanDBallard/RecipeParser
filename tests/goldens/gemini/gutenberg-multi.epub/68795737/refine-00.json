@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "4fe82e909c168ff8643a4f8a963fcfa6b59f5b44cca5edf14645bc5f1642bf0f",
+  "response_text": "{\n  \"title\": \"Cucumbers\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"peeled cucumbers\",\n      \"fallback_string\": \"[Stew the] PEELED CUCUMBERS EITHER IN BROTH [1] OR IN A WINE SAUCE; [and] YOU WILL FIND THEM TO BE TENDER AND NOT CAUSING INDIGESTION.\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Stew the {{ing_01|peeled cucumbers|all}} either in broth or in a wine sauce.\"\n    }\n  ]\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "ce681287e12761cd14c423e8354fd99a0e30d082660493cb2f4047dbb3dc9322",
+  "response_text": "{\n  \"title\": \"Pumpkin Like Dasheens\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BOIL THE PUMPKIN IN WATER LIKE COLOCASIA; GRIND PEPPER, CUMIN AND RUE, ADD VINEGAR AND MEASURE OUT THE BROTH IN A SAUCEPAN. THE PUMPKIN PIECES [nicely cut] WATER PRESSED OUT [are arranged] IN A SAUCEPAN WITH THE BROTH AND ARE FINISHED ON THE FIRE WHILE THE JUICE IS BEING TIED WITH A LITTLE ROUX. BEFORE SERVING SPRINKLE WITH PEPPER.\",\n      \"fallback_string\": \"BOIL THE PUMPKIN IN WATER LIKE COLOCASIA; GRIND PEPPER, CUMIN AND RUE, ADD VINEGAR AND MEASURE OUT THE BROTH IN A SAUCEPAN. THE PUMPKIN PIECES [nicely cut] WATER PRESSED OUT [are arranged] IN A SAUCEPAN WITH THE BROTH AND ARE FINISHED ON THE FIRE WHILE THE JUICE IS BEING TIED WITH A LITTLE ROUX. BEFORE SERVING SPRINKLE WITH PEPPER.\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Boil the pumpkin in water like colocasia.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Grind pepper, cumin and rue, add vinegar and measure out the broth in a saucepan.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"The pumpkin pieces (nicely cut) water pressed out (are arranged) in a saucepan with the broth and are finished on the fire while the juice is being tied with a little roux.\"\n    },\n    {\n      \"step\": 4,\n      \"text\": \"Before serving sprinkle with pepper.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

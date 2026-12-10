@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "b71e372cb226515519790edddb369676bae2db15124f0dd3eafdf7423f43fbf1",
+  "response_text": "{\n  \"title\": \"(Cow-) Parsnips\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"COW-PARSNIPS ARE FRIED [and eaten] WITH A SIMPLE WINE SAUCE.\",\n      \"fallback_string\": \"COW-PARSNIPS ARE FRIED [and eaten] WITH A SIMPLE WINE SAUCE.\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Fry the {{ing_01|cow-parsnips|none}} and serve with a simple wine sauce.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

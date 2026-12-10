@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "f0ecdff1b389fd66aee86eeeafd5100ba520096355302acf3559a6913294dde0",
+  "response_text": "{\n  \"title\": \"ANOTHER SWEETMEAT\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Fresh aphros\",\n      \"fallback_string\": \"Fresh aphros\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Milk\",\n      \"fallback_string\": \"Milk\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Honey\",\n      \"fallback_string\": \"Honey\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Pepper\",\n      \"fallback_string\": \"Pepper\",\n      \"line_index\": 3\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Grate some {{ing_01|aphros|all}} and immerse in {{ing_02|milk|all}}.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Place in oven to heat, retire, pour over {{ing_03|honey|all}}, stipple, sprinkle with {{ing_04|pepper|all}} and serve.\"\n    }\n  ]\n}"
+}

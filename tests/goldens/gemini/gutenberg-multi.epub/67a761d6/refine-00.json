@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "a332a65085bd9d7194c214972872badd199c9acdeb0c8e78f33edc7239b0851d",
+  "response_text": "{\n  \"title\": \"ANOTHER SAUCE FOR BOILED FISH (DILL)\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"FISH\",\n      \"fallback_string\": \"FISH\"\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CORIANDER SEED\",\n      \"fallback_string\": \"CORIANDER SEED\"\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"WATER\",\n      \"fallback_string\": \"WATER\"\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"GREEN DILL\",\n      \"fallback_string\": \"GREEN DILL\"\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"VINEGAR\",\n      \"fallback_string\": \"VINEGAR\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"WHEN THE FISH IS PREPARED, PUT THE SAME IN A FLAT PAN WITH {{ing_02|CORIANDER SEED|all}}, {{ing_03|WATER|all}} AND {{ing_04|GREEN DILL|all}}; WHEN COOKED SPRINKLE WITH {{ing_05|VINEGAR|all}} AND SERVE.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

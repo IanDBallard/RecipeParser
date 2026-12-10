@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "fcc1e170ee564c2c397e682a7b01c1aa2a8c015562c86b21bbf4b713784362a3",
+  "response_text": "{\n  \"title\": \"BOILED LOBSTER WITH CUMIN SAUCE\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BOILED LOBSTER\",\n      \"fallback_string\": \"REAL BOILED LOBSTER IS COOKED WITH CUMIN SAUCE [essence] AND, BY RIGHT, THROW IN SOME [whole] [2] PEPPER, LOVAGE, PARSLEY, DRY MINT, A LITTLE MORE WHOLE CUMIN, HONEY, VINEGAR, BROTH, AND, IF YOU LIKE, ADD SOME [bay] LEAVES AND MALOBATHRON [3].\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"REAL BOILED LOBSTER IS COOKED WITH CUMIN SAUCE [essence] AND, BY RIGHT, THROW IN SOME [whole] [2] PEPPER, LOVAGE, PARSLEY, DRY MINT, A LITTLE MORE WHOLE CUMIN, HONEY, VINEGAR, BROTH, AND, IF YOU LIKE, ADD SOME [bay] LEAVES AND MALOBATHRON [3].\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

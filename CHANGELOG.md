@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.60.2] — 2026-12-09
+
+A long chapter is split into even parts, and a part never ends on a recipe's heading (#241).
+
+### 🐛 Fixed
+- **A recipe is no longer cut off from its heading.** `split_large_chunk` filled each part to `MAX_CHUNK_CHARS` and cut wherever the limit fell. In #241 the cut fell between a small-caps "BREAKFAST TACO RECIPE" heading and its one-paragraph body, so the last part held only the body (310 characters), the model found no recipe in it, and "Barbacoa and Egg Taco" was lost without a word. Parts are now filled to an even share of the text (still never over the limit), so the last part is not a scrap; and the heading lines that would end a part (short, one line, not ending a sentence) go into the next part with the recipe they head. The PDF reader's transcript split uses the same function.
+- The `gutenberg-multi.epub` reader golden is regenerated: the same text in the same 25 parts, with the cuts moved (smallest part 18,169 characters, was 2,596).
+- Its stage golden is re-recorded, since every chunk's text changed: 516 real replies, now from `gemini-3.1-flash-lite` (the model the pipeline runs; the old set was `gemini-2.5-flash`). Flash-lite finds 491 recipes where 2.5-flash found 503, keeps the book's capitals in ingredient names, and refines two entries to no ingredients: "Beets" (a prose-only recipe whose sentence extract put in one ingredient line) and "TO PREVENT BIRDS FROM SPOILING" (not a recipe). Those two are named in `_KNOWN_EMPTY_REFINES` so every other entry stays asserted; the test fails if the set grows, or if one of them starts refining to ingredients.
+
 ## [9.60.1] — 2026-12-08
 
 Recipes that share a title no longer overwrite each other in a `.paprikarecipes` archive (#241).

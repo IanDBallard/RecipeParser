@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "0e4f41a8d8e0c4daa9960b03f88cc6073ebc07cba68509156f8e465c14294b10",
+  "response_text": "{\n  \"title\": \"COLD SAUCE FOR WILD SHEEP\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER, LOVAGE, THYME, CUMIN, CRUSHED TOASTED NUTS, HONEY, VINEGAR, BROTH, AND OIL; SPRINKLE WITH PEPPER.\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_01|PEPPER}}, LOVAGE, THYME, CUMIN, CRUSHED TOASTED NUTS, HONEY, VINEGAR, BROTH, AND OIL; SPRINKLE WITH {{ing_01|PEPPER|none}}.\"\n    }\n  ]\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "61f75f878528ff3627a3130eda7850f233a8b39a2948e23e792aa774a9c2b036",
+  "response_text": "{\n  \"title\": \"SAUSAGE\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"EGGS\",\n      \"fallback_string\": \"EGGS\"\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BRAINS [eggs raw, brains cooked]\",\n      \"fallback_string\": \"BRAINS [eggs raw, brains cooked]\"\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PINE NUTS [chopped fine]\",\n      \"fallback_string\": \"PINE NUTS [chopped fine]\"\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER [whole]\",\n      \"fallback_string\": \"PEPPER [whole]\"\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\"\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"LASER\",\n      \"fallback_string\": \"LASER\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"POUND {{ing_01|EGGS|all}} AND {{ing_02|BRAINS [eggs raw, brains cooked]|all}} {{ing_03|PINE NUTS [chopped fine]|all}} {{ing_04|PEPPER [whole]|all}} {{ing_05|BROTH|all}} AND A LITTLE {{ing_06|LASER|none}} WITH WHICH FILL THE CASINGS. FIRST PARBOIL THE SAUSAGE THEN FRY THEM AND SERVE.\"\n    }\n  ]\n}"
+}

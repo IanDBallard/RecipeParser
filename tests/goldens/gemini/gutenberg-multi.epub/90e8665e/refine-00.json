@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "cd00f9fee75dd344d7cc5e62756ea2b39a3f093637d144d3af2df52f58a2fd75",
+  "response_text": "{\n  \"title\": \"CHICKEN À LA FRONTO\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"HALF-COOKED CHICKEN\",\n      \"fallback_string\": \"HALF-COOKED CHICKEN\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"OIL\",\n      \"fallback_string\": \"OIL\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"A BUNCH OF DILL\",\n      \"fallback_string\": \"A BUNCH OF DILL\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"LEEKS\",\n      \"fallback_string\": \"LEEKS\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SATURY\",\n      \"fallback_string\": \"SATURY\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"GREEN CORIANDER\",\n      \"fallback_string\": \"GREEN CORIANDER\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"REDUCED MUST\",\n      \"fallback_string\": \"REDUCED MUST\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\",\n      \"line_index\": 8\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"A {{ing_01|HALF-COOKED CHICKEN|all}} MARINADED IN A PICKLE OF {{ing_02|BROTH|all}}, MIXED WITH {{ing_03|OIL|all}}, TO WHICH IS ADDED {{ing_04|A BUNCH OF DILL|all}}, {{ing_05|LEEKS|all}}, {{ing_06|SATURY|all}} AND {{ing_07|GREEN CORIANDER|all}}.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"FINISH IT IN THIS {{ing_02|BROTH|rest}}.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"WHEN DONE, TAKE THE {{ing_01|CHICKEN|none}} OUT [2] DRESS IT NICELY ON A DISH, POUR OVER THE [sauce, colored with] {{ing_08|REDUCED MUST|all}}, SPRINKLE WITH {{ing_09|PEPPER|all}} AND SERVE.\"\n    }\n  ]\n}"
+}

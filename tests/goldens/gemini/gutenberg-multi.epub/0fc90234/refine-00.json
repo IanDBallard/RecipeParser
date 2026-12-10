@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "aacecdb77197dcf478277388af51ca77de42087af65b5193c523c64d89b5527f",
+  "response_text": "{\n  \"title\": \"MINCED DISHES\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SEA-ONION\",\n      \"fallback_string\": \"SEA-ONION\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"OR SEA CRAB-FISH\",\n      \"fallback_string\": \"OR SEA CRAB-FISH\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"LOBSTER\",\n      \"fallback_string\": \"LOBSTER\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CUTTLE-FISH\",\n      \"fallback_string\": \"CUTTLE-FISH\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"INK FISH\",\n      \"fallback_string\": \"INK FISH\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SPINY LOBSTER\",\n      \"fallback_string\": \"SPINY LOBSTER\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SCALLOPS AND OYSTERS\",\n      \"fallback_string\": \"SCALLOPS AND OYSTERS\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"LOVAGE\",\n      \"fallback_string\": \"LOVAGE\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\",\n      \"line_index\": 8\n    },\n    {\n      \"id\": \"ing_10\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CUMIN\",\n      \"fallback_string\": \"CUMIN\",\n      \"line_index\": 9\n    },\n    {\n      \"id\": \"ing_11\",\n      \"kind\": \"ingredient\",\n      \"name\": \"LASER ROOT.\",\n      \"fallback_string\": \"LASER ROOT.\",\n      \"line_index\": 10\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"SEAFOOD MINCES ARE MADE OF {{ing_01|SEA-ONION|all}}, {{ing_02|OR SEA CRAB-FISH|all}}, {{ing_03|LOBSTER|all}}, {{ing_04|CUTTLE-FISH|all}}, {{ing_05|INK FISH|all}}, {{ing_06|SPINY LOBSTER|all}}, {{ing_07|SCALLOPS AND OYSTERS|all}}.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"THE FORCEMEAT IS SEASONED WITH {{ing_08|LOVAGE|all}}, {{ing_09|PEPPER|all}}, {{ing_10|CUMIN|all}} AND {{ing_11|LASER ROOT.|all}}\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null\n}"
+}

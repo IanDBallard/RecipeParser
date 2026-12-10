@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "e84f04c266446ee24889dd0f24e4e02e9094729ee90c68d027407bacce35d6a3",
+  "response_text": "{\n  \"title\": \"SALACATTABIA\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\"\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"FRESH MINT\",\n      \"fallback_string\": \"FRESH MINT\"\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CELERY\",\n      \"fallback_string\": \"CELERY\"\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"DRY PENNYROYAL\",\n      \"fallback_string\": \"DRY PENNYROYAL\"\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CHEESE\",\n      \"fallback_string\": \"CHEESE\"\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PIGNOLIA NUTS\",\n      \"fallback_string\": \"PIGNOLIA NUTS\"\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"HONEY\",\n      \"fallback_string\": \"HONEY\"\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"VINEGAR\",\n      \"fallback_string\": \"VINEGAR\"\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\"\n    },\n    {\n      \"id\": \"ing_10\",\n      \"kind\": \"ingredient\",\n      \"name\": \"YOLKS OF EGG\",\n      \"fallback_string\": \"YOLKS OF EGG\"\n    },\n    {\n      \"id\": \"ing_11\",\n      \"kind\": \"ingredient\",\n      \"name\": \"FRESH WATER\",\n      \"fallback_string\": \"FRESH WATER\"\n    },\n    {\n      \"id\": \"ing_12\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SOAKED BREAD AND THE LIQUID PRESSED OUT\",\n      \"fallback_string\": \"SOAKED BREAD AND THE LIQUID PRESSED OUT\"\n    },\n    {\n      \"id\": \"ing_13\",\n      \"kind\": \"ingredient\",\n      \"name\": \"COW’S CHEESE\",\n      \"fallback_string\": \"COW’S CHEESE\"\n    },\n    {\n      \"id\": \"ing_14\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CUCUMBERS\",\n      \"fallback_string\": \"CUCUMBERS\"\n    },\n    {\n      \"id\": \"ing_15\",\n      \"kind\": \"ingredient\",\n      \"name\": \"FINELY CHOPPED CAPERS\",\n      \"fallback_string\": \"FINELY CHOPPED CAPERS\"\n    },\n    {\n      \"id\": \"ing_16\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CHICKEN LIVERS\",\n      \"fallback_string\": \"CHICKEN LIVERS\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"ARRANGED IN A DISH, ALTERNATELY, WITH THE {{ing_06|PIGNOLIA NUTS|all}}; [also add] {{ing_15|FINELY CHOPPED CAPERS|all}}, {{ing_16|CHICKEN LIVERS|all}}; COVER COMPLETELY WITH [a lukewarm, congealing] {{ing_09|BROTH|all}}, PLACE ON ICE [and when congealed unmould and] SERVE UP.\"\n    }\n  ]\n}"
+}

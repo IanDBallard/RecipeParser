@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "c0305fe5c5611cfd796c246cfcc49d0147ae1d85c8ef20f7f4e76a64375d1570",
+  "response_text": "{\n  \"title\": \"THE OTHER DRESSING IS MADE THUS:\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"CRUSH PEPPER, LOVAGE, ORIGANY, LASER ROOT, MOISTEN WITH A LITTLE BROTH, ADD COOKED BRAINS, RAW EGGS, COOKED SPELT, GRAVY OF THE PIG, SMALL BIRDS (IF ANY) NUTS, WHOLE PEPPER, AND SEASON WITH BROTH.\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"CRUSH {{ing_01|PEPPER|all}}, LOVAGE, ORIGANY, LASER ROOT, MOISTEN WITH A LITTLE BROTH, ADD COOKED BRAINS, RAW EGGS, COOKED SPELT, GRAVY OF THE PIG, SMALL BIRDS (IF ANY) NUTS, WHOLE PEPPER, AND SEASON WITH BROTH. STUFF THE PIG, CLOSE THE OPENING WITH PARCHMENT AND SKEWERS AND PUT IT IN THE OVEN. WHEN DONE, DRESS AND GARNISH VERY NICELY, GLAZE THE BODY AND SERVE.\"\n    }\n  ]\n}"
+}

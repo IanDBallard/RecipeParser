@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "b41dfd8ba5a7f5f11424b70a26e765dbd54d7df9704505db7527d304bc2ee9e3",
+  "response_text": "{\n  \"title\": \"THE RAW KID OR LAMB [1]\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"oil\",\n      \"fallback_string\": \"IS RUBBED WITH OIL AND PEPPER AND SPRINKLED WITH PLENTY OF CLEAN SALT AND CORIANDER SEED, PLACED IN THE OVEN, SERVED ROAST.\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"IS RUBBED WITH {{ing_01|OIL|all}} AND PEPPER AND SPRINKLED WITH PLENTY OF CLEAN SALT AND CORIANDER SEED, PLACED IN THE {{temp:180C,oven|OVEN}}, SERVED ROAST.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": 0,\n  \"yield_spec\": null\n}"
+}

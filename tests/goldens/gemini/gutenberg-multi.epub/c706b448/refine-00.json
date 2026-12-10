@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "1a619b013a6b43e6b7720117d6651d818889d7ae6a83f0517586e09eae0127ad",
+  "response_text": "{\n  \"title\": \"WHITE SAUCE FOR HARE\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER, LOVAGE, CUMIN, CELERY SEED, HARD BOILED YOLKS, PROPERLY POUNDED, MADE INTO A PASTE.\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH, WINE, OIL, A LITTLE VINEGAR AND CHOPPED ONIONS.\",\n      \"fallback_string\": \"IN A SAUCE PAN BOIL BROTH, WINE, OIL, A LITTLE VINEGAR AND CHOPPED ONIONS.\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"FAGOT OF ORIGANY OR SATURY\",\n      \"fallback_string\": \"WHILE BOILING ADD THE PASTE OF SPICES, STIRRING WITH A FAGOT OF ORIGANY OR SATURY [1] AND WHEN THE WORK IS DONE, BIND IT WITH ROUX.\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_01|PEPPER, LOVAGE, CUMIN, CELERY SEED, HARD BOILED YOLKS, PROPERLY POUNDED, MADE INTO A PASTE|all}}. IN A SAUCE PAN BOIL {{ing_02|BROTH, WINE, OIL, A LITTLE VINEGAR AND CHOPPED ONIONS|all}}. WHILE BOILING ADD THE PASTE OF SPICES, STIRRING WITH A {{ing_03|FAGOT OF ORIGANY OR SATURY|all}} AND WHEN THE WORK IS DONE, BIND IT WITH ROUX.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

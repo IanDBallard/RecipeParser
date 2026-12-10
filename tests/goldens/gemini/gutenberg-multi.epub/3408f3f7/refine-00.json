@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "65f5d6dc810662f4791667cc9027dfe4cc6325af061f760d94ccbd4a0eb93c38",
+  "response_text": "{\n  \"title\": \"IN CHAFING DISH\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SEA URCHINS\",\n      \"fallback_string\": \"SEA URCHINS\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"bay LEAVES\",\n      \"fallback_string\": \"[bay] LEAVES\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"HONEY\",\n      \"fallback_string\": \"HONEY\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"A LITTLE OIL\",\n      \"fallback_string\": \"A LITTLE OIL\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"EGGS\",\n      \"fallback_string\": \"EGGS\",\n      \"line_index\": 6\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"[To the meat of {{ing_01|sea urchins|none}}, cooked as above, add a sauce made of {{ing_02|bay LEAVES|all}}, {{ing_03|PEPPER|all}}, {{ing_04|HONEY|all}}, {{ing_05|BROTH|all}}, {{ing_06|A LITTLE OIL|all}}, BIND WITH {{ing_07|EGGS|all}} IN THE HOT WATER BATH SPRINKLE WITH {{ing_03|PEPPER|none}} AND SERVE.\"\n    }\n  ]\n}"
+}

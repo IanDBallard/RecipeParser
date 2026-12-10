@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "ab34c89d8c8798ce0cdd8cb6849603f5ca1b6d1cee810314fc710c21d995c024",
+  "response_text": "{\n  \"title\": \"TO KEEP GRAPES\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"GRAPES\",\n      \"fallback_string\": \"GRAPES\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"RAIN WATER\",\n      \"fallback_string\": \"RAIN WATER\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BARLEY [bran]\",\n      \"fallback_string\": \"BARLEY [bran]\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"TAKE PERFECT {{ing_01|GRAPES|all}} FROM THE VINES, PLACE THEM IN A VESSEL AND POUR {{ing_02|RAIN WATER|all}} OVER THEM THAT HAS BEEN BOILED DOWN ONE THIRD OF ITS VOLUME.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"THE VESSEL MUST BE PITCHED AND SEALED WITH PLASTER, AND MUST BE KEPT IN A COOL PLACE TO WHICH THE SUN HAS NO ACCESS.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"ALSO, IF YOU COVER THE {{ing_01|GRAPES|none}} WITH {{ing_03|BARLEY [bran]|all}} YOU WILL FIND THEM SOUND AND UNINJURED.\"\n    }\n  ]\n}"
+}
