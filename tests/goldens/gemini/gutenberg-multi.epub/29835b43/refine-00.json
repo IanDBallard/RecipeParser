@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "c8b1c107ba2871bba8750c4a642d3c9ac22814cc2b251c2b2d2a16610c9cb2cd",
+  "response_text": "{\n  \"title\": \"ANOTHER KIND OF KROMESKIS\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"FINELY CUT PULP OF PORK\",\n      \"fallback_string\": \"FINELY CUT PULP OF PORK\"\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"HEARTS OF WINTER WHEAT\",\n      \"fallback_string\": \"HEARTS OF WINTER WHEAT\"\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"WINE\",\n      \"fallback_string\": \"WINE\"\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\"\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\"\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"MYRTLE BERRIES\",\n      \"fallback_string\": \"MYRTLE BERRIES\"\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CRUSHED NUTS\",\n      \"fallback_string\": \"CRUSHED NUTS\"\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CAUL\",\n      \"fallback_string\": \"CAUL\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"FINELY CUT PULP IS GROUND WITH THE {{ing_02|HEARTS OF WINTER WHEAT|all}} AND DILUTED WITH {{ing_03|WINE|all}}.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"FLAVOR LIGHTLY WITH {{ing_04|PEPPER|all}} AND {{ing_05|BROTH|all}} AND IF YOU LIKE ADD A MODERATE QUANTITY OF {{ing_06|MYRTLE BERRIES|all}} ALSO CRUSHED, AND AFTER YOU HAVE ADDED {{ing_07|CRUSHED NUTS|all}} AND {{ing_04|PEPPER|none}} SHAPE THE FORCEMEAT INTO SMALL ROLLS, WRAP THESE IN {{ing_08|CAUL|all}}, FRY, AND SERVE WITH WINE GRAVY.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": {\n    \"kind\": \"pieces\",\n    \"pieces\": {\n      \"noun\": \"roll\"\n    }\n  }\n}"
+}

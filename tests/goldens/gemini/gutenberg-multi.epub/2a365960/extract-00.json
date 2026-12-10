@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "6087ded16bb97bf374c13e044a7f8fdb4a16e255a4e8a097a2ba628932582a95",
-  "response_text": "{\n  \"recipes\": [\n    {\n      \"name\": \"Crême renversée\",\n      \"ingredients\": [\n        \"℞ 129\",\n        \"143\"\n      ],\n      \"directions\": []\n    },\n    {\n      \"name\": \"Custard, brain\",\n      \"ingredients\": [\n        \"℞ 27\"\n      ],\n      \"directions\": []\n    },\n    {\n      \"name\": \"Custard, nut\",\n      \"ingredients\": [\n        \"℞ 128\",\n        \"142\"\n      ],\n      \"directions\": []\n    },\n    {\n      \"name\": \"Custard of vegetables and brain\",\n      \"ingredients\": [\n        \"℞ 130\"\n      ],\n      \"directions\": []\n    },\n    {\n      \"name\": \"Custard of elderberries\",\n      \"ingredients\": [\n        \"℞ 134\"\n      ],\n      \"directions\": []\n    },\n    {\n      \"name\": \"Custard, rose\",\n      \"ingredients\": [\n        \"℞ 135\"\n      ],\n      \"directions\": []\n    },\n    {\n      \"name\": \"EIERKÄSE\",\n      \"ingredients\": [\n        \"℞ 125\",\n        \"301\"\n      ],\n      \"directions\": []\n    },\n    {\n      \"name\": \"Elderberry custard\",\n      \"ingredients\": [\n        \"℞ 135\"\n      ],\n      \"directions\": []\n    },\n    {\n      \"name\": \"FISKE BOLLER\",\n      \"ingredients\": [\n        \"℞ 145\",\n        \"41\",\n        \"seq.\"\n      ],\n      \"directions\": []\n    }\n  ]\n}"
+  "prompt_sha256": "38a27a5a54feedace3273071cdf94a8e0ffe8395e1d9af6f8eefb611d29eb242",
+  "response_text": "{\"recipes\":[]}"
 }

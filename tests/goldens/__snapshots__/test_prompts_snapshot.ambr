@@ -183,6 +183,11 @@
   - Copy every ingredient line exactly as the text writes it: the same numbers, the same units,
     every measure the line gives, in the same order. Never convert, round, drop or add a measure.
     The one change allowed: write unicode fractions (½, ¼, ¾, etc.) as plain text (1/2, 1/4, 3/4, etc.).
+  - A recipe printed without an ingredient list, its foods named only in its method (common in
+    old books): list each food the method names as its own ingredient line, in the method's own
+    words, with any amount the method gives for it. Never put a method sentence in the ingredients.
+  - Extract only recipes: a dish, drink or preparation made from foods. A tip or note that makes
+    nothing (how to keep, choose or clean a food) is not a recipe, even when it has a heading like one.
   - If a recipe uses multiple phases, stages, or days (e.g. "PHASE 1 / PHASE 2",
     "Day 1 / Day 2", "Soaker / Final Dough"), preserve ALL phases in full.
     Insert the phase label as a bold heading entry using Markdown bold syntax, e.g.:

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "1e8545af985885eb366b8810bf788b68e8b9b28e51212484c5c94e113d3b2afd",
+  "response_text": "{\n  \"title\": \"Another Way (Aliter Rapas sive Napos)\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Turnips\",\n      \"fallback_string\": \"Turnips\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Oil\",\n      \"fallback_string\": \"Oil\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Vinegar (optional)\",\n      \"fallback_string\": \"Vinegar (optional)\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"The {{ing_01|turnips|all}} are boiled, served dressed with {{ing_02|oil|all}}, to which, if desired, you may add {{ing_03|vinegar|all}}.\"\n    }\n  ]\n}"
+}

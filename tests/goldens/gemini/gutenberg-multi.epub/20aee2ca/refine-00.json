@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "5c705f5855c33ad0a01af3cd2a95e1596d6efacd6aabb1a5d1b05f09ecab118d",
+  "response_text": "{\n  \"title\": \"VEAL OR BEEF WITH LEEKS\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Veal or beef\",\n      \"fallback_string\": \"Veal or beef\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Leeks\",\n      \"fallback_string\": \"Leeks\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Quinces\",\n      \"fallback_string\": \"Quinces\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Onions\",\n      \"fallback_string\": \"Onions\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Dasheens\",\n      \"fallback_string\": \"Dasheens\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Broth\",\n      \"fallback_string\": \"Broth\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Pepper\",\n      \"fallback_string\": \"Pepper\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Laser\",\n      \"fallback_string\": \"Laser\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Little oil\",\n      \"fallback_string\": \"Little oil\",\n      \"line_index\": 8\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Combine {{ing_01|meat|all}} with choice of {{ing_02|vegetables|all}} and {{ing_07|seasoning|all}}.\"\n    }\n  ]\n}"
+}

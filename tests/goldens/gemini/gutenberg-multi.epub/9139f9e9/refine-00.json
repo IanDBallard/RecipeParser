@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "59ff226413755bc16f1294eb83d69071470c7dc1cf196a921fc0c42bece6e12b",
+  "response_text": "{\n  \"title\": \"Gruel and Wine\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Pulse\",\n      \"fallback_string\": \"Pulse\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Wine\",\n      \"fallback_string\": \"Wine\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Dainty morsels\",\n      \"fallback_string\": \"Dainty morsels\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Flavor the {{ing_01|pulse|all}} well with {{ing_02|wine|all}} and immerse in the juice {{ing_03|dainty morsels|all}}.\"\n    }\n  ]\n}"
+}

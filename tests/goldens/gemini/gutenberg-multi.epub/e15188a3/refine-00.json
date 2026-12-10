@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "2c4eae765eb89b26dde79dbf26f01bb03d9f2bd39c0aba6e76d4bd8584d8e8f0",
+  "response_text": "{\n  \"title\": \"FISH STEWED IN WINE\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"raw fish\",\n      \"fallback_string\": \"raw fish\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"oil\",\n      \"fallback_string\": \"oil\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"broth\",\n      \"fallback_string\": \"broth\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"vinegar\",\n      \"fallback_string\": \"vinegar\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"leeks\",\n      \"fallback_string\": \"leeks\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"fresh coriander\",\n      \"fallback_string\": \"fresh coriander\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"pepper\",\n      \"fallback_string\": \"pepper\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"origany\",\n      \"fallback_string\": \"origany\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"lovage\",\n      \"fallback_string\": \"lovage\",\n      \"line_index\": 8\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Raw {{ing_01|fish|all}} any kind you prefer, wash, arrange in a sauce pan; add {{ing_02|oil|all}}, {{ing_03|broth|all}}, {{ing_04|vinegar|all}}, a bunch of {{ing_05|leeks|all}} and {{ing_06|fresh coriander|all}}, and cook.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Meanwhile crush {{ing_07|pepper|all}}, {{ing_08|origany|all}}, {{ing_09|lovage|all}} with the bunches of {{ing_05|leeks|none}} and {{ing_06|coriander|none}} which you have cooked with the fish and pour this preparation into the sauce pan.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"When the fish is done, retire it and arrange the pieces in the serving dish, casserole, bowl or platter.\"\n    },\n    {\n      \"step\": 4,\n      \"text\": \"Bring the residue in the sauce pan to a boiling point, allow it to reduce slowly to the right consistency. Strain the sauce of the fish, sprinkle with {{ing_07|pepper|none}} and serve.\"\n    }\n  ]\n}"
+}

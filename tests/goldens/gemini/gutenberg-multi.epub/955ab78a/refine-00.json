@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "62cc72a6eae2462a8205c4008f47f89526c564994ea5f4b20b63eb94e2da9215",
+  "response_text": "{\n  \"title\": \"SUCKLING PIG STEWED IN WINE\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PIG\",\n      \"fallback_string\": \"PIG\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"OIL, BROTH, WINE AND WATER\",\n      \"fallback_string\": \"OIL, BROTH, WINE AND WATER\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BUNCH OF LEEKS AND CORIANDER\",\n      \"fallback_string\": \"BUNCH OF LEEKS AND CORIANDER\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"REDUCED MUST\",\n      \"fallback_string\": \"REDUCED MUST\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER, LOVAGE, CARRAWAY, ORIGANY, CELERY SEED, LASER ROOT\",\n      \"fallback_string\": \"PEPPER, LOVAGE, CARRAWAY, ORIGANY, CELERY SEED, LASER ROOT\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH, PIG’S OWN GRAVY AND RAISIN WINE\",\n      \"fallback_string\": \"BROTH, PIG’S OWN GRAVY AND RAISIN WINE TO TASTE\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"ROUX\",\n      \"fallback_string\": \"ROUX\",\n      \"line_index\": 6\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"SCALD [parboil] THE {{ing_01|PIG|all}} [and] MARINATE PLACE IN A SAUCE PAN [with] {{ing_02|OIL, BROTH, WINE AND WATER|all}}, TIE A {{ing_03|BUNCH OF LEEKS AND CORIANDER|all}}; [cook (in the oven)] WHEN HALF DONE COLOR WITH {{ing_04|REDUCED MUST|all}}.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"IN THE MORTAR PUT {{ing_05|PEPPER, LOVAGE, CARRAWAY, ORIGANY, CELERY SEED, LASER ROOT|all}} AND CRUSH THEM, MOISTEN WITH {{ing_06|BROTH|all}}, ADD THE {{ing_06|PIG’S OWN GRAVY|all}} AND {{ing_06|RAISIN WINE|none}} TO TASTE.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"ADD THIS [to the meat in the sauce pan] AND LET IT BOIL. WHEN BOILING BIND WITH {{ing_07|ROUX|all}}. THE PIG, PLACED ON A PLATTER, MASK [with the sauce] SPRINKLE WITH PEPPER AND SERVE.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

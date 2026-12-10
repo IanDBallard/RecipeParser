@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "b4ee9994defd294307b71de3258bafb1f4dc3e86f2dec4d5a6aa63de38127e48",
+  "response_text": "{\n  \"title\": \"Lettuce Salad, Field Salad (Agrestes Lactucæ)\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Lettuce\",\n      \"fallback_string\": \"Lettuce\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Vinegar dressing\",\n      \"fallback_string\": \"Vinegar dressing\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Brine stock\",\n      \"fallback_string\": \"Brine stock\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Dress it with {{ing_02|Vinegar dressing|all}} and a little {{ing_03|brine stock|all}}; which helps digestion and is taken to counteract inflation.\"\n    }\n  ]\n}"
+}

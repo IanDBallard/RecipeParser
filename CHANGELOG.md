@@ -5,6 +5,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.60.3] — 2026-12-10
+
+On `gemini-3.1-flash-lite`, a prose-only recipe gets its ingredients listed, a keeping tip is not taken for a recipe, and a run of Fat Tokens one id late is read by their words.
+
+### 🐛 Fixed
+- **A recipe with no ingredient list gets one.** Old books name a recipe's foods only in its method. Flash-lite copied the whole method sentence of Apicius's "Beets" into one ingredient line, and REFINE gave back no ingredients. The book EXTRACT prompt (`build_extract_prompt`) now says: list each food the method names as its own line, in the method's words, and never put a method sentence in the ingredients. "Beets (Betas)" now lists beets, leeks, coriander, cumin, raisin wine, oil and vinegar.
+- **A tip is not a recipe.** The same prompt now says a note that makes nothing (how to keep, choose or clean a food) is not a recipe. "TO PREVENT BIRDS FROM SPOILING" is no longer extracted.
+- **Fat Tokens one id late are read by their words.** Flash-lite sometimes gives an ingredient a second id partway through a step, and every token after it is one id late. In "Crane or Duck with Turnips" `{{ing_15|roux}}` named no ingredient, so the recipe failed; in "Crane or Duck" the slip stopped one short of failing, and three chips silently pointed at the wrong ingredient (coriander at laser root). REFINE now reads a token whose words are exactly one other ingredient's name, and not part of its own ingredient's name, as that ingredient (`_reread_shifted_tokens`). Across every recorded refine (6,634 tokens), only those 7 late tokens match.
+- `_KNOWN_EMPTY_REFINES` in the stage golden is empty again.
+
+### 🧪 Goldens
+- The 33 book-extract recordings the prompt change drifted (`gutenberg-multi.epub` 25, `text-pages.pdf` 4, `dual-units.epub` 2, `phases-bakers.epub` 2) are re-recorded on flash-lite. Almost every gutenberg recipe's extract text changed with them, so its refines were recorded again too (518, of which 11 reused), and the 501 recordings no replay asks for are removed. Some e2e tag and facts replies were recorded for the new extracts.
+- `gutenberg-multi.epub` now finds 518 recipes (was 491). `text-pages.pdf` finds "FINE SPICED WINE", which it missed before. The re-recorded `dual-units.epub` refines are the current refine prompt's, so its e2e golden gains bake types, unit systems and states.
+- `recipeparser/gemini.py`'s module-size record rises from 1,933 to 1,938 lines: the five are the new prompt rules, which cannot move without changing the prompt the recordings are keyed to.
+
+---
+
 ## [9.60.2] — 2026-12-09
 
 A long chapter is split into even parts, and a part never ends on a recipe's heading (#241).

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "bd03c614479b98cb80a0832d4e18481a96621e0b1843fc1dc5efa49c81659d34",
+  "response_text": "{\n  \"title\": \"Boiled Pumpkin (Aliter Cucurbitas Elixatas)\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Boiled pumpkin\",\n      \"fallback_string\": \"Boiled pumpkin\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Broth\",\n      \"fallback_string\": \"Broth\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Pure oil\",\n      \"fallback_string\": \"Pure oil\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Stewed in {{ing_02|broth|all}} with {{ing_03|pure oil|all}}.\"\n    }\n  ]\n}"
+}

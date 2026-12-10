@@ -111,6 +111,17 @@ def test_both_extract_prompts_name_the_three_fields():
         assert "total_time:" in prompt and "description:" in prompt and "nutritional_info:" in prompt
 
 
+def test_book_extract_prompt_lists_a_prose_recipes_foods_and_skips_tips():
+    """gutenberg-multi.epub on flash-lite: "Beets" came back with its whole method as one
+    ingredient line, and "TO PREVENT BIRDS FROM SPOILING" (a keeping tip) was kept as a recipe."""
+    from recipeparser import gemini
+
+    prompt = gemini.build_extract_prompt("x")
+    assert "without an ingredient list" in prompt
+    assert "Never put a method sentence in the ingredients." in prompt
+    assert "is not a recipe" in prompt
+
+
 from recipeparser.models import CayenneRecipe, CayenneRefinement, PanAnswer, RecipePan  # noqa: E402
 
 

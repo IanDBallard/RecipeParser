@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "8aa17a6d874b43effd24c713bc89707648bae8a9e4a22f259aa51ed3d81931f7",
+  "response_text": "{\n  \"title\": \"Similar\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Cooked spelt\",\n      \"fallback_string\": \"Cooked spelt\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Liquor of dainty pieces of pork\",\n      \"fallback_string\": \"Liquor of dainty pieces of pork\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Capon cooked in wine\",\n      \"fallback_string\": \"Capon cooked in wine\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Flavor {{ing_01|cooked spelt|all}} with the {{ing_02|liquor of dainty pieces of pork|all}}, or {{ing_03|capon cooked in wine|all}}.\"\n    }\n  ]\n}"
+}

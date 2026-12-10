@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "30a0413a5f864281c3f813955833d983fdbc4abc18b0801bf7b586ee9506f05c",
+  "response_text": "{\n  \"title\": \"TO KEEP POT HERBS\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Selected pot herbs\",\n      \"fallback_string\": \"Selected pot herbs\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Place {{ing_01|selected pot herbs|all}}, not too mature, in a pitched vessel.\"\n    }\n  ]\n}"
+}

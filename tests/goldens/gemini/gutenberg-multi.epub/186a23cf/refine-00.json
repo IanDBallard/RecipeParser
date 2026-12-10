@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "2de890a303ed7129fb49eec548600a300f2890e444902e415842fb9e0275e7f9",
+  "response_text": "{\n  \"title\": \"Young Cabbage, Sprouts (Cymas et Cauliculos)\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Sprouts\",\n      \"fallback_string\": \"Sprouts\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Cumin\",\n      \"fallback_string\": \"Cumin\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Salt\",\n      \"fallback_string\": \"Salt\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Wine\",\n      \"fallback_string\": \"Wine\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Oil\",\n      \"fallback_string\": \"Oil\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Pepper\",\n      \"fallback_string\": \"Pepper\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Lovage\",\n      \"fallback_string\": \"Lovage\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Mint\",\n      \"fallback_string\": \"Mint\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Rue\",\n      \"fallback_string\": \"Rue\",\n      \"line_index\": 8\n    },\n    {\n      \"id\": \"ing_10\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Coriander\",\n      \"fallback_string\": \"Coriander\",\n      \"line_index\": 9\n    },\n    {\n      \"id\": \"ing_11\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Tender leaves of the stalks\",\n      \"fallback_string\": \"Tender leaves of the stalks\",\n      \"line_index\": 10\n    },\n    {\n      \"id\": \"ing_12\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Broth\",\n      \"fallback_string\": \"Broth\",\n      \"line_index\": 11\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Boil the {{ing_01|Sprouts|all}}; season with {{ing_02|Cumin|all}}, {{ing_03|Salt|all}}, {{ing_04|Wine|all}} and {{ing_05|Oil|all}}; if you like add {{ing_06|Pepper|all}}, {{ing_07|Lovage|all}}, {{ing_08|Mint|all}}, {{ing_09|Rue|all}}, {{ing_10|Coriander|all}}; the {{ing_11|Tender leaves of the stalks|all}} stew in {{ing_12|Broth|all}}; {{ing_04|wine|none}} and {{ing_05|oil|none}} be the seasoning.\"\n    }\n  ],\n  \"pans\": [],\n  \"bake_type\": null,\n  \"bake_step\": null\n}"
+}

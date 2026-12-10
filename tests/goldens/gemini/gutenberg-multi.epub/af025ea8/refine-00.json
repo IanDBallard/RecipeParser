@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "7cc83d27c02328229aa19348ebd8f4a07a2fb5d3756505e08249f8ed5b0f91ff",
+  "response_text": "{\n  \"title\": \"Stuffed Sepia\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Pepper\",\n      \"fallback_string\": \"Pepper\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Lovage\",\n      \"fallback_string\": \"Lovage\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Celery seed\",\n      \"fallback_string\": \"Celery seed\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Carraway\",\n      \"fallback_string\": \"Carraway\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Honey\",\n      \"fallback_string\": \"Honey\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Broth\",\n      \"fallback_string\": \"Broth\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Wine\",\n      \"fallback_string\": \"Wine\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Basic condiments\",\n      \"fallback_string\": \"Basic condiments\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Boiled brains\",\n      \"fallback_string\": \"Boiled brains\",\n      \"line_index\": 8\n    },\n    {\n      \"id\": \"ing_10\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Raw eggs\",\n      \"fallback_string\": \"Raw eggs\",\n      \"line_index\": 9\n    },\n    {\n      \"id\": \"ing_11\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Whole pepper\",\n      \"fallback_string\": \"Whole pepper\",\n      \"line_index\": 10\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Heat {{ing_08|basic condiments|all}} in water.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Throw in the cuttlefish.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"When done, split, then stuff the cuttlefish with the following forcemeat: {{ing_09|boiled brains|all}}, the strings and skin removed, pound with {{ing_01|pepper|all}}, mix in {{ing_10|raw eggs|all}} until it is plenty.\"\n    },\n    {\n      \"step\": 4,\n      \"text\": \"Add {{ing_11|whole pepper|all}}.\"\n    },\n    {\n      \"step\": 5,\n      \"text\": \"Tie the filled dish into little bundles of linen and immerse in the boiling stock pot until the forcemeat is properly cooked.\"\n    }\n  ]\n}"
+}

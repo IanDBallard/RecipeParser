@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "933c6e80549774673c179df3e88b5ba93d34765c1f6860ee7277eb70a218a187",
+  "response_text": "{\n  \"title\": \"BOILED HARE\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"HARE\",\n      \"fallback_string\": \"HARE\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"OIL, BROTH, VINEGAR, RAISIN WINE, SLICED ONION, GREEN RUE AND CHOPPED THYME\",\n      \"fallback_string\": \"OIL, BROTH, VINEGAR, RAISIN WINE, SLICED ONION, GREEN RUE AND CHOPPED THYME\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"DRESS THE {{ing_01|HARE|all}}; [boil it].\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"IN A FLAT SAUCE PAN POUR {{ing_02|OIL, BROTH, VINEGAR, RAISIN WINE, SLICED ONION, GREEN RUE AND CHOPPED THYME|all}} [a sauce which is served on the side] AND SO SERVE IT.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

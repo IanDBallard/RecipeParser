@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "f30cddfa9cdf219152bf5b7770d9ddb9e311ba022edbbf98f34a90e2b804197e",
+  "response_text": "{\n  \"title\": \"HARE À LA PASSENIANUS\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"HARE\",\n      \"fallback_string\": \"HARE\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SALT\",\n      \"fallback_string\": \"SALT\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER, LOVAGE\",\n      \"fallback_string\": \"PEPPER, LOVAGE\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH, WINE AND A LITTLE OIL\",\n      \"fallback_string\": \"BROTH, WINE AND A LITTLE OIL\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"ROUX\",\n      \"fallback_string\": \"ROUX\",\n      \"line_index\": 4\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"THE {{ing_01|HARE|all}} IS DRESSED, BONED, THE BODY SPREAD OUT GARNISHED [with pickling herbs and spices] AND HUNG INTO THE SMOKE STACK WHEN IT HAS TAKEN ON COLOR, COOK IT HALF DONE, WASH IT, SPRINKLE WITH {{ing_02|SALT|all}} AND IMMERSE IT IN WINE SAUCE.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"IN THE MORTAR PUT {{ing_03|PEPPER, LOVAGE|all}}, AND CRUSH: MOISTEN WITH {{ing_04|BROTH, WINE AND A LITTLE OIL|all}}, HEAT; WHEN BOILING, BIND WITH {{ing_05|ROUX|all}}.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"NOW DETACH THE SADDLE OF THE ROAST {{ing_01|HARE|none}}, SPRINKLE WITH {{ing_03|PEPPER|none}} AND SERVE.\"\n    }\n  ]\n}"
+}

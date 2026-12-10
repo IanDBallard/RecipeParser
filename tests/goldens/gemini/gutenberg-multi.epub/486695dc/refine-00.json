@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "679eb4359927c00665b4775c315f6dc7961faa44ca790af75f5634bff6b79361",
+  "response_text": "{\n  \"title\": \"STUFFED BONED KID OR LAMB\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Milk-fed kid or lamb\",\n      \"fallback_string\": \"Milk-fed kid or lamb\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Dressing: pork or veal pounded fine, crushed pepper, laurel berries, rue, laser, broth, reduced must, fresh oil\",\n      \"fallback_string\": \"Dressing: pork or veal pounded fine, crushed pepper, laurel berries, rue, laser, broth, reduced must, fresh oil\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Milk\",\n      \"fallback_string\": \"Milk\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Reduced wine\",\n      \"fallback_string\": \"Reduced wine\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Reduced must\",\n      \"fallback_string\": \"Reduced must\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Oil\",\n      \"fallback_string\": \"Oil\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Roux\",\n      \"fallback_string\": \"Roux\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Salt\",\n      \"fallback_string\": \"Salt\",\n      \"line_index\": 7\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Carefully bone {{ing_01|kid|all}} through the throat.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Fill the cavity with a liquid {{ing_02|dressing|all}}.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"Tie carefully at the shoulders, put into the roasting pan, baste well.\"\n    },\n    {\n      \"step\": 4,\n      \"text\": \"When done, boil the gravy with {{ing_03|milk|all}} and pepper, previously crushed, and broth, {{ing_04|reduced wine|all}}, a little {{ing_05|reduced must|all}} and also {{ing_06|oil|all}}.\"\n    },\n    {\n      \"step\": 5,\n      \"text\": \"To the boiling gravy add {{ing_07|roux|all}}.\"\n    },\n    {\n      \"step\": 6,\n      \"text\": \"Play safe and put the roast in a netting.\"\n    },\n    {\n      \"step\": 7,\n      \"text\": \"Take the meat out, boil the broth over again, incorporate with liquor and seasoning.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "2621cfc069672b71b131e5f3c30906fcd64ba0acaae0c5d28edf039fa8829d51",
+  "response_text": "{\n  \"title\": \"Chicken and Pumpkin\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"dressing\",\n      \"fallback_string\": \"dressing\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"mustard\",\n      \"fallback_string\": \"mustard\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"To the above described dressing add {{ing_02|mustard|all}}, pour over and serve.\"\n    }\n  ]\n}"
+}

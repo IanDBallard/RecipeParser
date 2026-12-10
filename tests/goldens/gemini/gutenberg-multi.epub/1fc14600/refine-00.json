@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "92511dc3314eb62fc2fc1d9d64052117d98ebb39e736bb93c7e71043a4bf6d75",
+  "response_text": "{\n  \"title\": \"A STILL BETTER WAY\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Preparation from previous recipe\",\n      \"fallback_string\": \"Preparation from previous recipe\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Milk\",\n      \"fallback_string\": \"Milk\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Prepare with {{ing_02|milk|all}} instead of water.\"\n    }\n  ]\n}"
+}

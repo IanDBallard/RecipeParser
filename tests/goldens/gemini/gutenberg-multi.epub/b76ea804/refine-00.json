@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "a5ff97131208fda6630824d2713836606729be0f9a13643b3fff606d4c403a62",
+  "response_text": "{\n  \"title\": \"BOILED LOBSTER\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"LOBSTER\",\n      \"fallback_string\": \"LOBSTER\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER, CUMIN, RUE, HONEY, VINEGAR, BROTH AND OIL\",\n      \"fallback_string\": \"PEPPER, CUMIN, RUE, HONEY, VINEGAR, BROTH AND OIL\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_02|PEPPER, CUMIN, RUE, HONEY, VINEGAR, BROTH AND OIL|all}}.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null\n}"
+}

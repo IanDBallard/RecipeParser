@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "4ef55f85e27b64caccf0af8faae9207a8b9a3354a7278f17d879b5cdf75f804b",
+  "response_text": "{\n  \"title\": \"MEAT BALLS WITH LASER\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"laser\",\n      \"fallback_string\": \"laser\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"ginger\",\n      \"fallback_string\": \"ginger\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"cardamom\",\n      \"fallback_string\": \"cardamom\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"amount\": null,\n      \"name\": \"broth\",\n      \"fallback_string\": \"a dash of broth\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"meat ball\",\n      \"fallback_string\": \"meat ball\",\n      \"line_index\": 4\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_01|laser|all}}, {{ing_02|ginger|all}}, {{ing_03|cardamom|all}}, and {{ing_04|a dash of broth|all}}; crush this all, mix well, and cook the {{ing_05|meat ball|all}} therein.\"\n    }\n  ]\n}"
+}

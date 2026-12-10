@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "a50a0fdab676ab6211c495ff98e6d9b7e33d74acd975af7df714a4d0f6f18084",
+  "response_text": "{\n  \"title\": \"A LUCRETIAN DISH PATINA LUCRETIANA\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Young onions\",\n      \"fallback_string\": \"Young onions\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"broth\",\n      \"fallback_string\": \"broth\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"oil\",\n      \"fallback_string\": \"oil\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"water\",\n      \"fallback_string\": \"water\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"salt pork\",\n      \"fallback_string\": \"salt pork\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"honey\",\n      \"fallback_string\": \"honey\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"vinegar\",\n      \"fallback_string\": \"vinegar\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"reduced must\",\n      \"fallback_string\": \"reduced must\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"brine\",\n      \"fallback_string\": \"brine\",\n      \"line_index\": 8\n    },\n    {\n      \"id\": \"ing_10\",\n      \"kind\": \"ingredient\",\n      \"name\": \"savory\",\n      \"fallback_string\": \"savory\",\n      \"line_index\": 9\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Clean {{ing_01|young onions|all}}, rejecting the green tops, and place them in a saucepan with a little {{ing_02|broth|all}}, some {{ing_03|oil|all}} and {{ing_04|water|all}}.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Place {{ing_05|salt pork|all}} in the midst of the scallions.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"When nearly done, add a spoon of {{ing_06|honey|all}}, a little {{ing_07|vinegar|all}} and {{ing_08|reduced must|all}}, taste it.\"\n    },\n    {\n      \"step\": 4,\n      \"text\": \"If insipid add more {{ing_09|brine|none}}, if too salty, add more {{ing_06|honey|none}}, and sprinkle with {{ing_10|savory|all}}.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

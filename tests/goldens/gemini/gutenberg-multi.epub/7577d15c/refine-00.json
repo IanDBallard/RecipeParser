@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "b049ea0932fe5c290154b7d20b987acacfe4b28903e460b03fc47e3b85286bcd",
+  "response_text": "{\n  \"title\": \"Boiled Ostrich\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\"id\": \"ing_01\", \"kind\": \"ingredient\", \"name\": \"Ostrich\", \"fallback_string\": \"Ostrich\"},\n    {\"id\": \"ing_02\", \"kind\": \"ingredient\", \"name\": \"Pepper\", \"fallback_string\": \"Pepper\"},\n    {\"id\": \"ing_03\", \"kind\": \"ingredient\", \"name\": \"Mint\", \"fallback_string\": \"Mint\"},\n    {\"id\": \"ing_04\", \"kind\": \"ingredient\", \"name\": \"Cumin\", \"fallback_string\": \"Cumin\"},\n    {\"id\": \"ing_05\", \"kind\": \"ingredient\", \"name\": \"Leeks\", \"fallback_string\": \"Leeks\"},\n    {\"id\": \"ing_06\", \"kind\": \"ingredient\", \"name\": \"Celery seed\", \"fallback_string\": \"Celery seed\"},\n    {\"id\": \"ing_07\", \"kind\": \"ingredient\", \"name\": \"Dates\", \"fallback_string\": \"Dates\"},\n    {\"id\": \"ing_08\", \"kind\": \"ingredient\", \"name\": \"Honey\", \"fallback_string\": \"Honey\"},\n    {\"id\": \"ing_09\", \"kind\": \"ingredient\", \"name\": \"Vinegar\", \"fallback_string\": \"Vinegar\"},\n    {\"id\": \"ing_10\", \"kind\": \"ingredient\", \"name\": \"Raisin wine\", \"fallback_string\": \"Raisin wine\"},\n    {\"id\": \"ing_11\", \"kind\": \"ingredient\", \"name\": \"Broth\", \"fallback_string\": \"Broth\"},\n    {\"id\": \"ing_12\", \"kind\": \"ingredient\", \"name\": \"Oil\", \"fallback_string\": \"Oil\"},\n    {\"id\": \"ing_13\", \"kind\": \"ingredient\", \"name\": \"Roux\", \"fallback_string\": \"Roux\"},\n    {\"id\": \"ing_14\", \"kind\": \"ingredient\", \"name\": \"Garlic\", \"fallback_string\": \"Garlic\"}\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"A stock in which to cook {{ing_01|ostrich|none}}: {{ing_02|pepper|all}}, {{ing_03|mint|all}}, {{ing_04|cumin|all}}, {{ing_05|leeks|all}}, {{ing_06|celery seed|all}}, {{ing_07|dates|all}}, {{ing_08|honey|all}}, {{ing_09|vinegar|all}}, {{ing_10|raisin wine|all}}, {{ing_11|broth|all}}, a little {{ing_12|oil|all}}.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Boil this in the stock kettle with the {{ing_01|ostrich|none}}, remove the bird when done, strain the liquid, thicken with {{ing_13|roux|all}}.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"To this sauce add the {{ing_01|ostrich|none}} meat cut in convenient pieces, sprinkle with {{ing_02|pepper|none}}.\"\n    },\n    {\n      \"step\": 4,\n      \"text\": \"If you wish it more seasoned or tasty, add {{ing_14|garlic|all}} during coction.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null\n}"
+}

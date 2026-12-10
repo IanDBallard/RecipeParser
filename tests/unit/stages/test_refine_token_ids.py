@@ -38,4 +38,4 @@ def test_an_over_padded_id_is_read_too():
 
 def test_an_id_with_no_matching_ingredient_still_raises():
     with pytest.raises(ValueError, match="unknown ingredient ID 'ing_3'"):
-        _refine("Toss the {{ing_3|wings}} in the oil.")
+        _refine("Toss the {{ing_3|sauce}} in the oil.")  # words naming an ingredient are read by them

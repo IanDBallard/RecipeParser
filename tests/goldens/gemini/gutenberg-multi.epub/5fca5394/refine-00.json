@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "2b390dbb2df8bb24f95b662bca2b5a0ae90a6d72b978179ea8b6aedeb936c4b4",
+  "response_text": "{\n  \"title\": \"DUMPLINGS AND HYDROGARUM\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"LOVAGE\",\n      \"fallback_string\": \"LOVAGE\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PELLITORY\",\n      \"fallback_string\": \"PELLITORY\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"STOCK\",\n      \"fallback_string\": \"STOCK\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"WELL WATER\",\n      \"fallback_string\": \"WELL WATER\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"DUMPLINGS OF FORCEMEAT\",\n      \"fallback_string\": \"DUMPLINGS OF FORCEMEAT\",\n      \"line_index\": 5\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"CRUSH {{ing_01|PEPPER|all}}, {{ing_02|LOVAGE|all}} AND JUST A SUSPICION OF {{ing_03|PELLITORY|all}}, MOISTEN WITH {{ing_04|STOCK|all}} AND {{ing_05|WELL WATER|all}}, ALLOW IT TO DRAW, PLACE IT IN A SAUCE PAN, BOIL IT DOWN, AND STRAIN.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"POACH YOUR LITTLE {{ing_06|DUMPLINGS OF FORCEMEAT|all}} IN THIS LIQUOR AND WHEN THEY ARE DONE SERVE IN A DISH FOR ISICIA, TO BE SIPPED AT THE TABLE.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": {\n    \"kind\": \"servings\"\n  }\n}"
+}

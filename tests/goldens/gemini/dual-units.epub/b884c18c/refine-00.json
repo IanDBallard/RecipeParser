@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "0eeb23e5158ab3124d11f82ef7966ea603d2abdf652519d1063969173acbe2bf",
+  "response_text": "{\n  \"title\": \"Buttermilk Scones\",\n  \"base_servings\": 8,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"amount\": 2,\n      \"unit\": \"cups\",\n      \"name\": \"plain flour\",\n      \"fallback_string\": \"2 cups/250g plain flour\",\n      \"state\": \"solid\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"amount\": 1,\n      \"unit\": \"tablespoon\",\n      \"name\": \"baking powder\",\n      \"fallback_string\": \"1 tablespoon/12g baking powder\",\n      \"state\": \"solid\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"amount\": 0.5,\n      \"unit\": \"teaspoon\",\n      \"name\": \"fine salt\",\n      \"fallback_string\": \"1/2 teaspoon/3g fine salt\",\n      \"state\": \"solid\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"amount\": 5,\n      \"unit\": \"tablespoons\",\n      \"name\": \"cold butter, cubed\",\n      \"fallback_string\": \"5 tablespoons/70g cold butter, cubed\",\n      \"state\": \"solid\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"amount\": 0.75,\n      \"unit\": \"cup\",\n      \"name\": \"buttermilk\",\n      \"fallback_string\": \"3/4 cup/180ml buttermilk\",\n      \"state\": \"liquid\",\n      \"line_index\": 4\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Heat the oven to {{temp:425F,oven|425F}}. Line a tray with parchment.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Rub the {{ing_04|butter|all}} into the {{ing_01|flour|all}}, {{ing_02|baking powder|all}} and {{ing_03|salt|all}} until it looks like coarse crumbs.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"Stir in the {{ing_05|buttermilk|all}} until a shaggy dough forms. Do not overwork it.\"\n    },\n    {\n      \"step\": 4,\n      \"text\": \"Pat out to 1 inch thick, cut rounds, and bake for 12 to 14 minutes.\"\n    }\n  ],\n  \"source_uom_system_detected\": \"UK\",\n  \"source_uom_system_evidence\": \"plain flour\",\n  \"bake_type\": \"quick-bread\",\n  \"bake_step\": 3,\n  \"yield_spec\": {\n    \"kind\": \"servings\"\n  }\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "e44fba9be284a92da5eef3b6234b68d3802dc7dd9a5019d77f1c6ca2039acb40",
+  "response_text": "{\n  \"title\": \"A DISH OF SEA-NETTLES PATINA DE URTICA\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Sea-nettles\",\n      \"fallback_string\": \"Sea-nettles\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"amount\": 10,\n      \"unit\": \"scruples\",\n      \"name\": \"pepper\",\n      \"fallback_string\": \"10 scruples of pepper\",\n      \"state\": \"solid\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"broth\",\n      \"fallback_string\": \"broth\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"amount\": 6,\n      \"unit\": \"ounces\",\n      \"name\": \"oil\",\n      \"fallback_string\": \"6 ounces of oil\",\n      \"state\": \"liquid\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"amount\": 8,\n      \"name\": \"eggs\",\n      \"fallback_string\": \"8 eggs\",\n      \"line_index\": 4\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Take {{ing_01|sea-nettles|all}}, wash and drain them on the colander, dry on the table and chop fine.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Crush {{ing_02|10 scruples of pepper|all}}, moisten with {{ing_03|broth|all}}, add 2 small glasses of {{ing_03|broth|rest}} and {{ing_04|6 ounces of oil|all}}.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"Heat this in a sauce pan and when cooked take it out and allow to cool off.\"\n    },\n    {\n      \"step\": 4,\n      \"text\": \"Next oil a clean pan, break {{ing_05|8 eggs|all}} and beat them; combine these with the above preparations, place the pan on hot ashes to give it heat from below, when done sprinkle with {{ing_02|pepper|none}} and serve.\"\n    }\n  ],\n  \"pans\": [\n    {\n      \"id\": \"pan_01\",\n      \"raw\": \"a sauce pan\",\n      \"family\": \"stovetop\"\n    },\n    {\n      \"id\": \"pan_02\",\n      \"raw\": \"a clean pan\",\n      \"family\": \"stovetop\"\n    }\n  ],\n  \"bake_type\": \"custard\",\n  \"bake_step\": 3\n}"
+}

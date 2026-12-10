@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "0b2494c694eb2736369fb54f26862dbadd9c2bd3018464d217a75e2f9dd0e06e",
+  "response_text": "{\n  \"title\": \"TO KEEP HARD-SKINNED PEACHES\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Hard-skinned peaches\",\n      \"fallback_string\": \"Hard-skinned peaches\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Brine\",\n      \"fallback_string\": \"Brine\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Salt\",\n      \"fallback_string\": \"Salt\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Satury\",\n      \"fallback_string\": \"Satury\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Vinegar\",\n      \"fallback_string\": \"Vinegar\",\n      \"line_index\": 4\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Select the best and put them in {{ing_02|brine|all}}.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"The next day remove them and rinsing them carefully set them in place in a vessel, sprinkle with {{ing_03|salt|all}} and {{ing_04|satury|all}} and immerse in {{ing_05|vinegar|all}}.\"\n    }\n  ]\n}"
+}

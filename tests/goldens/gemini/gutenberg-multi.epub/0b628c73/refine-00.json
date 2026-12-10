@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "47604bf1c16f33a522c8228a41affd6fe7b10a371c22a6e046cfe8989b3de718",
+  "response_text": "{\n  \"title\": \"CHICKEN BROTH ANOTHER STYLE\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CHICKEN MEAT\",\n      \"fallback_string\": \"CHICKEN MEAT\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"amount\": 31,\n      \"name\": \"PEPPERCORNS\",\n      \"fallback_string\": \"31 PEPPERCORNS\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"amount\": 1,\n      \"unit\": \"CHOENIX\",\n      \"name\": \"STOCK\",\n      \"fallback_string\": \"1 CHOENIX FULL OF THE VERY BEST STOCK\",\n      \"state\": \"liquid\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"amount\": 1,\n      \"unit\": \"CHOENIX\",\n      \"name\": \"BOILED MUST\",\n      \"fallback_string\": \"1 CHOENIX FULL OF BOILED MUST\",\n      \"state\": \"liquid\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"amount\": 11,\n      \"unit\": \"MEASURES\",\n      \"name\": \"WATER\",\n      \"fallback_string\": \"ELEVEN MEASURES OF WATER\",\n      \"state\": \"liquid\",\n      \"line_index\": 4\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"PLACE IT UPON THE FIRE TO SEETH AND EVAPORATE SLOWLY.\"\n    }\n  ]\n}"
+}

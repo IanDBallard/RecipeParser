@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "c19b04e61abf53b7cc026d2fa0422913d22b293d85e9e99b6adba0cad24e479a",
+  "response_text": "{\n  \"title\": \"ROAST MEAT BALLS\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"meatballs\",\n      \"fallback_string\": \"meatballs\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"heading\",\n      \"name\": \"wine sauce\",\n      \"fallback_string\": \"wine sauce\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"pepper\",\n      \"fallback_string\": \"pepper\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Meatballs previously sauté, carefully prepared, arrange in a shallow stew pan and braise them in wine sauce; afterwards serve them in the same sauce or gravy, sprinkled with {{ing_03|pepper|all}}.\"\n    }\n  ]\n}"
+}

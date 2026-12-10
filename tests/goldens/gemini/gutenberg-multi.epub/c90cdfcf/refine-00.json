@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "17316d469b91c7f3617ceaaea417130b1b5f9c1246f8ee430907f83f895e67ac",
+  "response_text": "{\n  \"title\": \"ROUND SAUSAGE\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"FORCEMEAT\",\n      \"fallback_string\": \"FORCEMEAT\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"FILL THE CASINGS WITH THE BEST MATERIAL.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"SHAPE THE SAUSAGE INTO SMALL CIRCLES, SMOKE. WHEN THEY HAVE TAKEN ON VERMILLION COLOR FRY THEM LIGHTLY.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"DRESS NICELY GARNISHED ON A PHEASANT WINE GRAVY, FLAVORED, HOWEVER, WITH CUMIN.\"\n    }\n  ]\n}"
+}

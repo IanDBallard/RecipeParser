@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "4484ab6f570a844a6cbf298aaea5f863a9884c1163355d5c27ce25d8b5c010a6",
+  "response_text": "{\n  \"title\": \"Roast Chicken\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"laser\",\n      \"fallback_string\": \"laser\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"amount\": 6.0,\n      \"unit\": \"scruples\",\n      \"name\": \"pepper\",\n      \"fallback_string\": \"6 scruples of pepper\",\n      \"state\": \"solid\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"amount\": 1.0,\n      \"unit\": \"glass\",\n      \"name\": \"oil\",\n      \"fallback_string\": \"a glass of oil\",\n      \"state\": \"liquid\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"amount\": 1.0,\n      \"unit\": \"glass\",\n      \"name\": \"broth\",\n      \"fallback_string\": \"a glass of broth\",\n      \"state\": \"liquid\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"parsley\",\n      \"fallback_string\": \"a little parsley\",\n      \"line_index\": 4\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"A little {{ing_01|laser|all}}, {{ing_02|6 scruples|6 scruples}} of {{ing_02|pepper|none}}, {{ing_03|a glass|1 glass}} of {{ing_03|oil|none}}, {{ing_04|a glass|1 glass}} of {{ing_04|broth|none}}, and a little {{ing_05|parsley|all}}.\"\n    }\n  ]\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "1ec8d918e7c332b0525fb078b202e598b30d5f046983308be94141eccda78abd",
+  "response_text": "{\n  \"title\": \"PLAIN DUMPLING WITH BROTH\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"amount\": 1.0,\n      \"unit\": \"ACETABULUM\",\n      \"name\": \"STOCK\",\n      \"fallback_string\": \"1 ACETABULUM OF STOCK\",\n      \"state\": \"liquid\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"amount\": 7.0,\n      \"unit\": \"ACETABULA\",\n      \"name\": \"WATER\",\n      \"fallback_string\": \"7 ACETABULA OF WATER\",\n      \"state\": \"liquid\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"GREEN CELERY\",\n      \"fallback_string\": \"GREEN CELERY\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SPOONFUL OF GROUND PEPPER\",\n      \"fallback_string\": \"SPOONFUL OF GROUND PEPPER\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SAUSAGE MEAT OR DUMPLINGS\",\n      \"fallback_string\": \"SAUSAGE MEAT OR DUMPLINGS\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SEDIMENT SALTS OF HYDROGARUM\",\n      \"fallback_string\": \"SEDIMENT SALTS OF HYDROGARUM\",\n      \"line_index\": 5\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"TO {{ing_01|1 ACETABULUM|all}} OF STOCK ADD {{ing_02|7|all}} OF WATER, A LITTLE {{ing_03|GREEN CELERY|all}}, A LITTLE {{ing_04|SPOONFUL OF GROUND PEPPER|all}}, AND BOIL THIS WITH THE {{ing_05|SAUSAGE MEAT OR DUMPLINGS|all}}.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"IF YOU INTEND TAKING THIS TO MOVE THE BOWELS THE {{ing_06|SEDIMENT SALTS OF HYDROGARUM|all}} HAVE TO BE ADDED.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": {\n    \"kind\": \"servings\"\n  }\n}"
+}
