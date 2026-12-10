@@ -310,7 +310,8 @@ class YieldContainer(_Lenient):
 
 
 class YieldArea(_Lenient):
-    """A component's yield: how many rounds of what size."""
+    """An area recipe's yield (the recipe covers or fills something else and scales by the area it covers): how
+    many rounds of what size."""
     count: Optional[float] = Field(default=None, description="How many tins or rounds the recipe makes.")
     noun: Optional[str] = Field(default=None, description="What they are, as the recipe says: tin, round, base.")
     diameter_mm: Optional[float] = Field(default=None, description="Each one's diameter in millimetres.")
@@ -328,11 +329,11 @@ class YieldPieces(_Lenient):
 
 class YieldAnswer(_Lenient):
     """How a recipe's yield is measured."""
-    kind: Optional[str] = Field(default=None, description="servings, pieces or component.")
+    kind: Optional[str] = Field(default=None, description="servings, pieces or area.")
     container: Optional[YieldContainer] = Field(
         default=None, description="The pastry or dough container the recipe makes; null when it makes none."
     )
-    area: Optional[YieldArea] = Field(default=None, description="Only on a component; otherwise null.")
+    area: Optional[YieldArea] = Field(default=None, description="Only on an area recipe; otherwise null.")
     pieces: Optional[YieldPieces] = Field(default=None, description="Only on a pieces recipe; otherwise null.")
 
 
@@ -467,6 +468,15 @@ class CayenneRefinement(BaseModel):
         description=(
             "The words that judgement rests on, quoted exactly from the recipe, or the "
             "source host exactly as given."
+        ),
+    )
+    # A plain string, not a Literal (the source_uom_system_detected precedent): a word outside the two must not
+    # fail validation and cost the recipe. refine() keeps only dish or component (core.yields.check_used_as).
+    used_as_detected: Optional[str] = Field(
+        default=None,
+        description=(
+            'What the recipe is in a meal: "dish" when it is served as a dish, "component" when it is made to go '
+            "into or onto another dish (a sauce, a stock, a dough)."
         ),
     )
     pans: List[RecipePan] = Field(

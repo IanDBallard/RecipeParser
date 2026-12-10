@@ -5,6 +5,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.62.0] — 2026-12-10
+
+The import model says *area* for the yield kind that scales by the area it covers, and answers a new question, Used as: is the recipe a dish, or made to go into or onto another dish? Its answer is written to Cayenne's `recipes.used_as_detected`; a restore carries the cook's `used_as` back too (Cayenne's Used as design, 2026-12-10, section 7). Goes live only after Cayenne's Used as database change, which adds both columns: the writers name them.
+
+### ✨ Added
+- **Used as at import.** REFINE answers `used_as_detected`, `"dish"` or `"component"`, asked as its own question beside the measuring system. `core/yields.py`'s new `check_used_as(answer)` keeps either word (in any case) and turns anything else into null with a warning: a bad answer costs the field, never the recipe. `USED_AS = ("dish", "component")` is the vocabulary the writer checks against.
+- `used_as_detected` travels where `source_uom_system_detected` does: `CayenneRefinement`, `assemble`, `IngestResponse`, the import writer's row and regeneration's `build_update`. `used_as` travels where `source_uom_system` does: `_cayenne_meta`, `RestoreFields`, a restore's `assemble` and the writer's row. Nothing else in RecipeParser writes `used_as`; the writer sends null for any value outside the two words.
+
+### 🔧 Changed
+- **Area in the model's words.** `MODEL_YIELD_KINDS = ("servings", "pieces", "area")` fills the yield rules' kinds, and the rules, `YieldAnswer.kind`, `YieldArea` and the area field define area by scaling alone: the recipe covers or fills something else and scales by the area it covers. `check_yield` stores the model's `area` as `component`, so the stored `yield_spec.kind` vocabulary (`YIELD_KINDS`, `tests/fixtures/yield_kinds.json`) and every reader of it are unchanged. A model `component` is no longer one of its words and gives no `yield_spec`. `component_lines` keeps its name.
+- The yield rules move out of `gemini.py` into `recipeparser/yield_rules.py` (with `render_kinds`), which REFINE and the yields-only prompt both format. `gemini.py`'s module-size record falls from 1,938 to 1,888 lines.
+- `is_component` (`core/taxonomy.py`) now takes `(used_as, used_as_detected, yield_spec)`: the first readable of the cook's statement, the importer's answer and the yield kind's default decides (pinned by Cayenne's `role_cases.json`). The 9.61.0 entry above describes the one-argument form it replaced.
+- The contract archive `tests/fixtures/cayenne-export-contract.paprikarecipes` is Cayenne's new export, byte for byte, with `used_as` and `used_as_detected` in each `_cayenne_meta`; the round trip checks both reach the row.
+- REFINE's prompt and schema changed, so the facts ask's did too: the six byte pins in `tests/unit/test_measures_prompt.py` are re-pinned. `measure_hash` is unchanged.
+
+### 🧪 Goldens
+- Every refine recording (538) and the four facts recordings are re-recorded on `gemini-3.1-flash-lite` against the new prompt (owner-approved paid calls). Three were asked once more: `imperial-measures` (its first reply quoted "1/2 pint milk", which is no evidence of Imperial, so the detected system was dropped), and with it its facts ask; `oven-temperatures` (see below); and one gutenberg recipe whose reply left out `used_as_detected`.
+- Used as across the 538 recorded recipes: 380 dish, 158 component (all in `gutenberg-multi.epub`, Apicius's sauces, dressings and stuffings), none missing. No recipe in the corpus is an area recipe; the two gutenberg sauces whose old replies gave the kind `component` ("Sauce for Broiled Mullet", "Sauce for Broiled Tooth Fish") now give no yield and Used as component, which is the design's point.
+- `oven-temperatures`: REFINE now marks the pork's "63°C" doneness check `,core`, as the prompt's rule asks, and the stage golden expects it.
+- The prompt and schema snapshots, the stage snapshots and the e2e goldens are regenerated; the e2e and stage outputs gain `used_as_detected` and move by model variance.
+
+---
+
 ## [9.61.0] — 2026-12-10
 
 Categories are found by their `key`, not by `is_lists_root` or by name: Lists and Role are the app's, Role (Dish / Component) is never an AI axis, and components are not filed under Meal or Course. Goes live straight after Cayenne's planning categories database change (Cayenne PR #756), which adds `categories.key`.

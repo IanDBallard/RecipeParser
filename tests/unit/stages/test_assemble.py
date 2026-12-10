@@ -168,6 +168,18 @@ def test_assemble_carries_restore_fields():
     assert (r.is_favourite, r.source_uom_system, r.image_source, r.stale) == (True, "UK", "generated", True)
 
 
+def test_assemble_carries_the_detected_used_as_and_a_restores_statement():
+    from recipeparser.core.models import RestoreFields
+
+    refined = _refined()
+    refined.used_as_detected = "dish"
+    fresh = assemble(recipe=refined, embedding=[0.0] * 1536, source_url=None, image_url=None, grid_categories={})
+    assert (fresh.used_as_detected, fresh.used_as) == ("dish", None)
+    restored = assemble(recipe=refined, embedding=[0.0] * 1536, source_url=None, image_url=None, grid_categories={},
+                        restore=RestoreFields(used_as="component"))
+    assert (restored.used_as_detected, restored.used_as) == ("dish", "component")
+
+
 # --- servings_source (servings at ingest, D44) --------------------------------
 
 

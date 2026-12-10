@@ -795,6 +795,7 @@ def _pre_parsed_to_refinement(
         yield_checked=_restored_yield(pr.yield_spec),
         source_uom_system_detected=pr.source_uom_system_detected,
         source_uom_system_evidence=pr.source_uom_system_evidence,
+        used_as_detected=pr.used_as_detected,
     )
 
 
@@ -836,10 +837,11 @@ def _restore_spans(pr: CayenneRecipe) -> Dict[str, Any]:
 
 
 def _restore_fields(pr: CayenneRecipe) -> RestoreFields:
-    """The favourite, chosen measures, picture origin and stale flag a Cayenne export carried."""
+    """The favourite, chosen measures, Used as, picture origin and stale flag a Cayenne export carried."""
     return RestoreFields(
         is_favourite=bool(pr.is_favourite),
         source_uom_system=pr.source_uom_system,
+        used_as=pr.used_as,
         image_source=pr.image_source,
         stale=bool(pr.stale),
     )

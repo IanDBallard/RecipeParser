@@ -3,8 +3,24 @@ import hashlib
 import json
 from pathlib import Path
 
-from recipeparser.core.yields import _AREA_DIAMETER_MM, _PIECE_DIAMETER_MM, _PIECE_WEIGHT_G, PASTRY_TYPES, SIDES, THICKNESSES, TOPS, YIELD_KINDS, check_yield
+import pytest
+
+from recipeparser.core.yields import (
+    _AREA_DIAMETER_MM,
+    _PIECE_DIAMETER_MM,
+    _PIECE_WEIGHT_G,
+    MODEL_YIELD_KINDS,
+    PASTRY_TYPES,
+    SIDES,
+    THICKNESSES,
+    TOPS,
+    YIELD_KINDS,
+    check_used_as,
+    check_yield,
+)
+from recipeparser.gemini import _YIELD_RULES_TEXT
 from recipeparser.models import StructuredIngredient, YieldAnswer, YieldArea, YieldContainer, YieldPieces
+from recipeparser.yield_rules import render_kinds
 
 _FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "yield_kinds.json"
 # The fixture is one file kept in two repositories: this constant also lives in Cayenne
@@ -50,13 +66,13 @@ def test_component_lines_are_positions_mapped_to_ids_and_headings_are_dropped():
 def test_unknown_kind_is_none_and_unknown_values_take_defaults():
     assert check_yield(YieldAnswer(kind="crusts"), ING)[0] is None
     choux = YieldContainer(pastry="choux", sides="tall", top="full", thickness="standard", base=True)
-    spec, _ = check_yield(YieldAnswer(kind="component", container=choux), ING)
+    spec, _ = check_yield(YieldAnswer(kind="area", container=choux), ING)
     assert spec["container"]["pastry"] == "shortcrust" and spec["container"]["sides"] == "full"
     assert spec["edited"] is False
 
 
 def test_a_component_never_carries_pieces_or_a_weight():
-    a = YieldAnswer(kind="component", area={"count": 4, "noun": "round", "diameter_mm": 300}, pieces={"count": 4, "noun": "round", "weight_g": 250})
+    a = YieldAnswer(kind="area", area={"count": 4, "noun": "round", "diameter_mm": 300}, pieces={"count": 4, "noun": "round", "weight_g": 250})
     spec, _ = check_yield(a, ING)
     assert spec["area"] == {"count": 4, "noun": "round", "diameter_mm": 300} and spec["pieces"] is None
 
@@ -75,9 +91,9 @@ def test_area_is_dropped_off_a_component_and_when_out_of_range():
     spec, warnings = check_yield(YieldAnswer(kind="servings", area=area), ING)
     assert spec["area"] is None and warnings
     too_wide = {"count": 2, "noun": "round", "diameter_mm": 700}
-    spec, warnings = check_yield(YieldAnswer(kind="component", area=too_wide), ING)
+    spec, warnings = check_yield(YieldAnswer(kind="area", area=too_wide), ING)
     assert spec["area"] is None and warnings
-    spec, _ = check_yield(YieldAnswer(kind="component", area={"count": 0, "noun": "round", "diameter_mm": 300}), ING)
+    spec, _ = check_yield(YieldAnswer(kind="area", area={"count": 0, "noun": "round", "diameter_mm": 300}), ING)
     assert spec["area"] is None
 
 
@@ -103,9 +119,9 @@ def test_a_container_with_no_base_and_no_top_is_dropped():
 
 def test_bad_numbers_validate_and_are_dropped_by_the_check():
     for area in ({"count": None, "diameter_mm": 300}, {"count": 2.5, "diameter_mm": 300}, {"count": 2, "diameter_mm": None}):
-        spec, warnings = check_yield(YieldAnswer(kind="component", area=YieldArea(**area)), ING)
+        spec, warnings = check_yield(YieldAnswer(kind="area", area=YieldArea(**area)), ING)
         assert spec["area"] is None and warnings
-    spec, _ = check_yield(YieldAnswer(kind="component", area={"count": 2.0, "diameter_mm": 300}), ING)
+    spec, _ = check_yield(YieldAnswer(kind="area", area={"count": 2.0, "diameter_mm": 300}), ING)
     assert spec["area"]["count"] == 2
     for pieces in ({"count": None}, {"count": 1.5}):
         spec, warnings = check_yield(YieldAnswer(kind="pieces", pieces=YieldPieces(**pieces)), ING)
@@ -114,14 +130,14 @@ def test_bad_numbers_validate_and_are_dropped_by_the_check():
 
 
 def test_position_zero_and_negative_are_dropped():
-    a = YieldAnswer(kind="component", container=YieldContainer(component_lines=[0, -1, 2.0, "x"]))
+    a = YieldAnswer(kind="area", container=YieldContainer(component_lines=[0, -1, 2.0, "x"]))
     spec, warnings = check_yield(a, ING)
     assert spec["container"]["component_lines"] == ["ing_02"]
     assert any("position 0" in w for w in warnings) and any("position -1" in w for w in warnings)
 
 
 def test_a_line_in_both_lists_is_component_and_defaults_fill_missing_fields():
-    a = YieldAnswer(kind="component", container=YieldContainer(pastry="puff", component_lines=[2], topping_lines=[2, 3]))
+    a = YieldAnswer(kind="area", container=YieldContainer(pastry="puff", component_lines=[2], topping_lines=[2, 3]))
     spec, _ = check_yield(a, ING)
     c = spec["container"]
     assert c["component_lines"] == ["ing_02"] and c["topping_lines"] == ["ing_03"]
@@ -129,27 +145,27 @@ def test_a_line_in_both_lists_is_component_and_defaults_fill_missing_fields():
 
 
 def test_a_component_with_a_pie_plate_stays_a_component():
-    spec, warnings = check_yield(YieldAnswer(kind="component", container=YieldContainer(pastry="shortcrust")), ING)
+    spec, warnings = check_yield(YieldAnswer(kind="area", container=YieldContainer(pastry="shortcrust")), ING)
     assert spec["kind"] == "component" and not any("tin" in w for w in warnings)
 
 
 def test_a_component_with_neither_tin_nor_area_stays_a_component_with_area_null():
     # D97: the client fits it from its weight (Cayenne yield kinds 7.8).
-    a = YieldAnswer(kind="component", container=YieldContainer(pastry="puff", top="full", component_lines=[2]))
+    a = YieldAnswer(kind="area", container=YieldContainer(pastry="puff", top="full", component_lines=[2]))
     spec, warnings = check_yield(a, ING)
     assert spec["kind"] == "component" and spec["area"] is None
     assert spec["container"]["pastry"] == "puff" and spec["container"]["component_lines"] == ["ing_02"]
     assert not any("stored as servings" in w for w in warnings)
 
 def test_a_pizza_dough_with_an_area_and_no_tin_stays_a_component():
-    a = YieldAnswer(kind="component", area={"count": 4, "noun": "round", "diameter_mm": 300})
+    a = YieldAnswer(kind="area", area={"count": 4, "noun": "round", "diameter_mm": 300})
     spec, _ = check_yield(a, ING)
     assert spec["kind"] == "component" and spec["area"] == {"count": 4, "noun": "round", "diameter_mm": 300}
 
 
 def test_a_component_with_an_area_and_no_tin_stays_a_component():
     a = YieldAnswer(
-        kind="component",
+        kind="area",
         area=YieldArea(count=4, noun="round", diameter_mm=300),
         container=YieldContainer(pastry="pizza-dough", base=True, sides="none", top="none", component_lines=[2]),
     )
@@ -161,12 +177,12 @@ def test_a_component_with_an_area_and_no_tin_stays_a_component():
 
 def test_a_component_stays_a_component_with_no_area_or_container():
     # D97: the check reads no tins, so a component is never demoted for its tins.
-    assert check_yield(YieldAnswer(kind="component"), ING)[0]["kind"] == "component"
+    assert check_yield(YieldAnswer(kind="area"), ING)[0]["kind"] == "component"
 
 def test_a_crumb_crust_is_a_component_like_any_other():
     # D95 (supersedes D84): no crumb demotion; its lines are kept.
     c = YieldContainer(pastry="crumb", base=True, sides="full", top="none", component_lines=[2, 3])
-    spec, warnings = check_yield(YieldAnswer(kind="component", container=c), ING)
+    spec, warnings = check_yield(YieldAnswer(kind="area", container=c), ING)
     assert spec["kind"] == "component" and spec["container"]["pastry"] == "crumb"
     assert spec["container"]["component_lines"] == ["ing_02", "ing_03"]
     assert not any("D84" in w for w in warnings)
@@ -227,7 +243,7 @@ def test_a_piece_diameter_outside_10_to_1000_mm_is_dropped():
 
 def test_only_a_count_less_pieces_kind_is_demoted_and_its_line_lists_emptied():
     c = YieldContainer(pastry="shortcrust", component_lines=[2, 3], topping_lines=[4])
-    tinless, _ = check_yield(YieldAnswer(kind="component", container=c), ING)
+    tinless, _ = check_yield(YieldAnswer(kind="area", container=c), ING)
     assert tinless["kind"] == "component" and tinless["container"]["component_lines"] == ["ing_02", "ing_03"]
     pieces, _ = check_yield(YieldAnswer(kind="pieces", container=c), ING)
     assert pieces["kind"] == "servings"
@@ -247,10 +263,10 @@ def test_a_crumb_container_with_no_base_is_a_crumble_top_and_keeps_its_lines_as_
 
 def test_a_crumb_container_with_no_base_and_a_full_top_is_a_crumble_too_on_any_kind():
     c = YieldContainer(pastry="crumb", base=False, top="full", component_lines=[2])
-    for kind in ("servings", "component"):
+    for kind, stored in (("servings", "servings"), ("area", "component")):
         spec, _ = check_yield(YieldAnswer(kind=kind, container=c), ING)
         assert spec["container"]["top"] == "crumble" and spec["container"]["topping_lines"] == ["ing_02"]
-        assert spec["kind"] == kind
+        assert spec["kind"] == stored
 
 
 def test_a_crumb_crust_with_a_base_is_not_a_crumble():
@@ -279,7 +295,7 @@ def test_a_crumble_with_no_rolled_piece_moves_its_component_lines_to_the_topping
 def test_a_component_by_area_with_no_container_gets_the_pizza_dough_container_the_client_assumes():
     # F-559: the model sometimes drops a dough's container; Cayenne already reads a component by area with no
     # container as pizza dough, so the parser stores that container, every ingredient line its component.
-    a = YieldAnswer(kind="component", area=YieldArea(count=4, noun="round", diameter_mm=203))
+    a = YieldAnswer(kind="area", area=YieldArea(count=4, noun="round", diameter_mm=203))
     spec, warnings = check_yield(a, ING)
     assert spec["kind"] == "component"
     assert spec["container"] == {
@@ -296,7 +312,7 @@ def test_a_component_by_area_with_no_container_gets_the_pizza_dough_container_th
 
 def test_a_component_by_area_keeps_the_container_the_model_gave():
     a = YieldAnswer(
-        kind="component",
+        kind="area",
         area=YieldArea(count=2, noun="round", diameter_mm=356),
         container=YieldContainer(pastry="pizza-dough", base=True, sides="full", top="none", thickness="thin", component_lines=[2]),
     )
@@ -308,7 +324,7 @@ def test_a_component_by_area_keeps_the_container_the_model_gave():
 
 def test_a_dropped_container_on_a_component_by_area_is_filled_too():
     a = YieldAnswer(
-        kind="component",
+        kind="area",
         area=YieldArea(count=1, noun="circle", diameter_mm=305),
         container=YieldContainer(pastry="pizza-dough", base=False, top="none"),
     )
@@ -318,6 +334,50 @@ def test_a_dropped_container_on_a_component_by_area_is_filled_too():
 
 
 def test_no_container_is_filled_on_a_tinned_component_or_any_other_kind():
-    assert check_yield(YieldAnswer(kind="component"), ING)[0]["container"] is None
+    assert check_yield(YieldAnswer(kind="area"), ING)[0]["container"] is None
     assert check_yield(YieldAnswer(kind="servings"), ING)[0]["container"] is None
     assert check_yield(YieldAnswer(kind="pieces", pieces=YieldPieces(count=6)), ING)[0]["container"] is None
+
+
+# --- Area in the model's words; Used as (Cayenne Used as design 2026-12-10, section 7) ---------------
+
+
+def test_check_yield_stores_area_as_component():
+    a = YieldAnswer(kind="area", area=YieldArea(count=2, noun="round", diameter_mm=300))
+    spec, _ = check_yield(a, ING)
+    assert spec["kind"] == "component"
+    assert spec["area"] == {"count": 2, "noun": "round", "diameter_mm": 300}
+
+
+def test_check_yield_refuses_the_stored_word_from_the_model():
+    spec, warnings = check_yield(YieldAnswer(kind="component"), ING)
+    assert spec is None and warnings
+
+
+def test_area_on_a_servings_answer_is_still_dropped():
+    area = YieldArea(count=2, noun="round", diameter_mm=300)
+    spec, warnings = check_yield(YieldAnswer(kind="servings", area=area), ING)
+    assert spec["kind"] == "servings" and spec["area"] is None and warnings
+
+
+@pytest.mark.parametrize(
+    "answer,stored",
+    [("dish", "dish"), ("component", "component"), (None, None), ("sauce", None), ("", None),
+     (" Component ", "component")],
+)
+def test_check_used_as_costs_the_field(answer, stored):
+    assert check_used_as(answer)[0] == stored
+
+
+def test_check_used_as_warns_only_on_a_bad_answer():
+    assert check_used_as("dish") == ("dish", [])
+    assert check_used_as(None) == (None, [])
+    value, warnings = check_used_as("sauce")
+    assert value is None and len(warnings) == 1
+
+
+def test_model_yield_kinds_fill_the_prompt():
+    # the {kinds} placeholder is rendered from MODEL_YIELD_KINDS, not YIELD_KINDS
+    assert MODEL_YIELD_KINDS == ("servings", "pieces", "area")
+    assert render_kinds(MODEL_YIELD_KINDS) in _YIELD_RULES_TEXT
+    assert render_kinds(YIELD_KINDS) not in _YIELD_RULES_TEXT

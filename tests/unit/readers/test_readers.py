@@ -350,6 +350,8 @@ def test_contract_archive_reads_as_restores() -> None:
         assert chunk.pre_parsed is not None
         assert chunk.pre_parsed_embedding is not None and len(chunk.pre_parsed_embedding) == 1536
         assert chunk_stages(chunk) == ["ASSEMBLE"]
+        # Cayenne's export writes both Used as columns (Used as design 2026-12-10, section 4).
+        assert {"used_as", "used_as_detected"} <= chunk.pre_parsed.model_fields_set
 
 
 # ---------------------------------------------------------------------------

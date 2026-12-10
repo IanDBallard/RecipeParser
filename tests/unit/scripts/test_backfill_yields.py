@@ -52,7 +52,7 @@ def servings_answer():
 
 
 def component_answer():
-    return YieldAnswer(kind="component", container=YieldContainer(
+    return YieldAnswer(kind="area", container=YieldContainer(
         pastry="shortcrust", base=True, sides="full", top="none", thickness="standard"))
 
 

@@ -108,6 +108,7 @@ def test_build_update_payload():
         "facts_claimed_at": None,
         "source_uom_system_detected": None,
         "source_uom_system_evidence": None,
+        "used_as_detected": None,
         "pans": [ref.pans[0].model_dump()],
         "bake_type": "sponge",
         "bake_step": 1,
@@ -116,6 +117,20 @@ def test_build_update_payload():
     # base_servings, grid_categories and title are user-owned after ingest (D3, 3.6)
     assert "base_servings" not in payload and "title" not in payload
     assert "servings_source" not in payload
+
+
+def test_build_update_writes_refines_used_as_answer():
+    ref = CayenneRefinement(
+        title="Bechamel", base_servings=4,
+        structured_ingredients=[StructuredIngredient(id="ing_01", kind="ingredient", name="milk",
+                                                     fallback_string="500 ml milk", line_index=0)],
+        tokenized_directions=[TokenizedDirection(step=1, text="Heat {{ing_01|the milk}}.")],
+        used_as_detected="component",
+    )
+    payload = build_update(ref, [0.1] * 3, read_rev=1)
+    assert payload["used_as_detected"] == "component"
+    # The cook's statement is the editor's alone; regen never writes it.
+    assert "used_as" not in payload
 
 
 @pytest.mark.parametrize(
@@ -358,7 +373,7 @@ def _tin_refinement(pans):
     from recipeparser.core.yields import check_yield
     from recipeparser.models import YieldAnswer
 
-    answer = YieldAnswer(kind="component")  # no area: only a tin keeps it a component
+    answer = YieldAnswer(kind="area")  # no area: only a tin keeps it a component
     ref = CayenneRefinement(title="Pastry", base_servings=4, structured_ingredients=[], tokenized_directions=[],
                             pans=pans, yield_spec=answer)
     ref.yield_checked, _ = check_yield(answer, [])
@@ -389,7 +404,7 @@ def test_cook_edited_tins_with_no_fittable_one_leave_refines_component_a_compone
 def test_a_component_with_an_area_stays_a_component_on_cook_edited_non_fittable_tins():
     from recipeparser.models import YieldAnswer, YieldArea
 
-    answer = YieldAnswer(kind="component", area=YieldArea(count=2, noun="tin", diameter_mm=230))
+    answer = YieldAnswer(kind="area", area=YieldArea(count=2, noun="tin", diameter_mm=230))
     ref = CayenneRefinement(title="Pastry", base_servings=4, structured_ingredients=[], tokenized_directions=[],
                             pans=[], yield_spec=answer)
     cooks = [{**_PIZZA.model_dump(), "edited": True}]

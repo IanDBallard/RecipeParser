@@ -37,7 +37,6 @@ from recipeparser.config import (
 from recipeparser.core import job_signal, quota_wait
 from recipeparser.core.pans import BAKE_TYPES, HINT_KEYS, PAN_FAMILIES, PAN_SHAPES
 from recipeparser.core.picture_check import FoodVerdict
-from recipeparser.core.yields import PASTRY_TYPES, SIDES, THICKNESSES, TOPS, YIELD_KINDS
 from recipeparser.exceptions import (
     AIServiceTimeoutError,
     DailyQuotaExhaustedError,
@@ -62,6 +61,9 @@ from recipeparser.models import (
     measure_number,
     measure_text,
 )
+from recipeparser.yield_rules import YIELD_FILL
+from recipeparser.yield_rules import YIELD_REFINE_NOTE as _YIELD_REFINE_NOTE
+from recipeparser.yield_rules import YIELD_RULES as _YIELD_RULES
 
 if TYPE_CHECKING:
     from recipeparser.core.rate_limiter import GlobalRateLimiter
@@ -1125,58 +1127,6 @@ _TINS_BAKE = """\
         cream and fruit into a torte (Friesentorte, mille-feuille) are not a pie or tart crust: null.
      null: anything else, including roast meat, casseroles, cookies baked as separate pieces,
      meringues and pavlova, granola, crackers, and anything cooked on the hob."""  # noqa: E501 -- prompt text: wrapping it changes what the model reads
-_YIELD_RULES = """\
-   - "yield_spec": how the recipe's yield is measured. First decide the kind, one of {kinds}, by one
-     test, in this order:
-     1. component: the recipe's whole result goes into or onto another recipe (a pie or tart crust alone,
-        a pizza dough with no toppings, a crumb base alone). Its yield is an area: the tin it names, or
-        the count and diameter it states ("4 × 30 cm", "two 12-inch rounds" -> count 2, diameter_mm 305)
-        as "area" when a dough names no tin: "noun" is "round" unless the recipe says otherwise. Never a weight.
-        A crust or dough that names neither a tin nor a size is still a component, with area null.
-     2. pieces: an end recipe eaten by the piece (free-form loaves, rolls, baguettes, bagels, naan, pitta,
-        tortillas, hand pies, pasties, topped free-form pizzas): "pieces" holds the count and the size the
-        recipe states ("divide into two 450 g pieces", "8 balls of 90 g"); a size it does not state is null.
-        "noun" is the thing itself in the singular ("loaf", "roll", "bagel", "pasty", "pizza", "galette"),
-        never "serving", "piece" or "slice" when the recipe names the thing. "count" is how many of the
-        thing the recipe makes: a galette or free-form tart is usually 1, however many it serves; a
-        topped pizza's count is the pizzas, its size their diameter ("two 12-inch pizzas" -> count 2,
-        diameter_mm 305). "weight_g" only when the recipe states each piece's weight ("divide into 8 ×
-        90 g"); "diameter_mm" only when it states a width ("roll into 20 cm rounds"); never derive either
-        from the ingredients.
-        Galettes, free-form tarts, crostatas, individual pies, hand pies, pasties, turnovers and sausage
-        rolls are pieces. A topped pizza baked on a stone, steel, tray or sheet, or free-form, is pieces.
-     3. servings: everything else, cakes, tin loaves, filled pies, quiches included. Cookies, biscuits,
-        muffins, cupcakes, scones, brownies, bars and traybakes are servings (they are counted, "Makes 24
-        cookies"), never pieces. So is a pizza baked in a deep pan or skillet (Detroit, Sicilian, deep-dish).
-     "container": present when the recipe makes a pastry or dough container or lid (a component, or a
-     filled pie, tart, quiche, pot pie, crumble or cobbler): which of base, sides and top the method
-     makes ("line the plate" is a base with sides; "cover with the second round" is top full; "weave a
-     lattice" is top lattice; "scatter the crumble over" is top crumble; a pot pie with only a lid is base
-     false, sides none, top full; a crust or pastry recipe that makes a double crust, a lid, two rounds or
-     "top and bottom crusts" is top full, even when it says so only in its yield words, "Enough for double
-     crust for a standard pie plate"; a crust for an open pie or tart shell is top none), the pastry type by its making, one of {pastry} (cold fat rubbed into
-     flour: shortcrust; with sugar and egg: sweet-shortcrust; layered or folded with butter: puff; fat
-     melted in boiling water: hot-water; suet: suet; a yeast dough stretched flat: pizza-dough; crumbs and
-     butter pressed: crumb; filo sheets: filo), "sides" one of {sides}, "top" one of {tops}, "thickness"
-     one of {thicknesses}: standard unless the recipe states a thickness, then the nearest of thin,
-     standard, thick; "component_lines" the 1-based positions in INGREDIENTS of the
-     crust's or dough's lines and "topping_lines" of a crumble, streusel or pizza topping (a
-     crumble, streusel or crisp topping's lines are topping_lines, never component_lines);
-     a crumble, crisp or streusel scattered over fruit or a filling is a topping, never a crumb crust:
-     top crumble, base false unless the method also lines the dish, and pastry crumb only for crumbs and
-     butter pressed into the dish as a base; every other line
-     is filling and is not listed. A recipe with no container: null.
-     Examples: a double-crust apple pie -> servings, container base true, sides full, top full, shortcrust;
-     a pâte sucrée tart shell -> component, sides short, top none, sweet-shortcrust; a boule ->
-     pieces 1 × 900 g; a pizza dough for four -> component, area 4 × 300 mm, pizza-dough; a pot pie with a
-     puff lid -> servings, container base false, sides none, top full, puff;
-     an apple crumble -> servings, container base false, sides none, top crumble, its crumble's lines
-     topping_lines; a graham cracker crust in a 9-inch pie plate -> component, base true, sides full,
-     top none, crumb; a stew -> servings, no container."""  # noqa: E501 -- prompt text: wrapping it changes what the model reads
-# REFINE writes its own ingredient list, so it is told which list the positions count in.
-_YIELD_REFINE_NOTE = """\
-   - In "yield_spec", INGREDIENTS is the structured_ingredients list you output: count every entry in it,
-     headings included, from 1."""
 _TINS_VOCAB = _TINS_SIZES + "\n" + _TINS_BAKE
 _TINS_TOKEN = """\
    - In the directions, wrap the words naming each listed tin in a tin token {{{{pan_01|words}}}},
@@ -1191,11 +1141,7 @@ _TINS_FILL = dict(
     families=", ".join(PAN_FAMILIES),
     hints=", ".join(HINT_KEYS),
     bake_types=", ".join(BAKE_TYPES),
-    kinds=", ".join(YIELD_KINDS),
-    pastry=", ".join(PASTRY_TYPES),
-    sides=", ".join(SIDES),
-    tops=", ".join(TOPS),
-    thicknesses=", ".join(THICKNESSES),
+    **YIELD_FILL,
 )
 _YIELD_RULES_TEXT = _YIELD_RULES.format(**_TINS_FILL)
 _TINS_VOCAB_TEXT = _TINS_VOCAB.format(**_TINS_FILL)
@@ -1380,6 +1326,10 @@ RULES:
    - "source_uom_system_evidence": the words you relied on, quoted exactly from the RAW RECIPE, or
      the SOURCE HOST exactly as given. One short quote.
    - Leave both null when nothing above applies.
+   - "used_as_detected", a question of its own, answered for every recipe: is the recipe served as a
+     dish, or made to go into or onto another dish (a sauce, a stock, a dough)? Exactly one of "dish" or
+     "component". It does not follow how the yield is measured: a sauce served in portions is still
+     "component", and a cake measured in servings is "dish".
 
 5. TINS AND BAKING:
 {_TINS_RULES_TEXT}{measure_rules}

@@ -48,10 +48,10 @@ def _sha(text: str) -> str:
 @pytest.mark.parametrize(
     ("host", "measures", "sha"),
     [
-        (None, True, "62fdb2905dc8e01b4609b4df89fe82370f9ca0d55e856b3025d026cca6127a2f"),
-        ("taste.com.au", True, "7f0c563ab7ed25580e55efc9eb1be9ced5128d4790d62659218419a6e52a849c"),
-        (None, False, "82b526127223eff030f0ae4309c8c2c9e5818e0573ffa3dd561c57077b53e43d"),
-        ("taste.com.au", False, "c76fba4763c4ebeba44b667b4d3f7017eb2643d23aa9662ad8e97f1d751ae6b3"),
+        (None, True, "6ce6e12c9a0e0766f2694ffef5aba8284a45fa06d99f50051183c4394e4d7ae8"),
+        ("taste.com.au", True, "6c914797c18e5b96e7e430048270709f3773081ba45cec3e3e8dc9b7c6c12b9f"),
+        (None, False, "0f3170ecac22cb36e753d1ae84c86803ce3e261956e952daa0e50fcd177c31a9"),
+        ("taste.com.au", False, "c6c94d9e1d8686313224f9fbf0718c9fe6651d0aea87979fa0a3fa563dd0c653"),
     ],
 )
 def test_the_prompts_are_byte_identical_to_the_ones_scored(host: Any, measures: bool, sha: str) -> None:
@@ -69,13 +69,13 @@ def test_refines_schema_is_byte_identical_to_the_one_before_the_lines_held_facts
     # Measure facts step 5's, without the old pair. The snapshot compares values, and the order of the keys is
     # sent too.
     assert _sha(json.dumps(gemini.refine_json_schema())) == (
-        "574e02acb344dd176f3bb4771009f8664a7a594d76fce2e91a65c4b9211e4a96"
+        "16fcca0e526f8cb30b4374a887fa2fd23a8d31c9cec653734633a9765e9a3836"
     )
 
 
 def test_the_facts_asks_schema_is_byte_identical_to_the_one_scored() -> None:
     assert _sha(json.dumps(gemini.refine_measures_schema())) == (
-        "57ee3feffaaa6b95fa4051b52f2f198d750661a64370a389d06e64ca68851c62"
+        "417b29819e09ffef63758cb1215f02bc27ed75d0e68be37a97bfd567808daf02"
     )
 
 

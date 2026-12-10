@@ -185,6 +185,17 @@ def test_row_defaults_and_invalid_values_are_safe():
     assert row["image_source"] is None
 
 
+def test_row_writes_used_as_from_a_restore_and_the_detected_answer():
+    row = _row(used_as="component", used_as_detected="dish")
+    assert (row["used_as"], row["used_as_detected"]) == ("component", "dish")
+    assert (_row()["used_as"], _row()["used_as_detected"]) == (None, None)
+
+
+def test_row_used_as_outside_the_two_values_is_none():
+    row = _row(used_as="sauce", used_as_detected="Dish")
+    assert (row["used_as"], row["used_as_detected"]) == (None, None)
+
+
 def test_row_stale_restore_bumps_body_rev():
     stale = _row(stale=True)
     assert (stale["body_rev"], stale["derived_rev"]) == (1, 0)
@@ -232,7 +243,8 @@ def test_contract_round_trip_rows():
             "title", "base_servings", "servings_source", "prep_min_minutes", "prep_max_minutes", "prep_note",
             "cook_min_minutes", "cook_max_minutes", "cook_note", "servings_min", "servings_max",
             "servings_note", "rating", "is_favourite", "source_uom_system", "source_uom_system_detected",
-            "image_source", "ingredient_lines", "direction_steps", "body_rev", "derived_rev", "yield_spec",
+            "used_as", "used_as_detected", "image_source", "ingredient_lines", "direction_steps", "body_rev",
+            "derived_rev", "yield_spec",
         ):
             assert row[key] == want[key], (row["title"], key)
         assert len(row["embedding"]) == want["embedding_length"]
@@ -247,6 +259,10 @@ def test_contract_round_trip_rows():
 
 
 def _restore_row(tmp_path, spec):
+    return _restored(tmp_path, yield_spec=spec)["yield_spec"]
+
+
+def _restored(tmp_path, **meta_over):
     import gzip
     import json
     import zipfile
@@ -256,8 +272,7 @@ def _restore_row(tmp_path, spec):
     from recipeparser.core.rate_limiter import GlobalRateLimiter
     from recipeparser.io.readers.paprika import PaprikaReader
 
-    meta = _recipe().model_dump()
-    meta["yield_spec"] = spec
+    meta = {**_recipe().model_dump(), **meta_over}
     entry = {"name": "Pie", "ingredients": "1 cup flour", "directions": "Mix flour.", "_cayenne_meta": meta}
     path = tmp_path / "restore.paprikarecipes"
     with zipfile.ZipFile(path, "w") as zf:
@@ -270,7 +285,7 @@ def _restore_row(tmp_path, spec):
     result = pipeline._process_chunk(chunks[0], chunk_stages(chunks[0])).results[0]
     from recipeparser.io.writers.supabase import _recipe_row
 
-    return _recipe_row(result, "u1", "r1")["yield_spec"]
+    return _recipe_row(result, "u1", "r1")
 
 
 def test_a_restore_carries_the_archives_yield_spec_to_the_row(tmp_path):
@@ -281,3 +296,8 @@ def test_a_restore_carries_the_archives_yield_spec_to_the_row(tmp_path):
 
 def test_a_restore_drops_a_yield_spec_with_an_unknown_kind(tmp_path):
     assert _restore_row(tmp_path, {"kind": "bushels", "edited": False}) is None
+
+
+def test_a_restore_carries_both_used_as_values_to_the_row(tmp_path):
+    row = _restored(tmp_path, used_as="component", used_as_detected="dish")
+    assert (row["used_as"], row["used_as_detected"]) == ("component", "dish")
