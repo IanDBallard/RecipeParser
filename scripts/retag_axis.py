@@ -312,6 +312,8 @@ def read_plan(path: str, user_id: Optional[str]) -> List[Change]:
         rows = list(csv.DictReader(f))
     changes: List[Change] = []
     for n, row in enumerate(rows, start=2):
+        if user_id is None and not row["user_id"]:
+            raise ValueError(f"Line {n} of {path} has no user_id.")
         if user_id is not None and row["user_id"] != user_id:
             raise ValueError(f"Line {n} of {path} is for user {row['user_id']}, not {user_id}.")
         if row["action"] not in ("drop", "add", "skip"):
@@ -321,11 +323,16 @@ def read_plan(path: str, user_id: Optional[str]) -> List[Change]:
     return changes
 
 
-def writable(change: Change) -> bool:
-    """Whether ``--apply`` may write this line. A line with a probability is a Decisions answer: only
-    Breakfast, Dessert, Dinner and Side at the floor or above, whatever a hand edit says."""
+def writable(change: Change, decisions: bool = False) -> bool:
+    """Whether ``--apply`` may write this line.
+
+    In decisions mode (decided by the run, never by a cell) only an ``add`` with a parseable
+    probability, a tag in Breakfast/Dessert/Dinner/Side, and a probability at the floor or above.
+    Otherwise a line with no probability is an old gemini-plan line and passes; one with a
+    probability is held to the same floor.
+    """
     if not change.probability:
-        return True
+        return not decisions
     try:
         probability = float(change.probability)
     except ValueError:
@@ -351,7 +358,7 @@ def apply_plan(sb: Any, user_id: str, changes: Sequence[Change]) -> Tuple[int, i
                 added += 1
             else:
                 (sb.table("recipe_categories").delete()
-                 .eq("recipe_id", c.recipe_id).eq("category_id", c.category_id).execute())
+                 .eq("recipe_id", c.recipe_id).eq("category_id", c.category_id).eq("user_id", user_id).execute())
                 dropped += 1
         except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: report it and carry on with the rest
             failed += 1
@@ -447,7 +454,16 @@ def _users_with_meal(sb: Any) -> List[str]:
     return sorted({r["user_id"] for r in rows})
 
 
-def _plan_decisions_for(sb: Any, user_id: str, choose: Any) -> Plan:
+@dataclass(frozen=True)
+class UserState:
+    rows: List[Dict[str, Any]]
+    recipes: List[Dict[str, Any]]
+    links: List[Dict[str, Any]]
+    disagreed: Set[str]
+
+
+def _load_user(sb: Any, user_id: str) -> UserState:
+    """One account's categories, recipes, Role/Meal/Course links and disagreement list."""
     rows = _paged(lambda: sb.table("categories").select("id,name,parent_id,key").eq("user_id", user_id))
     by_key = {r["key"]: r["id"] for r in rows if r.get("key")}
     watched = sorted(subtree_ids("meal", rows) | subtree_ids("course", rows) | {by_key.get("role.dish", "")} - {""})
@@ -455,7 +471,48 @@ def _plan_decisions_for(sb: Any, user_id: str, choose: Any) -> Plan:
     links = _paged(lambda: sb.table("recipe_categories").select("id,recipe_id,category_id").in_("category_id", watched))
     disagreed = {r["recipe_id"] for r in _paged(
         lambda: sb.table("role_disagreements").select("id,recipe_id").eq("user_id", user_id))}
-    return plan_decisions(rows, recipes, links, disagreed, choose, user_id=user_id)
+    return UserState(rows, recipes, links, disagreed)
+
+
+def _plan_decisions_for(sb: Any, user_id: str, choose: Any) -> Plan:
+    st = _load_user(sb, user_id)
+    return plan_decisions(st.rows, st.recipes, st.links, st.disagreed, choose, user_id=user_id)
+
+
+def vet_decisions(changes: Sequence[Change], st: UserState) -> Tuple[List[Change], List[Tuple[Change, str]]]:
+    """Split one user's decisions lines into those still safe to write and those refused, with a reason.
+
+    A line is safe when the recipe is this user's, the category is this user's row for the tag, and
+    the recipe still qualifies now: a Dish (role.dish link, not a component), not on the disagreement
+    list, and with no link yet under the tag's axis (counting lines accepted earlier in this run).
+    """
+    by_key = {r["key"]: r["id"] for r in st.rows if r.get("key")}
+    recipes = {r["id"]: r for r in st.recipes}
+    linked: Dict[str, Set[str]] = {}
+    for link in st.links:
+        linked.setdefault(link["recipe_id"], set()).add(link["category_id"])
+    dish_id = by_key.get("role.dish")
+    ok: List[Change] = []
+    refused: List[Tuple[Change, str]] = []
+    for c in changes:
+        key = WRITABLE_KEYS.get(c.tag)
+        recipe = recipes.get(c.recipe_id)
+        if key is None or by_key.get(key) != c.category_id:
+            reason = "category is not this user's row for the tag"
+        elif recipe is None:
+            reason = "recipe is not this user's"
+        elif dish_id is None or dish_id not in linked.get(c.recipe_id, set()) or is_component(recipe.get("yield_spec")):
+            reason = "recipe is no longer a Dish"
+        elif c.recipe_id in st.disagreed:
+            reason = "recipe is on the role disagreement list"
+        elif linked.get(c.recipe_id, set()) & subtree_ids(key.split(".")[0], st.rows):
+            reason = "axis already has a link"
+        else:
+            linked.setdefault(c.recipe_id, set()).add(c.category_id)
+            ok.append(c)
+            continue
+        refused.append((c, reason))
+    return ok, refused
 
 
 def _plan_all_decisions(sb: Any, user_ids: Sequence[str], path: str) -> int:
@@ -478,17 +535,27 @@ def _plan_all_decisions(sb: Any, user_ids: Sequence[str], path: str) -> int:
     return 0
 
 
-def _apply(sb: Any, user_id: Optional[str], path: str) -> int:
+def _apply(sb: Any, user_id: Optional[str], path: str, decisions: bool = False) -> int:
+    """Write a plan. ``decisions`` (the run's ``--model decisions``) holds every line to the floor,
+    refuses drops and lines without a probability, and re-checks each against the live data."""
     try:
         changes = read_plan(path, user_id)
     except ValueError as exc:
         raise SystemExit(str(exc)) from None
-    changes = [c for c in changes if c.action != "skip" and writable(c)]
     by_user: Dict[str, List[Change]] = {}
     for c in changes:
+        if c.action == "skip":
+            continue
+        if not writable(c, decisions):
+            log.warning("refused %s %s on %r: not writable under the re-tag floor.", c.action, c.tag, c.title)
+            continue
         by_user.setdefault(user_id or c.user_id, []).append(c)
     added = dropped = failed = 0
     for uid, group in by_user.items():
+        if decisions:
+            group, refused = vet_decisions(group, _load_user(sb, uid))
+            for c, reason in refused:
+                log.warning("refused %s %s on %r for %s: %s.", c.action, c.tag, c.title, uid, reason)
         a, d, f = apply_plan(sb, uid, group)
         added, dropped, failed = added + a, dropped + d, failed + f
     log.info("APPLIED %s: %d added, %d dropped%s.", path, added, dropped, f", {failed} FAILED" if failed else "")
@@ -527,7 +594,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return _plan_all_decisions(sb, _users_with_meal(sb) if args.all_users else [args.user_id], args.plan)
     if args.plan:
         return _plan(sb, args.user_id, args.axis, args.plan, since)
-    return _apply(sb, args.user_id, args.apply)
+    return _apply(sb, args.user_id, args.apply, decisions=args.model == "decisions")
 
 
 if __name__ == "__main__":

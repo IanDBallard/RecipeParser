@@ -365,7 +365,10 @@ def test_the_plan_file_records_probability_and_apply_enforces_the_floor(tmp_path
     assert not writable(Change("add", "d2", "D2", "Lunch", "lu", "0.95"))
     assert not writable(Change("add", "d3", "D3", "Dessert", "de", "0.79"))
     assert writable(Change("add", "d3", "D3", "Dessert", "de", "0.8"))
-    # an old-style add (no probability) is not a decisions line
+    # in decisions mode a blank probability or a drop is never writable; an old gemini line outside it is
+    assert not writable(Change("add", "d2", "D2", "Lunch", "lu"), decisions=True)
+    assert not writable(Change("drop", "d2", "D2", "Dinner", "di", ""), decisions=True)
+    assert not writable(Change("drop", "d2", "D2", "Dinner", "di", "0.99"), decisions=True)
     assert writable(Change("add", "k", "Curry", "Chicken", "ch"))
 
 
@@ -440,3 +443,75 @@ def test_the_run_reads_the_disagreement_list_with_the_service_client():
     assert [(c.recipe_id, c.tag) for c in plan.changes if c.action == "add"] == [("d1", "Dinner")]
     assert {rid for _, rid in model.asked} == {"d1"}
     assert retag_axis._users_with_meal(_FakeSb(tables)) == ["u1"]
+
+
+class TestApplyRechecksTheLiveData:
+    def _tables(self, **extra):
+        t = {
+            "categories": [dict(r, user_id="u1") for r in KEYED] + [
+                {"id": "x-di", "name": "Dinner", "parent_id": None, "key": "meal.dinner", "user_id": "u2"}],
+            "recipes": [dict(_recipe(r), user_id="u1") for r in ("d1", "dis", "late", "has")]
+            + [dict(_recipe("cmp", {"kind": "component"}), user_id="u1"), dict(_recipe("o1"), user_id="u2")],
+            "recipe_categories": [{"recipe_id": r, "category_id": "rd"} for r in ("d1", "dis", "late", "has")]
+            + [{"recipe_id": "cmp", "category_id": "rd"}, {"recipe_id": "has", "category_id": "lu"}],
+            "role_disagreements": [{"user_id": "u1", "recipe_id": "dis"}],
+        }
+        t.update(extra)
+        return t
+
+    def _run(self, tmp_path, lines, monkeypatch, tables=None):
+        from scripts import retag_axis
+
+        path = str(tmp_path / "plan.csv")
+        write_plan(path, "", retag_axis.Plan(changes=lines))
+        calls = []
+        monkeypatch.setattr(retag_axis, "apply_plan",
+                            lambda sb, uid, cs: calls.append((uid, [(c.recipe_id, c.category_id) for c in cs])) or (len(cs), 0, 0))
+        assert retag_axis._apply(_FakeSb(tables or self._tables()), None, path, decisions=True) == 0
+        return calls
+
+    def test_only_a_line_that_still_qualifies_is_written(self, tmp_path, monkeypatch, caplog):
+        lines = [
+            Change("add", "d1", "D1", "Dinner", "di", "0.9", "u1"),       # good
+            Change("add", "late", "L", "Dinner", "rc", "0.9", "u1"),       # role.component's id
+            Change("add", "late", "L", "Dinner", "x-di", "0.9", "u1"),     # another account's row
+            Change("add", "o1", "O", "Dinner", "di", "0.9", "u1"),         # another user's recipe
+            Change("add", "dis", "X", "Dinner", "di", "0.9", "u1"),        # on the disagreement list
+            Change("add", "cmp", "C", "Dinner", "di", "0.9", "u1"),        # a component
+            Change("add", "has", "H", "Dinner", "di", "0.9", "u1"),        # Meal no longer empty
+            Change("add", "late", "L", "Lunch", "lu", "0.99", "u1"),       # not writable
+            Change("add", "late", "L", "Dinner", "di", "", "u1"),          # blank probability
+            Change("drop", "d1", "D1", "Dinner", "di", "0.9", "u1"),       # a drop
+            Change("add", "late", "L", "Dinner", "di", "0.9", "u1"),
+            Change("add", "late", "L", "Dessert", "de", "0.9", "u1"),      # second Meal link, same run
+        ]
+        import logging
+        with caplog.at_level(logging.WARNING):
+            calls = self._run(tmp_path, lines, monkeypatch)
+        assert calls == [("u1", [("d1", "di"), ("late", "di")])]
+        assert caplog.text.count("refused") == 10
+        assert "disagreement" in caplog.text and "no longer a Dish" in caplog.text
+        assert "already has a link" in caplog.text
+
+    def test_a_line_without_a_user_is_refused_under_all_users(self, tmp_path):
+        from scripts import retag_axis
+
+        path = str(tmp_path / "plan.csv")
+        write_plan(path, "", retag_axis.Plan(changes=[Change("add", "d1", "D1", "Dinner", "di", "0.9", "")]))
+        with pytest.raises(SystemExit, match="no user_id"):
+            retag_axis._apply(object(), None, path, decisions=True)
+
+    def test_a_drop_is_scoped_by_user(self):
+        seen = []
+
+        class Q(_Query):
+            def eq(self, col, value):
+                seen.append(col)
+                return super().eq(col, value)
+
+        class Sb(_Recorder):
+            def table(self, name):
+                return Q(self)
+
+        apply_plan(Sb(), "u1", [Change("drop", "k", "Curry", "Egg", "eg")])
+        assert "user_id" in seen
