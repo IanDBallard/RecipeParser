@@ -10,7 +10,7 @@ forward pass and bills input tokens only, which is why typed items use it; recip
 ingredients stay on ``shopping.classify_ingredients``, which also names the food and
 counts it - nothing a closed-set decision can produce.
 
-``DecisionsClient`` is shaped like google-genai's ``client.decisions.create`` (same
+``DecisionsClient`` (recipeparser/decisions.py) is shaped like google-genai's ``client.decisions.create`` (same
 keyword arguments, same request body) so it can be swapped for the SDK once the SDK's
 dependencies fit this service (config.GEMINI_DECISIONS_URL says why it does not yet).
 """
@@ -21,7 +21,7 @@ import logging
 from types import SimpleNamespace
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
-import httpx
+import httpx  # noqa: F401 - tests patch shopping_aisles.httpx.post; the client now lives in decisions.py
 from pydantic import BaseModel
 
 from recipeparser import usage
@@ -29,8 +29,8 @@ from recipeparser.config import (
     AISLE_MIN_CONFIDENCE,
     AISLES_TIMEOUT_SECS,
     GEMINI_DECISION_MODEL,
-    GEMINI_DECISIONS_URL,
 )
+from recipeparser.decisions import DecisionsAPIError, DecisionsClient  # noqa: F401 - DecisionsClient: re-exported
 from recipeparser.shopping import AISLES, Aisle
 
 log = logging.getLogger(__name__)
@@ -71,50 +71,9 @@ class AisleItem(BaseModel):
     aisle: Aisle
 
 
-class DecisionsAPIError(RuntimeError):
-    """The Decisions API answered a non-2xx status; ``code`` is that status."""
-
-    def __init__(self, code: int, message: str) -> None:
-        super().__init__(message)
-        self.code = code
-
-
 class AislesCheckError(RuntimeError):
     """The Decisions reply could not be read as one answer per food; the message is
     the stable sentence the endpoint's 502 carries."""
-
-
-class DecisionsClient:
-    """A minimal client for ``POST /v1beta/decisions`` over httpx.
-
-    ``create`` takes google-genai's ``client.decisions.create`` keyword arguments and
-    returns the parsed JSON body. A transport timeout surfaces as
-    ``httpx.TimeoutException``; any non-2xx status as ``DecisionsAPIError``.
-    """
-
-    def __init__(self, api_key: str, url: str = GEMINI_DECISIONS_URL) -> None:
-        self._api_key = api_key
-        self._url = url
-
-    def create(
-        self,
-        *,
-        model: str,
-        input: Any,  # noqa: A002 - the API's own field name
-        questions: Mapping[str, Any],
-        timeout: Optional[float] = None,
-    ) -> Dict[str, Any]:
-        response = httpx.post(
-            self._url,
-            headers={"x-goog-api-key": self._api_key, "content-type": "application/json"},
-            json={"model": model, "input": input, "questions": dict(questions)},
-            timeout=timeout,
-        )
-        if response.status_code >= 400:
-            # The body names the rule a 400 broke or the safety block; it is for the
-            # log, never the shopper.
-            raise DecisionsAPIError(response.status_code, response.text[:500])
-        return response.json()
 
 
 def _question_key(index: int) -> str:

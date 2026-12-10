@@ -25,8 +25,10 @@ CATS = [
     {"id": "F", "name": "Asian", "parent_id": "A"},
     {"id": "L", "name": "Thai", "parent_id": "F"},
     {"id": "Q", "name": "Quick", "parent_id": None},
-    {"id": "LR", "name": "Lists", "parent_id": None, "is_lists_root": True},
-    {"id": "TT", "name": "To try", "parent_id": "LR", "is_lists_root": False},
+    {"id": "LR", "name": "Lists", "parent_id": None, "key": "lists"},
+    {"id": "TT", "name": "To try", "parent_id": "LR", "key": None},
+    {"id": "RO", "name": "Role", "parent_id": None, "key": "role"},
+    {"id": "DI", "name": "Dish", "parent_id": "RO", "key": "role.dish"},
 ]
 
 
@@ -176,6 +178,15 @@ def test_recategorize_refuses_a_lists_pill(client, fake):
     assert _post(client, {"category_ids": ["Q", "TT"]}).status_code == 422
     assert _inserted(fake) is None
     assert _post(client, {"category_ids": ["Q"]}).status_code == 202
+
+
+def test_recategorize_refuses_a_dish_target(client, fake):
+    # Role follows each recipe's yield: it is never an AI axis.
+    for pill in ("DI", "RO"):
+        response = _post(client, {"category_ids": [pill]})
+        assert response.status_code == 422
+        assert _inserted(fake) is None
+    assert _post(client, {"category_ids": ["Q", "DI"]}).status_code == 422
 
 
 def test_an_empty_list_is_refused_rather_than_queued(client, fake):

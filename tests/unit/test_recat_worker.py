@@ -690,7 +690,7 @@ def test_recat_calls_are_attributed_with_the_jobs_id():
 
 
 LISTS_CATS = CATS + [
-    {"id": "lr", "name": "Lists", "parent_id": None, "is_lists_root": True},
+    {"id": "lr", "name": "Lists", "parent_id": None, "key": "lists"},
     {"id": "lt", "name": "To try", "parent_id": "lr"},
 ]
 
@@ -740,3 +740,27 @@ def test_a_cancel_raised_inside_a_batch_finishes_the_job_as_cancelled():
     final = _ops(fake, "ingestion_jobs")[-1][0][1][0]
     assert final["status"] == "cancelled"
     assert final["skipped_count"] == 0
+
+
+def test_a_dinner_job_skips_a_component_and_files_the_servings_recipe():
+    cats = [
+        {"id": "ML", "name": "Meal", "parent_id": None, "key": "meal"},
+        {"id": "DN", "name": "Dinner", "parent_id": "ML", "key": "meal.dinner"},
+    ]
+    recipes = [
+        {"id": _rid(0), "title": "Pie crust", "ingredient_lines": [], "direction_steps": [],
+         "yield_spec": {"kind": "component"}},
+        {"id": _rid(1), "title": "Roast", "ingredient_lines": [], "direction_steps": [],
+         "yield_spec": {"kind": "servings"}},
+    ]
+    fake = _fake_with_job(["running"] * 5, recipes, count=2, category_ids=("DN",))
+    fake.responses["categories"] = cats
+    asked = []
+
+    def cat(batch, axes, client, parents=None):
+        asked.append([r["id"] for r in batch])
+        return {r["id"]: ["Dinner"] for r in batch}
+    _run_to_end(_worker(fake, cat), fake)
+    assert asked == [[_rid(1)]]
+    rows = _ops(fake, "recipe_categories")[0][0][1][0]
+    assert [r["recipe_id"] for r in rows] == [_rid(1)]

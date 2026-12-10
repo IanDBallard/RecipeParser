@@ -33,12 +33,18 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 import httpx
 
 from recipeparser.core.ports import CategorySource
-from recipeparser.core.taxonomy import axes_from_rows, parents_from_rows, without_lists
+from recipeparser.core.taxonomy import (
+    axes_from_rows,
+    component_excluded_axes,
+    parents_from_rows,
+    subtree_ids,
+    without_app_owned,
+)
 from recipeparser.exceptions import CategoryLoadError
 
 log = logging.getLogger(__name__)
@@ -88,7 +94,7 @@ class SupabaseCategorySource(CategorySource):
         if not rows:
             return {}
 
-        axes = self._build_axes(without_lists(rows))
+        axes = self._build_axes(without_app_owned(rows))
         log.info(
             "SupabaseCategorySource: loaded %d axes for user %s.",
             len(axes),
@@ -102,7 +108,14 @@ class SupabaseCategorySource(CategorySource):
         (``core.taxonomy.parents_from_rows``).  Raises CategoryLoadError when
         the fetch fails, as ``load_axes`` does.
         """
-        return parents_from_rows(without_lists(self._fetch_categories(user_id)))
+        return parents_from_rows(without_app_owned(self._fetch_categories(user_id)))
+
+    def load_component_skip(self, user_id: str = "") -> Set[str]:
+        """
+        The axis names a component is never filed under, read by key so a renamed
+        Meal or Course is still found.  Raises CategoryLoadError as ``load_axes`` does.
+        """
+        return component_excluded_axes(self._fetch_categories(user_id))
 
     def load_category_ids(self, user_id: str = "") -> Dict[str, str]:
         """
@@ -116,6 +129,10 @@ class SupabaseCategorySource(CategorySource):
         rows = self._fetch_categories(user_id)
         if not rows:
             return {}
+
+        # Role is never an AI axis: its rows are not offered, so they are not resolvable.
+        role = subtree_ids("role", rows)
+        rows = [r for r in rows if r.get("id") not in role]
 
         # Build name → id map. A duplicate name raises rather than last-write-wins
         # (D6, 2026-09-13): this map is how the writer turns a model's tag name back
@@ -170,7 +187,7 @@ class SupabaseCategorySource(CategorySource):
         }
         params = {
             "user_id": f"eq.{user_id}",
-            "select": "id,name,parent_id,is_lists_root",
+            "select": "id,name,parent_id,key",
             "order": "name.asc",
         }
 

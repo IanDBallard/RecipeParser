@@ -108,7 +108,7 @@ def test_padded_names_are_cleaned_the_same_way_everywhere():
 
 
 class _ListsDb(_Db):
-    """_Db whose GET honours its select: is_lists_root is only returned when asked for."""
+    """_Db whose GET honours its select: key is only returned when asked for."""
 
     def get(self, url, **kw):
         cols = kw["params"]["select"].split(",")
@@ -122,7 +122,7 @@ def _run_lists(db, paths, list_paths):
         )
 
 
-MY_LISTS = {"id": "L", "name": "My lists", "parent_id": None, "is_lists_root": True}
+MY_LISTS = {"id": "L", "name": "My lists", "parent_id": None, "key": "lists"}
 
 
 def test_list_paths_land_under_the_lists_root():
@@ -163,3 +163,16 @@ def test_categories_and_list_paths_restore_together():
     out = _run_lists(db, [["Course", "Cake"]], [["For Sue"]])
     assert out == {("Course", "Cake"): "Cake", ("For Sue",): "For Sue"}
     assert {r["name"] for p in db.posts for r in p} == {"Course", "Cake", "For Sue"}
+
+
+def test_paths_through_role_are_dropped_and_counted(caplog):
+    db = _ListsDb(rows=[
+        {"id": "R", "name": "Role", "parent_id": None, "key": "role"},
+        {"id": "D", "name": "Dish", "parent_id": "R", "key": "role.dish"},
+        {"id": "C", "name": "Component", "parent_id": "R", "key": "role.component"},
+    ])
+    with caplog.at_level("WARNING"):
+        out = _run_lists(db, [["Role", "Dish", "Weeknight"], ["Cuisine", "Thai"], ["Component"]], [])
+    assert {r["name"] for p in db.posts for r in p} == {"Cuisine", "Thai"}
+    assert out == {("Cuisine", "Thai"): "Thai"}
+    assert "Restore: user %s; dropping 2 path(s) through Role." % U in caplog.text

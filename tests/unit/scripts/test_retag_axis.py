@@ -12,6 +12,7 @@ from scripts.retag_axis import (
     created_after,
     main,
     parse_since,
+    plan_decisions,
     plan_retag,
     read_plan,
     write_plan,
@@ -242,9 +243,297 @@ def test_the_retag_batches_as_the_import_tags():
 
 def test_retag_axis_refuses_lists():
     rows = ROWS + [
-        {"id": "lr", "name": "Lists", "parent_id": None, "is_lists_root": True},
+        {"id": "lr", "name": "Lists", "parent_id": None, "key": "lists"},
         {"id": "lt", "name": "To try", "parent_id": "lr"},
     ]
     with pytest.raises(ValueError):
         axis_offer(rows, "Lists")
     assert "To try" not in axis_offer(rows, "Protein").parents
+
+
+# --- the Decisions re-tag of empty Meal and Course (planning tree, spec 7) ----------------
+
+KEYED = [
+    {"id": "me", "name": "Meals", "parent_id": None, "key": "meal"},  # renamed: found by key
+    {"id": "bf", "name": "Brekkie", "parent_id": "me", "key": "meal.breakfast"},
+    {"id": "lu", "name": "Lunch", "parent_id": "me", "key": "meal.lunch"},
+    {"id": "sn", "name": "Snack", "parent_id": "me", "key": "meal.snack"},
+    {"id": "di", "name": "Dinner", "parent_id": "me", "key": "meal.dinner"},
+    {"id": "de", "name": "Dessert", "parent_id": "me", "key": "meal.dessert"},
+    {"id": "co", "name": "Course", "parent_id": None, "key": "course"},
+    {"id": "st", "name": "Starter", "parent_id": "co", "key": "course.starter"},
+    {"id": "ma", "name": "Main", "parent_id": "co", "key": "course.main"},
+    {"id": "si", "name": "Side", "parent_id": "co", "key": "course.side"},
+    {"id": "ro", "name": "Role", "parent_id": None, "key": "role"},
+    {"id": "rd", "name": "Dish", "parent_id": "ro", "key": "role.dish"},
+    {"id": "rc", "name": "Component", "parent_id": "ro", "key": "role.component"},
+]
+
+
+def _recipe(rid, spec=None):
+    return {"id": rid, "title": rid.upper(), "ingredient_lines": [], "direction_steps": [], "yield_spec": spec}
+
+
+def _fake_model(answers):
+    """answers: {(axis, recipe_id): (choice, probability)}; anything unlisted is ("none", 0.99)."""
+    asked = []
+
+    def choose(axis, batch):
+        asked.extend((axis, r["id"]) for r in batch)
+        return [answers.get((axis, r["id"]), ("none", 0.99)) for r in batch]
+
+    choose.asked = asked
+    return choose
+
+
+def _decide(links, recipes, answers, disagreed=frozenset()):
+    model = _fake_model(answers)
+    plan = plan_decisions(KEYED, recipes, links, set(disagreed), model, user_id="u1")
+    return plan, model
+
+
+DISHES = [_recipe("d1"), _recipe("d2"), _recipe("d3")]
+DISH_LINKS = _links(("d1", "rd"), ("d2", "rd"), ("d3", "rd"))
+
+
+class TestPlanDecisions:
+    def test_only_dinner_is_added_lunch_and_a_low_dessert_are_not(self):
+        recipes = DISHES + [_recipe("cmp", {"kind": "component"}), _recipe("dis")]
+        links = DISH_LINKS + _links(("cmp", "rc"), ("dis", "rd"))
+        plan, model = _decide(
+            links, recipes,
+            {("meal", "d1"): ("Dinner", 0.9), ("meal", "d2"): ("Lunch", 0.95), ("meal", "d3"): ("Dessert", 0.7)},
+            disagreed={"dis"},
+        )
+        adds = [(c.recipe_id, c.tag, c.category_id) for c in plan.changes if c.action == "add"]
+        assert adds == [("d1", "Dinner", "di")]
+        asked_ids = {rid for _, rid in model.asked}
+        assert asked_ids == {"d1", "d2", "d3"}  # the component and the disagreement are never put to the model
+
+    def test_every_other_answer_is_recorded_with_its_probability(self):
+        plan, _ = _decide(
+            DISH_LINKS, DISHES,
+            {("meal", "d1"): ("Dinner", 0.9), ("meal", "d2"): ("Lunch", 0.95), ("meal", "d3"): ("Dessert", 0.7)},
+        )
+        recorded = {(c.recipe_id, c.tag, c.probability) for c in plan.changes if c.action == "skip"}
+        assert ("d2", "Lunch", "0.95") in recorded
+        assert ("d3", "Dessert", "0.7") in recorded
+        assert all(c.category_id == "" for c in plan.changes if c.action == "skip")
+
+    def test_course_adds_side_but_not_main(self):
+        plan, _ = _decide(
+            DISH_LINKS, DISHES,
+            {("course", "d1"): ("Side", 0.85), ("course", "d2"): ("Main", 0.99), ("course", "d3"): ("Starter", 0.99)},
+        )
+        adds = [(c.recipe_id, c.tag, c.category_id) for c in plan.changes if c.action == "add"]
+        assert adds == [("d1", "Side", "si")]
+
+    def test_an_axis_that_already_has_a_link_is_not_asked(self):
+        links = DISH_LINKS + _links(("d1", "lu"), ("d2", "st"))
+        plan, model = _decide(links, DISHES, {("meal", "d1"): ("Dinner", 0.99), ("course", "d2"): ("Side", 0.99)})
+        assert ("meal", "d1") not in model.asked and ("course", "d2") not in model.asked
+        assert ("meal", "d2") in model.asked and ("course", "d1") in model.asked
+        assert plan.changes == [c for c in plan.changes if c.action == "skip"] or all(
+            c.recipe_id != "d1" or c.tag != "Dinner" for c in plan.changes)
+
+    def test_a_recipe_without_the_dish_link_is_not_asked(self):
+        _, model = _decide(_links(("d1", "rd")), DISHES, {})
+        assert {rid for _, rid in model.asked} == {"d1"}
+
+    def test_a_batch_that_fails_twice_is_reported_and_writes_nothing(self):
+        def broken(axis, batch):
+            raise RuntimeError("model down")
+
+        plan = plan_decisions(KEYED, DISHES, DISH_LINKS, set(), broken, user_id="u1")
+        assert plan.changes == [] and len(plan.failed) >= 3
+
+
+def test_the_plan_file_records_probability_and_apply_enforces_the_floor(tmp_path):
+    from scripts.retag_axis import writable
+
+    plan, _ = _decide(
+        DISH_LINKS, DISHES,
+        {("meal", "d1"): ("Dinner", 0.9), ("meal", "d2"): ("Lunch", 0.95), ("meal", "d3"): ("Dessert", 0.7)},
+    )
+    path = str(tmp_path / "plan.csv")
+    write_plan(path, "u1", plan)
+    assert "probability" in open(path, encoding="utf-8").readline()
+    back = read_plan(path, "u1")
+    assert back == plan.changes
+    assert [(c.recipe_id, c.tag) for c in back if writable(c)] == [("d1", "Dinner")]
+    # a hand-edited line cannot get a Lunch or a 0.7 Dessert written
+    assert not writable(Change("add", "d2", "D2", "Lunch", "lu", "0.95"))
+    assert not writable(Change("add", "d3", "D3", "Dessert", "de", "0.79"))
+    assert writable(Change("add", "d3", "D3", "Dessert", "de", "0.8"))
+    # in decisions mode a blank probability or a drop is never writable; an old gemini line outside it is
+    assert not writable(Change("add", "d2", "D2", "Lunch", "lu"), decisions=True)
+    assert not writable(Change("drop", "d2", "D2", "Dinner", "di", ""), decisions=True)
+    assert not writable(Change("drop", "d2", "D2", "Dinner", "di", "0.99"), decisions=True)
+    assert writable(Change("add", "k", "Curry", "Chicken", "ch"))
+
+
+class TestApplyDecisionsPlan:
+    def test_apply_writes_only_the_floor_lines_per_user(self, tmp_path, monkeypatch):
+        from scripts import retag_axis
+
+        path = str(tmp_path / "plan.csv")
+        plan = retag_axis.Plan(changes=[
+            Change("add", "d1", "D1", "Dinner", "di", "0.9", "u1"),
+            Change("skip", "d2", "D2", "Lunch", "", "0.95", "u1"),
+            Change("add", "d3", "D3", "Dessert", "de", "0.5", "u2"),  # a hand-edited low line
+            Change("add", "d4", "D4", "Side", "si", "0.8", "u2"),
+        ])
+        write_plan(path, "", plan)
+        calls = []
+        monkeypatch.setattr(retag_axis, "apply_plan",
+                            lambda sb, uid, cs: calls.append(
+                                (uid, [(c.recipe_id, c.tag) for c in cs])) or (len(cs), 0, 0))
+        assert retag_axis._apply(object(), None, path) == 0
+        assert calls == [("u1", [("d1", "Dinner")]), ("u2", [("d4", "Side")])]
+
+    def test_all_users_needs_the_decisions_model(self):
+        with pytest.raises(SystemExit, match="needs --model decisions"):
+            main(["--all-users", "--plan", "p.csv", "--axis", "Protein"])
+
+
+# The real columns of each table the script reads; PostgREST answers 42703 for any other.
+_COLUMNS = {
+    "categories": {"id", "user_id", "name", "parent_id", "key"},
+    "recipes": {"id", "user_id", "title", "ingredient_lines", "direction_steps", "created_at", "yield_spec"},
+    "recipe_categories": {"id", "recipe_id", "category_id"},
+    "role_disagreements": {"recipe_id", "user_id", "old_role_key", "yield_role_key", "recorded_at"},
+}
+
+
+class _FakeSb:
+    """A read-only fake of the Supabase client: table(name).select().eq()/in_().order().range().execute().
+
+    It rejects a column the real table lacks, in select, eq, in_ and order."""
+
+    def __init__(self, tables):
+        self.tables, self.name, self.filters = tables, None, []
+
+    def table(self, name):
+        q = _FakeSb(self.tables)
+        q.name = name
+        return q
+
+    def _known(self, *cols):
+        for c in cols:
+            if c not in _COLUMNS[self.name]:
+                raise AssertionError(f"42703: column {self.name}.{c} does not exist")
+
+    def select(self, cols):
+        self._known(*cols.split(","))
+        return self
+
+    def eq(self, col, value):
+        self._known(col)
+        self.filters.append(lambda r: r.get(col) == value)
+        return self
+
+    def in_(self, col, values):
+        self._known(col)
+        self.filters.append(lambda r: r.get(col) in values)
+        return self
+
+    def order(self, col):
+        self._known(col)
+        return self
+
+    def range(self, a, b):
+        self._a, self._b = a, b
+        return self
+
+    def execute(self):
+        rows = [r for r in self.tables[self.name] if all(f(r) for f in self.filters)]
+        return type("R", (), {"data": rows[self._a:self._b + 1]})()
+
+
+def test_the_run_reads_the_disagreement_list_with_the_service_client():
+    from scripts import retag_axis
+
+    tables = {
+        "categories": [dict(r, user_id="u1") for r in KEYED],
+        "recipes": [dict(_recipe(r), user_id="u1") for r in ("d1", "dis")],
+        "recipe_categories": [{"recipe_id": r, "category_id": "rd"} for r in ("d1", "dis")],
+        "role_disagreements": [{"user_id": "u1", "recipe_id": "dis"}, {"user_id": "u2", "recipe_id": "d1"}],
+    }
+    model = _fake_model({("meal", "d1"): ("Dinner", 0.9)})
+    plan = retag_axis._plan_decisions_for(_FakeSb(tables), "u1", model)
+    assert [(c.recipe_id, c.tag) for c in plan.changes if c.action == "add"] == [("d1", "Dinner")]
+    assert {rid for _, rid in model.asked} == {"d1"}
+    assert retag_axis._users_with_meal(_FakeSb(tables)) == ["u1"]
+
+
+class TestApplyRechecksTheLiveData:
+    def _tables(self, **extra):
+        t = {
+            "categories": [dict(r, user_id="u1") for r in KEYED] + [
+                {"id": "x-di", "name": "Dinner", "parent_id": None, "key": "meal.dinner", "user_id": "u2"}],
+            "recipes": [dict(_recipe(r), user_id="u1") for r in ("d1", "dis", "late", "has")]
+            + [dict(_recipe("cmp", {"kind": "component"}), user_id="u1"), dict(_recipe("o1"), user_id="u2")],
+            "recipe_categories": [{"recipe_id": r, "category_id": "rd"} for r in ("d1", "dis", "late", "has")]
+            + [{"recipe_id": "cmp", "category_id": "rd"}, {"recipe_id": "has", "category_id": "lu"}],
+            "role_disagreements": [{"user_id": "u1", "recipe_id": "dis"}],
+        }
+        t.update(extra)
+        return t
+
+    def _run(self, tmp_path, lines, monkeypatch, tables=None):
+        from scripts import retag_axis
+
+        path = str(tmp_path / "plan.csv")
+        write_plan(path, "", retag_axis.Plan(changes=lines))
+        calls = []
+        monkeypatch.setattr(retag_axis, "apply_plan",
+                            lambda sb, uid, cs: calls.append(
+                                (uid, [(c.recipe_id, c.category_id) for c in cs])) or (len(cs), 0, 0))
+        assert retag_axis._apply(_FakeSb(tables or self._tables()), None, path, decisions=True) == 0
+        return calls
+
+    def test_only_a_line_that_still_qualifies_is_written(self, tmp_path, monkeypatch, caplog):
+        lines = [
+            Change("add", "d1", "D1", "Dinner", "di", "0.9", "u1"),       # good
+            Change("add", "late", "L", "Dinner", "rc", "0.9", "u1"),       # role.component's id
+            Change("add", "late", "L", "Dinner", "x-di", "0.9", "u1"),     # another account's row
+            Change("add", "o1", "O", "Dinner", "di", "0.9", "u1"),         # another user's recipe
+            Change("add", "dis", "X", "Dinner", "di", "0.9", "u1"),        # on the disagreement list
+            Change("add", "cmp", "C", "Dinner", "di", "0.9", "u1"),        # a component
+            Change("add", "has", "H", "Dinner", "di", "0.9", "u1"),        # Meal no longer empty
+            Change("add", "late", "L", "Lunch", "lu", "0.99", "u1"),       # not writable
+            Change("add", "late", "L", "Dinner", "di", "", "u1"),          # blank probability
+            Change("drop", "d1", "D1", "Dinner", "di", "0.9", "u1"),       # a drop
+            Change("add", "late", "L", "Dinner", "di", "0.9", "u1"),
+            Change("add", "late", "L", "Dessert", "de", "0.9", "u1"),      # second Meal link, same run
+        ]
+        import logging
+        with caplog.at_level(logging.WARNING):
+            calls = self._run(tmp_path, lines, monkeypatch)
+        assert calls == [("u1", [("d1", "di"), ("late", "di")])]
+        assert caplog.text.count("refused") == 10
+        assert "disagreement" in caplog.text and "no longer a Dish" in caplog.text
+        assert "already has a link" in caplog.text
+
+    def test_a_line_without_a_user_is_refused_under_all_users(self, tmp_path):
+        from scripts import retag_axis
+
+        path = str(tmp_path / "plan.csv")
+        write_plan(path, "", retag_axis.Plan(changes=[Change("add", "d1", "D1", "Dinner", "di", "0.9", "")]))
+        with pytest.raises(SystemExit, match="no user_id"):
+            retag_axis._apply(object(), None, path, decisions=True)
+
+    def test_a_drop_is_scoped_by_user(self):
+        seen = []
+
+        class Q(_Query):
+            def eq(self, col, value):
+                seen.append(col)
+                return super().eq(col, value)
+
+        class Sb(_Recorder):
+            def table(self, name):
+                return Q(self)
+
+        apply_plan(Sb(), "u1", [Change("drop", "k", "Curry", "Egg", "eg")])
+        assert "user_id" in seen

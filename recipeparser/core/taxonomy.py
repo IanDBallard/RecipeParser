@@ -48,17 +48,65 @@ def root_of(category_id: str, rows: Sequence[Mapping[str, Any]]) -> Optional[str
         current = parent
 
 
-def without_lists(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def subtree_ids(key: str, rows: Sequence[Mapping[str, Any]]) -> Set[str]:
     """
-    ``rows`` minus the user's Lists root and everything under it.
+    The ids of the row whose ``key`` is ``key`` and everything beneath it; empty
+    when no row carries that key.  A row without a ``key`` is never a match, so a
+    rename (the key is what identifies a row, never its name) cannot change the answer.
+    """
+    children: Dict[str, List[str]] = {}
+    for row in rows:
+        parent_id = row.get("parent_id")
+        if parent_id and row.get("id"):
+            children.setdefault(parent_id, []).append(row["id"])
+    found: Set[str] = set()
+    queue = [r["id"] for r in rows if r.get("id") and r.get("key") == key]
+    while queue:
+        current = queue.pop()
+        if current in found:
+            continue
+        found.add(current)
+        queue.extend(children.get(current, []))
+    return found
 
-    Lists are the user's own bookkeeping, never a taxonomy: no AI path may offer,
-    propose or apply them.  A row without ``is_lists_root`` counts as false.
+
+APP_OWNED_KEYS = ("lists", "role")
+
+
+def without_app_owned(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """
-    listed = {r["id"] for r in rows if r.get("id") and r.get("is_lists_root")}
-    if not listed:
+    ``rows`` minus the ``lists`` and ``role`` subtrees.
+
+    Lists are the user's own bookkeeping and Role follows each recipe's yield
+    kind: neither is a taxonomy, and no AI path may offer, propose or apply them.
+    """
+    owned: Set[str] = set()
+    for key in APP_OWNED_KEYS:
+        owned |= subtree_ids(key, rows)
+    if not owned:
         return list(rows)
-    return [r for r in rows if not r.get("id") or root_of(r["id"], rows) not in listed]
+    return [r for r in rows if not r.get("id") or r["id"] not in owned]
+
+
+def component_excluded_axes(rows: Sequence[Mapping[str, Any]]) -> Set[str]:
+    """
+    The names of the top-level rows keyed ``meal`` and ``course``: the axes a
+    component recipe is never filed under.  Read by key, so a renamed axis
+    ("Meals") is still found.
+    """
+    return {
+        (r.get("name") or "").strip()
+        for r in rows
+        if not r.get("parent_id") and r.get("key") in ("meal", "course") and (r.get("name") or "").strip()
+    }
+
+
+def is_component(yield_spec: Optional[Mapping[str, Any]]) -> bool:
+    """
+    True when the recipe's yield kind is ``component``.  Total: a spec that is not a
+    mapping cannot be read, and an unreadable spec counts as a dish (spec 6).
+    """
+    return isinstance(yield_spec, Mapping) and yield_spec.get("kind") == "component"
 
 
 def axes_from_rows(rows: Sequence[Mapping[str, Any]]) -> Dict[str, List[str]]:

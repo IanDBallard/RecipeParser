@@ -266,6 +266,8 @@ class RecipePipeline:
         # The tree's shape, for the prompt and for pruning a parent picked beside
         # its child (F-205). Loaded from the same source, so it fails the same way.
         parents: Dict[str, str] = self._category_source.load_parents(user_id) if user_axes else {}
+        # The axes a component recipe is never filed under (Meal, Course), by key.
+        component_skip = self._category_source.load_component_skip(user_id) if user_axes else set()
         self._pictures.take_lost()  # a fresh count for this run
 
         # Transition FSM to RUNNING.
@@ -311,7 +313,7 @@ class RecipePipeline:
             # Shielded (Cayenne F-426): the recipes it tags are already written, and a cancel
             # must not leave them untagged or report their axes as failed.
             with job_signal.shielded():
-                failures = tag_batch(batch, user_axes, parents, _categorize)
+                failures = tag_batch(batch, user_axes, parents, _categorize, component_skip)
             for recipe in batch:
                 if on_tags is not None:
                     try:
