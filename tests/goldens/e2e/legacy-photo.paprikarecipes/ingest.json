@@ -159,6 +159,8 @@
           "text": "Cool, then stir in the {{ing_04|vanilla}}."
         }
       ],
+      "used_as": null,
+      "used_as_detected": null,
       "yield_spec": null
     }
   ]

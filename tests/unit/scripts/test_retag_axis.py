@@ -310,6 +310,11 @@ class TestPlanDecisions:
         asked_ids = {rid for _, rid in model.asked}
         assert asked_ids == {"d1", "d2", "d3"}  # the component and the disagreement are never put to the model
 
+    def test_a_servings_recipe_used_as_a_component_is_never_put_to_the_model(self):
+        used = dict(_recipe("usd", {"kind": "servings"}), used_as="component", used_as_detected=None)
+        _, model = _decide(DISH_LINKS + _links(("usd", "rd")), DISHES + [used], {})
+        assert {rid for _, rid in model.asked} == {"d1", "d2", "d3"}
+
     def test_every_other_answer_is_recorded_with_its_probability(self):
         plan, _ = _decide(
             DISH_LINKS, DISHES,
@@ -399,7 +404,7 @@ class TestApplyDecisionsPlan:
 # The real columns of each table the script reads; PostgREST answers 42703 for any other.
 _COLUMNS = {
     "categories": {"id", "user_id", "name", "parent_id", "key"},
-    "recipes": {"id", "user_id", "title", "ingredient_lines", "direction_steps", "created_at", "yield_spec"},
+    "recipes": {"id", "user_id", "title", "ingredient_lines", "direction_steps", "created_at", "yield_spec", "used_as", "used_as_detected"},
     "recipe_categories": {"id", "recipe_id", "category_id"},
     "role_disagreements": {"recipe_id", "user_id", "old_role_key", "yield_role_key", "recorded_at"},
 }

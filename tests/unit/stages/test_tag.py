@@ -14,6 +14,9 @@ class _Recipe:
         self.direction_steps = [f"Cook the {title}."]
         self.grid_categories: Dict[str, List[str]] = {"Stale": ["Old"]}
         self.categories: List[str] = ["Old"]
+        self.yield_spec = None
+        self.used_as = None
+        self.used_as_detected = None
 
 
 AXES = {"Cuisine": ["Italian", "Thai"], "Protein": ["Chicken", "Egg"]}
@@ -123,3 +126,15 @@ def test_a_component_is_not_asked_for_an_axis_in_component_skip():
     # Row ids stay those of the whole batch, so an answer still lands on the recipe it names.
     assert dish.grid_categories == {"Meal": ["Dinner"], "Cuisine": ["Thai"]}
     assert component.grid_categories == {"Cuisine": ["Italian"]}
+
+
+def test_a_servings_recipe_used_as_a_component_is_not_asked_for_an_axis_in_component_skip():
+    stated, detected, dish = _Recipe("gravy"), _Recipe("sauce"), _Recipe("roast chicken")
+    for r in (stated, detected, dish):
+        r.yield_spec = {"kind": "servings"}
+        r.used_as = r.used_as_detected = None
+    stated.used_as = "component"
+    detected.used_as_detected = "component"
+    answers = _Answers({"Meal": {"recipe-3": ["Dinner"]}})
+    tag_batch([stated, detected, dish], {"Meal": ["Dinner"]}, None, answers, component_skip={"Meal"})
+    assert answers.calls == [("Meal", ["recipe-3"])]

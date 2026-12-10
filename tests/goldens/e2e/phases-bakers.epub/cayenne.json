@@ -251,6 +251,8 @@
             "text": "Shape, retard overnight, and bake at {{temp:475F,oven|475F}} in a covered pot for 20 minutes, then 20 uncovered."
           }
         ],
+        "used_as": null,
+        "used_as_detected": null,
         "yield_spec": {
           "area": null,
           "container": null,
@@ -451,6 +453,8 @@
             "text": "Bake at {{temp:400F,oven|400F}} for 35 minutes."
           }
         ],
+        "used_as": null,
+        "used_as_detected": null,
         "yield_spec": {
           "area": null,
           "container": null,

@@ -537,6 +537,8 @@ class CayenneRecipe(BaseModel):
     # What REFINE detected (verbatim-ingestion D5), written at insert and by the regen worker.
     source_uom_system_detected: Optional[str] = None
     source_uom_system_evidence: Optional[str] = None
+    # The importer's answer to Used as (dish | component); the cook's own statement is used_as below.
+    used_as_detected: Optional[str] = None
     pans: List[RecipePan] = Field(default_factory=list)
     bake_type: Optional[str] = None
     bake_step: Optional[int] = None
@@ -548,6 +550,7 @@ class CayenneRecipe(BaseModel):
     # Each path starts BELOW the account's Lists root (Cayenne Lists); restored under that root.
     list_paths: List[List[str]] = Field(default_factory=list)
     source_uom_system: Optional[str] = None
+    used_as: Optional[str] = None
     image_source: Optional[str] = None
     stale: bool = False
 

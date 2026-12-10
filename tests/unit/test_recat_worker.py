@@ -764,3 +764,25 @@ def test_a_dinner_job_skips_a_component_and_files_the_servings_recipe():
     assert asked == [[_rid(1)]]
     rows = _ops(fake, "recipe_categories")[0][0][1][0]
     assert [r["recipe_id"] for r in rows] == [_rid(1)]
+
+
+def test_a_servings_recipe_used_as_a_component_is_skipped_by_a_dinner_job():
+    cats = [
+        {"id": "ML", "name": "Meal", "parent_id": None, "key": "meal"},
+        {"id": "DN", "name": "Dinner", "parent_id": "ML", "key": "meal.dinner"},
+    ]
+    recipes = [
+        {"id": _rid(0), "title": "Gravy", "ingredient_lines": [], "direction_steps": [],
+         "yield_spec": {"kind": "servings"}, "used_as": "component", "used_as_detected": None},
+        {"id": _rid(1), "title": "Roast", "ingredient_lines": [], "direction_steps": [],
+         "yield_spec": {"kind": "servings"}, "used_as": None, "used_as_detected": None},
+    ]
+    fake = _fake_with_job(["running"] * 5, recipes, count=2, category_ids=("DN",))
+    fake.responses["categories"] = cats
+    asked = []
+
+    def cat(batch, axes, client, parents=None):
+        asked.append([r["id"] for r in batch])
+        return {r["id"]: ["Dinner"] for r in batch}
+    _run_to_end(_worker(fake, cat), fake)
+    assert asked == [[_rid(1)]]

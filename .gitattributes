@@ -21,3 +21,6 @@ requirements.txt text eol=lf
 # Host detectors are approved by their SHA-256 (acf-allow); LF everywhere keeps the
 # bytes, and so the approval, the same on every checkout.
 config/architecture/detectors/*.py text eol=lf
+
+# The Role cases are one file kept in two repositories (Cayenne cayenne-web/tests/fixtures/); a test pins its SHA-256, so keep it LF in both.
+tests/fixtures/role_cases.json text eol=lf

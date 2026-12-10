@@ -155,6 +155,8 @@
             "text": "Cut while warm and cool in the tin."
           }
         ],
+        "used_as": null,
+        "used_as_detected": null,
         "yield_spec": {
           "area": null,
           "container": null,
@@ -362,6 +364,8 @@
             "text": "Pat out to 1 inch thick, cut rounds, and bake for 12 to 14 minutes."
           }
         ],
+        "used_as": null,
+        "used_as_detected": null,
         "yield_spec": {
           "area": null,
           "container": null,

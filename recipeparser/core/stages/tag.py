@@ -86,7 +86,7 @@ def tag_batch(
             continue
         asked = rows
         if axis in component_skip:
-            asked = [row for row, r in zip(rows, recipes) if not is_component(r.yield_spec)]
+            asked = [row for row, r in zip(rows, recipes) if not is_component(r.used_as, r.used_as_detected, r.yield_spec)]
             if not asked:
                 continue
         hits: Optional[Dict[str, List[str]]] = None
