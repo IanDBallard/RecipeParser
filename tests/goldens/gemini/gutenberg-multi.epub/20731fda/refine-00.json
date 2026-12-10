@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "2d13ac36f75db7a1656cf840e72f5b06a926451f13229fda739fe8c34213768d",
+  "response_text": "{\n  \"title\": \"RED APPLE MINUTAL MINUTAL EX ROSIS\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Same as Minutal of Fruit (Recipe 169)\",\n      \"fallback_string\": \"Same as Minutal of Fruit (Recipe 169)\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"extra raisin wine\",\n      \"fallback_string\": \"extra raisin wine\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Make this the same way as described in the foregoing, only add more {{ing_02|raisin wine|none}}.\"\n    }\n  ]\n}"
+}

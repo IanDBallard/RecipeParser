@@ -1,14 +1,16 @@
 {
   "stage": "extract",
   "ordinal": 0,
-  "model": "gemini-2.5-flash",
+  "model": "gemini-3.1-flash-lite",
   "config": {
     "response_mime_type": "application/json",
-    "temperature": 0.1,
     "http_options": {
       "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "4cc1cbb51a063ee2feabb54d5609a9eada0efaa615c8ce1dc088352e8f344044",
-  "response_text": "{\"recipes\": []}"
+  "prompt_sha256": "257252e089998a3fa04516215ff40ab0a6a4feb32ac37f8399d04d2e0a35b0d1",
+  "response_text": "{\n  \"recipes\": [\n    {\n      \"name\": \"FINE SPICED WINE\",\n      \"photo_filename\": \"page2_img1.jpeg\",\n      \"ingredients\": [\n        \"15 pounds of honey\",\n        \"2 quarts of wine\"\n      ],\n      \"directions\": [\n        \"Put the honey and 2 quarts of wine into a copper vessel and heat it over a low fire, stirring with a whip while it is heating.\",\n        \"As soon as it begins to boil, remove it from the heat; after it has cooled, light the fire again.\",\n        \"Do this a second and a third time, remove from the fire, and let it rest for the next day, then skim off the scum and add 4 ounces of pepper, 3 scruples of mastic, 1 drachm of laurel leaves and saffron, and 5 roasted date stones, crushed and steeped in a little wine so that the mixture may be tempered.\"\n      ],\n      \"stated_source\": \"THE TEN BOOKS OF APICIUS\"\n    }\n  ]\n}"
 }

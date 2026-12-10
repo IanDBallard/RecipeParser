@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "77862eead789a56c0e18cc08ee3d0dd9d0ea70bd2552f09fa8e483ded8f81af0",
+  "response_text": "{\n  \"title\": \"KID OR LAMB À LA TARPEIUS\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Kid or lamb\",\n      \"fallback_string\": \"Kid or lamb\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Pepper\",\n      \"fallback_string\": \"Pepper\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Rue\",\n      \"fallback_string\": \"Rue\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Satury\",\n      \"fallback_string\": \"Satury\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Onions\",\n      \"fallback_string\": \"Onions\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Thyme\",\n      \"fallback_string\": \"Thyme\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Broth\",\n      \"fallback_string\": \"Broth\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Oil\",\n      \"fallback_string\": \"Oil\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Dates\",\n      \"fallback_string\": \"Dates\",\n      \"line_index\": 8\n    },\n    {\n      \"id\": \"ing_10\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Wine\",\n      \"fallback_string\": \"Wine\",\n      \"line_index\": 9\n    },\n    {\n      \"id\": \"ing_11\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Reduced wine\",\n      \"fallback_string\": \"Reduced wine\",\n      \"line_index\": 10\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Truss the {{ing_01|lamb|all}} and marinate in {{ing_02|pepper|all}}, {{ing_03|rue|all}}, {{ing_04|satury|all}}, {{ing_05|onions|all}}, {{ing_06|thyme|all}} and {{ing_07|broth|all}}.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Place in a pan with {{ing_08|oil|all}}, baste well while in the oven.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"When cooked thoroughly, fill the pan with crushed {{ing_04|satury|all}}, {{ing_05|onions|all}}, {{ing_03|rue|all}}, {{ing_09|dates|all}}, {{ing_07|broth|all}}, {{ing_10|wine|all}}, {{ing_11|reduced wine|all}}, and {{ing_08|oil|all}}.\"\n    },\n    {\n      \"step\": 4,\n      \"text\": \"Strain, put in a dish, sprinkle with {{ing_02|pepper|all}} and serve.\"\n    }\n  ],\n  \"pans\": [],\n  \"bake_type\": null,\n  \"bake_step\": null\n}"
+}

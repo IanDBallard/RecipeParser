@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "57a55d0922b82b5df2aad0cebdae1b05bb49c0e41e11c313d862358d93bdb0ef",
+  "response_text": "{\n  \"title\": \"LITTLE SAUSAGE\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"HARD BOILED YOLKS OF EGG\",\n      \"fallback_string\": \"HARD BOILED YOLKS OF EGG\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CHOPPED PIGNOLIA NUTS\",\n      \"fallback_string\": \"CHOPPED PIGNOLIA NUTS\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"ONION\",\n      \"fallback_string\": \"ONION\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"LEEKS\",\n      \"fallback_string\": \"LEEKS\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"RAW GROUND PINE\",\n      \"fallback_string\": \"RAW GROUND PINE\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"FINE PEPPER\",\n      \"fallback_string\": \"FINE PEPPER\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"WINE\",\n      \"fallback_string\": \"WINE\",\n      \"line_index\": 7\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"BOTELLUM IS MADE OF {{ing_01|HARD BOILED YOLKS OF EGG|all}} {{ing_02|CHOPPED PIGNOLIA NUTS|all}}, {{ing_03|ONION|all}} AND {{ing_04|LEEKS|all}}, {{ing_05|RAW GROUND PINE|all}} {{ing_06|FINE PEPPER|all}}, STUFF IN CASINGS AND COOK IN {{ing_07|BROTH|all}} AND {{ing_08|WINE|all}}.\"\n    }\n  ]\n}"
+}

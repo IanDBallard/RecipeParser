@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "2fb4a1e3933f53ee8dfb3f61768a49dd821126dd2f38c6533e766025002ee87f",
+  "response_text": "{\n  \"title\": \"SAUCE FOR TIDBITS\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Hard eggs\",\n      \"fallback_string\": \"Hard eggs\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Pepper\",\n      \"fallback_string\": \"Pepper\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Cumin\",\n      \"fallback_string\": \"Cumin\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Parsley\",\n      \"fallback_string\": \"Parsley\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Cooked leeks\",\n      \"fallback_string\": \"Cooked leeks\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Myrtle berries\",\n      \"fallback_string\": \"Myrtle berries\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Honey\",\n      \"fallback_string\": \"Honey\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Vinegar\",\n      \"fallback_string\": \"Vinegar\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Broth\",\n      \"fallback_string\": \"Broth\",\n      \"line_index\": 8\n    },\n    {\n      \"id\": \"ing_10\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Oil\",\n      \"fallback_string\": \"Oil\",\n      \"line_index\": 9\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Chop {{ing_01|hard eggs|all}} and mix with remaining {{ing_02|pepper|all}}, {{ing_03|cumin|all}}, {{ing_04|parsley|all}}, {{ing_05|cooked leeks|all}}, {{ing_06|myrtle berries|all}}, {{ing_07|honey|all}}, {{ing_08|vinegar|all}}, {{ing_09|broth|all}} and {{ing_10|oil|all}}.\"\n    }\n  ]\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "07f0e48f49d6e7ef5ec6c8db0a064d5636436d569715e5ae5a5fe77e8b46777a",
+  "response_text": "{\n  \"title\": \"Stuffed Sardine\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Sardine\",\n      \"fallback_string\": \"Sardine\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Crushed flea-bane\",\n      \"fallback_string\": \"Crushed flea-bane\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"grains of pepper\",\n      \"fallback_string\": \"Several grains of pepper\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Mint\",\n      \"fallback_string\": \"Mint\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Nuts\",\n      \"fallback_string\": \"Nuts\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Honey\",\n      \"fallback_string\": \"Honey\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Oil\",\n      \"fallback_string\": \"Oil\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Reduced must\",\n      \"fallback_string\": \"Reduced must\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Origany\",\n      \"fallback_string\": \"Origany\",\n      \"line_index\": 8\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"The {{ing_01|sardine|all}} is boned and filled with {{ing_02|crushed flea-bane|all}}, {{ing_03|several grains of pepper|all}}, {{ing_04|mint|all}}, {{ing_05|nuts|all}}, diluted with {{ing_06|honey|all}}, tied or sewed, wrapped in parchment and placed in a flat dish above the steam rising from the stove; season with {{ing_07|oil|all}}, {{ing_08|reduced must|all}} and {{ing_09|origany|all}}.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "11b1d7daa34e9a0533cba35ce4163aebad68c0709b6e285709f196fc9c0f606c",
+  "response_text": "{\n  \"title\": \"MILK-FED PIG\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"amount\": 1.0,\n      \"unit\": \"OUNCE\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"1 OUNCE OF PEPPER\",\n      \"state\": \"solid\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"amount\": 1.0,\n      \"unit\": \"PINT\",\n      \"name\": \"WINE\",\n      \"fallback_string\": \"1 PINT OF WINE\",\n      \"state\": \"liquid\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"amount\": 1.0,\n      \"unit\": \"GLASS\",\n      \"name\": \"OIL\",\n      \"fallback_string\": \"1 RATHER LARGE GLASS OF THE BEST OIL\",\n      \"state\": \"liquid\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"amount\": 1.0,\n      \"unit\": \"GLASS\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"1 GLASS OF BROTH\",\n      \"state\": \"liquid\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"amount\": null,\n      \"unit\": null,\n      \"name\": \"VINEGAR\",\n      \"fallback_string\": \"RATHER LESS THAN A GLASS OF VINEGAR\",\n      \"state\": null,\n      \"line_index\": 4\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_01|ONE OUNCE OF PEPPER|all}}, {{ing_02|A PINT OF WINE|all}}, {{ing_03|A RATHER LARGE GLASS OF THE BEST OIL|all}}, {{ing_04|A GLASS OF BROTH|all}}, AND {{ing_05|RATHER LESS THAN A GLASS OF VINEGAR|all}}.\"\n    }\n  ],\n  \"source_uom_system_detected\": \"Imperial\",\n  \"source_uom_system_evidence\": \"1 PINT\"\n}"
+}

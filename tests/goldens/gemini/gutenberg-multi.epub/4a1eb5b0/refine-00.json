@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "b6c3c3f715c3afd6655487af8891f18453c4ea6c9fbc224bc174c7b9f3cc647e",
+  "response_text": "{\n  \"title\": \"Endives and Lettuce (Intuba et Lactucæ)\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Endives\",\n      \"fallback_string\": \"Endives\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Brine\",\n      \"fallback_string\": \"Brine\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Oil\",\n      \"fallback_string\": \"Oil\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Chopped onion\",\n      \"fallback_string\": \"Chopped onion\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Honey or vinegar\",\n      \"fallback_string\": \"Honey or vinegar\",\n      \"line_index\": 4\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_01|Endives|all}} are dressed with {{ing_02|brine|all}}, a little {{ing_03|oil|all}} and {{ing_04|chopped onion|all}}; in winter time the {{ing_01|endives|none}} are taken out of the pickle and are dressed with {{ing_05|honey or vinegar|all}}.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

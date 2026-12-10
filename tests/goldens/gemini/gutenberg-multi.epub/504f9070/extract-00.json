@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "123f2af1561cd455ed9f447dc84676e6b5e65f123bdae68d257885951aaa2274",
-  "response_text": "{\"recipes\":[]}"
+  "prompt_sha256": "637445f4c80f322f447db64e14780921bb91c4c812f4c27dffdb0f0df6941996",
+  "response_text": "{\n  \"recipes\": [\n    {\n      \"name\": \"Baian Seafood Stew\",\n      \"ingredients\": [\n        \"Seafood\",\n        \"Herbs\",\n        \"Spices\",\n        \"Liquamen (fish sauce)\"\n      ],\n      \"directions\": [\n        \"Prepare seafood.\",\n        \"Simmer with herbs, spices, and liquamen.\"\n      ],\n      \"stated_source\": \"Apicius\"\n    },\n    {\n      \"name\": \"Barley Broth\",\n      \"ingredients\": [\n        \"Barley\",\n        \"Water or broth\"\n      ],\n      \"directions\": [\n        \"Boil barley in water or broth until tender.\"\n      ],\n      \"stated_source\": \"Apicius\"\n    },\n    {\n      \"name\": \"Bavarian Cabbage\",\n      \"ingredients\": [\n        \"Cabbage\"\n      ],\n      \"directions\": [\n        \"Cook cabbage according to traditional Bavarian style.\"\n      ],\n      \"stated_source\": \"Apicius\"\n    }\n  ]\n}"
 }

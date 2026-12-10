@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "32090d09e3b269b3196b0fb6f1fbfbd49b0f4ebe4fdde69adc0a3cb6c9137830",
+  "response_text": "{\n  \"title\": \"THE RAW KID OR LAMB\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Kid or lamb\",\n      \"fallback_string\": \"Kid or lamb\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Oil\",\n      \"fallback_string\": \"Oil\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Pepper\",\n      \"fallback_string\": \"Pepper\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Clean salt\",\n      \"fallback_string\": \"Clean salt\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Coriander seed\",\n      \"fallback_string\": \"Coriander seed\",\n      \"line_index\": 4\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Rub with {{ing_02|oil|all}} and {{ing_03|pepper|all}}, sprinkle with {{ing_04|salt|all}} and {{ing_05|coriander seed|all}}.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Place in the oven, served roast.\"\n    }\n  ],\n  \"pans\": [],\n  \"bake_type\": null\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "a72766f86b83c107cf883d04e8c78052e1c2c5e0756b63c58d936ee83bf3b22e",
+  "response_text": "{\n  \"title\": \"ANOTHER [SAUCE] FOR BOAR\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Pepper\",\n      \"fallback_string\": \"Pepper\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Lovage\",\n      \"fallback_string\": \"Lovage\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Origany\",\n      \"fallback_string\": \"Origany\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Celery seed\",\n      \"fallback_string\": \"Celery seed\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Laser root\",\n      \"fallback_string\": \"Laser root\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Cumin\",\n      \"fallback_string\": \"Cumin\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Fennel seed\",\n      \"fallback_string\": \"Fennel seed\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Rue\",\n      \"fallback_string\": \"Rue\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Broth\",\n      \"fallback_string\": \"Broth\",\n      \"line_index\": 8\n    },\n    {\n      \"id\": \"ing_10\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Wine\",\n      \"fallback_string\": \"Wine\",\n      \"line_index\": 9\n    },\n    {\n      \"id\": \"ing_11\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Raisin wine\",\n      \"fallback_string\": \"Raisin wine\",\n      \"line_index\": 10\n    },\n    {\n      \"id\": \"ing_12\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Roux\",\n      \"fallback_string\": \"Roux\",\n      \"line_index\": 11\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Crush {{ing_01|pepper|all}}, {{ing_02|lovage|all}}, {{ing_03|origany|all}}, {{ing_04|celery seed|all}}, {{ing_05|laser root|all}}, {{ing_06|cumin|all}}, {{ing_07|fennel seed|all}}, {{ing_08|rue|all}}.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Add {{ing_09|broth|all}}, {{ing_10|wine|all}}, {{ing_11|raisin wine|all}}.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"Heat, when done tie with {{ing_12|roux|all}}.\"\n    },\n    {\n      \"step\": 4,\n      \"text\": \"Cover the meat with this sauce.\"\n    }\n  ]\n}"
+}

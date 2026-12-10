@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "8d0c95a197a8f5721fb5dace4683e2becd30e952e1870414c18c82e2f73fee90",
+  "response_text": "{\n  \"title\": \"(Cow-) Parsnips (Spondyli vel Fonduli)\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Cow-parsnips\",\n      \"fallback_string\": \"Cow-parsnips\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"heading\",\n      \"name\": \"Simple wine sauce\",\n      \"fallback_string\": \"Simple wine sauce\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_01|Cow-parsnips|all}} are fried and eaten with a simple wine sauce.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "44b3ac9f90254b125187df7cbd16bb665057f691c0c90e5c9387174c56be89ac",
+  "response_text": "{\n  \"title\": \"LIVER KROMESKIS\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PORK LIVER\",\n      \"fallback_string\": \"PORK LIVER\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"RUE\",\n      \"fallback_string\": \"RUE\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CAUL\",\n      \"fallback_string\": \"CAUL\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"LAUREL LEAVES\",\n      \"fallback_string\": \"LAUREL LEAVES\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"GRAVY\",\n      \"fallback_string\": \"GRAVY\",\n      \"line_index\": 6\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"FRY {{ing_01|PORK LIVER|all}}, REMOVE SKIN AND SINEWS FIRST.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"CRUSH {{ing_02|PEPPER|all}} AND {{ing_03|RUE|all}} IN A MORTAR WITH A LITTLE {{ing_04|BROTH|all}}, THEN ADD THE {{ing_01|LIVER|none}}, POUND AND MIX.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"THIS PULP SHAPE INTO SMALL SAUSAGE, WRAP EACH IN {{ing_05|CAUL|all}} AND {{ing_06|LAUREL LEAVES|all}} AND HANG THEM UP TO BE SMOKED.\"\n    },\n    {\n      \"step\": 4,\n      \"text\": \"WHENEVER YOU WANT AND WHEN READY TO ENJOY THEM TAKE THEM OUT OF THE SMOKE, FRY THEM AGAIN, AND ADD {{ing_07|GRAVY|all}}.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

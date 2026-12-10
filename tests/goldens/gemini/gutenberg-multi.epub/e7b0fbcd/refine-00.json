@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "8e4d4d72704ce3c45dc4c666e7a829ebbfa16f59712def32b239fac22cf66cda",
+  "response_text": "{\n  \"title\": \"WILD BOAR IS PREPARED THUS\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Wild boar\",\n      \"fallback_string\": \"Wild boar\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Salt\",\n      \"fallback_string\": \"Salt\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Crushed cumin\",\n      \"fallback_string\": \"Crushed cumin\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Crushed pepper\",\n      \"fallback_string\": \"Crushed pepper\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Honey\",\n      \"fallback_string\": \"Honey\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Broth\",\n      \"fallback_string\": \"Broth\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Reduced wine\",\n      \"fallback_string\": \"Reduced wine\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Raisin wine\",\n      \"fallback_string\": \"Raisin wine\",\n      \"line_index\": 7\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Clean the {{ing_01|boar|all}}; sprinkle with {{ing_02|salt|all}} and {{ing_03|crushed cumin|all}} and leave.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"The next day put it into the oven.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"When done season with {{ing_04|crushed pepper|all}}.\"\n    },\n    {\n      \"step\": 4,\n      \"text\": \"Prepare a sauce with {{ing_05|honey|all}}, {{ing_06|broth|all}}, {{ing_07|reduced wine|all}}, {{ing_08|raisin wine|all}}.\"\n    }\n  ]\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "b98a584f83cc42f2883b92a8380d92739ac431b9bce4ee2a074b63ddc62abd94",
+  "response_text": "{\n  \"title\": \"ANOTHER LAXATIVE\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BEETS\",\n      \"fallback_string\": \"BEETS\"\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SODA\",\n      \"fallback_string\": \"SODA\"\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"REDUCED MUST OR RAISIN WINE\",\n      \"fallback_string\": \"REDUCED MUST OR RAISIN WINE\"\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CUMIN\",\n      \"fallback_string\": \"CUMIN\"\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\"\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"OIL\",\n      \"fallback_string\": \"OIL\"\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"POLYPODY\",\n      \"fallback_string\": \"POLYPODY\"\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"NUTS\",\n      \"fallback_string\": \"NUTS\"\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"SCRUB AND WASH BUNDLES OF {{ing_01|BEETS|all}} BY RUBBING THEM WITH A LITTLE {{ing_02|SODA|all}}.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"TIE THEM IN INDIVIDUAL BUNDLES, PUT INTO WATER TO BE COOKED, WHEN DONE, SEASON WITH {{ing_03|REDUCED MUST OR RAISIN WINE|all}} AND {{ing_04|CUMIN|all}}, SPRINKLE WITH {{ing_05|PEPPER|all}}, ADD A LITTLE {{ing_06|OIL|all}}, AND WHEN HOT, CRUSH {{ing_07|POLYPODY|all}} AND {{ing_08|NUTS|all}} WITH {{ing_09|BROTH|all}}, ADD THIS TO THE RED-HOT PAN, INCORPORATING IT WITH THE {{ing_01|BEETS|none}}, TAKE OFF THE FIRE QUICKLY AND SERVE.\"\n    }\n  ]\n}"
+}

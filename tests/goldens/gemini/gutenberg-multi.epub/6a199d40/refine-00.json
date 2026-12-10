@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "7c2ea7704760e6a868976435a745ea4bc30a6b888dffeeb57cfa39cb56bf527f",
+  "response_text": "{\n  \"title\": \"A DISH OF SOW’S MATRIX\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CUMIN\",\n      \"fallback_string\": \"CUMIN\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"LEEK\",\n      \"fallback_string\": \"LEEK\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"RUE\",\n      \"fallback_string\": \"RUE\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SOW’S MATRIX OR FRESH PORK\",\n      \"fallback_string\": \"SOW’S MATRIX OR FRESH PORK\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER GRAINS\",\n      \"fallback_string\": \"PEPPER GRAINS\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PINE NUTS\",\n      \"fallback_string\": \"PINE NUTS\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"OIL\",\n      \"fallback_string\": \"OIL\",\n      \"line_index\": 8\n    },\n    {\n      \"id\": \"ing_10\",\n      \"kind\": \"ingredient\",\n      \"name\": \"DILL\",\n      \"fallback_string\": \"DILL\",\n      \"line_index\": 9\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"CRUSH {{ing_01|PEPPER|all}} AND {{ing_02|CUMIN|all}} WITH TWO SMALL HEADS OF {{ing_03|LEEK|all}}, PEELED, ADD TO THIS PULP {{ing_04|RUE|all}}, {{ing_05|BROTH|all}} AND THE {{ing_06|SOW’S MATRIX OR FRESH PORK|all}} CHOP, THEN ADD TO THIS FORCEMEAT INCORPORATING WELL {{ing_07|PEPPER GRAINS|all}} AND {{ing_08|PINE NUTS|all}}.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"FILL THE CASING AND BOIL IN WATER WITH {{ing_09|OIL|all}} AND {{ing_05|BROTH|rest}} FOR SEASONING AND A BUNCH OF {{ing_03|LEEK|rest}} AND {{ing_10|DILL|all}}.\"\n    }\n  ]\n}"
+}

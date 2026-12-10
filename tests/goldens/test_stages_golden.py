@@ -6,6 +6,8 @@ recordings and the resulting snapshot changes together.
 """
 from __future__ import annotations
 
+from typing import Dict, Set
+
 import pytest
 from syrupy.assertion import SnapshotAssertion
 
@@ -70,15 +72,13 @@ def _refined(fixture: str, client, monkeypatch):
 _SNAPSHOT_DETAIL_CAP = 6
 
 #: Recipes known to refine to no ingredients on the recorded model, by fixture.
-#: Recorded 2026-12-09 on gemini-3.1-flash-lite (the earlier set was 2.5-flash,
-#: which listed ingredients for both). "Beets" is a prose-only Apicius recipe:
-#: extract put its whole sentence in one ingredient line and refine gave back
-#: none. "TO PREVENT BIRDS FROM SPOILING" is not a recipe; extract kept it. Both
-#: are real model weaknesses, named here so every other entry stays asserted.
-#: Re-recording should shrink this set, never grow it unreviewed.
-_KNOWN_EMPTY_REFINES = {
-    "gutenberg-multi.epub": {"Beets", "TO PREVENT BIRDS FROM SPOILING"},
-}
+#: Empty since 9.60.3: on gemini-3.1-flash-lite "Beets" (a prose-only Apicius
+#: recipe whose sentence extract put in one ingredient line) and "TO PREVENT
+#: BIRDS FROM SPOILING" (a keeping tip, not a recipe) were here until the book
+#: extract prompt was told to list a prose recipe's foods and to skip tips.
+#: A real model weakness may be named here so every other entry stays asserted;
+#: re-recording should shrink this set, never grow it unreviewed.
+_KNOWN_EMPTY_REFINES: Dict[str, Set[str]] = {}
 
 
 @pytest.fixture(autouse=True)

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "4d0e95c2bef1910aeb14ac767803a69282c34f20e731f090d5cd497da1b2f1eb",
+  "response_text": "{\n  \"title\": \"Leeks and Beans (Aliter Porros)\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Leeks\",\n      \"fallback_string\": \"Leeks\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Water\",\n      \"fallback_string\": \"Water\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Green string beans\",\n      \"fallback_string\": \"Green string beans\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"After having boiled the {{ing_01|leeks|all}} in {{ing_02|water|all}}, {{ing_03|green string beans|all}} which have not yet been prepared otherwise, may be boiled in the leek water principally on account of the good taste they will acquire; and may then be served with the leeks.\"\n    }\n  ]\n}"
+}

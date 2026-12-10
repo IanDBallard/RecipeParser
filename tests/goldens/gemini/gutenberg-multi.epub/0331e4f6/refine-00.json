@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "b2f6e15be3c3112ed97e2ce8f9b492f020022cea3177375ec6709a443c4dfb15",
+  "response_text": "{\n  \"title\": \"Soft Cabbage (Olus Molle)\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\"id\": \"ing_01\", \"kind\": \"ingredient\", \"name\": \"Cabbage\", \"fallback_string\": \"Cabbage\"},\n    {\"id\": \"ing_02\", \"kind\": \"ingredient\", \"name\": \"Pot herbs\", \"fallback_string\": \"Pot herbs\"},\n    {\"id\": \"ing_03\", \"kind\": \"ingredient\", \"name\": \"Soda water\", \"fallback_string\": \"Soda water\"},\n    {\"id\": \"ing_04\", \"kind\": \"ingredient\", \"name\": \"Pepper\", \"fallback_string\": \"Pepper\"},\n    {\"id\": \"ing_05\", \"kind\": \"ingredient\", \"name\": \"Lovage\", \"fallback_string\": \"Lovage\"},\n    {\"id\": \"ing_06\", \"kind\": \"ingredient\", \"name\": \"Dry satury\", \"fallback_string\": \"Dry satury\"},\n    {\"id\": \"ing_07\", \"kind\": \"ingredient\", \"name\": \"Dry onions\", \"fallback_string\": \"Dry onions\"},\n    {\"id\": \"ing_08\", \"kind\": \"ingredient\", \"name\": \"Stock\", \"fallback_string\": \"Stock\"},\n    {\"id\": \"ing_09\", \"kind\": \"ingredient\", \"name\": \"Oil\", \"fallback_string\": \"Oil\"},\n    {\"id\": \"ing_10\", \"kind\": \"ingredient\", \"name\": \"Wine\", \"fallback_string\": \"Wine\"}\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"The {{ing_01|cabbage|all}} is cooked with {{ing_02|pot herbs|all}} in {{ing_03|soda water|all}}; press the water out, chop it very fine: now crush {{ing_04|pepper|all}}, {{ing_05|lovage|all}}, {{ing_06|dry satury|all}} with {{ing_07|dry onions|all}}, add {{ing_08|stock|all}}, {{ing_09|oil|all}} and {{ing_10|wine|all}}.\"\n    }\n  ]\n}"
+}

@@ -2,8 +2,8 @@
   "entries": {
     "Overnight Country Loaf.paprikarecipe": {
       "_cayenne_meta": {
-        "bake_step": null,
-        "bake_type": null,
+        "bake_step": 5,
+        "bake_type": "bread-lean",
         "base_servings": 10,
         "categories": [
           "Bread"
@@ -25,7 +25,7 @@
         ],
         "embedding": {
           "len": 1536,
-          "sha256": "98e0e05adcce4792c150d45eda6207a93a53f23cd4a6a1cea45e4015d57886fd"
+          "sha256": "56d2d3cdfb3979eb270a7067f551eba3c136a9055f21dc858a88c388cdeda6c4"
         },
         "grid_categories": {
           "Meal Type": [
@@ -78,9 +78,9 @@
             "fallback_string": "**PHASE 1 — Levain**",
             "g_each": null,
             "g_per_ml": null,
-            "id": "heading_01",
+            "id": "ing_01",
             "kind": "heading",
-            "line_index": null,
+            "line_index": 0,
             "measure_food": null,
             "measure_form": null,
             "name": "PHASE 1 — Levain",
@@ -88,55 +88,55 @@
             "unit": null
           },
           {
-            "also_amount": null,
+            "also_amount": 1.0,
             "also_each": null,
-            "also_unit": null,
-            "amount": 1.0,
+            "also_unit": "oz",
+            "amount": 28.0,
             "fallback_string": "28g (1 oz) whole wheat flour",
-            "g_each": null,
-            "g_per_ml": null,
-            "id": "ing_01",
-            "kind": "ingredient",
-            "line_index": null,
-            "measure_food": null,
-            "measure_form": null,
-            "name": "whole wheat flour",
-            "state": null,
-            "unit": "oz"
-          },
-          {
-            "also_amount": null,
-            "also_each": null,
-            "also_unit": null,
-            "amount": 2.0,
-            "fallback_string": "28g (2 tablespoons) water",
             "g_each": null,
             "g_per_ml": null,
             "id": "ing_02",
             "kind": "ingredient",
-            "line_index": null,
+            "line_index": 1,
             "measure_food": null,
             "measure_form": null,
-            "name": "water",
-            "state": null,
-            "unit": "tablespoons"
+            "name": "whole wheat flour",
+            "state": "solid",
+            "unit": "g"
           },
           {
-            "also_amount": null,
+            "also_amount": 2.0,
             "also_each": null,
-            "also_unit": null,
-            "amount": 1.0,
-            "fallback_string": "6g (1 teaspoon) ripe starter",
+            "also_unit": "tablespoons",
+            "amount": 28.0,
+            "fallback_string": "28g (2 tablespoons) water",
             "g_each": null,
             "g_per_ml": null,
             "id": "ing_03",
             "kind": "ingredient",
-            "line_index": null,
+            "line_index": 2,
+            "measure_food": null,
+            "measure_form": null,
+            "name": "water",
+            "state": "liquid",
+            "unit": "g"
+          },
+          {
+            "also_amount": 1.0,
+            "also_each": null,
+            "also_unit": "teaspoon",
+            "amount": 6.0,
+            "fallback_string": "6g (1 teaspoon) ripe starter",
+            "g_each": null,
+            "g_per_ml": null,
+            "id": "ing_04",
+            "kind": "ingredient",
+            "line_index": 3,
             "measure_food": null,
             "measure_form": null,
             "name": "ripe starter",
-            "state": null,
-            "unit": "teaspoon"
+            "state": "solid",
+            "unit": "g"
           },
           {
             "also_amount": null,
@@ -146,9 +146,9 @@
             "fallback_string": "**PHASE 2 — Final Dough**",
             "g_each": null,
             "g_per_ml": null,
-            "id": "heading_02",
+            "id": "ing_05",
             "kind": "heading",
-            "line_index": null,
+            "line_index": 4,
             "measure_food": null,
             "measure_form": null,
             "name": "PHASE 2 — Final Dough",
@@ -156,72 +156,72 @@
             "unit": null
           },
           {
-            "also_amount": null,
+            "also_amount": 1.0,
             "also_each": null,
-            "also_unit": null,
-            "amount": 1.0,
+            "also_unit": "lb",
+            "amount": 450.0,
             "fallback_string": "450g (1 lb) bread flour",
-            "g_each": null,
-            "g_per_ml": null,
-            "id": "ing_04",
-            "kind": "ingredient",
-            "line_index": null,
-            "measure_food": null,
-            "measure_form": null,
-            "name": "bread flour",
-            "state": null,
-            "unit": "lb"
-          },
-          {
-            "also_amount": null,
-            "also_each": null,
-            "also_unit": null,
-            "amount": 0.33,
-            "fallback_string": "50g (1/3 cup) whole wheat flour",
-            "g_each": null,
-            "g_per_ml": null,
-            "id": "ing_05",
-            "kind": "ingredient",
-            "line_index": null,
-            "measure_food": null,
-            "measure_form": null,
-            "name": "whole wheat flour",
-            "state": null,
-            "unit": "cup"
-          },
-          {
-            "also_amount": null,
-            "also_each": null,
-            "also_unit": null,
-            "amount": 1.5,
-            "fallback_string": "360g (1 1/2 cups) water",
             "g_each": null,
             "g_per_ml": null,
             "id": "ing_06",
             "kind": "ingredient",
-            "line_index": null,
+            "line_index": 5,
             "measure_food": null,
             "measure_form": null,
-            "name": "water",
-            "state": null,
-            "unit": "cups"
+            "name": "bread flour",
+            "state": "solid",
+            "unit": "g"
           },
           {
-            "also_amount": null,
+            "also_amount": 0.3333333333333333,
             "also_each": null,
-            "also_unit": null,
-            "amount": 2.0,
-            "fallback_string": "10g (2 teaspoons) fine salt",
+            "also_unit": "cup",
+            "amount": 50.0,
+            "fallback_string": "50g (1/3 cup) whole wheat flour",
             "g_each": null,
             "g_per_ml": null,
             "id": "ing_07",
             "kind": "ingredient",
-            "line_index": null,
+            "line_index": 6,
+            "measure_food": null,
+            "measure_form": null,
+            "name": "whole wheat flour",
+            "state": "solid",
+            "unit": "g"
+          },
+          {
+            "also_amount": 1.5,
+            "also_each": null,
+            "also_unit": "cups",
+            "amount": 360.0,
+            "fallback_string": "360g (1 1/2 cups) water",
+            "g_each": null,
+            "g_per_ml": null,
+            "id": "ing_08",
+            "kind": "ingredient",
+            "line_index": 7,
+            "measure_food": null,
+            "measure_form": null,
+            "name": "water",
+            "state": "liquid",
+            "unit": "g"
+          },
+          {
+            "also_amount": 2.0,
+            "also_each": null,
+            "also_unit": "teaspoons",
+            "amount": 10.0,
+            "fallback_string": "10g (2 teaspoons) fine salt",
+            "g_each": null,
+            "g_per_ml": null,
+            "id": "ing_09",
+            "kind": "ingredient",
+            "line_index": 8,
             "measure_food": null,
             "measure_form": null,
             "name": "fine salt",
-            "state": null,
-            "unit": "teaspoons"
+            "state": "solid",
+            "unit": "g"
           }
         ],
         "title": "Overnight Country Loaf",
@@ -232,7 +232,7 @@
           },
           {
             "step": 2,
-            "text": "Mix the {{ing_01|whole wheat flour}}, {{ing_02|water}}, and {{ing_03|ripe starter}} and leave at room temperature for 10 hours."
+            "text": "Mix the levain ingredients and leave at room temperature for 10 hours."
           },
           {
             "step": 3,
@@ -240,18 +240,29 @@
           },
           {
             "step": 4,
-            "text": "Mix the {{ing_04|bread flour}}, {{ing_05|whole wheat flour}} and {{ing_06|water}} and rest for 40 minutes."
+            "text": "Mix the {{ing_06|flours|all}}, {{ing_07|flours|all}} and {{ing_08|water|all}} and rest for 40 minutes."
           },
           {
             "step": 5,
-            "text": "Add the {{ing_03|ripe starter}} and {{ing_07|fine salt}}, then fold every 30 minutes for 3 hours."
+            "text": "Add the levain and {{ing_09|salt|all}}, then fold every 30 minutes for 3 hours."
           },
           {
             "step": 6,
             "text": "Shape, retard overnight, and bake at {{temp:475F,oven|475F}} in a covered pot for 20 minutes, then 20 uncovered."
           }
         ],
-        "yield_spec": null
+        "yield_spec": {
+          "area": null,
+          "container": null,
+          "edited": false,
+          "kind": "pieces",
+          "pieces": {
+            "count": 1,
+            "diameter_mm": null,
+            "noun": "loaf",
+            "weight_g": null
+          }
+        }
       },
       "categories": [
         "Bread"
@@ -259,7 +270,7 @@
       "cook_time": "40 mins",
       "description": "",
       "difficulty": "",
-      "directions": "**PHASE 1**\nMix the whole wheat flour, water, and ripe starter and leave at room temperature for 10 hours.\n**PHASE 2**\nMix the bread flour, whole wheat flour and water and rest for 40 minutes.\nAdd the ripe starter and fine salt, then fold every 30 minutes for 3 hours.\nShape, retard overnight, and bake at 475F in a covered pot for 20 minutes, then 20 uncovered.",
+      "directions": "**PHASE 1**\nMix the levain ingredients and leave at room temperature for 10 hours.\n**PHASE 2**\nMix the flours, flours and water and rest for 40 minutes.\nAdd the levain and salt, then fold every 30 minutes for 3 hours.\nShape, retard overnight, and bake at 475F in a covered pot for 20 minutes, then 20 uncovered.",
       "hash": "<fixed>",
       "image_url": "",
       "ingredients": "**PHASE 1 — Levain**\n28g (1 oz) whole wheat flour\n28g (2 tablespoons) water\n6g (1 teaspoon) ripe starter\n**PHASE 2 — Final Dough**\n450g (1 lb) bread flour\n50g (1/3 cup) whole wheat flour\n360g (1 1/2 cups) water\n10g (2 teaspoons) fine salt",
@@ -278,8 +289,8 @@
     },
     "Sandwich Loaf.paprikarecipe": {
       "_cayenne_meta": {
-        "bake_step": null,
-        "bake_type": null,
+        "bake_step": 2,
+        "bake_type": "bread-enriched",
         "base_servings": 12,
         "categories": [
           "Bread"
@@ -298,7 +309,7 @@
         ],
         "embedding": {
           "len": 1536,
-          "sha256": "7d89d8e9c0a2bb976e5df776113091dfb87736d422242523ad20e7a36cfb50db"
+          "sha256": "2e77ea48d2df5be7750f52accef5831f452e3277a9734f36c36ee806756565e1"
         },
         "grid_categories": {
           "Meal Type": [
@@ -308,11 +319,11 @@
         "image_source": null,
         "image_url": null,
         "ingredient_lines": [
-          "Bread flour: 500g (4 cups) \", \" 100%",
-          "Water: 325g (1 1/3 cups) \", \" 65%",
-          "Salt: 10g (1 3/4 tsp) \", \" 2%",
-          "Instant yeast: 7g (2 1/4 tsp) \", \" 1.4%",
-          "Butter: 30g (2 tbsp) \", \" 6%"
+          "Bread flour: 500g (4 cups) — 100%",
+          "Water: 325g (1 1/3 cups) — 65%",
+          "Salt: 10g (1 3/4 tsp) — 2%",
+          "Instant yeast: 7g (2 1/4 tsp) — 1.4%",
+          "Butter: 30g (2 tbsp) — 6%"
         ],
         "is_favourite": null,
         "list_paths": [],
@@ -340,89 +351,89 @@
         "stale": false,
         "structured_ingredients": [
           {
-            "also_amount": null,
+            "also_amount": 4.0,
             "also_each": null,
-            "also_unit": null,
-            "amount": 4.0,
-            "fallback_string": "Bread flour: 500g (4 cups)",
+            "also_unit": "cups",
+            "amount": 500.0,
+            "fallback_string": "Bread flour: 500g (4 cups) — 100%",
             "g_each": null,
             "g_per_ml": null,
             "id": "ing_01",
             "kind": "ingredient",
-            "line_index": null,
+            "line_index": 0,
             "measure_food": null,
             "measure_form": null,
             "name": "Bread flour",
-            "state": null,
-            "unit": "cups"
+            "state": "solid",
+            "unit": "g"
           },
           {
-            "also_amount": null,
+            "also_amount": 1.3333333333333333,
             "also_each": null,
-            "also_unit": null,
-            "amount": 1.333,
-            "fallback_string": "Water: 325g (1 1/3 cups)",
+            "also_unit": "cups",
+            "amount": 325.0,
+            "fallback_string": "Water: 325g (1 1/3 cups) — 65%",
             "g_each": null,
             "g_per_ml": null,
             "id": "ing_02",
             "kind": "ingredient",
-            "line_index": null,
+            "line_index": 1,
             "measure_food": null,
             "measure_form": null,
             "name": "Water",
-            "state": null,
-            "unit": "cups"
+            "state": "liquid",
+            "unit": "g"
           },
           {
-            "also_amount": null,
+            "also_amount": 1.75,
             "also_each": null,
-            "also_unit": null,
-            "amount": 1.75,
-            "fallback_string": "Salt: 10g (1 3/4 tsp)",
+            "also_unit": "tsp",
+            "amount": 10.0,
+            "fallback_string": "Salt: 10g (1 3/4 tsp) — 2%",
             "g_each": null,
             "g_per_ml": null,
             "id": "ing_03",
             "kind": "ingredient",
-            "line_index": null,
+            "line_index": 2,
             "measure_food": null,
             "measure_form": null,
             "name": "Salt",
-            "state": null,
-            "unit": "tsp"
+            "state": "solid",
+            "unit": "g"
           },
           {
-            "also_amount": null,
+            "also_amount": 2.25,
             "also_each": null,
-            "also_unit": null,
-            "amount": 2.25,
-            "fallback_string": "Instant yeast: 7g (2 1/4 tsp)",
+            "also_unit": "tsp",
+            "amount": 7.0,
+            "fallback_string": "Instant yeast: 7g (2 1/4 tsp) — 1.4%",
             "g_each": null,
             "g_per_ml": null,
             "id": "ing_04",
             "kind": "ingredient",
-            "line_index": null,
+            "line_index": 3,
             "measure_food": null,
             "measure_form": null,
             "name": "Instant yeast",
-            "state": null,
-            "unit": "tsp"
+            "state": "solid",
+            "unit": "g"
           },
           {
-            "also_amount": null,
+            "also_amount": 2.0,
             "also_each": null,
-            "also_unit": null,
-            "amount": 2.0,
-            "fallback_string": "Butter: 30g (2 tbsp)",
+            "also_unit": "tbsp",
+            "amount": 30.0,
+            "fallback_string": "Butter: 30g (2 tbsp) — 6%",
             "g_each": null,
             "g_per_ml": null,
             "id": "ing_05",
             "kind": "ingredient",
-            "line_index": null,
+            "line_index": 4,
             "measure_food": null,
             "measure_form": null,
             "name": "Butter",
-            "state": null,
-            "unit": "tbsp"
+            "state": "solid",
+            "unit": "g"
           }
         ],
         "title": "Sandwich Loaf",
@@ -440,7 +451,13 @@
             "text": "Bake at {{temp:400F,oven|400F}} for 35 minutes."
           }
         ],
-        "yield_spec": null
+        "yield_spec": {
+          "area": null,
+          "container": null,
+          "edited": false,
+          "kind": "servings",
+          "pieces": null
+        }
       },
       "categories": [
         "Bread"
@@ -451,7 +468,7 @@
       "directions": "Mix everything to a smooth dough and knead for 8 minutes.\nProve until doubled, shape into a pan loaf, and prove again.\nBake at 400F for 35 minutes.",
       "hash": "<fixed>",
       "image_url": "",
-      "ingredients": "Bread flour: 500g (4 cups)\nWater: 325g (1 1/3 cups)\nSalt: 10g (1 3/4 tsp)\nInstant yeast: 7g (2 1/4 tsp)\nButter: 30g (2 tbsp)",
+      "ingredients": "Bread flour: 500g (4 cups) — 100%\nWater: 325g (1 1/3 cups) — 65%\nSalt: 10g (1 3/4 tsp) — 2%\nInstant yeast: 7g (2 1/4 tsp) — 1.4%\nButter: 30g (2 tbsp) — 6%",
       "name": "Sandwich Loaf",
       "notes": "",
       "nutritional_info": "",

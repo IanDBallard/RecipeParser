@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "4b7828d89cb4902e4492f1afac8827c6b69cac807617d94c9ed0aed980c60a63",
+  "response_text": "{\n  \"title\": \"FRIED EGGS\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Eggs\",\n      \"fallback_string\": \"Eggs\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Wine sauce\",\n      \"fallback_string\": \"Wine sauce\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Fried {{ing_01|Eggs|none}} are finished in {{ing_02|Wine sauce|all}}.\"\n    }\n  ]\n}"
+}

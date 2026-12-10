@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "0215d15fe890e9df26ae9a8d14127db2872c2b06724e55e81c2cd949ab40a089",
+  "response_text": "{\n  \"title\": \"TO MAKE HONEY CAKES LAST\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Yeast\",\n      \"fallback_string\": \"Yeast\"\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Flour\",\n      \"fallback_string\": \"Flour\"\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Honey\",\n      \"fallback_string\": \"Honey\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"To make honey cakes that will keep take what the Greeks call {{ing_01|yeast|all}} and mix it with the {{ing_02|flour|all}} and the {{ing_03|honey|all}} at the time when making the cooky dough.\"\n    }\n  ]\n}"
+}

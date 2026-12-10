@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "2833595dd5ec70f3051cf27a4a21c44feb620f2dfbed301497838a14cd63ba1a",
+  "response_text": "{\n  \"title\": \"SAUCE FOR TIDBITS\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\"id\": \"ing_01\", \"kind\": \"ingredient\", \"name\": \"Pepper\", \"fallback_string\": \"Pepper\"},\n    {\"id\": \"ing_02\", \"kind\": \"ingredient\", \"name\": \"Lovage\", \"fallback_string\": \"Lovage\"},\n    {\"id\": \"ing_03\", \"kind\": \"ingredient\", \"name\": \"Parsley\", \"fallback_string\": \"Parsley\"},\n    {\"id\": \"ing_04\", \"kind\": \"ingredient\", \"name\": \"Shallots\", \"fallback_string\": \"Shallots\"},\n    {\"id\": \"ing_05\", \"kind\": \"ingredient\", \"name\": \"Toasted almonds\", \"fallback_string\": \"Toasted almonds\"},\n    {\"id\": \"ing_06\", \"kind\": \"ingredient\", \"name\": \"Dates\", \"fallback_string\": \"Dates\"},\n    {\"id\": \"ing_07\", \"kind\": \"ingredient\", \"name\": \"Honey\", \"fallback_string\": \"Honey\"},\n    {\"id\": \"ing_08\", \"kind\": \"ingredient\", \"name\": \"Vinegar\", \"fallback_string\": \"Vinegar\"},\n    {\"id\": \"ing_09\", \"kind\": \"ingredient\", \"name\": \"Broth\", \"fallback_string\": \"Broth\"},\n    {\"id\": \"ing_10\", \"kind\": \"ingredient\", \"name\": \"Reduced must\", \"fallback_string\": \"Reduced must\"},\n    {\"id\": \"ing_11\", \"kind\": \"ingredient\", \"name\": \"Oil\", \"fallback_string\": \"Oil\"}\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Combine {{ing_01|Pepper|all}}, {{ing_02|Lovage|all}}, {{ing_03|Parsley|all}}, {{ing_04|Shallots|all}}, {{ing_05|Toasted almonds|all}}, {{ing_06|Dates|all}}, {{ing_07|Honey|all}}, {{ing_08|Vinegar|all}}, {{ing_09|Broth|all}}, {{ing_10|Reduced must|all}}, and {{ing_11|Oil|all}}.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

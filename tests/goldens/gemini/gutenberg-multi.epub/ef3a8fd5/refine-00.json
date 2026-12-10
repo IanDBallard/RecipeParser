@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "eb4e973f42848200dd57e3641036eb47d6ae3194f0c4818cc4eb43ae839347e6",
+  "response_text": "{\n  \"title\": \"Baian Seafood Stew\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"Seafood\",\n      \"fallback_string\": \"Seafood\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"heading\",\n      \"name\": \"Herbs\",\n      \"fallback_string\": \"Herbs\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"heading\",\n      \"name\": \"Spices\",\n      \"fallback_string\": \"Spices\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"heading\",\n      \"name\": \"Liquamen (fish sauce)\",\n      \"fallback_string\": \"Liquamen (fish sauce)\",\n      \"line_index\": 3\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Prepare seafood.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Simmer with herbs, spices, and liquamen.\"\n    }\n  ]\n}"
+}

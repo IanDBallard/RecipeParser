@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "a45b80e962236bc0ffd6978e10754e2392473d3e55dfa564cc03604279340dab",
+  "response_text": "{\n  \"title\": \"TO CLARIFY MUDDY WINE\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Bean meal\",\n      \"fallback_string\": \"Bean meal\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"amount\": 3.0,\n      \"name\": \"Whites of eggs\",\n      \"fallback_string\": \"Whites of three eggs\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Wine\",\n      \"fallback_string\": \"Wine\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Ashes of vines\",\n      \"fallback_string\": \"Ashes of vines\",\n      \"line_index\": 3\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Put {{ing_01|bean meal|all}} and the {{ing_02|whites of three eggs|all}} in a mixing bowl.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Mix thoroughly with a whip and add to the {{ing_03|wine|all}}, stirring for a long time.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"The next day the wine will be clear. {{ing_04|Ashes of vines|all}} have the same effect.\"\n    }\n  ]\n}"
+}

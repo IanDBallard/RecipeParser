@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "fa1d7b08637688eeb7c1ec50d809d895c2edfd0ce8401e9b90194b90cccedd9b",
+  "response_text": "{\n  \"title\": \"KID WITH LASER\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"guts of a kid\",\n      \"fallback_string\": \"guts of a kid\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"pepper\",\n      \"fallback_string\": \"pepper\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"broth\",\n      \"fallback_string\": \"broth\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"laser\",\n      \"fallback_string\": \"laser\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"oil\",\n      \"fallback_string\": \"oil\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"rue\",\n      \"fallback_string\": \"rue\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"laurel berries\",\n      \"fallback_string\": \"laurel berries\",\n      \"line_index\": 6\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"The well-cleaned {{ing_01|guts of a kid|all}} fill with a preparation of {{ing_02|pepper|all}}, {{ing_03|broth|all}}, {{ing_04|laser|all}}, {{ing_05|oil|all}}, and put them back into the carcass which sew tightly and thus cook roast the kid whole.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"When done put in the mortar {{ing_06|rue|all}}, {{ing_07|laurel berries|all}}, and then serve the kid which meanwhile has been retired from the pot with its own drippings or gravy.\"\n    }\n  ]\n}"
+}

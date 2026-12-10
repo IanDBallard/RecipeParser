@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "e4ddbaf6a0d2d4219017eba25b9800c7f75ea3a7c0f444ff5c89c6620a8c1314",
+  "response_text": "{\n  \"title\": \"Compôte of Early Fruit\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Hard-skinned early fruits\",\n      \"fallback_string\": \"Hard-skinned early fruits\"\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Pepper\",\n      \"fallback_string\": \"Pepper\"\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Dry mint\",\n      \"fallback_string\": \"Dry mint\"\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Broth\",\n      \"fallback_string\": \"Broth\"\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Honey\",\n      \"fallback_string\": \"Honey\"\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Raisin wine\",\n      \"fallback_string\": \"Raisin wine\"\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Wine\",\n      \"fallback_string\": \"Wine\"\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Vinegar\",\n      \"fallback_string\": \"Vinegar\"\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Oil\",\n      \"fallback_string\": \"Oil\"\n    },\n    {\n      \"id\": \"ing_10\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Roux\",\n      \"fallback_string\": \"Roux\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Clean {{ing_01|hard-skinned early fruits|all}} remove the seeds and keep them cold in a pan.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Crush {{ing_02|pepper|all}}, {{ing_03|dry mint|all}}, moistened with {{ing_04|broth|all}}, adding {{ing_05|honey|all}}, {{ing_06|raisin wine|all}}, {{ing_07|wine|all}} and {{ing_08|vinegar|all}}; pour this over the fruit in the pan, adding a little {{ing_09|oil|all}}.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"Stew slowly on a weak fire, thicken the juice with {{ing_10|roux|all}} rice flour or other starch diluted with water sprinkle with {{ing_02|pepper|none}} and serve.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

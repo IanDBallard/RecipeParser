@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "c8bc216314c0917a40c4bfc55afdff5eb334b07587b4ec0ad446499e83f65e73",
+  "response_text": "{\n  \"title\": \"Another Way (Aliter)\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Cooked cabbage stalks\",\n      \"fallback_string\": \"Cooked cabbage stalks\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Stock\",\n      \"fallback_string\": \"Stock\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Pure oil\",\n      \"fallback_string\": \"Pure oil\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Cumin\",\n      \"fallback_string\": \"Cumin\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Pepper\",\n      \"fallback_string\": \"Pepper\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Leeks\",\n      \"fallback_string\": \"Leeks\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Green coriander\",\n      \"fallback_string\": \"Green coriander\",\n      \"line_index\": 6\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"The cooked {{ing_01|stalks|all}} are placed in a baking dish; moisten with {{ing_02|stock|all}} and {{ing_03|pure oil|all}}, season with {{ing_04|cumin|all}}, sprinkle with {{ing_05|pepper|all}}, {{ing_06|leeks|all}}, {{ing_04|cumin|none}}, and {{ing_07|green coriander|all}} all chopped up.\"\n    }\n  ],\n  \"bake_type\": null,\n  \"bake_step\": 0\n}"
+}

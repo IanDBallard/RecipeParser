@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "74fd7f22689f8e094e8d63fda422434fdd0d5b46942c4d1ee3c579c64acbf050",
+  "response_text": "{\n  \"title\": \"ROSE WINE WITHOUT ROSES\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Palm leaf basket full of fresh citrus leaves\",\n      \"fallback_string\": \"Palm leaf basket full of fresh citrus leaves\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"New wine\",\n      \"fallback_string\": \"New wine\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Honey\",\n      \"fallback_string\": \"Honey\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Rose wine without roses is made in this fashion: a {{ing_01|palm leaf basket full of fresh citrus leaves|all}} is immersed in the vat of {{ing_02|new wine|all}} before fermentation has set in.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"After forty days retire the leaves, and, as occasion arises, sweeten the wine with {{ing_03|honey|all}}, and pass it up for rose wine.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

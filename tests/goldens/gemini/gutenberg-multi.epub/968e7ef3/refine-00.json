@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "7ffb79c91dedf6b0f1d1df901bb6e045ecb205719ab6376338fdffa90ee142b3",
+  "response_text": "{\n  \"title\": \"Another Way, Boiled and Fried (Aliter Cucurbitas Elixatas et Frictas)\",\n  \"base_servings\": 2,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Boiled pumpkin\",\n      \"fallback_string\": \"Boiled pumpkin\"\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Cumin wine\",\n      \"fallback_string\": \"Cumin wine\"\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Oil\",\n      \"fallback_string\": \"Oil\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Boiled pumpkin fried is placed in a baking pan.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Season with {{ing_02|cumin wine|none}}, add a little {{ing_03|oil|none}}; finish on the fire and serve.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

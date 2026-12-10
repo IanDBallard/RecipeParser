@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "0819cef55559b7fd49930d79e375b209fdec4a7503598ef751c660cc707c28f4",
+  "response_text": "{\n  \"title\": \"FISH LIQUOR PATINA EX PISCIBUS\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"amount\": 1,\n      \"unit\": \"ounce\",\n      \"name\": \"pepper\",\n      \"fallback_string\": \"1 ounce of pepper\",\n      \"state\": \"solid\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"amount\": 1,\n      \"unit\": \"pint\",\n      \"name\": \"reduced wine\",\n      \"fallback_string\": \"1 pint of reduced wine\",\n      \"state\": \"liquid\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"amount\": 1,\n      \"unit\": \"pint\",\n      \"name\": \"spiced wine\",\n      \"fallback_string\": \"1 pint of spiced wine\",\n      \"state\": \"liquid\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"amount\": 2,\n      \"unit\": \"ounces\",\n      \"name\": \"oil\",\n      \"fallback_string\": \"2 ounces of oil\",\n      \"state\": \"liquid\",\n      \"line_index\": 3\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Take one {{ing_01|ounce|1 ounce}} of {{ing_01|pepper|all}}, one {{ing_02|pint|1 pint}} of {{ing_02|reduced wine|all}}, one {{ing_03|pint|1 pint}} of {{ing_03|spiced wine|all}} and two {{ing_04|ounces|2 ounces}} of {{ing_04|oil|all}}.\"\n    }\n  ],\n  \"source_uom_system_detected\": \"Imperial\",\n  \"source_uom_system_evidence\": \"pint\",\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null\n}"
+}

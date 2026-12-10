@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "d4bf32250dac9929b7091854398f67d99fa33fafa6d1ac86516c577709c9af74",
+  "response_text": "{\n  \"title\": \"Another Way (Aliter)\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Boiled parsnips (scallops)\",\n      \"fallback_string\": \"Boiled parsnips (scallops)\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Boiled spelt\",\n      \"fallback_string\": \"Boiled spelt\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Chopped hard eggs\",\n      \"fallback_string\": \"Chopped hard eggs\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Stock\",\n      \"fallback_string\": \"Stock\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Pepper\",\n      \"fallback_string\": \"Pepper\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Pignolia nut\",\n      \"fallback_string\": \"Pignolia nut\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Caul\",\n      \"fallback_string\": \"Caul\",\n      \"line_index\": 6\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Bruise the boiled {{ing_01|parsnips (scallops)|all}}, eliminate the hard strings; add boiled {{ing_02|spelt|all}} and chopped hard {{ing_03|eggs|all}}, {{ing_04|stock|all}} and {{ing_05|pepper|all}}. Make croquettes or sausage from this, adding {{ing_06|pignolia nut|all}} and {{ing_05|pepper|none}}, wrap in {{ing_07|caul|all}} or fill in casings, fry and serve them as an entrée dish in a wine sauce.\"\n    }\n  ],\n  \"bake_type\": null,\n  \"bake_step\": null\n}"
+}
