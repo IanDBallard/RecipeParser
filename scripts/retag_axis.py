@@ -370,11 +370,11 @@ def apply_plan(sb: Any, user_id: str, changes: Sequence[Change]) -> Tuple[int, i
 # The I/O shell
 # ---------------------------------------------------------------------------
 
-def _paged(query: Callable[[], Any]) -> List[Dict[str, Any]]:
+def _paged(query: Callable[[], Any], order: str = "id") -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
     offset = 0
     while True:
-        page = query().order("id").range(offset, offset + PAGE - 1).execute().data or []
+        page = query().order(order).range(offset, offset + PAGE - 1).execute().data or []
         out.extend(page)
         if len(page) < PAGE:
             return out
@@ -470,7 +470,7 @@ def _load_user(sb: Any, user_id: str) -> UserState:
     recipes = _paged(lambda: sb.table("recipes").select("id,title,ingredient_lines,yield_spec").eq("user_id", user_id))
     links = _paged(lambda: sb.table("recipe_categories").select("id,recipe_id,category_id").in_("category_id", watched))
     disagreed = {r["recipe_id"] for r in _paged(
-        lambda: sb.table("role_disagreements").select("id,recipe_id").eq("user_id", user_id))}
+        lambda: sb.table("role_disagreements").select("recipe_id").eq("user_id", user_id), order="recipe_id")}
     return UserState(rows, recipes, links, disagreed)
 
 

@@ -395,8 +395,19 @@ class TestApplyDecisionsPlan:
             main(["--all-users", "--plan", "p.csv", "--axis", "Protein"])
 
 
+# The real columns of each table the script reads; PostgREST answers 42703 for any other.
+_COLUMNS = {
+    "categories": {"id", "user_id", "name", "parent_id", "key"},
+    "recipes": {"id", "user_id", "title", "ingredient_lines", "direction_steps", "created_at", "yield_spec"},
+    "recipe_categories": {"id", "recipe_id", "category_id"},
+    "role_disagreements": {"recipe_id", "user_id", "old_role_key", "yield_role_key", "recorded_at"},
+}
+
+
 class _FakeSb:
-    """A read-only fake of the Supabase client: table(name).select().eq()/in_().order().range().execute()."""
+    """A read-only fake of the Supabase client: table(name).select().eq()/in_().order().range().execute().
+
+    It rejects a column the real table lacks, in select, eq, in_ and order."""
 
     def __init__(self, tables):
         self.tables, self.name, self.filters = tables, None, []
@@ -406,18 +417,27 @@ class _FakeSb:
         q.name = name
         return q
 
-    def select(self, _cols):
+    def _known(self, *cols):
+        for c in cols:
+            if c not in _COLUMNS[self.name]:
+                raise AssertionError(f"42703: column {self.name}.{c} does not exist")
+
+    def select(self, cols):
+        self._known(*cols.split(","))
         return self
 
     def eq(self, col, value):
+        self._known(col)
         self.filters.append(lambda r: r.get(col) == value)
         return self
 
     def in_(self, col, values):
+        self._known(col)
         self.filters.append(lambda r: r.get(col) in values)
         return self
 
-    def order(self, _c):
+    def order(self, col):
+        self._known(col)
         return self
 
     def range(self, a, b):

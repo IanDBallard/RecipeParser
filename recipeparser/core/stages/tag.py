@@ -17,8 +17,8 @@ from dataclasses import dataclass
 from typing import Any, Callable, Collection, Dict, List, Mapping, Optional, Sequence
 
 from recipeparser.core.stages.categorize import filter_batch_result
-from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
 from recipeparser.core.taxonomy import is_component
+from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
 from recipeparser.models import IngestResponse
 
 log = logging.getLogger(__name__)
