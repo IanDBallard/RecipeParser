@@ -1643,3 +1643,24 @@ def test_a_storage_failure_for_a_restore_bucket_picture_drops_it_and_reports_it(
         [chunk], on_picture_lost=lambda label, reason: lost.append((label, reason)))
     assert len(results) == 1 and results[0].image_url is None
     assert len(lost) == 1 and "storage is down" in lost[0][1]
+
+
+def test_a_component_is_not_asked_for_the_axes_the_source_skips():
+    class _Skipping(_NestedCategorySource):
+        def load_component_skip(self, user_id: str = ""):
+            return {"Cuisine"}
+
+    def refined(raw, **_):
+        r = _make_refinement(raw.name)
+        r.yield_checked = {"kind": "component"}
+        return r
+
+    GlobalRateLimiter().reset()
+    tagger = _FakeTagger({"Cuisine": ["Thai"], "Protein": ["Chicken"]})
+    pipeline = RecipePipeline(client=MagicMock(), controller=PipelineController(),
+                              category_source=_Skipping(), rpm=9999, categorize_fn=tagger, concurrency=1)
+    with patch(_PATCH_EXTRACT, return_value=Extraction([_named("Crust", None)], [])), \
+         patch(_PATCH_REFINE, side_effect=refined), patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
+        results = pipeline.run([Chunk(text="Crust", input_type=InputType.URL)])
+    assert [next(iter(axes)) for _t, axes, _p in tagger.calls] == ["Protein"]
+    assert results[0].grid_categories == {"Protein": ["Chicken"]}

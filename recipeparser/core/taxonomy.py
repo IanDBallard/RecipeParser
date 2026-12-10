@@ -102,8 +102,11 @@ def component_excluded_axes(rows: Sequence[Mapping[str, Any]]) -> Set[str]:
 
 
 def is_component(yield_spec: Optional[Mapping[str, Any]]) -> bool:
-    """True when the recipe's yield kind is ``component``."""
-    return bool(yield_spec) and yield_spec.get("kind") == "component"
+    """
+    True when the recipe's yield kind is ``component``.  Total: a spec that is not a
+    mapping cannot be read, and an unreadable spec counts as a dish (spec 6).
+    """
+    return isinstance(yield_spec, Mapping) and yield_spec.get("kind") == "component"
 
 
 def axes_from_rows(rows: Sequence[Mapping[str, Any]]) -> Dict[str, List[str]]:

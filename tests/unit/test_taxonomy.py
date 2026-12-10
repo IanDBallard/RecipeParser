@@ -212,3 +212,9 @@ def test_is_component_reads_the_yield_kind():
     assert is_component({"kind": "component"}) is True
     assert is_component(None) is False
     assert is_component({"kind": "pieces"}) is False
+
+
+def test_is_component_is_total():
+    # Spec 6: a yield that cannot be read counts as a dish.
+    for unreadable in ("component", ["component"], 3, True, [{"kind": "component"}]):
+        assert is_component(unreadable) is False

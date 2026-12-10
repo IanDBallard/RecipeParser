@@ -110,3 +110,16 @@ def test_a_used_up_daily_quota_stops_tagging_rather_than_failing_one_axis():
     with pytest.raises(DailyQuotaExhaustedError):
         tag_batch([_Recipe("a")], AXES, None, spent)
     assert len(calls) == 1
+
+
+def test_a_component_is_not_asked_for_an_axis_in_component_skip():
+    component, dish = _Recipe("pie crust"), _Recipe("roast chicken")
+    component.yield_spec = {"kind": "component"}
+    dish.yield_spec = {"kind": "servings"}
+    answers = _Answers({"Meal": {"recipe-2": ["Dinner"]}, "Cuisine": {"recipe-1": ["Italian"], "recipe-2": ["Thai"]}})
+    axes = {"Meal": ["Dinner"], "Cuisine": ["Italian", "Thai"]}
+    tag_batch([component, dish], axes, None, answers, component_skip={"Meal"})
+    assert answers.calls == [("Meal", ["recipe-2"]), ("Cuisine", ["recipe-1", "recipe-2"])]
+    # Row ids stay those of the whole batch, so an answer still lands on the recipe it names.
+    assert dish.grid_categories == {"Meal": ["Dinner"], "Cuisine": ["Thai"]}
+    assert component.grid_categories == {"Cuisine": ["Italian"]}

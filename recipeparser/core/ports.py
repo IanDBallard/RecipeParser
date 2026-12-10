@@ -15,7 +15,7 @@ TID rule: this module MUST NOT import from ``recipeparser.io`` or
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Set
 
 
 class CategorySource(ABC):
@@ -99,6 +99,14 @@ class CategorySource(ABC):
             no tag is nested below another.
         """
         return {}
+
+    def load_component_skip(self, user_id: str = "") -> Set[str]:
+        """
+        Load the names of the axes a component recipe is never filed under (the
+        top-level rows keyed ``meal`` and ``course``).  A source with no keyed
+        rows keeps this default.
+        """
+        return set()
 
 
 class ImageStore(ABC):

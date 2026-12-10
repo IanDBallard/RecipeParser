@@ -39,6 +39,17 @@ def test_load_category_ids_has_no_role_rows(monkeypatch):
     assert "Dish" not in ids and "Component" not in ids and "Role" not in ids
 
 
+def test_load_component_skip_follows_a_renamed_meal_root(monkeypatch):
+    rows = [
+        {"id": "ML", "name": "Meals", "parent_id": None, "key": "meal"},
+        {"id": "C", "name": "Course", "parent_id": None, "key": "course"},
+        {"id": "TH", "name": "Thai", "parent_id": None},
+    ]
+    source = SupabaseCategorySource.__new__(SupabaseCategorySource)
+    monkeypatch.setattr(source, "_fetch_categories", lambda user_id: rows)
+    assert source.load_component_skip("u1") == {"Meals", "Course"}
+
+
 def test_fetch_selects_the_key(monkeypatch):
     seen = {}
 

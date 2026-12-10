@@ -33,12 +33,18 @@ from __future__ import annotations
 
 import logging
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 import httpx
 
 from recipeparser.core.ports import CategorySource
-from recipeparser.core.taxonomy import axes_from_rows, parents_from_rows, subtree_ids, without_app_owned
+from recipeparser.core.taxonomy import (
+    axes_from_rows,
+    component_excluded_axes,
+    parents_from_rows,
+    subtree_ids,
+    without_app_owned,
+)
 from recipeparser.exceptions import CategoryLoadError
 
 log = logging.getLogger(__name__)
@@ -103,6 +109,13 @@ class SupabaseCategorySource(CategorySource):
         the fetch fails, as ``load_axes`` does.
         """
         return parents_from_rows(without_app_owned(self._fetch_categories(user_id)))
+
+    def load_component_skip(self, user_id: str = "") -> Set[str]:
+        """
+        The axis names a component is never filed under, read by key so a renamed
+        Meal or Course is still found.  Raises CategoryLoadError as ``load_axes`` does.
+        """
+        return component_excluded_axes(self._fetch_categories(user_id))
 
     def load_category_ids(self, user_id: str = "") -> Dict[str, str]:
         """

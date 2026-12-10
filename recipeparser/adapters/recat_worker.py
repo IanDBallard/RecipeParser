@@ -25,7 +25,13 @@ from recipeparser.adapters.job_claim import claim_pending
 from recipeparser.core.clock import utc_timestamp
 from recipeparser.core.stages.categorize import filter_batch_result
 from recipeparser.core.stages.tag import TAG_BATCH_SIZE
-from recipeparser.core.taxonomy import parents_from_rows, root_of, without_app_owned
+from recipeparser.core.taxonomy import (
+    component_excluded_axes,
+    is_component,
+    parents_from_rows,
+    root_of,
+    without_app_owned,
+)
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
 from recipeparser.gemini import categorize_batch
 
@@ -122,6 +128,7 @@ class _HeldJob:
     new_axes: Dict[str, List[str]]
     tag_ids: Dict[str, str]
     parents: Dict[str, str]
+    component_skip: Set[str]
     total_batches: int
     skipped: List[Dict[str, Any]]
     skipped_count: int
@@ -253,6 +260,7 @@ class RecatWorker:
             self._sb.table("categories").select("id,name,parent_id,key").eq("user_id", user_id).execute().data
             or []
         )
+        component_skip = component_excluded_axes(cat_rows)  # read by key, before any row is dropped
         cat_rows = without_app_owned(cat_rows)  # Lists and Role are never tagged by the AI
         requested = list(params.get("category_ids") or [])
         new_axes, tag_ids = resolve_new_axes(cat_rows, requested)
@@ -303,6 +311,7 @@ class RecatWorker:
             new_axes=new_axes,
             tag_ids=tag_ids,
             parents=parents_from_rows(cat_rows),
+            component_skip=component_skip,
             offered=set(tag_ids),
             total_batches=max(1, math.ceil(total / self._batch_size)),
             skipped=list(job.get("skipped") or []),
@@ -315,7 +324,7 @@ class RecatWorker:
     def _step(self, held: _HeldJob) -> bool:
         """Run the batch after ``params.cursor``, or finish the job. True when finished."""
         batch = (
-            self._sb.table("recipes").select("id,title,ingredient_lines,direction_steps")
+            self._sb.table("recipes").select("id,title,ingredient_lines,direction_steps,yield_spec")
             .eq("user_id", held.user_id).gt("id", held.params["cursor"]).order("id")
             .limit(self._batch_size).execute().data or []
         )
@@ -337,8 +346,7 @@ class RecatWorker:
         last_exc: Optional[Exception] = None
         for attempt in (1, 2):
             try:
-                raw = self._categorize(batch, held.new_axes, self._client, parents=held.parents)
-                hits = filter_batch_result(raw, held.offered, held.new_axes, held.parents)
+                hits = self._ask(held, batch)
                 rows = [
                     {"id": str(uuid.uuid4()), "recipe_id": rid, "category_id": held.tag_ids[tag],
                      "user_id": held.user_id}
@@ -391,6 +399,23 @@ class RecatWorker:
             )
             return True
         return False
+
+    def _ask(self, held: _HeldJob, batch: List[Dict[str, Any]]) -> Dict[str, List[str]]:
+        """
+        The tags the model gives ``batch``.  A component is never offered the Meal or
+        Course axis (spec 6), so it is asked over the job's other axes, and not at
+        all when it has none; the rest of the batch is asked over every axis.
+        """
+        dishes = [r for r in batch if not is_component(r.get("yield_spec"))]
+        components = [r for r in batch if is_component(r.get("yield_spec"))]
+        component_axes = {a: t for a, t in held.new_axes.items() if a not in held.component_skip}
+        hits: Dict[str, List[str]] = {}
+        for rows, axes in ((dishes, held.new_axes), (components, component_axes)):
+            if not rows or not axes:
+                continue
+            raw = self._categorize(rows, axes, self._client, parents=held.parents)
+            hits.update(filter_batch_result(raw, held.offered, axes, held.parents))
+        return hits
 
     def _stale_running_jobs(self) -> List[Dict[str, Any]]:
         """A recategorise job left `running` past the lease, oldest first."""
