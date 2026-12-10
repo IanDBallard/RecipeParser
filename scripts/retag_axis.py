@@ -64,6 +64,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple
 
+import httpx
+
 # Running this file directly puts scripts/ on sys.path rather than the repository
 # root, so `recipeparser` would not import. Make the root importable either way.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -278,7 +280,7 @@ def plan_decisions(
                     if len(answers) != len(batch):
                         raise ValueError(f"asked {len(batch)} questions, got {len(answers)} answers")
                     break
-                except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: one bad batch must not stop the run
+                except (RuntimeError, ValueError, httpx.HTTPError) as exc:  # DecisionsAPIError is a RuntimeError
                     answers = None
                     reason = str(exc)[:300]
             if answers is None:
