@@ -72,7 +72,11 @@ def test_unknown_kind_is_none_and_unknown_values_take_defaults():
 
 
 def test_a_component_never_carries_pieces_or_a_weight():
-    a = YieldAnswer(kind="area", area={"count": 4, "noun": "round", "diameter_mm": 300}, pieces={"count": 4, "noun": "round", "weight_g": 250})
+    a = YieldAnswer(
+        kind="area",
+        area={"count": 4, "noun": "round", "diameter_mm": 300},
+        pieces={"count": 4, "noun": "round", "weight_g": 250},
+    )
     spec, _ = check_yield(a, ING)
     assert spec["area"] == {"count": 4, "noun": "round", "diameter_mm": 300} and spec["pieces"] is None
 
