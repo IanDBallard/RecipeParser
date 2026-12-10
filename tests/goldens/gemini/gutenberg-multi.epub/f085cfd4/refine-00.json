@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "f0e8d3a11f38ab0343a22a04c1ecc0c77dd22d649e248931be7563cc1b105035",
+  "response_text": "{\n  \"title\": \"BOILED CUTTLEFISH\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"COLD [WATER]\",\n      \"fallback_string\": \"COLD [WATER]\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"LASER\",\n      \"fallback_string\": \"LASER\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"NUTS\",\n      \"fallback_string\": \"NUTS\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"EGGS\",\n      \"fallback_string\": \"EGGS\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"[any other] SEASONING YOU MAY WISH\",\n      \"fallback_string\": \"[any other] SEASONING YOU MAY WISH\",\n      \"line_index\": 6\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"ARE PLACED IN A COPPER KETTLE WITH COLD {{ing_01|[WATER]|none}} AND {{ing_02|PEPPER|none}}, {{ing_03|LASER|none}}, {{ing_04|BROTH|none}}, {{ing_05|NUTS|none}}, {{ing_06|EGGS|none}}, AND {{ing_07|[any other] SEASONING YOU MAY WISH|none}}.\"\n    }\n  ]\n}"
+}

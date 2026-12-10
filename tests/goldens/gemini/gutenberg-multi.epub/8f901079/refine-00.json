@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "071a49d61e2dd00a4e72217122d16c10eb3336d96926fc562d0100380c627883",
+  "response_text": "{\n  \"title\": \"THE SAME, WITH ANOTHER DRESSING, A CABBAGE CHARTREUSE\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"leaves\",\n      \"fallback_string\": \"leaves\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"chervil\",\n      \"fallback_string\": \"chervil\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"amount\": 1.25,\n      \"name\": \"laurel berries\",\n      \"fallback_string\": \"1 1/4 part of laurel berries\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"medium-sized boiled cabbage\",\n      \"fallback_string\": \"medium-sized boiled cabbage\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"coriander leaves\",\n      \"fallback_string\": \"coriander leaves\",\n      \"line_index\": 4\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Crush whatever quantity of {{ing_01|leaves|none}} is required with {{ing_02|chervil|none}} and {{ing_03|1 1/4 part|1.25}} of {{ing_03|laurel berries|none}}, a {{ing_04|medium-sized boiled cabbage|none}}, {{ing_05|coriander leaves|none}}, dissolve with its own juice, steam in the hot ashes, but first place in a mould [when stiff unmould on a platter] decorate, pour under a well-seasoned sauce, and so serve [1].\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

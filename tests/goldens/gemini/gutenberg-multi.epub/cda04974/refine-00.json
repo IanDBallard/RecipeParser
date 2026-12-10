@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "419bbb8d70b963ef82f0c1f1329e88461f78d65da00c0c301cac82de4180b8ee",
+  "response_text": "{\n  \"title\": \"Leeks and Beans\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"leeks\",\n      \"fallback_string\": \"AFTER HAVING BOILED THE LEEKS IN WATER, [green string] BEANS WHICH HAVE NOT YET BEEN PREPARED OTHERWISE, MAY BE BOILED [in the leek water] [1] PRINCIPALLY ON ACCOUNT OF THE GOOD TASTE THEY WILL ACQUIRE; AND MAY THEN BE SERVED WITH THE LEEKS.\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Boil the {{ing_01|leeks|all}} in water.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Boil green string beans in the leek water and serve with the {{ing_01|leeks|none}}.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null\n}"
+}

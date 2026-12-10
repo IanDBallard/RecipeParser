@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "4d0ac912f22452e0b81f695d19ced9a884ceedca7af27f7aee884ea4c4de9120",
+  "response_text": "{\n  \"title\": \"ANOTHER WAY FOR TRUFFLES\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER, CUMIN, SILPHIUM, MINT, CELERY, RUE, HONEY, VINEGAR, OR WINE, SALT OR BROTH, A LITTLE OIL\",\n      \"fallback_string\": \"PEPPER, CUMIN, SILPHIUM, MINT, CELERY, RUE, HONEY, VINEGAR, OR WINE, SALT OR BROTH, A LITTLE OIL.\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_01|PEPPER, CUMIN, SILPHIUM, MINT, CELERY, RUE, HONEY, VINEGAR, OR WINE, SALT OR BROTH, A LITTLE OIL|all}}.\"\n    }\n  ]\n}"
+}

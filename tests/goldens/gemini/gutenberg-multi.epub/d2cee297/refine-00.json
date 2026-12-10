@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "2b2149b74075016b04df54265142b39b0adb098b84ec03438cc834cbbc32f5b2",
+  "response_text": "{\n  \"title\": \"RAW SAUCE FOR BOILED CHICKEN\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"DILL SEED\",\n      \"fallback_string\": \"DILL SEED\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"DRY MINT\",\n      \"fallback_string\": \"DRY MINT\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"LASER ROOT\",\n      \"fallback_string\": \"LASER ROOT\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"VINEGAR\",\n      \"fallback_string\": \"VINEGAR\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"FIG WINE\",\n      \"fallback_string\": \"FIG WINE\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"A LITTLE MUSTARD\",\n      \"fallback_string\": \"A LITTLE MUSTARD\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"OIL\",\n      \"fallback_string\": \"OIL\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"REDUCED MUST\",\n      \"fallback_string\": \"REDUCED MUST\",\n      \"line_index\": 8\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"PUT IN THE MORTAR {{ing_01|DILL SEED|all}}, {{ing_02|DRY MINT|all}}, {{ing_03|LASER ROOT|all}}, MOISTEN WITH {{ing_04|VINEGAR|all}}, {{ing_05|FIG WINE|all}}, {{ing_06|BROTH|all}}, {{ing_07|A LITTLE MUSTARD|all}}, {{ing_08|OIL|all}} AND {{ing_09|REDUCED MUST|all}}, AND SERVE [1]\"\n    }\n  ]\n}"
+}

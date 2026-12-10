@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "66c2f0dd11cc51f2b821ee295a4fd8ad78d343519576649a610088a0e94eab0c",
+  "response_text": "{\n  \"title\": \"ANOTHER ALEXANDRINE SAUCE FOR BROILED FISH\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"LOVAGE\",\n      \"fallback_string\": \"LOVAGE\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"GREEN CORIANDER\",\n      \"fallback_string\": \"GREEN CORIANDER\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SEEDLESS RAISINS\",\n      \"fallback_string\": \"SEEDLESS RAISINS\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"WINE\",\n      \"fallback_string\": \"WINE\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"RAISIN WINE\",\n      \"fallback_string\": \"RAISIN WINE\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"OIL\",\n      \"fallback_string\": \"OIL\",\n      \"line_index\": 7\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_01|PEPPER}}, {{ing_02|LOVAGE}}, {{ing_03|GREEN CORIANDER}}, {{ing_04|SEEDLESS RAISINS}}, {{ing_05|WINE}}, {{ing_06|RAISIN WINE}}, {{ing_07|BROTH}}, {{ing_08|OIL}}, COOKED TOGETHER.\"\n    }\n  ]\n}"
+}

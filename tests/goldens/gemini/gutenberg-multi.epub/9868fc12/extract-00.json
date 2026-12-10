@@ -1,0 +1,16 @@
+{
+  "stage": "extract",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "ddcb5bedb7c0a183a992e73cd54e2ea7fe7df2660814ec9fe91c5ebff394ce52",
+  "response_text": "{\n  \"recipes\": [\n    {\n      \"name\": \"THRUSH “À LA SANTÉ”\",\n      \"ingredients\": [\n        \"Pepper\",\n        \"Laser\",\n        \"Laurel berry\",\n        \"Cumin\",\n        \"Garum\",\n        \"Thrush\",\n        \"Oil\",\n        \"Salt\",\n        \"Water\",\n        \"Dill\",\n        \"Heads of leeks\"\n      ],\n      \"directions\": [\n        \"Crush pepper, laser, laurel berry, mix in cumin, garum and stuff the thrush through the throat, tying them with a string.\",\n        \"Thereupon make this preparation in which they are cooked: consisting of oil, salt, water, dill and heads of leeks.\"\n      ],\n      \"stated_source\": \"Apicius\"\n    },\n    {\n      \"name\": \"TURTLEDOVES\",\n      \"ingredients\": [\n        \"Turtledoves\",\n        \"Pepper\",\n        \"Laser\",\n        \"A little broth\"\n      ],\n      \"directions\": [\n        \"Open them, prepare [marinate] carefully; crush pepper, laser, a little broth, immerse the doves in this preparation so that it will be absorbed by them, and thus roast them.\"\n      ],\n      \"stated_source\": \"Apicius\"\n    },\n    {\n      \"name\": \"SAUCE FOR PARTRIDGE\",\n      \"ingredients\": [\n        \"Pepper\",\n        \"Celery\",\n        \"Mint\",\n        \"Rue\",\n        \"Vinegar\",\n        \"Figdate [wine]\",\n        \"Honey\",\n        \"Broth\",\n        \"Oil\"\n      ],\n      \"directions\": [\n        \"Crush in the mortar pepper, celery, mint, and rue; moisten with vinegar, add figdate [wine], honey, vinegar, broth, oil; let it boil likewise and serve.\"\n      ],\n      \"stated_source\": \"Apicius\"\n    }\n  ]\n}"
+}

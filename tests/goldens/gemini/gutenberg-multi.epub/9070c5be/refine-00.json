@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "437911cfa5e0bfc1ed175cb70c613db38b310fc7fc9a39bc1a07884571c0d688",
+  "response_text": "{\n  \"title\": \"Another Way\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"carrots\",\n      \"fallback_string\": \"THE CARROTS [are] BOILED [and] SLICED, STEWED WITH CUMIN AND A LITTLE OIL AND ARE SERVED.\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Boil the {{ing_01|carrots|all}}, slice, stew with cumin and a little oil and serve.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": {\n    \"kind\": \"servings\"\n  }\n}"
+}

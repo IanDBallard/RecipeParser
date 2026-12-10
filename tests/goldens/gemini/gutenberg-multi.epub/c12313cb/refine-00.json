@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "abcc06b137917e05cb5d656676c8a2707c003c9d9cf0ddf19876cb21b1cfad66",
+  "response_text": "{\n  \"title\": \"LIGHTS OF HARE, ANOTHER WAY\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"hare's liver\",\n      \"fallback_string\": \"TO THE HARE’S LIVER ADD THE BLOOD AND POUND IT WITH HONEY AND SOME OF THE HARE’S OWN GRAVY; ADD VINEGAR TO TASTE AND PUT IN A SAUCE PAN, ADD THE LUNGS CHOPPED FINE, MAKE IT BOIL: WHEN DONE BIND WITH ROUX, SPRINKLE WITH PEPPER AND SERVE.\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"TO THE HARE’S LIVER ADD THE BLOOD AND POUND IT WITH HONEY AND SOME OF THE HARE’S OWN GRAVY; ADD VINEGAR TO TASTE AND PUT IN A SAUCE PAN, ADD THE LUNGS CHOPPED FINE, MAKE IT BOIL: WHEN DONE BIND WITH ROUX, SPRINKLE WITH PEPPER AND SERVE.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": {\n    \"kind\": \"servings\"\n  }\n}"
+}

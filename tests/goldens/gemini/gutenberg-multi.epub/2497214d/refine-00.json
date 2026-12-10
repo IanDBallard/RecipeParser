@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "9ead2c88111537805e5c6980ce5e0ec4f5203ad80c0bf858080e318407dc1dd0",
+  "response_text": "{\n  \"title\": \"CHICKEN AND CREAM SAUCE\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"CHICKEN\",\n      \"fallback_string\": \"CHICKEN\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"amount\": null,\n      \"unit\": null,\n      \"name\": \"WATER\",\n      \"fallback_string\": \"WATER\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"amount\": null,\n      \"unit\": null,\n      \"name\": \"SPANISH OIL\",\n      \"fallback_string\": \"SPANISH OIL\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"amount\": null,\n      \"unit\": null,\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\",\n      \"line_index\": 3\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"TAKE A {{ing_01|CHICKEN|all}} AND PREPARE IT AS ABOVE.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"EMPTY IT THROUGH THE APERTURE OF THE NECK SO THAT NONE OF THE ENTRAILS REMAIN.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"TAKE [a little] {{ing_02|WATER|all}} AND PLENTY OF {{ing_03|SPANISH OIL|all}}, STIR, COOK TOGETHER UNTIL ALL MOISTURE IS EVAPORATED\"\n    },\n    {\n      \"step\": 4,\n      \"text\": \"WHEN THIS IS DONE TAKE THE {{ing_01|CHICKEN|none}} OUT, SO THAT THE GREATEST POSSIBLE AMOUNT OF {{ing_03|SPANISH OIL|rest}} REMAINS BEHIND SPRINKLE WITH {{ing_04|PEPPER|all}} AND SERVE.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

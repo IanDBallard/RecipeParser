@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "8b1e1d5613b2ba8b524555a2142e1dd2e28a6a34b13263f8f1d3ebcd1978c18b",
+  "response_text": "{\n  \"title\": \"ANOTHER WAY\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"PEAS\",\n      \"fallback_string\": \"PEAS\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"ONIONS\",\n      \"fallback_string\": \"ONIONS\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"WHITES OF HARD BOILED EGGS\",\n      \"fallback_string\": \"WHITES OF HARD BOILED EGGS\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SALT\",\n      \"fallback_string\": \"SALT\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"VINEGAR\",\n      \"fallback_string\": \"VINEGAR\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"YOLKS\",\n      \"fallback_string\": \"YOLKS\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"FRESH OIL\",\n      \"fallback_string\": \"FRESH OIL\",\n      \"line_index\": 6\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"COOK THE {{ing_01|PEAS|all}}, WORK WELL [to make a purée] PLACE IN THE COLD, STIRRING UNTIL THEY HAVE COOLED OFF.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"FINELY CHOP {{ing_02|ONIONS|all}} AND THE {{ing_03|WHITES OF HARD BOILED EGGS|all}}, SEASON WITH {{ing_04|SALT|all}} AND A LITTLE {{ing_05|VINEGAR|all}}; THE {{ing_06|YOLKS|all}} PRESS THROUGH A COLANDER INTO AN ENTRÉE DISH, SEASON WITH {{ing_07|FRESH OIL|all}} AND SERVE [1].\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"bake_type\": null,\n  \"bake_step\": null\n}"
+}

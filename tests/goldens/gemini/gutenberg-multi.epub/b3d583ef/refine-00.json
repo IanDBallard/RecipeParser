@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "4c590a8b315336b62440fbdb5b2e9de0477f3000ea599b9e01577ce1e546f48c",
+  "response_text": "{\n  \"title\": \"Green Vegetables, Pot Herbs\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"The greens\",\n      \"fallback_string\": \"[The greens]\"\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"greens\",\n      \"fallback_string\": \"TIED IN HANDY BUNDLES, COOKED AND SERVED WITH PURE OIL; ALSO PROPER WITH FRIED FISH.\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Tie the {{ing_02|greens|all}} in handy bundles, cook and serve with pure oil.\"\n    }\n  ]\n}"
+}

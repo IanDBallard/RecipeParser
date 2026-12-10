@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "8ca86e221d8cf3c6f1ae307ca3f0b9fb7c50f14e9543fed482eb89072a0afcdb",
+  "response_text": "{\n  \"title\": \"SUCKLING PIG À LA VITELLIUS\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SUCKLING PIG\",\n      \"fallback_string\": \"SUCKLING PIG CALLED VITELLIAN STYLE IS PREPARED THUS [2] GARNISH THE PIG LIKE WILD BOAR [3] SPRINKLE WITH SALT, ROAST IN OVEN.\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"IN THE MORTAR PUT PEPPER, LOVAGE, MOISTEN WITH BROTH, WINE AND RAISIN WINE TO TASTE, PUT THIS IN A SAUCE PAN, ADDING VERY LITTLE OIL, HEAT; THE ROASTING PIG BASTE WITH THIS IN A MANNER SO THAT [the aroma] WILL PENETRATE THE SKIN.\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"SUCKLING PIG CALLED VITELLIAN STYLE IS PREPARED THUS [2] GARNISH THE {{ing_01|PIG|none}} LIKE WILD BOAR [3] SPRINKLE WITH {{ing_01|SALT|none}}, ROAST IN OVEN. IN THE MORTAR PUT {{ing_02|PEPPER|all}}, {{ing_02|LOVAGE|all}}, MOISTEN WITH {{ing_02|BROTH|all}}, {{ing_02|WINE|all}} AND {{ing_02|RAISIN WINE|all}} TO TASTE, PUT THIS IN A SAUCE PAN, ADDING VERY LITTLE {{ing_02|OIL|all}}, HEAT; THE ROASTING {{ing_01|PIG|none}} BASTE WITH THIS IN A MANNER SO THAT [the aroma] WILL PENETRATE THE SKIN.\"\n    }\n  ]\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "ba1b3bb07682d19c38d28cefd60aac83cd5fe01b2700ec4b29c28a50e7f62a30",
+  "response_text": "{\n  \"title\": \"WINE SAUCE FOR FIG-FED PORK\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"FIG-FED PORK LIVER\",\n      \"fallback_string\": \"FIG-FED PORK LIVER\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"THYME\",\n      \"fallback_string\": \"THYME\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"LOVAGE\",\n      \"fallback_string\": \"LOVAGE\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"A LITTLE WINE\",\n      \"fallback_string\": \"A LITTLE WINE\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"OIL\",\n      \"fallback_string\": \"OIL\",\n      \"line_index\": 6\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_01|FIG-FED PORK LIVER|all}} (THAT IS, LIVER CRAMMED WITH FIGS) IS PREPARED IN A WINE SAUCE WITH [2] {{ing_02|PEPPER|all}}, {{ing_03|THYME|all}}, {{ing_04|LOVAGE|all}}, {{ing_05|BROTH|all}}, {{ing_06|A LITTLE WINE|all}} AND {{ing_07|OIL|all}} [3].\"\n    }\n  ]\n}"
+}

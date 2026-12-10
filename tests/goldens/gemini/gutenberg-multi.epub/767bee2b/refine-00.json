@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "ea30011658660da87b2fb5e9e69642e17e1cc3fb7a4ebc2412e732af05225994",
+  "response_text": "{\n  \"title\": \"ROAST NECK\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Neck piece of meat\",\n      \"fallback_string\": \"Neck piece of meat\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Pepper\",\n      \"fallback_string\": \"Pepper\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Spices\",\n      \"fallback_string\": \"Spices\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Honey\",\n      \"fallback_string\": \"Honey\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Broth\",\n      \"fallback_string\": \"Broth\",\n      \"line_index\": 4\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Put in a braisière and boil {{ing_02|pepper|all}}, {{ing_03|spices|all}}, {{ing_04|honey|all}}, {{ing_05|broth|all}}; and heat this with the {{ing_01|neck piece of meat|all}} in the oven.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"The {{ing_01|neck piece of meat|none}} itself is also roasted with {{ing_03|spices|rest}} and the hot gravy is simply poured over at the moment of serving.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"bake_type\": null,\n  \"bake_step\": 0\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "c32e611ed105a093212fd4f904334c31e5cf761a9a5711e8d77acf6671e37344",
+  "response_text": "{\n  \"title\": \"Another Way, Mashed\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"FRIED PUMPKIN, SEASONED WITH PEPPER, LOVAGE, CUMIN, ORIGANY, ONION, WINE BROTH AND OIL\",\n      \"fallback_string\": \"FRIED [1] PUMPKIN, SEASONED WITH PEPPER, LOVAGE, CUMIN, ORIGANY, ONION, WINE BROTH AND OIL: STEW THE PUMPKIN [in this] IN A BAKING DISH, TIE THE LIQUID WITH ROUX [mash] AND SERVE IN THE DISH.\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Stew the fried pumpkin in a baking dish with pepper, lovage, cumin, origany, onion, wine broth and oil.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Tie the liquid with roux (mash) and serve in the dish.\"\n    }\n  ]\n}"
+}

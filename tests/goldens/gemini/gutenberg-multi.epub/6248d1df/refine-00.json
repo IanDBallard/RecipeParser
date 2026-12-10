@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "c2d97df4340f4d1fe76721fc0e00e055913ff828a703ed12f988fb7dc71b50ca",
+  "response_text": "{\n  \"title\": \"Custard, brain\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"℞ 27\",\n      \"fallback_string\": \"℞ 27\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": []\n}"
+}

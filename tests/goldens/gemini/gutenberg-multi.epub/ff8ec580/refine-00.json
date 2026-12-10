@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "0aad63f27850b240741347daff2ce9f75235756864e1cfbdd150d5f2f614defe",
+  "response_text": "{\n  \"title\": \"SALT SEA URCHIN\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SALT SEA URCHIN\",\n      \"fallback_string\": \"SALT SEA URCHIN\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BEST [fish] BROTH\",\n      \"fallback_string\": \"BEST [fish] BROTH\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"REDUCED WINE\",\n      \"fallback_string\": \"REDUCED WINE\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\",\n      \"line_index\": 3\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"[The cooked meat of] {{ing_01|SALT SEA URCHIN|all}} IS SERVED UP WITH THE {{ing_02|BEST [fish] BROTH|all}}, {{ing_03|REDUCED WINE|all}} AND {{ing_04|PEPPER|none}} TO TASTE.\"\n    }\n  ]\n}"
+}

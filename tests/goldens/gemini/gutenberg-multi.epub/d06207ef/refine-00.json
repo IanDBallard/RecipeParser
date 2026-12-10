@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "7688809e05e67d6055295bfe9b4eb3d7bc4a4d24b95a7f62c18265656d736c83",
+  "response_text": "{\n  \"title\": \"WILD BOAR IS PREPARED THUS\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"WILD BOAR\",\n      \"fallback_string\": \"I T IS CLEANED; SPRINKLED WITH SALT AND CRUSHED CUMIN AND THUS LEFT. THE NEXT DAY IT IS PUT INTO THE OVEN; WHEN DONE SEASON WITH CRUSHED PEPPER.\"\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"heading\",\n      \"name\": \"A SAUCE FOR BOAR\",\n      \"fallback_string\": \"A SAUCE FOR BOAR: HONEY [1] BROTH, REDUCED WINE, RAISIN WINE.\"\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"HONEY\",\n      \"fallback_string\": \"HONEY [1]\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\"\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"REDUCED WINE\",\n      \"fallback_string\": \"REDUCED WINE\"\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"RAISIN WINE\",\n      \"fallback_string\": \"RAISIN WINE\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"I T IS CLEANED; SPRINKLED WITH SALT AND CRUSHED CUMIN AND THUS LEFT. THE NEXT DAY IT IS PUT INTO THE OVEN; WHEN DONE SEASON WITH CRUSHED PEPPER.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"A SAUCE FOR BOAR: HONEY [1] BROTH, REDUCED WINE, RAISIN WINE.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

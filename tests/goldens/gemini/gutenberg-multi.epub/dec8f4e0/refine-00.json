@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "2b90f47dfe6039c0a17cf69a60effa7bc877739ad9a067468d3d61594c78d8e5",
+  "response_text": "{\n  \"title\": \"VENISON SAUCE\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER, LOVAGE, ONION, ORIGANY, NUTS, FIGDATES, HONEY, BROTH, MUSTARD, VINEGAR, OIL\",\n      \"fallback_string\": \"MIX PEPPER, LOVAGE, ONION, ORIGANY, NUTS, FIGDATES, HONEY, BROTH, MUSTARD, VINEGAR, OIL [1].\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"MIX {{ing_01|PEPPER, LOVAGE, ONION, ORIGANY, NUTS, FIGDATES, HONEY, BROTH, MUSTARD, VINEGAR, OIL|all}}.\"\n    }\n  ]\n}"
+}

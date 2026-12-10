@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "050f4be7f268cb0548bdecd558c6d8807f4a9dab8039b18c808bc024c1ccae0c",
+  "response_text": "{\n  \"title\": \"ANOTHER WAY TO PREPARE BOAR\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"boar\",\n      \"fallback_string\": \"YOU BOIL THE BOAR IN SEA WATER WITH SPRIGS OF LAUREL; WHEN DONE NICE AND SOFT, REMOVE THE SKIN, SERVE WITH SALT, MUSTARD, VINEGAR.\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"YOU BOIL THE {{ing_01|boar|all}} IN SEA WATER WITH SPRIGS OF LAUREL; WHEN DONE NICE AND SOFT, REMOVE THE SKIN, SERVE WITH SALT, MUSTARD, VINEGAR.\"\n    }\n  ]\n}"
+}

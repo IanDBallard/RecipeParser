@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "6ee87b1075f5c7f80b106dc026f3bc1a281c9feeff16bd1e746531b6352bd215",
+  "response_text": "{\n  \"title\": \"STUFFED SARDINE\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SARDINE\",\n      \"fallback_string\": \"SARDINE\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CRUSHED FLEA-BANE\",\n      \"fallback_string\": \"CRUSHED FLEA-BANE\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"GRAINS OF PEPPER\",\n      \"fallback_string\": \"GRAINS OF PEPPER\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"MINT\",\n      \"fallback_string\": \"MINT\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"NUTS\",\n      \"fallback_string\": \"NUTS\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"HONEY\",\n      \"fallback_string\": \"HONEY\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"OIL\",\n      \"fallback_string\": \"OIL\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"REDUCED MUST\",\n      \"fallback_string\": \"REDUCED MUST\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"ORIGANY\",\n      \"fallback_string\": \"ORIGANY\",\n      \"line_index\": 8\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"THE {{ing_01|SARDINE|all}} IS BONED AND FILLED WITH {{ing_02|CRUSHED FLEA-BANE|all}}, SEVERAL {{ing_03|GRAINS OF PEPPER|all}}, {{ing_04|MINT|all}}, {{ing_05|NUTS|all}}, DILUTED WITH {{ing_06|HONEY|all}}, TIED OR SEWED, WRAPPED IN PARCHMENT AND PLACED IN A FLAT DISH ABOVE THE STEAM RISING FROM THE STOVE; SEASON WITH {{ing_07|OIL|all}}, {{ing_08|REDUCED MUST|all}} AND {{ing_09|ORIGANY|all}}.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null\n}"
+}

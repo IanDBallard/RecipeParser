@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "07f49c7f2308a594978ca8a439f9392be317a20518ba395ae86a8d0340eba25a",
+  "response_text": "{\n  \"title\": \"Carrots and Parsnips\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CARROTS OR PARSNIPS ARE FRIED [and served] WITH A WINE SAUCE.\",\n      \"fallback_string\": \"CARROTS OR PARSNIPS ARE FRIED [and served] WITH A WINE SAUCE.\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Fry the {{ing_01|carrots or parsnips|none}} and serve with a wine sauce.\"\n    }\n  ]\n}"
+}

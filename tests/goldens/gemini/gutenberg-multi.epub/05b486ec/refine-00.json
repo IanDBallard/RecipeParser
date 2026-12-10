@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "39130549dd20d4d0db8c9d80f97b2c084d629f68ef50b92bef43ef78bd5aba33",
+  "response_text": "{\n  \"title\": \"HOT SAUCE FOR VENISON\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER, LOVAGE, PARSLEY, CUMIN, TOASTED NUTS OR ALMONDS, HONEY, VINEGAR, WINE, A LITTLE OIL; ADD BROTH AND STIR WELL.\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_01|PEPPER|all}}, {{ing_01|LOVAGE|all}}, {{ing_01|PARSLEY|all}}, {{ing_01|CUMIN|all}}, {{ing_01|TOASTED NUTS OR ALMONDS|all}}, {{ing_01|HONEY|all}}, {{ing_01|VINEGAR|all}}, {{ing_01|WINE|all}}, {{ing_01|A LITTLE OIL|all}}; ADD {{ing_01|BROTH|all}} AND STIR WELL.\"\n    }\n  ]\n}"
+}

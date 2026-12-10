@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "d089f334e6850bbc2e46901197bb62246bd5b648b71f0a4f634de2bd23adcaaa",
+  "response_text": "{\n  \"title\": \"Endives and Lettuce\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"endives\",\n      \"fallback_string\": \"ENDIVES [are dressed] WITH BRINE, A LITTLE OIL AND CHOPPED ONION, INSTEAD OF THE REAL LETTUCE [1] IN WINTER TIME THE ENDIVES ARE TAKEN OUT OF THE PICKLE [2] [and are dressed] WITH HONEY OR VINEGAR.\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Dress {{ing_01|endives|all}} with brine, a little oil and chopped onion.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"For winter time, take the {{ing_01|endives|none}} out of the pickle and dress with honey or vinegar.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

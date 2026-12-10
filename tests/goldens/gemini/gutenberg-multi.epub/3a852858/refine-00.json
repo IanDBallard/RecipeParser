@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "97d36ff0ef5dc6df35e769114d278a420b8efc752fc0973c1438260161f29e24",
+  "response_text": "{\n  \"title\": \"MAKING A LITTLE LASER GO A LONG WAY\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"LASER\",\n      \"fallback_string\": \"LASER\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PINE KERNELS\",\n      \"fallback_string\": \"PINE KERNELS\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"PUT THE {{ing_01|LASER|all}} IN A SPACIOUS GLASS VESSEL; IMMERSE ABOUT {{ing_02|20|20}} {{ing_02|PINE KERNELS|all}}.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"IF YOU NEED {{ing_01|LASER|none}} FLAVOR, TAKE SOME {{ing_02|PINE KERNELS|all}}, CRUSH THEM; THEY WILL IMPART TO YOUR DISH AN ADMIRABLE FLAVOR.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"REPLACE THE USED {{ing_02|PINE KERNELS|none}} WITH A LIKE NUMBER OF FRESH ONES.\"\n    }\n  ]\n}"
+}

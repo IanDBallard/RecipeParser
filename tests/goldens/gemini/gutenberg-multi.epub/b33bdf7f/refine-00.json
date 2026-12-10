@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "328a2d4bb27e02eaa0c51650666535cf67345b1eb1c54583dfc9532c9e081be8",
+  "response_text": "{\n  \"title\": \"ANOTHER WAY TO PREPARE TRUFFLES\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"truffles\",\n      \"fallback_string\": \"[Par]BOIL THE TRUFFLES, SPRINKLE WITH SALT AND FASTEN THEM ON SKEWERS, HALF FRY THEM AND THEN PLACE THEM IN A SAUCE PAN WITH BROTH, VIRGIN OIL, REDUCED WINE, A LITTLE PURE WINE [1] CRUSHED PEPPER AND A LITTLE HONEY; ALLOW THEM TO FINISH [gently and well covered] WHEN DONE, BIND THE LIQUOR WITH ROUX, PRICK THE TRUFFLES SO THEY MAY BECOME SATURATED WITH THE JUICE, DRESS THEM NICELY, AND WHEN REAL HOT, SERVE.\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"BOIL THE {{ing_01|truffles|all}}, SPRINKLE WITH SALT AND FASTEN THEM ON SKEWERS, HALF FRY THEM AND THEN PLACE THEM IN A SAUCE PAN WITH BROTH, VIRGIN OIL, REDUCED WINE, A LITTLE PURE WINE [1] CRUSHED PEPPER AND A LITTLE HONEY; ALLOW THEM TO FINISH [gently and well covered] WHEN DONE, BIND THE LIQUOR WITH ROUX, PRICK THE {{ing_01|truffles|none}} SO THEY MAY BECOME SATURATED WITH THE JUICE, DRESS THEM NICELY, AND WHEN REAL HOT, SERVE.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

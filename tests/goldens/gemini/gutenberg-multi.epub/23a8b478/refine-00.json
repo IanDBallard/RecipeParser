@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "e9eacddefde5e56941a307b41200df25dab695afa2219b8c0a45f5353bba9d56",
+  "response_text": "{\n  \"title\": \"CHICKEN BROTH ANOTHER STYLE\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CHICKEN MEAT\",\n      \"fallback_string\": \"CHICKEN MEAT\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"amount\": 31,\n      \"name\": \"PEPPERCORNS CRUSHED\",\n      \"fallback_string\": \"31 PEPPERCORNS CRUSHED\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"amount\": 1,\n      \"unit\": \"CHOENIX\",\n      \"name\": \"STOCK\",\n      \"fallback_string\": \"1 CHOENIX [1] FULL OF THE VERY BEST STOCK\",\n      \"state\": \"liquid\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"amount\": 1,\n      \"unit\": \"CHOENIX\",\n      \"name\": \"BOILED MUST\",\n      \"fallback_string\": \"A LIKE AMOUNT OF BOILED MUST\",\n      \"state\": \"liquid\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"amount\": 11,\n      \"unit\": \"MEASURES\",\n      \"name\": \"WATER\",\n      \"fallback_string\": \"ELEVEN MEASURES [2] OF WATER\",\n      \"state\": \"liquid\",\n      \"line_index\": 4\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_01|CHICKEN MEAT|all}}, {{ing_02|31 PEPPERCORNS CRUSHED|all}}, {{ing_03|1 CHOENIX [1] FULL OF THE VERY BEST STOCK|all}}, {{ing_04|A LIKE AMOUNT OF BOILED MUST|all}} AND {{ing_05|ELEVEN MEASURES [2] OF WATER|all}}. [Put this in a sauce pan] PLACE IT UPON THE FIRE TO SEETH AND EVAPORATE SLOWLY.\"\n    }\n  ],\n  \"pans\": [\n    {\n      \"id\": \"pan_01\",\n      \"raw\": \"sauce pan\",\n      \"shape\": null,\n      \"family\": \"stovetop\"\n    }\n  ]\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "db8e6c45c17f2ee43035871942ae42e46097aafe01c1426d9c27564dc5677cba",
+  "response_text": "{\n  \"title\": \"ANOTHER [sauce] FOR BOAR\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"CRUSH PEPPER, LOVAGE, ORIGANY, CELERY SEED, LASER ROOT, CUMIN, FENNEL SEED, RUE, BROTH, WINE, RAISIN WINE; HEAT, WHEN DONE TIE WITH ROUX; COVER THE MEAT WITH THIS SAUCE SO AS TO PENETRATE THE MEAT AND SERVE.\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"CRUSH {{ing_01|PEPPER|all}}, LOVAGE, ORIGANY, CELERY SEED, LASER ROOT, CUMIN, FENNEL SEED, RUE, BROTH, WINE, RAISIN WINE; HEAT, WHEN DONE TIE WITH ROUX; COVER THE MEAT WITH THIS SAUCE SO AS TO PENETRATE THE MEAT AND SERVE.\"\n    }\n  ]\n}"
+}

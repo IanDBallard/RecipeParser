@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "e2884b16b8c86a7c6158378322c22071f740e0da4433b99c57398e045a78215f",
+  "response_text": "{\n  \"title\": \"ANOTHER METHOD\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"A LITTLE COSTMARY\",\n      \"fallback_string\": \"A LITTLE COSTMARY\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"DRY MINT\",\n      \"fallback_string\": \"DRY MINT\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"MEAD\",\n      \"fallback_string\": \"MEAD\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"INDIAN SPIKENARD\",\n      \"fallback_string\": \"INDIAN SPIKENARD\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"[bay or nard] LEAVES\",\n      \"fallback_string\": \"[bay or nard] LEAVES\",\n      \"line_index\": 6\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_01|PEPPER}}, {{ing_02|A LITTLE COSTMARY}}, {{ing_03|DRY MINT}}, {{ing_04|MEAD}}, {{ing_05|BROTH}}, {{ing_06|INDIAN SPIKENARD}}, AND {{ing_07|[bay or nard] LEAVES|all}}.\"\n    }\n  ]\n}"
+}

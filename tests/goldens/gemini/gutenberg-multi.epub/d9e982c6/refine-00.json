@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "5fb6d1021946395dcea258dd0c82200f734070a65fd2502fdbc5afc80bf7f5bf",
+  "response_text": "{\n  \"title\": \"BAIAN SEAFOOD STEW\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"MINCED [poached] OYSTERS\",\n      \"fallback_string\": \"MINCED [poached] OYSTERS\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"MUSSELS\",\n      \"fallback_string\": \"MUSSELS\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SEA NETTLES\",\n      \"fallback_string\": \"SEA NETTLES\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"TOASTED NUTS\",\n      \"fallback_string\": \"TOASTED NUTS\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"RUE\",\n      \"fallback_string\": \"RUE\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CELERY\",\n      \"fallback_string\": \"CELERY\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CORIANDER\",\n      \"fallback_string\": \"CORIANDER\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CUMIN\",\n      \"fallback_string\": \"CUMIN\",\n      \"line_index\": 8\n    },\n    {\n      \"id\": \"ing_10\",\n      \"kind\": \"ingredient\",\n      \"name\": \"RAISIN WINE\",\n      \"fallback_string\": \"RAISIN WINE\",\n      \"line_index\": 9\n    },\n    {\n      \"id\": \"ing_11\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\",\n      \"line_index\": 10\n    },\n    {\n      \"id\": \"ing_12\",\n      \"kind\": \"ingredient\",\n      \"name\": \"REDUCED WINE\",\n      \"fallback_string\": \"REDUCED WINE\",\n      \"line_index\": 11\n    },\n    {\n      \"id\": \"ing_13\",\n      \"kind\": \"ingredient\",\n      \"name\": \"OIL\",\n      \"fallback_string\": \"OIL\",\n      \"line_index\": 12\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_01|MINCED [poached] OYSTERS|all}}, {{ing_02|MUSSELS|all}} [or scallops] AND {{ing_03|SEA NETTLES|all}} PUT IN A SAUCE PAN WITH {{ing_04|TOASTED NUTS|all}}, {{ing_05|RUE|all}}, {{ing_06|CELERY|all}}, {{ing_07|PEPPER|all}}, {{ing_08|CORIANDER|all}}, {{ing_09|CUMIN|all}}, {{ing_10|RAISIN WINE|all}}, {{ing_11|BROTH|all}}, {{ing_12|REDUCED WINE|all}} AND {{ing_13|OIL|all}}.\"\n    }\n  ]\n}"
+}

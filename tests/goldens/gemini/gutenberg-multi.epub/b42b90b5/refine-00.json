@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "67b1e34ff4145dcc0594cf470c4e96daf90975e2cc009eea89717996b77edeb6",
+  "response_text": "{\n  \"title\": \"ANOTHER SAUCE FOR WILD GOAT\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER, SPICES, PARSLEY, A LITTLE ORIGANY, RUE, BROTH, HONEY, RAISIN WINE, AND A LITTLE OIL; BIND WITH ROUX\",\n      \"fallback_string\": \"PEPPER, SPICES, PARSLEY, A LITTLE ORIGANY, RUE, BROTH, HONEY, RAISIN WINE, AND A LITTLE OIL; BIND WITH ROUX [1].\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_01|PEPPER, SPICES, PARSLEY, A LITTLE ORIGANY, RUE, BROTH, HONEY, RAISIN WINE, AND A LITTLE OIL; BIND WITH ROUX|all}}.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null\n}"
+}

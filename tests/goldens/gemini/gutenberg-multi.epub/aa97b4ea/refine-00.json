@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "2cb938673792bedd7094f2755c05bdeb6291cbdf3bb7d4999311da04f0f654aa",
+  "response_text": "{\n  \"title\": \"ANOTHER SAUCE FOR BOILED FISH (OVEN)\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"FISH\",\n      \"fallback_string\": \"FISH\"\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SALT\",\n      \"fallback_string\": \"SALT\"\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CORIANDER SEED\",\n      \"fallback_string\": \"CORIANDER SEED\"\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"STRONG VINEGAR\",\n      \"fallback_string\": \"STRONG VINEGAR\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"PREPARE THE {{ing_01|FISH|all}} CAREFULLY; IN THE MORTAR PUT {{ing_02|SALT|all}}, {{ing_03|CORIANDER SEED|all}}, CRUSH AND MIX WELL; TURN THE {{ing_01|FISH|none}} THEREIN, PUT IT IN A PAN, COVER IT AND SEAL IT WITH PLASTER COOK IT IN THE OVEN.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"WHEN DONE RETIRE [the fish from the pan] SPRINKLE WITH {{ing_04|STRONG VINEGAR|all}} AND SERVE.\"\n    }\n  ]\n}"
+}

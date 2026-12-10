@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "6ecd9dffabefc8c14ce95f13dfda0d4d56d87d258aafac49b4c1141fd183ae39",
+  "response_text": "{\n  \"title\": \"STUFFED DORMOUSE\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"IS STUFFED WITH A FORCEMEAT OF PORK AND SMALL PIECES OF DORMOUSE MEAT TRIMMINGS, ALL POUNDED WITH PEPPER, NUTS, LASER, BROTH. PUT THE DORMOUSE THUS STUFFED IN AN EARTHEN CASSEROLE, ROAST IT IN THE OVEN, OR BOIL IT IN THE STOCK POT.\",\n      \"fallback_string\": \"IS STUFFED WITH A FORCEMEAT OF PORK AND SMALL PIECES OF DORMOUSE MEAT TRIMMINGS, ALL POUNDED WITH PEPPER, NUTS, LASER, BROTH. PUT THE DORMOUSE THUS STUFFED IN AN EARTHEN CASSEROLE, ROAST IT IN THE OVEN, OR BOIL IT IN THE STOCK POT.\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"IS STUFFED WITH A FORCEMEAT OF PORK AND SMALL PIECES OF DORMOUSE MEAT TRIMMINGS, ALL POUNDED WITH PEPPER, NUTS, LASER, BROTH. PUT THE DORMOUSE THUS STUFFED IN AN EARTHEN CASSEROLE, ROAST IT IN THE OVEN, OR BOIL IT IN THE STOCK POT.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

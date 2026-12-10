@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "bc4fdfb8f5208f9abe6bd12d5fd224a20c311fa0ba5304cae441bb7ffdcebd87",
+  "response_text": "{\n  \"title\": \"DUMPLINGS OF PHEASANT\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"FRESH PHEASANTS\",\n      \"fallback_string\": \"FRESH PHEASANTS\"\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"FAT AND THE TRIMMINGS OF THE PHEASANT\",\n      \"fallback_string\": \"FAT AND THE TRIMMINGS OF THE PHEASANT\"\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\"\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\"\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"REDUCED WINE\",\n      \"fallback_string\": \"REDUCED WINE\"\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"HYDROGARUM\",\n      \"fallback_string\": \"HYDROGARUM\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"[Lightly roast choice] {{ing_01|FRESH PHEASANTS|all}} [cut them into dice and mix these with a] STIFF FORCEMEAT MADE OF THE {{ing_02|FAT AND THE TRIMMINGS OF THE PHEASANT|all}}, SEASON WITH {{ing_03|PEPPER|all}}, {{ing_04|BROTH|all}} AND {{ing_05|REDUCED WINE|all}}, SHAPE INTO CROQUETTES OR SPOON DUMPLINGS, AND POACH IN {{ing_06|HYDROGARUM|all}} [water seasoned with garum, or even plain salt water].\"\n    }\n  ],\n  \"bake_type\": null\n}"
+}

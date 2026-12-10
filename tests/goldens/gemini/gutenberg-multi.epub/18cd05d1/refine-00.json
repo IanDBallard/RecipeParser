@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "29121753f1d855fa383b9e54bbdfa90e7386e15ed285b411f6058494ebc149bb",
+  "response_text": "{\n  \"title\": \"ANOTHER WAY OF COOKING MORELS\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"morels\",\n      \"fallback_string\": \"IN SALT WATER, WITH OIL, PURE WINE, AND SERVE WITH CHOPPED CORIANDER.\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"IN SALT WATER, WITH OIL, PURE WINE, AND SERVE WITH CHOPPED CORIANDER.\"\n    }\n  ]\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "98bd4a0dc7fb12ff3178bdfeadfbab174c753216c3064080ff2a9ba0108dbf8f",
+  "response_text": "{\n  \"title\": \"MILK-FED SNAILS\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"snails\",\n      \"fallback_string\": \"TAKE SNAILS AND SPONGE THEM; PULL THEM OUT OF THE SHELLS BY THE MEMBRANE AND PLACE THEM FOR A DAY IN A VESSEL WITH MILK AND SALT [1]\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"milk\",\n      \"fallback_string\": \"RENEW THE MILK DAILY. HOURLY [2]\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"refuse\",\n      \"fallback_string\": \"CLEAN THE SNAILS OF ALL REFUSE, AND WHEN THEY ARE SO FAT THAT THEY CAN NO LONGER RETIRE [to their shells] FRY THEM IN OIL AND SERVE THEM WITH WINE SAUCE.\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"milk porridge\",\n      \"fallback_string\": \"IN A SIMILAR WAY THEY MAY BE FED ON A MILK PORRIDGE [3].\",\n      \"line_index\": 3\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"TAKE {{ing_01|snails|all}} AND SPONGE THEM; PULL THEM OUT OF THE SHELLS BY THE MEMBRANE AND PLACE THEM FOR A DAY IN A VESSEL WITH MILK AND SALT [1] RENEW THE {{ing_02|milk|all}} DAILY. HOURLY [2] CLEAN THE {{ing_01|snails|none}} OF ALL {{ing_03|refuse|all}}, AND WHEN THEY ARE SO FAT THAT THEY CAN NO LONGER RETIRE [to their shells] FRY THEM IN OIL AND SERVE THEM WITH WINE SAUCE. IN A SIMILAR WAY THEY MAY BE FED ON A {{ing_04|milk porridge|all}} [3].\"\n    }\n  ]\n}"
+}

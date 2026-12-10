@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "011ced57dc82cea5245bdf0eb4c027f416e27288322dc3731bf2993a18f4e45a",
+  "response_text": "{\n  \"title\": \"ROMAN VERMOUTH\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"WORMWOOD FROM SANTO OR WORMWOOD FROM THE PONTUS\",\n      \"fallback_string\": \"WORMWOOD FROM SANTO OR WORMWOOD FROM THE PONTUS\"\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"amount\": 1,\n      \"unit\": \"THEBAN OUNCE\",\n      \"name\": \"OF IT\",\n      \"fallback_string\": \"1 THEBAN OUNCE OF IT\",\n      \"state\": \"solid\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"amount\": 6,\n      \"unit\": \"SCRUPLES\",\n      \"name\": \"OF MASTICH\",\n      \"fallback_string\": \"6 SCRUPLES OF MASTICH\",\n      \"state\": \"solid\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"amount\": 3,\n      \"name\": \"EACH OF [nard] LEAVES, COSTMARY AND SAFFRON\",\n      \"fallback_string\": \"3 EACH OF [nard] LEAVES, COSTMARY AND SAFFRON\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"amount\": 18,\n      \"unit\": \"QUARTS\",\n      \"name\": \"OF ANY KIND OF MILD WINE\",\n      \"fallback_string\": \"18 QUARTS OF ANY KIND OF MILD WINE\",\n      \"state\": \"liquid\",\n      \"line_index\": 4\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"CLEAN AND CRUSH THE {{ing_01|WORMWOOD FROM SANTO OR WORMWOOD FROM THE PONTUS|all}}.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"MIX WITH {{ing_03|MASTICH|all}}, {{ing_04|[nard] LEAVES|all}}, {{ing_04|COSTMARY|all}}, {{ing_04|SAFFRON|all}} AND {{ing_05|WINE|all}}.\"\n    }\n  ]\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "9c6f624669c622238379fb189ed80d30133118ed364de4c99a4354a002115fae",
+  "response_text": "{\n  \"title\": \"Melon-Gourd and Melons\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER, PENNYROYAL, HONEY OR CONDENSED MUST, BROTH AND VINEGAR; ONCE IN A WHILE ONE ADDS SILPHIUM.\",\n      \"fallback_string\": \"PEPPER, PENNYROYAL, HONEY OR CONDENSED MUST, BROTH AND VINEGAR; ONCE IN A WHILE ONE ADDS SILPHIUM.\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Prepare with {{ing_01|pepper, pennyroyal, honey or condensed must, broth and vinegar|all}}; add {{ing_01|silphium|none}} if desired.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"For gourds, boil them first.\"\n    }\n  ]\n}"
+}

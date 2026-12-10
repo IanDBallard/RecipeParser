@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "c4ff975138cf0ef16b84df9a1c5d4d2ab8b358f2b8f83781c188e541225e670a",
+  "response_text": "{\n  \"title\": \"ANOTHER WAY FOR TRUFFLES\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"truffles\",\n      \"fallback_string\": \"BRAISE THE TRUFFLES WITH PEPPER, MINT, RUE, HONEY, OIL, AND A LITTLE WINE. HEAT AND SERVE.\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"BRAISE THE {{ing_01|truffles|all}} WITH PEPPER, MINT, RUE, HONEY, OIL, AND A LITTLE WINE. HEAT AND SERVE.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

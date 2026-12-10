@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "1bb1e93ab0b945a3e21f12d93057b587418de880789f20a9d9fc0632710726ee",
+  "response_text": "{\n  \"title\": \"Lettuce Salad, Field Salad\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Vinegar dressing\",\n      \"fallback_string\": \"[Dress it] WITH VINEGAR DRESSING AND A LITTLE BRINE STOCK; WHICH HELPS DIGESTION AND IS TAKEN TO COUNTERACT INFLATION [2].\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Dress with {{ing_01|vinegar dressing|all}} and a little brine stock.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

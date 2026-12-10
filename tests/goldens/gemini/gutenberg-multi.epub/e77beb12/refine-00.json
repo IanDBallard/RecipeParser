@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "2928fe234f76b664d88275efb055c7d936bb850e8d9710bc620fc4a6780c9aea",
+  "response_text": "{\n  \"title\": \"SAUCE FOR ALL KINDS OF GAME, BOILED OR ROAST\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"amount\": 8.0,\n      \"unit\": \"SCRUPLES\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"8 SCRUPLES OF PEPPER, RUE, LOVAGE, CELERY SEED, JUNIPER, THYME, DRY MINT, 6 SCRUPLES IN WEIGHT [each] 3 SCRUPLES OF FLEA-BANE; REDUCE ALL THIS TO THE FINEST POWDER, PUT IT TOGETHER IN A VESSEL WITH SUFFICIENT HONEY AND USE IT WITH VINEGAR AND GARUM.\",\n      \"state\": \"solid\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"8 SCRUPLES OF PEPPER, RUE, LOVAGE, CELERY SEED, JUNIPER, THYME, DRY MINT, 6 SCRUPLES IN WEIGHT [each] 3 SCRUPLES OF FLEA-BANE; REDUCE ALL THIS TO THE FINEST POWDER, PUT IT TOGETHER IN A VESSEL WITH SUFFICIENT HONEY AND USE IT WITH VINEGAR AND GARUM.\"\n    }\n  ]\n}"
+}

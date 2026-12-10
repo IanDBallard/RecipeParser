@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "473633da96e3028d5177a76a8d5175e4f2c5237b03f5039aa434080b49dac905",
+  "response_text": "{\n  \"title\": \"Another Way\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"beets\",\n      \"fallback_string\": \"COOK THE BEETS WITH MUSTARD [seed] AND SERVE THEM WELL PICKLED IN A LITTLE OIL AND VINEGAR.\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Cook the {{ing_01|beets|none}} with mustard seed and serve them well pickled in a little oil and vinegar.\"\n    }\n  ]\n}"
+}
