@@ -406,8 +406,9 @@ class RecatWorker:
         Course axis (spec 6), so it is asked over the job's other axes, and not at
         all when it has none; the rest of the batch is asked over every axis.
         """
-        dishes = [r for r in batch if not is_component(r.get("used_as"), r.get("used_as_detected"), r.get("yield_spec"))]
-        components = [r for r in batch if is_component(r.get("used_as"), r.get("used_as_detected"), r.get("yield_spec"))]
+        is_part = [is_component(r.get("used_as"), r.get("used_as_detected"), r.get("yield_spec")) for r in batch]
+        dishes = [r for r, part in zip(batch, is_part) if not part]
+        components = [r for r, part in zip(batch, is_part) if part]
         component_axes = {a: t for a, t in held.new_axes.items() if a not in held.component_skip}
         hits: Dict[str, List[str]] = {}
         for rows, axes in ((dishes, held.new_axes), (components, component_axes)):

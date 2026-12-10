@@ -470,7 +470,10 @@ def _load_user(sb: Any, user_id: str) -> UserState:
     rows = _paged(lambda: sb.table("categories").select("id,name,parent_id,key").eq("user_id", user_id))
     by_key = {r["key"]: r["id"] for r in rows if r.get("key")}
     watched = sorted(subtree_ids("meal", rows) | subtree_ids("course", rows) | {by_key.get("role.dish", "")} - {""})
-    recipes = _paged(lambda: sb.table("recipes").select("id,title,ingredient_lines,yield_spec,used_as,used_as_detected").eq("user_id", user_id))
+    recipes = _paged(
+        lambda: sb.table("recipes")
+        .select("id,title,ingredient_lines,yield_spec,used_as,used_as_detected").eq("user_id", user_id)
+    )
     links = _paged(lambda: sb.table("recipe_categories").select("id,recipe_id,category_id").in_("category_id", watched))
     disagreed = {r["recipe_id"] for r in _paged(
         lambda: sb.table("role_disagreements").select("recipe_id").eq("user_id", user_id), order="recipe_id")}
@@ -504,7 +507,11 @@ def vet_decisions(changes: Sequence[Change], st: UserState) -> Tuple[List[Change
             reason = "category is not this user's row for the tag"
         elif recipe is None:
             reason = "recipe is not this user's"
-        elif dish_id is None or dish_id not in linked.get(c.recipe_id, set()) or is_component(recipe.get("used_as"), recipe.get("used_as_detected"), recipe.get("yield_spec")):
+        elif (
+            dish_id is None
+            or dish_id not in linked.get(c.recipe_id, set())
+            or is_component(recipe.get("used_as"), recipe.get("used_as_detected"), recipe.get("yield_spec"))
+        ):
             reason = "recipe is no longer a Dish"
         elif c.recipe_id in st.disagreed:
             reason = "recipe is on the role disagreement list"

@@ -404,7 +404,10 @@ class TestApplyDecisionsPlan:
 # The real columns of each table the script reads; PostgREST answers 42703 for any other.
 _COLUMNS = {
     "categories": {"id", "user_id", "name", "parent_id", "key"},
-    "recipes": {"id", "user_id", "title", "ingredient_lines", "direction_steps", "created_at", "yield_spec", "used_as", "used_as_detected"},
+    "recipes": {
+        "id", "user_id", "title", "ingredient_lines", "direction_steps", "created_at", "yield_spec",
+        "used_as", "used_as_detected",
+    },
     "recipe_categories": {"id", "recipe_id", "category_id"},
     "role_disagreements": {"recipe_id", "user_id", "old_role_key", "yield_role_key", "recorded_at"},
 }
