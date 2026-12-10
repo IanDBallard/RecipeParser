@@ -386,7 +386,8 @@ class TestApplyDecisionsPlan:
         write_plan(path, "", plan)
         calls = []
         monkeypatch.setattr(retag_axis, "apply_plan",
-                            lambda sb, uid, cs: calls.append((uid, [(c.recipe_id, c.tag) for c in cs])) or (len(cs), 0, 0))
+                            lambda sb, uid, cs: calls.append(
+                                (uid, [(c.recipe_id, c.tag) for c in cs])) or (len(cs), 0, 0))
         assert retag_axis._apply(object(), None, path) == 0
         assert calls == [("u1", [("d1", "Dinner")]), ("u2", [("d4", "Side")])]
 
@@ -486,7 +487,8 @@ class TestApplyRechecksTheLiveData:
         write_plan(path, "", retag_axis.Plan(changes=lines))
         calls = []
         monkeypatch.setattr(retag_axis, "apply_plan",
-                            lambda sb, uid, cs: calls.append((uid, [(c.recipe_id, c.category_id) for c in cs])) or (len(cs), 0, 0))
+                            lambda sb, uid, cs: calls.append(
+                                (uid, [(c.recipe_id, c.category_id) for c in cs])) or (len(cs), 0, 0))
         assert retag_axis._apply(_FakeSb(tables or self._tables()), None, path, decisions=True) == 0
         return calls
 

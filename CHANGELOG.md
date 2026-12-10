@@ -5,6 +5,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.61.0] — 2026-12-10
+
+Categories are found by their `key`, not by `is_lists_root` or by name: Lists and Role are the app's, Role (Dish / Component) is never an AI axis, and components are not filed under Meal or Course. Goes live straight after Cayenne's planning categories database change (Cayenne PR #756), which adds `categories.key`.
+
+### ✨ Added
+- **One subtree decision by key** in `recipeparser/core/taxonomy.py`: `subtree_ids(key, rows)`, `without_app_owned(rows)` (drops the `lists` and `role` subtrees), `component_excluded_axes(rows)` (the top-level rows keyed `meal` and `course`) and `is_component(yield_spec)` (a non-mapping or unknown spec is a dish).
+- **`recipeparser/decisions.py`**: `DecisionsClient` and `DecisionsAPIError` moved out of `shopping_aisles.py` (still importable from there), plus `choice_questions` and `read_choices`.
+- **`scripts/retag_axis.py --model decisions [--all-users]`**: one Decisions API run fills an empty Meal and Course for each dish that is not on Cayenne's `role_disagreements` list. The CSV plan records each answer's probability; `--apply` writes only Breakfast, Dessert, Dinner and Side at 0.8 or above, and re-checks every line against the live account first (the recipe and category are that account's, the category is the keyed row, the recipe is still a dish with that axis empty and not disputed). Refused lines are logged.
+
+### 🔧 Changed
+- Every categories read selects `id,name,parent_id,key`; `without_lists` is replaced by `without_app_owned`.
+- The writer's name map (`load_category_ids`) leaves Role out; Lists stay mappable for restored list memberships.
+- Recategorise answers 422 for a Dish or Role target: "Role is set from each recipe's yield, not tagged automatically." The worker also drops app-owned rows from a queued job.
+- The import TAG stage and the recategorise worker ask a component only over axes other than Meal and Course (`CategorySource.load_component_skip`). Answers stay on their recipe: row ids are the whole batch's.
+- Restore finds the Lists root by `key = 'lists'` and drops category paths through Role before creating any level, logging how many.
+
+---
+
 ## [9.60.3] — 2026-12-10
 
 On `gemini-3.1-flash-lite`, a prose-only recipe gets its ingredients listed, a keeping tip is not taken for a recipe, and a run of Fat Tokens one id late is read by their words.
