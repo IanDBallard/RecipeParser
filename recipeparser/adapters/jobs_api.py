@@ -22,7 +22,7 @@ from recipeparser.adapters.auth import blank_subject
 from recipeparser.core import job_signal
 from recipeparser.core.clock import utc_timestamp
 from recipeparser.core.fsm import PipelineController, PipelineStatus
-from recipeparser.core.taxonomy import descendants_of, root_of
+from recipeparser.core.taxonomy import descendants_of, subtree_ids
 
 logger = logging.getLogger(__name__)
 
@@ -140,7 +140,7 @@ def build_router(
             )
 
         rows = (
-            sb.table("categories").select("id,name,parent_id,is_lists_root").eq("user_id", user_id).execute().data or []
+            sb.table("categories").select("id,name,parent_id,key").eq("user_id", user_id).execute().data or []
         )
         owned = {r["id"] for r in rows if r.get("id")}
         unknown = [cid for cid in requested if cid not in owned]
@@ -155,11 +155,16 @@ def build_router(
 
         # Lists are the user's own bookkeeping, never a taxonomy: refuse the Lists
         # root and anything under it before a job exists.
-        listed = {r["id"] for r in rows if r.get("id") and r.get("is_lists_root")}
-        if any(root_of(cid, rows) in listed for cid in requested):
+        if any(cid in subtree_ids("lists", rows) for cid in requested):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail="Lists can't be tagged automatically.",
+            )
+        # Role follows each recipe's yield: it is never an AI axis either.
+        if any(cid in subtree_ids("role", rows) for cid in requested):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Role is set from each recipe's yield, not tagged automatically.",
             )
 
         # D4: a folder offers its subtree. Expanded here, with the same walk the

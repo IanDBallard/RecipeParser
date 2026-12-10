@@ -20,7 +20,8 @@ def test_load_axes_never_offers_lists(monkeypatch):
     axes = _source(monkeypatch).load_axes("u1")
     assert "Lists" not in axes
     assert "To try" not in [t for tags in axes.values() for t in tags]
-    assert set(axes) == {"Course"}
+    assert "Role" not in axes and "Dish" not in [t for tags in axes.values() for t in tags]
+    assert set(axes) == {"Meal", "Course", "Thai"}
 
 
 def test_load_parents_has_no_lists(monkeypatch):
@@ -33,7 +34,12 @@ def test_load_category_ids_still_maps_lists(monkeypatch):
     assert ids["To try"] == "T" and ids["Birthday"] == "B"
 
 
-def test_fetch_selects_is_lists_root(monkeypatch):
+def test_load_category_ids_has_no_role_rows(monkeypatch):
+    ids = _source(monkeypatch).load_category_ids("u1")
+    assert "Dish" not in ids and "Component" not in ids and "Role" not in ids
+
+
+def test_fetch_selects_the_key(monkeypatch):
     seen = {}
 
     class Resp:
@@ -50,7 +56,7 @@ def test_fetch_selects_is_lists_root(monkeypatch):
     monkeypatch.setattr(supabase_source.httpx, "get", fake_get)
     source = SupabaseCategorySource(supabase_url="http://x", service_key="k")
     assert source._fetch_categories("u1") == WITH_LISTS
-    assert seen["select"] == "id,name,parent_id,is_lists_root"
+    assert seen["select"] == "id,name,parent_id,key"
 
 
 # ── A failed fetch fails the import; only missing credentials are empty ──────

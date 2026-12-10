@@ -242,7 +242,7 @@ def test_the_retag_batches_as_the_import_tags():
 
 def test_retag_axis_refuses_lists():
     rows = ROWS + [
-        {"id": "lr", "name": "Lists", "parent_id": None, "is_lists_root": True},
+        {"id": "lr", "name": "Lists", "parent_id": None, "key": "lists"},
         {"id": "lt", "name": "To try", "parent_id": "lr"},
     ]
     with pytest.raises(ValueError):

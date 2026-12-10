@@ -690,7 +690,7 @@ def test_recat_calls_are_attributed_with_the_jobs_id():
 
 
 LISTS_CATS = CATS + [
-    {"id": "lr", "name": "Lists", "parent_id": None, "is_lists_root": True},
+    {"id": "lr", "name": "Lists", "parent_id": None, "key": "lists"},
     {"id": "lt", "name": "To try", "parent_id": "lr"},
 ]
 

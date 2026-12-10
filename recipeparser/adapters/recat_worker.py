@@ -25,7 +25,7 @@ from recipeparser.adapters.job_claim import claim_pending
 from recipeparser.core.clock import utc_timestamp
 from recipeparser.core.stages.categorize import filter_batch_result
 from recipeparser.core.stages.tag import TAG_BATCH_SIZE
-from recipeparser.core.taxonomy import parents_from_rows, root_of, without_lists
+from recipeparser.core.taxonomy import parents_from_rows, root_of, without_app_owned
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
 from recipeparser.gemini import categorize_batch
 
@@ -250,10 +250,10 @@ class RecatWorker:
         user_id = job["user_id"]
         params = dict(job.get("params") or {})
         cat_rows = (
-            self._sb.table("categories").select("id,name,parent_id,is_lists_root").eq("user_id", user_id).execute().data
+            self._sb.table("categories").select("id,name,parent_id,key").eq("user_id", user_id).execute().data
             or []
         )
-        cat_rows = without_lists(cat_rows)  # Lists are never tagged by the AI
+        cat_rows = without_app_owned(cat_rows)  # Lists and Role are never tagged by the AI
         requested = list(params.get("category_ids") or [])
         new_axes, tag_ids = resolve_new_axes(cat_rows, requested)
         if not tag_ids:
