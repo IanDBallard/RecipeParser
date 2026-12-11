@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "89c1d79f83e9e43d96410752b442884a1bb95fe4276b2e1494540f153bde7b31",
-  "response_text": "{\n  \"title\": \"Stuffed Capon Likewise\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"amount\": null,\n      \"unit\": null,\n      \"name\": \"capon\",\n      \"fallback_string\": \"capon\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"The {{ing_01|capon|all}} is stuffed in a similar way but is cooked with all the bones removed.\"\n    }\n  ]\n}"
+  "prompt_sha256": "3c44dde19d5f6d72e3d5f52257fee536e6d753360b84e34b12d0549f4585427a",
+  "response_text": "{\n  \"title\": \"Stuffed Capon Likewise\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"capon\",\n      \"fallback_string\": \"capon\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"The {{ing_01|capon|all}} is stuffed in a similar way but is cooked with all the bones removed.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"dish\"\n}"
 }

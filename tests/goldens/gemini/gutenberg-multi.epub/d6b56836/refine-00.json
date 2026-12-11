@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "f4a26a61cac6badb45d2fa85f3b8d7f793697c6b2d2957124caeaf1ed4a06fdb",
-  "response_text": "{\n  \"title\": \"Omelette with mushrooms\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"mushrooms\",\n      \"fallback_string\": \"mushrooms\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"omelette\",\n      \"fallback_string\": \"omelette\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Prepare {{ing_02|omelette|all}} with {{ing_01|mushrooms|all}}.\"\n    }\n  ],\n  \"bake_type\": null\n}"
+  "prompt_sha256": "1ab46cc69ba8dc3325dadf173c2dd00c498a456cdcb3d8c0b66da25ce4080358",
+  "response_text": "{\n  \"title\": \"Omelette with mushrooms\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"mushrooms\",\n      \"fallback_string\": \"mushrooms\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"omelette\",\n      \"fallback_string\": \"omelette\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Prepare {{ing_02|omelette|all}} with {{ing_01|mushrooms|all}}.\"\n    }\n  ],\n  \"used_as_detected\": \"dish\"\n}"
 }

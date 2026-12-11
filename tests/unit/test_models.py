@@ -196,6 +196,20 @@ def test_cayenne_recipe_accepts_v2_fields():
     assert r.source_uom_system == "UK" and r.image_source == "generated" and r.stale is True
 
 
+def test_cayenne_recipe_keeps_both_used_as_values_from_an_archive_meta():
+    from recipeparser.models import CayenneRecipe
+    r = CayenneRecipe.model_validate({**_V2, "used_as": "component", "used_as_detected": "dish"})
+    assert (r.used_as, r.used_as_detected) == ("component", "dish")
+
+
+def test_cayenne_refinement_has_the_used_as_answer():
+    from recipeparser.models import CayenneRefinement
+    r = CayenneRefinement.model_validate({"title": "T", "base_servings": 4, "structured_ingredients": [],
+                                          "tokenized_directions": [], "used_as_detected": "component"})
+    assert r.used_as_detected == "component"
+    assert "used_as_detected" in CayenneRefinement.model_json_schema()["properties"]
+
+
 def test_cayenne_recipe_v1_meta_still_validates():
     from recipeparser.models import CayenneRecipe
     r = CayenneRecipe.model_validate({"title": "T", "structured_ingredients": [], "tokenized_directions": []})

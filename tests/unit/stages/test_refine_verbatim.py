@@ -529,3 +529,17 @@ class TestAnExtraAmount:
 
     def test_a_count_plus_another_food_is_not_added(self):
         assert _first("2 eggs, plus 1 yolk", 2.0, None).amount == 2.0
+
+
+class TestUsedAs:
+    """REFINE's Used as answer (Cayenne Used as design 2026-12-10, section 7): kept when it is dish or
+    component, otherwise the field is lost and the recipe kept."""
+
+    @pytest.mark.parametrize("answer,stored", [("dish", "dish"), ("component", "component"), ("Dish", "dish"),
+                                               ("sauce", None), (None, None)])
+    def test_the_answer_is_checked(self, answer, stored):
+        refinement = _refinement(_pecorino())
+        refinement.used_as_detected = answer
+        result, _ = _refine(refinement)
+        assert result.used_as_detected == stored
+        assert result.title == "Spaghetti Carbonara"

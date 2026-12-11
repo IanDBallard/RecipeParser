@@ -202,11 +202,11 @@ def test_refine_prompt_asks_for_tins_baking_and_core_temperatures():
 
 
 def test_refine_prompt_asks_for_the_yield_with_every_vocabulary_value():
-    from recipeparser.core.yields import PASTRY_TYPES, SIDES, THICKNESSES, TOPS, YIELD_KINDS
+    from recipeparser.core.yields import MODEL_YIELD_KINDS, PASTRY_TYPES, SIDES, THICKNESSES, TOPS
 
     prompt = build_refine_prompt("x", None)
     assert '"yield_spec"' in prompt and "component_lines" in prompt and "topping_lines" in prompt
-    for value in (*YIELD_KINDS, *PASTRY_TYPES, *SIDES, *TOPS, *THICKNESSES):
+    for value in (*MODEL_YIELD_KINDS, *PASTRY_TYPES, *SIDES, *TOPS, *THICKNESSES):
         assert value in prompt
 
 
@@ -224,7 +224,7 @@ def _reply_with(yield_spec):
 
 @pytest.mark.parametrize("bad", [
     {"container": "x"}, {"kind": 3}, {"container": "shortcrust"}, {"area": [1, 2]},
-    {"kind": "component", "area": {"count": "two"}},
+    {"kind": "area", "area": {"count": "two"}},
     {"kind": "servings", "container": {"component_lines": "ing_01"}},
     "servings", 7, [],
 ])

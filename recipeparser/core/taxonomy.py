@@ -101,11 +101,19 @@ def component_excluded_axes(rows: Sequence[Mapping[str, Any]]) -> Set[str]:
     }
 
 
-def is_component(yield_spec: Optional[Mapping[str, Any]]) -> bool:
+def is_component(used_as: object, used_as_detected: object, yield_spec: object) -> bool:
     """
-    True when the recipe's yield kind is ``component``.  Total: a spec that is not a
-    mapping cannot be read, and an unreadable spec counts as a dish (spec 6).
+    True when the recipe's Role is Component: the first of ``used_as`` (the cook's
+    statement), ``used_as_detected`` (the importer's answer) and the yield kind's
+    default (``component`` is a component, anything else a dish) that is readable
+    decides.  Total: a value outside ``dish``/``component`` counts as absent, and a
+    ``yield_spec`` that is not a mapping counts as a dish (spec 6).  Pinned by
+    ``tests/fixtures/role_cases.json``, the file Cayenne's ``roleOf`` (and SQL
+    ``role_key_for``) is pinned by.
     """
+    for value in (used_as, used_as_detected):
+        if value in ("dish", "component"):
+            return value == "component"
     return isinstance(yield_spec, Mapping) and yield_spec.get("kind") == "component"
 
 

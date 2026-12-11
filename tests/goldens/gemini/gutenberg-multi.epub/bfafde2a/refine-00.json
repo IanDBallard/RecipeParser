@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "72dc7d79ad3242644668ee01fe0d7ecd1580dce0c7a5ef02df58a3b09852c6e5",
-  "response_text": "{\n  \"title\": \"PIG, PAN GRAVY\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"pig\",\n      \"fallback_string\": \"pig\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"roux\",\n      \"fallback_string\": \"roux\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Roast the {{ing_01|pig|all}} in its own juice; when done, retire; bind the gravy with {{ing_02|roux|all}}; strain put in a sauce boat and serve.\"\n    }\n  ]\n}"
+  "prompt_sha256": "62cfae2c75589c57f6df2800eaee22f26e1252726cdfe8afc469baf20b05a7e7",
+  "response_text": "{\n  \"title\": \"PIG, PAN GRAVY\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"pig\",\n      \"fallback_string\": \"pig\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"roux\",\n      \"fallback_string\": \"roux\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Roast the {{ing_01|pig|all}} in its own juice; when done, retire; bind the gravy with {{ing_02|roux|all}}; strain put in a sauce boat and serve.\"\n    }\n  ],\n  \"used_as_detected\": \"component\"\n}"
 }

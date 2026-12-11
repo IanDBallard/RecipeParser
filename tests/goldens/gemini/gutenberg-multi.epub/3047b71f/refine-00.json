@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "5bd1ce290f445f3e38ef6517f306b0baa10c9526e43348b7074697999722e490",
-  "response_text": "{\n  \"title\": \"Meat loaf\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"meat\",\n      \"fallback_string\": \"meat\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Prepare meat loaf.\"\n    }\n  ]\n}"
+  "prompt_sha256": "8283a408ad18624657fcf5ac07da03e976a0a92474f6dcd552f6d10f56781ee4",
+  "response_text": "{\n  \"title\": \"Meat loaf\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"meat\",\n      \"fallback_string\": \"meat\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Prepare {{ing_01|meat|all}} loaf.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"dish\"\n}"
 }

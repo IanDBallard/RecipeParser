@@ -27,7 +27,7 @@ from recipeparser.core.pans import apply_pan_checks, check_core_flags
 from recipeparser.core.rate_limiter import GlobalRateLimiter
 from recipeparser.core.temperatures import find_temperatures, repair_tokens, splice
 from recipeparser.core.unit_kinds import kind
-from recipeparser.core.yields import check_yield
+from recipeparser.core.yields import check_used_as, check_yield
 from recipeparser.gemini import refine_recipe_for_cayenne
 from recipeparser.models import SOURCE_SYSTEMS, CayenneRefinement, RecipeExtraction, StructuredIngredient
 from recipeparser.utils import title_case
@@ -617,6 +617,9 @@ def refine(
         log.warning("refine(): '%s': yield check failed (%r); no yield_spec", result.title, exc)
         result.yield_checked, yield_warnings = None, []
     for line in yield_warnings:
+        log.warning("refine(): '%s': %s", result.title, line)
+    result.used_as_detected, used_as_warnings = check_used_as(result.used_as_detected)
+    for line in used_as_warnings:
         log.warning("refine(): '%s': %s", result.title, line)
     _repair_token_ids(result)
     _reread_shifted_tokens(result)

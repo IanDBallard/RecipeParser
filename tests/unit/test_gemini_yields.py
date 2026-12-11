@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from recipeparser.core.yields import PASTRY_TYPES, SIDES, THICKNESSES, TOPS, YIELD_KINDS
+from recipeparser.core.yields import MODEL_YIELD_KINDS, PASTRY_TYPES, SIDES, THICKNESSES, TOPS
 from recipeparser.gemini import _YIELD_RULES_TEXT, build_yields_prompt, tag_yield
 from recipeparser.models import RecipePan, StructuredIngredient, YieldAnswer
 
@@ -39,14 +39,14 @@ def test_the_prompt_names_the_tins_and_the_bake_type():
 def test_the_prompt_carries_the_rules_with_every_vocabulary_value():
     prompt = build_yields_prompt(["Bake."], _ING, [], None)
     assert _YIELD_RULES_TEXT in prompt
-    for value in (*YIELD_KINDS, *PASTRY_TYPES, *SIDES, *TOPS, *THICKNESSES):
+    for value in (*MODEL_YIELD_KINDS, *PASTRY_TYPES, *SIDES, *TOPS, *THICKNESSES):
         assert value in prompt
     assert "{kinds}" not in prompt and "{pastry}" not in prompt
 
 
 def test_the_kind_test_comes_before_the_container():
     rules = " ".join(_YIELD_RULES_TEXT.split())
-    assert rules.index("1. component:") < rules.index("2. pieces:") < rules.index("3. servings:")
+    assert rules.index("1. area:") < rules.index("2. pieces:") < rules.index("3. servings:")
     assert rules.index("3. servings:") < rules.index('"container":')
 
 
@@ -77,7 +77,7 @@ def test_an_empty_reply_raises():
 
 @pytest.mark.parametrize("bad", [
     {"kind": 3}, {"container": "shortcrust"}, {"area": [1]}, {"pieces": 4},
-    {"kind": "component", "area": {"count": "two", "diameter_mm": "wide"}},
+    {"kind": "area", "area": {"count": "two", "diameter_mm": "wide"}},
     {"container": {"base": "yes", "component_lines": "ing_01", "pastry": 4}},
 ])
 def test_a_shape_slip_never_makes_tag_yield_raise(bad):
@@ -87,10 +87,10 @@ def test_a_shape_slip_never_makes_tag_yield_raise(bad):
 
 
 def test_a_slip_costs_only_its_field():
-    reply = {"kind": "component", "container": "shortcrust", "area": {"count": 2, "diameter_mm": "wide"}}
+    reply = {"kind": "area", "container": "shortcrust", "area": {"count": 2, "diameter_mm": "wide"}}
     with patch("recipeparser.gemini._call_with_retry", return_value=MagicMock(text=json.dumps(reply))):
         answer = tag_yield(["Bake."], _ING, [], None, MagicMock())
-    assert answer.kind == "component" and answer.container is None
+    assert answer.kind == "area" and answer.container is None
     assert answer.area.count == 2 and answer.area.diameter_mm is None
 
 
@@ -133,8 +133,16 @@ def test_the_rules_name_the_piece_and_the_galettes_count():
     assert '"area" when a dough names no tin' in rules
 
 
-def test_the_rules_say_a_crumble_is_a_topping_and_a_tinless_crust_is_still_a_component():
+def test_the_rules_say_a_crumble_is_a_topping_and_a_tinless_crust_is_still_area():
     rules = " ".join(_YIELD_RULES_TEXT.split())
     assert "a crumble, crisp or streusel scattered over fruit or a filling is a topping, never a crumb crust" in rules
     assert "an apple crumble -> servings, container base false, sides none, top crumble" in rules
-    assert "A crust or dough that names neither a tin nor a size is still a component, with area null" in rules
+    assert 'A crust or dough that names neither a tin nor a size is still area, with "area" null' in rules
+
+
+def test_the_rules_name_area_by_scaling_and_never_offer_the_stored_word_as_a_kind():
+    # Cayenne Used as design 2026-12-10, section 7: the model's word is area; component stays the stored value.
+    rules = " ".join(_YIELD_RULES_TEXT.split())
+    assert "1. area: the recipe covers or fills something else and scales by the area it covers" in rules
+    assert "one of servings, pieces, area," in rules
+    assert "-> component" not in rules

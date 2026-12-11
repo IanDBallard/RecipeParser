@@ -352,7 +352,9 @@ def test_refine_wraps_every_temperature_in_a_temp_token(golden_client, monkeypat
     assert temps["220°C/200°C fan/gas mark 7"] == (("C", 220.0), ("C", 200.0), True, False, None)
     assert temps["180"] == (("C", 180.0), None, True, False, None)
     assert temps.get("moderate oven") == (("C", 180.0), None, True, False, None)
-    assert temps["63°C"] == (("C", 63.0), None, False, False, None)
+    # The pork's doneness check: not an oven setting, and since the 9.62.0 recording marked core, as the
+    # prompt's ",core" rule asks.
+    assert temps["63°C"] == (("C", 63.0), None, False, True, None)
     assert [strip_fat_tokens(d.text) for d in refined.tokenized_directions] == raws[0].directions
 
 

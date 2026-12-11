@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "0271f1c4cae04f7369ed34a360ca67adb5c49f2dc7bbcb2b67975aa84c96ea8c",
-  "response_text": "{\n  \"title\": \"Nettles (Urticæ)\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Female nettles\",\n      \"fallback_string\": \"Female nettles\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"The {{ing_01|female nettles|all}}, when the sun is in the position of the Aries, is supposed to render valuable services against ailments of various kinds.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null\n}"
+  "prompt_sha256": "a973e8d072a4a8555946927c1721606a684e6e496559a7bc97a703b0db7decf5",
+  "response_text": "{\n  \"title\": \"Nettles (Urticæ)\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Female nettles\",\n      \"fallback_string\": \"Female nettles\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"The {{ing_01|female nettles|all}}, when the sun is in the position of the Aries, is supposed to render valuable services against ailments of various kinds.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"dish\",\n  \"pans\": [],\n  \"bake_type\": null,\n  \"bake_step\": null\n}"
 }

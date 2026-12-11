@@ -25,7 +25,7 @@
         ],
         "embedding": {
           "len": 1536,
-          "sha256": "56d2d3cdfb3979eb270a7067f551eba3c136a9055f21dc858a88c388cdeda6c4"
+          "sha256": "6cb601ac98bb8f6735dbd5b1acc4fd66e47ace8813fe365624ee0d138eb54bd2"
         },
         "grid_categories": {
           "Meal Type": [
@@ -232,7 +232,7 @@
           },
           {
             "step": 2,
-            "text": "Mix the levain ingredients and leave at room temperature for 10 hours."
+            "text": "Mix the {{ing_02|whole wheat flour|all}}, {{ing_03|water|all}}, and {{ing_04|ripe starter|all}} and leave at room temperature for 10 hours."
           },
           {
             "step": 3,
@@ -240,17 +240,19 @@
           },
           {
             "step": 4,
-            "text": "Mix the {{ing_06|flours|all}}, {{ing_07|flours|all}} and {{ing_08|water|all}} and rest for 40 minutes."
+            "text": "Mix the {{ing_06|bread flour|all}}, {{ing_07|whole wheat flour|all}} and {{ing_08|water|all}} and rest for 40 minutes."
           },
           {
             "step": 5,
-            "text": "Add the levain and {{ing_09|salt|all}}, then fold every 30 minutes for 3 hours."
+            "text": "Add the {{ing_02|levain|none}} and {{ing_09|fine salt|all}}, then fold every 30 minutes for 3 hours."
           },
           {
             "step": 6,
             "text": "Shape, retard overnight, and bake at {{temp:475F,oven|475F}} in a covered pot for 20 minutes, then 20 uncovered."
           }
         ],
+        "used_as": null,
+        "used_as_detected": "dish",
         "yield_spec": {
           "area": null,
           "container": null,
@@ -270,7 +272,7 @@
       "cook_time": "40 mins",
       "description": "",
       "difficulty": "",
-      "directions": "**PHASE 1**\nMix the levain ingredients and leave at room temperature for 10 hours.\n**PHASE 2**\nMix the flours, flours and water and rest for 40 minutes.\nAdd the levain and salt, then fold every 30 minutes for 3 hours.\nShape, retard overnight, and bake at 475F in a covered pot for 20 minutes, then 20 uncovered.",
+      "directions": "**PHASE 1**\nMix the whole wheat flour, water, and ripe starter and leave at room temperature for 10 hours.\n**PHASE 2**\nMix the bread flour, whole wheat flour and water and rest for 40 minutes.\nAdd the levain and fine salt, then fold every 30 minutes for 3 hours.\nShape, retard overnight, and bake at 475F in a covered pot for 20 minutes, then 20 uncovered.",
       "hash": "<fixed>",
       "image_url": "",
       "ingredients": "**PHASE 1 — Levain**\n28g (1 oz) whole wheat flour\n28g (2 tablespoons) water\n6g (1 teaspoon) ripe starter\n**PHASE 2 — Final Dough**\n450g (1 lb) bread flour\n50g (1/3 cup) whole wheat flour\n360g (1 1/2 cups) water\n10g (2 teaspoons) fine salt",
@@ -451,12 +453,19 @@
             "text": "Bake at {{temp:400F,oven|400F}} for 35 minutes."
           }
         ],
+        "used_as": null,
+        "used_as_detected": "dish",
         "yield_spec": {
           "area": null,
           "container": null,
           "edited": false,
-          "kind": "servings",
-          "pieces": null
+          "kind": "pieces",
+          "pieces": {
+            "count": 1,
+            "diameter_mm": null,
+            "noun": "loaf",
+            "weight_g": null
+          }
         }
       },
       "categories": [
