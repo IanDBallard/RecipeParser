@@ -1,0 +1,141 @@
+{
+  "chunks": [
+    {
+      "citation": {
+        "author": null,
+        "key": "example.com",
+        "kind": "web",
+        "title": "example.com"
+      },
+      "image_bytes_len": 29796,
+      "image_bytes_sha256": "19ef6be30397472676d436f371fa7c2e6ee97d1163fb3ddfa4a97a70aa29def6",
+      "image_content_type": "image/jpeg",
+      "image_url": null,
+      "input_type": "RECIPE_KEEPER",
+      "is_favourite": true,
+      "label": "Lemon Drizzle Traybake",
+      "list_paths": [
+        [
+          "Weekday Bakes"
+        ]
+      ],
+      "meta": {
+        "cook_time": "35 mins",
+        "description": null,
+        "difficulty": null,
+        "notes": "Keeps for three days in a tin.",
+        "nutritional_info": "Serving size: 1 square\nCalories: 312\nTotal Fat: 16.2g\nSaturated Fat: 9.8g\nCholesterol: 88mg\nSodium: 210.5mg\nTotal Carbohydrate: 40.1g\nDietary Fiber: 0.6g\nSugars: 27g\nProtein: 3.9g",
+        "prep_time": "15 mins",
+        "rating": 4,
+        "source": null,
+        "total_time": null
+      },
+      "pre_parsed_embedding_len": null,
+      "pre_parsed_title": null,
+      "skip_reason": null,
+      "source_url": "https://example.com/lemon-drizzle-traybake/",
+      "text": "Lemon Drizzle Traybake\n\nServings: 12 squares\n\nIngredients:\n225 g butter, softened\n225 g caster sugar\n275 g self-raising flour\n4 eggs\n½ tsp baking powder\n¼ cup milk\n2 lemons, zested and juiced\n175 g granulated sugar\n\nDirections:\n1. Heat the oven to 180°C and line a 30 x 23 cm tin.\n2. Beat the butter, caster sugar, flour, eggs, baking powder, milk and lemon zest until smooth.\n3. Spread in the tin and bake for 35 minutes, until golden and springy.\n4. Mix the lemon juice with the granulated sugar and spoon over the cake while it’s still warm."
+    },
+    {
+      "citation": {
+        "author": null,
+        "key": "family notebook",
+        "kind": "person",
+        "title": "Family notebook"
+      },
+      "image_bytes_len": 0,
+      "image_bytes_sha256": null,
+      "image_content_type": "image/jpeg",
+      "image_url": null,
+      "input_type": "RECIPE_KEEPER",
+      "is_favourite": false,
+      "label": "Quick Tomato Soup",
+      "list_paths": [],
+      "meta": {
+        "cook_time": null,
+        "description": null,
+        "difficulty": null,
+        "notes": null,
+        "nutritional_info": null,
+        "prep_time": null,
+        "rating": null,
+        "source": "Family notebook",
+        "total_time": null
+      },
+      "pre_parsed_embedding_len": null,
+      "pre_parsed_title": null,
+      "skip_reason": null,
+      "source_url": null,
+      "text": "Quick Tomato Soup\n\nIngredients:\n1 tbsp olive oil\n1 onion, chopped\n2 x 400 g tins chopped tomatoes\n500 ml vegetable stock\nsalt and pepper to taste\n\nDirections:\n1. Soften the onion in the oil — about 5 minutes.\n2. Add the tomatoes and stock, simmer for 15 minutes, then blend.\n3. Season and serve."
+    },
+    {
+      "citation": {
+        "author": null,
+        "key": "example.com",
+        "kind": "web",
+        "title": "example.com"
+      },
+      "image_bytes_len": 29805,
+      "image_bytes_sha256": "e811e69f3952e6548c2330f5a3ce95beff6ed65758f039ec82958c9eb01821b9",
+      "image_content_type": "image/jpeg",
+      "image_url": null,
+      "input_type": "RECIPE_KEEPER",
+      "is_favourite": false,
+      "label": "Cheese Scones",
+      "list_paths": [
+        [
+          "Weekday Bakes"
+        ]
+      ],
+      "meta": {
+        "cook_time": "12 mins",
+        "description": null,
+        "difficulty": null,
+        "notes": "Best eaten warm.",
+        "nutritional_info": "Calories: 205\nTotal Fat: 9.5g\nProtein: 7g",
+        "prep_time": "10 mins",
+        "rating": 5,
+        "source": null,
+        "total_time": null
+      },
+      "pre_parsed_embedding_len": null,
+      "pre_parsed_title": null,
+      "skip_reason": null,
+      "source_url": "https://example.com/cheese-scones/",
+      "text": "Cheese Scones\n\nServings: 8\n\nIngredients:\n225 g self-raising flour\n55 g butter, cubed\n100 g mature cheddar, grated\n150 ml milk\n\nDirections:\n1. Heat the oven to 220°C.\n2. Rub the butter into the flour, stir in most of the cheese, then the milk. Don't overwork the dough.\n3. Cut 8 rounds, top with the rest of the cheese and bake for 12 minutes."
+    },
+    {
+      "citation": {
+        "author": null,
+        "key": "example.com",
+        "kind": "web",
+        "title": "example.com"
+      },
+      "image_bytes_len": 29807,
+      "image_bytes_sha256": "d7683ed46d8e71b930352bbb909ae675e1254964a3e63d199a4b7906fda79118",
+      "image_content_type": "image/jpeg",
+      "image_url": null,
+      "input_type": "RECIPE_KEEPER",
+      "is_favourite": false,
+      "label": "Cheese Scones",
+      "list_paths": [],
+      "meta": {
+        "cook_time": "15 mins",
+        "description": null,
+        "difficulty": null,
+        "notes": null,
+        "nutritional_info": null,
+        "prep_time": "10 mins",
+        "rating": null,
+        "source": null,
+        "total_time": null
+      },
+      "pre_parsed_embedding_len": null,
+      "pre_parsed_title": null,
+      "skip_reason": null,
+      "source_url": "https://example.com/cheese-scones/?ref=share&utm_source=app",
+      "text": "Cheese Scones\n\nServings: 10\n\nIngredients:\n250 g self-raising flour\n60 g butter, cubed\n120 g red Leicester, grated\n½ tsp mustard powder\n160 ml milk\n\nDirections:\n1. Heat the oven to 200°C.\n2. Make the dough as usual, adding the mustard powder with the flour.\n3. Cut 10 rounds and bake for 15 minutes."
+    }
+  ],
+  "qualifying_images": []
+}
