@@ -115,3 +115,12 @@ def test_a_zip_without_recipes_html_is_refused(tmp_path):
         zf.writestr("readme.txt", "hi")
     with pytest.raises(RecipeKeeperExtractionError, match=r"^is not a Recipe Keeper export\.$"):
         _read(str(path))
+
+
+def test_an_lf_export_reads_the_same(tmp_path):
+    from tools.build_golden_corpus import recipes_html
+
+    r = recipe(name="Pie", collections=["A", "B"], notes=["Cool first."])
+    crlf = _read(make_export(tmp_path, [r]))[0]
+    lf = _read(make_export(tmp_path, [], html=recipes_html([r]).replace(b"\r\n", b"\n"), name="lf.zip"))[0]
+    assert (lf.text, lf.meta, lf.restore) == (crlf.text, crlf.meta, crlf.restore)

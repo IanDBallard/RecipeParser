@@ -643,7 +643,8 @@ def fetch_and_trim_gutenberg() -> dict:
 #
 # Encoding is .NET's WebUtility.HtmlEncode, as the real file shows: & < > " escaped,
 # ' as &#39;, U+00A0..U+00FF as numeric references, anything above U+00FF raw UTF-8.
-# Lines end in CRLF; no BOM; zip entries dated 1980-01-01.
+# Lines end in CRLF here, as in the first export seen; a later real export is LF, and both read.
+# No BOM; zip entries dated 1980-01-01.
 
 RK_FIXTURE = CORPUS / "recipe-keeper.zip"
 
@@ -693,8 +694,8 @@ class RkRecipe:
     favourite: bool = False
     rating: int = 0
     photo_seed: int | None = None
-    # For the unit-test builder only: a photo src other than the export's own naming,
-    # and further collections (their shape is unconfirmed; they follow the courses').
+    # For the unit-test builder only: a photo src other than the export's own naming, and
+    # further collections (a real export shows them in one span, "A, B", one meta each).
     photo_src: str | None = None
     more_collections: list[str] = field(default_factory=list)
 
@@ -872,8 +873,9 @@ def _rk_recipe_html(r: RkRecipe) -> list[str]:
         *[f'                        <meta content="{e(c)}" itemprop="recipeCategory">' for c in [r.category] if c],
         "                    </div>",
         "                    <div>",
-        f"                        Collections: <span>{e(r.collection)}</span>"
-        + "".join(f"<span>, {e(c)}</span>" for c in r.more_collections),
+        "                        Collections: <span>"
+        + ", ".join(e(c) for c in [r.collection, *r.more_collections] if c)
+        + "</span>",
     ]
     for c in [r.collection, *r.more_collections] if r.collection else r.more_collections:
         lines.append(f'                        <meta content="{e(c)}" itemprop="recipeCollection">')
