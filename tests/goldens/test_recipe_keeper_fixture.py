@@ -1,21 +1,21 @@
 """The hand-written Recipe Keeper export keeps the shapes a real export has.
 
-tests/fixtures/recipekeeper-export.zip is built by
-tools/build_recipekeeper_fixture.py; its docstring says where each shape was
+tests/goldens/corpus/recipe-keeper.zip is built by build_recipe_keeper in
+tools/build_golden_corpus.py; the comment above it says where each shape was
 seen. These tests keep the committed zip in step with the builder and pin the
 shapes a reader is most likely to get wrong.
 """
 from __future__ import annotations
 
 import zipfile
-from pathlib import Path
 
 import pytest
 from bs4 import BeautifulSoup
 
-from tools.build_recipekeeper_fixture import OUT, recipes_html
+from tests.goldens.paths import corpus_path
+from tools.build_golden_corpus import RK_FIXTURE, recipes_html
 
-FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "recipekeeper-export.zip"
+FIXTURE = corpus_path("recipe-keeper.zip")
 
 
 @pytest.fixture(scope="module")
@@ -35,11 +35,11 @@ def recipes(raw):
 
 
 def test_the_builder_writes_the_committed_file():
-    assert OUT == FIXTURE
+    assert RK_FIXTURE == FIXTURE
 
 
 def test_the_committed_html_is_what_the_builder_makes(raw):
-    assert raw == recipes_html(), "rebuild with: python tools/build_recipekeeper_fixture.py"
+    assert raw == recipes_html(), "rebuild with: python tools/build_golden_corpus.py --recipe-keeper"
 
 
 def test_the_zip_holds_recipes_html_and_one_jpeg_per_photo(zf, recipes):
