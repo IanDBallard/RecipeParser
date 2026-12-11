@@ -144,6 +144,12 @@ def source_key_of(chunks: List[Chunk]) -> Optional[str]:
     return key
 
 
+def _ensure_lists(user_id: str, paths: List[Tuple[str, ...]]) -> Dict[Tuple[str, ...], str]:
+    """Make an import's lists below the account's Lists root (Recipe Keeper import design 5.3)."""
+    url, key = _get_creds()
+    return ensure_category_paths(user_id, (), list_paths=paths, supabase_url=url, service_key=key)
+
+
 def create_restore_categories(user_id: str, chunks: List[Chunk]) -> Dict[str, List[Tuple[str, str]]]:
     """Create the categories a Cayenne restore needs and point each chunk at its leaves.
 
@@ -476,6 +482,10 @@ class IngestJobs:
                     write=reporting_deep_paths(write_recipe_to_supabase, too_deep),
                     consume=gate.consume_recipe,
                     on_cap=controller.request_cancel,
+                    # An import's own lists (Recipe Keeper collections), made when a recipe in one is
+                    # written, so a list is never left empty by a recipe the cap or a failure stopped.
+                    ensure_lists=lambda paths: _ensure_lists(user_id, paths),
+                    reload_category_ids=lambda: category_source.load_category_ids(user_id),
                 )
                 for label, reason in pictures_lost or []:
                     sink.on_picture_lost(label, reason)

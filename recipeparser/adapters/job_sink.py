@@ -7,7 +7,7 @@ counting rules can be tested without standing up FastAPI or Supabase.
 from __future__ import annotations
 
 import logging
-from typing import Any, Callable, Dict, List, Optional, Set
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from recipeparser.core.clock import utc_timestamp
 from recipeparser.core.models import Chunk
@@ -25,6 +25,10 @@ SKIPPED_LIST_CAP = 50
 # recipe_id, and category_ids is fourth. Passing three positionally would file
 # every recipe's category map as its row id.
 WriteFn = Callable[..., Any]
+# Makes an import's lists below the account's Lists root; returns each placed path's name.
+EnsureListsFn = Callable[[List[Tuple[str, ...]]], Dict[Tuple[str, ...], str]]
+# The grid axis an import's list links are written under; the writer only reads the names.
+_LISTS_AXIS = "lists"
 
 
 class JobSink:
@@ -40,6 +44,8 @@ class JobSink:
         write_links: WriteFn = write_recipe_categories,
         consume: Callable[[str], bool] = lambda _u: True,
         on_cap: Callable[[], None] = lambda: None,
+        ensure_lists: EnsureListsFn = lambda _p: {},
+        reload_category_ids: Callable[[], Dict[str, str]] = dict,
     ) -> None:
         self._job_id = job_id
         self._user_id = user_id
@@ -49,6 +55,13 @@ class JobSink:
         self._now = now
         self._consume = consume
         self._on_cap = on_cap
+        self._ensure_lists = ensure_lists
+        self._reload_category_ids = reload_category_ids
+        # An import's lists, each made once per job (Recipe Keeper import design 5.3): the name a
+        # path was placed under, or why it could not be made. A path neither holds is not tried yet;
+        # one ensure_lists did not place (no Lists root) is held as None and links nothing.
+        self._lists_placed: Dict[Tuple[str, ...], Optional[str]] = {}
+        self._lists_failed: Dict[Tuple[str, ...], str] = {}
         # The beta cap (AI caps D3, D7): set once an AI-made recipe is refused its allowance.
         # `cap` is the user's limit, for the closing note; None when it could not be read.
         self.cap_reached = False
@@ -136,6 +149,44 @@ class JobSink:
         key = recipe.source_key
         if key:
             self._source_keys.add(key)
+        if ai_processed and isinstance(rid, str):
+            # A restore's lists are already in its grid and were linked by the write.
+            self._link_lists(recipe, rid, _link_refused)
+
+    def _link_lists(self, recipe: IngestResponse, rid: str, refuse: Callable[[Dict[str, str]], None]) -> None:
+        """Make the recipe's lists not made yet this job, then link the recipe to each. Never raises."""
+        paths: List[Tuple[str, ...]] = []
+        for p in getattr(recipe, "list_paths", None) or []:
+            t = tuple(p)
+            if t and t not in paths:
+                paths.append(t)
+        if not paths:
+            return
+        new = [p for p in paths if p not in self._lists_placed and p not in self._lists_failed]
+        if new:
+            try:
+                placed = self._ensure_lists(new)
+                if placed:
+                    self._category_ids.update(self._reload_category_ids())
+            except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: the recipe is written; each list is counted as a refused link
+                log.exception("Job %s: the lists %r could not be made.", self._job_id, new)
+                for p in new:
+                    self._lists_failed[p] = f"its list could not be made: {exc}"
+            else:
+                for p in new:
+                    self._lists_placed[p] = placed.get(p)
+        for p in paths:
+            if p in self._lists_failed:
+                refuse({"category_id": p[-1], "reason": self._lists_failed[p]})
+        names = [n for n in (self._lists_placed.get(p) for p in paths) if n]
+        if not names:
+            return
+        try:
+            self._write_links(rid, self._user_id, {_LISTS_AXIS: names}, self._category_ids, on_link_refused=refuse)
+        except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: the recipe is written; each list is counted as a refused link
+            log.exception("Job %s: the list links for %r could not be written.", self._job_id, recipe.title)
+            for name in names:
+                refuse({"category_id": name, "reason": f"its list could not be linked: {exc}"})
 
     def on_tags(self, recipe: IngestResponse) -> None:
         """Write the links TAG gave a recipe already written (F-246). Never raises."""
