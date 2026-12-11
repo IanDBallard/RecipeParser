@@ -469,6 +469,7 @@ class SourceReader(ABC):
 | `text.py` | `TextReader` | Raw string | Passthrough; no images |
 | `paprika.py` | `PaprikaReader` | File path | Handles both Paprika and Cayenne `.paprikarecipes` formats |
 | `mela.py` | `MelaReader` | File path | Reads a Mela `.melarecipes` library (ZIP) or one `.melarecipe` (JSON); the API routes both by extension; the library is exempt from the upload ceiling, the single recipe keeps it |
+| `recipe_keeper.py` | `RecipeKeeperReader` | File path | Reads a Recipe Keeper export (.zip holding recipes.html and images/) one recipe at a time; collections become list_paths, made and linked as lists when each recipe is written (`JobSink`); exempt from the upload ceiling |
 
 ### Paprika Reader — Format Detection
 
@@ -497,6 +498,9 @@ def select_reader(source: str) -> SourceReader:
         case ".pdf":    return PdfReader()
         case ".paprikarecipes": return PaprikaReader()
         case ".melarecipes" | ".melarecipe": return MelaReader()
+        # The API's select_reader returns 'zip'; identify_zip looks inside the saved upload
+        # and accepts only a Recipe Keeper export (adapters/upload_rules.py).
+        case ".zip":    return RecipeKeeperReader()
         case ".txt":    return TextReader()
         case _: raise RecipeParserError(f"Unsupported source type: {path.suffix}")
 ```

@@ -45,8 +45,8 @@ from recipeparser.adapters.upload_rules import too_large_sentence  # noqa: E402
 from recipeparser.config import MAX_UPLOAD_BYTES  # noqa: E402
 from recipeparser.core.fsm import PipelineController, PipelineStatus  # noqa: E402
 from recipeparser.io.readers.url import PAGE_HEADERS, PageMeta  # noqa: E402
-from tests.goldens.paths import corpus_path  # noqa: E402
 from recipeparser.io.writers.image_store import SupabaseImageStore  # noqa: E402
+from tests.goldens.paths import corpus_path  # noqa: E402
 from tests.queued_ingest import QueuedIngests  # noqa: E402
 
 # ---------------------------------------------------------------------------
