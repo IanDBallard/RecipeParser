@@ -27,7 +27,7 @@ from recipeparser.adapters.idempotency import IdempotencyCache
 from recipeparser.adapters.ingest_jobs import IngestJobs
 from recipeparser.adapters.job_records import JobRecords
 from recipeparser.adapters.jobs_api import AsyncJobResponse
-from recipeparser.adapters.upload_rules import select_reader, too_large_sentence
+from recipeparser.adapters.upload_rules import identify_zip, select_reader, too_large_sentence
 from recipeparser.config import MAX_UPLOAD_BYTES
 from recipeparser.core.picture_check import AskFood
 
@@ -152,8 +152,9 @@ def build_router(
     ) -> AsyncJobResponse:
         """Fire-and-forget file upload ingestion job.
 
-        Accepts PDF, EPUB, .paprikarecipes, .melarecipes / .melarecipe or a photo (JPEG or PNG).  Routes
-        to the correct reader via ``select_reader()``.  Returns 202 +
+        Accepts PDF, EPUB, .paprikarecipes, .melarecipes / .melarecipe, .zip (Recipe Keeper) or a photo
+        (JPEG or PNG).  Routes to the correct reader via ``select_reader()``; a .zip is identified by
+        what is inside it (``identify_zip()``) once it is saved.  Returns 202 +
         ``{ job_id }`` immediately.
         """
         filename = file.filename or ""
@@ -179,11 +180,26 @@ def build_router(
                 tmp_path = tmp.name
                 size = tmp.tell()
 
+            if reader_tag == "zip":
+                # Before the ceiling: a .zip that is not an export is a 422 at any size.
+                try:
+                    reader_tag = await asyncio.to_thread(identify_zip, tmp_path)
+                except ValueError as exc:
+                    os.unlink(tmp_path)
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        detail=str(exc),
+                    ) from exc
+
             # The ceiling (config.MAX_UPLOAD_BYTES), after the type check so a small .docx is still a 422.
             # A Paprika or Mela library export is exempt: it is a whole library with its photos, not a
             # single item, and its reader takes one entry at a time, bounding each. One shared Mela
             # recipe (.melarecipe) is a single item and keeps the ceiling (owner ruling 2026-11-18).
-            library = reader_tag == "paprika" or (reader_tag == "mela" and suffix.lower() == ".melarecipes")
+            # A Recipe Keeper export is a whole library too (Recipe Keeper import design 5.2).
+            library = (
+                reader_tag in ("paprika", "recipe_keeper")
+                or (reader_tag == "mela" and suffix.lower() == ".melarecipes")
+            )
             if not library and size > MAX_UPLOAD_BYTES:
                 os.unlink(tmp_path)
                 raise HTTPException(

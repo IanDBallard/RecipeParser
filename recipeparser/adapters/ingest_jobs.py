@@ -61,6 +61,7 @@ from recipeparser.io.readers.image import ImageReader as _ImageReader
 from recipeparser.io.readers.mela import MelaReader as _MelaReader
 from recipeparser.io.readers.paprika import PaprikaReader as _PaprikaReader
 from recipeparser.io.readers.pdf import PdfReader as _PdfReader
+from recipeparser.io.readers.recipe_keeper import RecipeKeeperReader as _RecipeKeeperReader
 from recipeparser.io.readers.url import PASTE_INSTEAD, PageMeta, UrlReader, is_short_page
 from recipeparser.io.writers.image_store import SupabaseImageStore
 from recipeparser.io.writers.supabase import _get_creds, write_recipe_to_supabase
@@ -356,6 +357,7 @@ class IngestJobs:
                 #   IMAGE               → full pipeline (EXTRACT→…→ASSEMBLE)
                 #   PAPRIKA_LEGACY      → full pipeline (EXTRACT→…→ASSEMBLE)
                 #   MELA                → full pipeline (EXTRACT→…→ASSEMBLE)
+                #   RECIPE_KEEPER       → full pipeline (EXTRACT→…→ASSEMBLE)
                 #   PAPRIKA_CAYENNE + embedding  → ASSEMBLE only ($0)
                 #   PAPRIKA_CAYENNE no embedding → EMBED + ASSEMBLE (1 call)
                 if reader_tag == "pdf":
@@ -368,6 +370,8 @@ class IngestJobs:
                     chunks = await asyncio.to_thread(_ImageReader(client).read, path)
                 elif reader_tag == "mela":
                     chunks = await asyncio.to_thread(_MelaReader().read, path)
+                elif reader_tag == "recipe_keeper":
+                    chunks = await asyncio.to_thread(_RecipeKeeperReader().read, path)
                 else:  # paprika
                     chunks = await asyncio.to_thread(_PaprikaReader().read, path)
             finally:
