@@ -519,3 +519,167 @@ def test_a_recipe_with_a_refused_line_is_skipped_and_listed(monkeypatch):
     (skip,) = sink.finalize_payload(True)["skipped"]
     assert (skip["label"], skip["index"]) == ("Bad", -1)
     assert "ingredient 'ing_01'" in skip["reason"]
+
+
+# ── An import's own lists, made and linked at write time (Recipe Keeper import design 5.3) ──
+
+
+class _ListRecipe(_Recipe):
+    def __init__(self, title: str = "R", list_paths=(), grid=None) -> None:
+        super().__init__(title)
+        self.list_paths = [list(p) for p in list_paths]
+        self.grid_categories = dict(grid or {})
+
+
+def _list_sink(ensure=None, reload=lambda: {"Weekday Bakes": "id-wb"}, links=None, **kwargs: Any) -> JobSink:
+    calls: Dict[str, List[Any]] = {"ensure": [], "links": [], "written": []}
+
+    def _ensure(paths):
+        calls["ensure"].append(list(paths))
+        return ensure(paths) if ensure else {tuple(p): p[-1] for p in paths}
+
+    def _write(recipe, user_id, recipe_id=None, category_ids=None, on_link_refused=None, ingestion_job_id=None):
+        calls["written"].append((recipe.title, dict(recipe.grid_categories)))
+        return f"row-{recipe.title}"
+
+    def _links(rid, user_id, grid, category_ids, on_link_refused=None):
+        calls["links"].append((rid, grid, dict(category_ids)))
+        if links:
+            links(rid, grid, on_link_refused)
+
+    sink = JobSink(
+        job_id="j", user_id="u", category_ids={}, write=_write, now=lambda: "ts",
+        write_links=_links, ensure_lists=_ensure, reload_category_ids=reload, **kwargs,
+    )
+    sink.calls = calls  # type: ignore[attr-defined]
+    return sink
+
+
+def test_a_list_is_made_once_and_linked_for_each_recipe():
+    sink = _list_sink()
+    sink.on_result(_ListRecipe("A", [("Weekday Bakes",)]))
+    sink.on_result(_ListRecipe("B", [("Weekday Bakes",)]))
+    assert sink.calls["ensure"] == [[("Weekday Bakes",)]]
+    assert [(rid, grid) for rid, grid, _ids in sink.calls["links"]] == [
+        ("row-A", {"lists": ["Weekday Bakes"]}),
+        ("row-B", {"lists": ["Weekday Bakes"]}),
+    ]
+    assert sink.calls["links"][0][2] == {"Weekday Bakes": "id-wb"}
+    assert sink.refused_link_count == 0
+
+
+def test_no_list_is_made_for_a_recipe_never_written():
+    sink = _list_sink(consume=lambda _u: False)
+    sink.on_result(_ListRecipe("A", [("Weekday Bakes",)]))
+    assert sink.calls["ensure"] == [] and sink.calls["links"] == []
+
+
+def test_a_failed_write_makes_no_list():
+    sink = _list_sink()
+    sink._write = MagicMock(side_effect=RuntimeError("insert rejected"))
+    sink.on_result(_ListRecipe("A", [("Weekday Bakes",)]))
+    assert sink.calls["ensure"] == [] and sink.skipped_count == 1
+
+
+def test_an_existing_category_name_is_reused():  # Review Focus 4
+    sink = _list_sink(ensure=lambda paths: {("Dessert",): "Dessert"}, reload=lambda: {"Dessert": "id-d"})
+    sink.on_result(_ListRecipe("A", [("Dessert",)]))
+    assert sink.calls["links"][0][1] == {"lists": ["Dessert"]}
+
+
+def test_a_non_ascii_list_name_round_trips():  # Review Focus 4
+    sink = _list_sink(reload=lambda: {"Pâtisserie": "id-p"})
+    sink.on_result(_ListRecipe("A", [("Pâtisserie",)]))
+    assert sink.calls["ensure"] == [[("Pâtisserie",)]]
+    assert sink.calls["links"][0][1] == {"lists": ["Pâtisserie"]}
+
+
+def test_a_list_that_cannot_be_made_is_a_refused_link():
+    def _boom(paths):
+        raise RuntimeError("categories insert failed")
+
+    sink = _list_sink(ensure=_boom)
+    sink.on_result(_ListRecipe("A", [("Weekday Bakes",)]))
+    assert sink.recipe_count == 1
+    assert sink.refused_link_count == 1
+    assert sink.refused_links[0]["category_id"] == "Weekday Bakes"
+    assert sink.refused_links[0]["reason"].startswith("its list could not be made: ")
+    assert sink.calls["links"] == []
+
+
+def test_a_list_that_keeps_failing_is_tried_three_times_then_refused():
+    tries = []
+
+    def _boom(paths):
+        tries.append(paths)
+        raise RuntimeError("down")
+
+    sink = _list_sink(ensure=_boom)
+    for title in "ABCDE":
+        sink.on_result(_ListRecipe(title, [("Weekday Bakes",)]))
+    assert len(tries) == 3
+    assert sink.recipe_count == 5 and sink.refused_link_count == 5
+
+
+def test_a_list_that_fails_once_is_made_for_the_next_recipe():
+    tries = []
+
+    def _flaky(paths):
+        tries.append(paths)
+        if len(tries) == 1:
+            raise RuntimeError("blip")
+        return {tuple(p): p[-1] for p in paths}
+
+    sink = _list_sink(ensure=_flaky)
+    sink.on_result(_ListRecipe("A", [("Weekday Bakes",)]))
+    sink.on_result(_ListRecipe("B", [("Weekday Bakes",)]))
+    assert [rid for rid, _g, _i in sink.calls["links"]] == ["row-B"]
+    assert sink.refused_link_count == 1
+
+
+def test_a_list_made_but_not_reloaded_is_linked_on_the_next_recipe():
+    reloads = []
+
+    def _reload():
+        reloads.append(1)
+        if len(reloads) == 1:
+            raise RuntimeError("categories GET 503")
+        return {"Weekday Bakes": "id-wb"}
+
+    sink = _list_sink(reload=_reload)
+    sink.on_result(_ListRecipe("A", [("Weekday Bakes",)]))
+    sink.on_result(_ListRecipe("B", [("Weekday Bakes",)]))
+    assert sink.calls["ensure"] == [[("Weekday Bakes",)]]  # made once, never again
+    assert len(reloads) == 2
+    assert [rid for rid, _g, _i in sink.calls["links"]] == ["row-B"]
+    assert sink.refused_link_count == 1
+    assert sink.refused_links[0]["reason"].startswith("its list could not be linked: ")
+
+
+def test_a_link_write_that_raises_is_a_refused_link():
+    def _raise(rid, grid, on_link_refused):
+        raise RuntimeError("junction insert failed")
+
+    sink = _list_sink(links=_raise)
+    sink.on_result(_ListRecipe("A", [("Weekday Bakes",)]))
+    assert sink.recipe_count == 1 and sink.refused_link_count == 1
+
+
+def test_a_restore_does_not_make_lists_again():
+    sink = _list_sink()
+    sink.on_result(_ListRecipe("A", [("Weekday Bakes",)]), ai_processed=False)
+    assert sink.calls["ensure"] == [] and sink.calls["links"] == []
+
+
+def test_lists_never_reach_grid_categories():
+    sink = _list_sink()
+    recipe = _ListRecipe("A", [("Weekday Bakes",)], grid={"Course": ["Dessert"]})
+    sink.on_result(recipe)
+    assert sink.calls["written"] == [("A", {"Course": ["Dessert"]})]
+    assert recipe.grid_categories == {"Course": ["Dessert"]}
+
+
+def test_a_recipe_without_lists_makes_none():
+    sink = _list_sink()
+    sink.on_result(_ListRecipe("A"))
+    assert sink.calls["ensure"] == [] and sink.calls["links"] == []

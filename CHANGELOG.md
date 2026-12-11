@@ -5,6 +5,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.63.0] — 2026-12-11
+
+A Recipe Keeper export (`.zip`) can be imported, with its collections as lists.
+
+**For Cayenne:** pairs with the Cayenne pull request that accepts `.zip` at the intake; RecipeParser ships first.
+
+### ✨ Added
+- **`RecipeKeeperReader`** (`io/readers/recipe_keeper.py`). Recipe Keeper publishes no format, so the reader follows Cayenne's Recipe Keeper import design §4: one `recipes.html`, every recipe a `div.recipe-details` with `itemprop` fields, photos under `images/`. It is parsed one recipe at a time (lxml `iterparse`, each recipe freed once read), so a 3,000-recipe library is never one tree. Each recipe is an `InputType.RECIPE_KEEPER` chunk sent through the full pipeline in plain-text mode, like Mela. Kept from the source: title, servings, ingredients, directions, notes (a notes-only recipe's notes become its directions), prep and cook time (the shown words, else the ISO value as words; `PT0S` is none), nutrition lines, rating, favourite, a web source as the source URL or any other text as the source, and the main photo. Courses and categories are dropped; the categoriser chooses.
+- **Collections become lists.** Each collection is a one-level `RestoreFields.list_paths` entry, carried to `IngestResponse.list_paths`. `JobSink` makes a list (through `ensure_category_paths`, reusing a name the account already has) the first time a recipe in it is written, then links each recipe to its lists. A list that cannot be made or linked is a refused link; the recipe stays.
+- **`.zip` at `POST /jobs/file`.** `select_reader` routes any `.zip` to `identify_zip`, which accepts it only when `recipes.html` sits at the root or in one top-level folder and its first 64 KB holds `recipe-details`; anything else is a 422, "Cayenne can read a .zip only when it is a Recipe Keeper export.", at any size. A Recipe Keeper export is a library, so it is exempt from `MAX_UPLOAD_BYTES`; its `recipes.html` is capped at 100 MB, photos at 15 MB each and 512 MB in all.
+
+### 🔧 Changed
+- The picture size checks and `PictureBudget` moved from `mela.py` to `io/readers/_pictures.py`, and the ISO duration words from `url.py` to `_recipe_text.iso_duration_words`, so the readers share them.
+
+### 🧪 Tests
+- `tests/goldens/corpus/recipe-keeper.zip`, hand-written (built by `build_recipe_keeper`, no network), joins the corpus with a reader golden; `tests/unit/readers/recipe_keeper_builder.py` builds small exports from the same markup code. Checked against a real 1,367-recipe export (not committed): every recipe read in under a second, none skipped.
+
 ## [9.62.0] — 2026-12-10
 
 The import model says *area* for the yield kind that scales by the area it covers, and answers a new question, Used as: is the recipe a dish, or made to go into or onto another dish? Its answer is written to Cayenne's `recipes.used_as_detected`; a restore carries the cook's `used_as` back too (Cayenne's Used as design, 2026-12-10, section 7). Goes live only after Cayenne's Used as database change, which adds both columns: the writers name them.

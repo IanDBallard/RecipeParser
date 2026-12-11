@@ -99,10 +99,10 @@ class TestSelectReaderFallbackContentType:
         result = select_reader("BACKUP.PAPRIKARECIPES", "application/octet-stream")
         assert result == "paprika"
 
-    def test_non_paprika_zip_not_misrouted(self):
-        """A plain .zip file must raise ValueError — it is not a supported type."""
-        with pytest.raises(ValueError, match=r"Cayenne can't read \.zip files yet\."):
-            select_reader("archive.zip", "application/zip")
+    def test_zip_is_routed_for_a_look_inside(self):
+        """A .zip is decided by what is inside it (identify_zip), after it is saved."""
+        assert select_reader("archive.zip", "application/zip") == "zip"
+        assert select_reader("EXPORT.ZIP", "application/octet-stream") == "zip"
 
     def test_pdf_via_octet_stream_still_routes_to_pdf(self):
         """PDF with octet-stream content-type should still route to pdf."""
@@ -186,8 +186,8 @@ class TestSelectReaderSentence:
 
     def test_any_other_type_keeps_the_plain_sentence(self):
         with pytest.raises(ValueError) as excinfo:
-            select_reader("archive.zip", "application/zip")
-        assert str(excinfo.value) == "Cayenne can't read .zip files yet."
+            select_reader("archive.7z", "application/x-7z-compressed")
+        assert str(excinfo.value) == "Cayenne can't read .7z files yet."
 
     def test_no_extension(self):
         with pytest.raises(ValueError) as excinfo:

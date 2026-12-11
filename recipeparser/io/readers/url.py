@@ -51,6 +51,7 @@ from bs4 import BeautifulSoup  # type: ignore[import-untyped]
 from recipeparser.core.citation import host_of, web_citation
 from recipeparser.core.models import Chunk, InputType
 from recipeparser.io.readers import RecipeReader
+from recipeparser.io.readers._recipe_text import iso_duration_words
 
 log = logging.getLogger(__name__)
 
@@ -283,26 +284,9 @@ def _strings(value: Any) -> List[str]:
     return [c for c in (_clean(v.get("name") if isinstance(v, dict) else v) for v in items) if c]
 
 
-_ISO_DURATION_RE = re.compile(
-    r"^P(?:(?P<d>\d+(?:\.\d+)?)D)?(?:T(?:(?P<h>\d+(?:\.\d+)?)H)?(?:(?P<m>\d+(?:\.\d+)?)M)?(?:(?P<s>\d+(?:\.\d+)?)S)?)?$",
-    re.IGNORECASE,
-)
-
-
 def _duration(value: Any) -> str:
     """An ISO-8601 duration ("PT1H30M") as words ("1 hr 30 min"); anything else as given."""
-    text = _clean(value)
-    m = _ISO_DURATION_RE.match(text)
-    if not text or not m or not any(m.groupdict().values()):
-        return text
-    total_min = (
-        float(m["d"] or 0) * 1440 + float(m["h"] or 0) * 60 + float(m["m"] or 0) + float(m["s"] or 0) / 60
-    )
-    if total_min <= 0:
-        return ""
-    hours, minutes = divmod(round(total_min), 60)
-    parts = ([f"{hours} hr"] if hours else []) + ([f"{minutes} min"] if minutes else [])
-    return " ".join(parts) or "1 min"
+    return iso_duration_words(_clean(value))
 
 
 def _instruction_lines(value: Any) -> List[str]:

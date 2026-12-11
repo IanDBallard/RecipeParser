@@ -1651,6 +1651,18 @@ def test_a_storage_failure_for_a_restore_bucket_picture_drops_it_and_reports_it(
     assert len(lost) == 1 and "storage is down" in lost[0][1]
 
 
+def test_a_recipe_keeper_chunk_routes_to_the_full_pipeline():
+    assert _make_pipeline()._get_stages(Chunk(text="t", input_type=InputType.RECIPE_KEEPER)) == FULL_PIPELINE
+
+
+def test_a_recipe_keeper_chunk_is_extracted_in_plain_text_mode():
+    """A Recipe Keeper recipe is recipe text with no page around it, like a Mela entry."""
+    seen = _run_full_pipeline(
+        Chunk(text="Pie\n\nIngredients:\nx\n\nDirections:\ny", input_type=InputType.RECIPE_KEEPER)
+    )
+    assert seen["plain_text_mode"] is True
+
+
 def test_a_component_is_not_asked_for_the_axes_the_source_skips():
     class _Skipping(_NestedCategorySource):
         def load_component_skip(self, user_id: str = ""):

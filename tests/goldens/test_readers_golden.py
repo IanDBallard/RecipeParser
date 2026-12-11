@@ -5,6 +5,7 @@ No Gemini calls happen here.  Rewrite the expected files with:
 """
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 from unittest.mock import MagicMock, patch
@@ -17,6 +18,7 @@ from recipeparser.io.readers.epub import EpubReader, load_epub
 from recipeparser.io.readers.mela import MelaReader
 from recipeparser.io.readers.paprika import PaprikaReader
 from recipeparser.io.readers.pdf import PdfReader, load_pdf
+from recipeparser.io.readers.recipe_keeper import RecipeKeeperReader
 from recipeparser.io.readers.url import UrlReader
 from recipeparser.utils import html_to_text
 from tests.goldens.paths import READERS_DIR, corpus_path
@@ -182,3 +184,33 @@ def test_the_mela_fixture_really_is_a_favourite_with_a_picture():
     assert chunk.restore is not None and chunk.restore.is_favourite
     assert chunk.source_url == "https://www.bonappetit.com/recipe/banana-bread"
 
+
+
+def test_recipe_keeper_reader_golden(update_goldens):
+    chunks = RecipeKeeperReader().read(str(corpus_path("recipe-keeper.zip")))
+    _assert_golden(
+        "recipe-keeper.zip",
+        {
+            "chunks": [
+                {
+                    **_chunk_to_dict(c),
+                    "skip_reason": c.skip_reason,
+                    "meta": None if c.meta is None else dataclasses.asdict(c.meta),
+                    "is_favourite": bool(c.restore and c.restore.is_favourite),
+                    "list_paths": [list(p) for p in c.restore.list_paths] if c.restore else [],
+                }
+                for c in chunks
+            ],
+            "qualifying_images": [],
+        },
+        update_goldens,
+    )
+
+
+def test_the_recipe_keeper_fixture_really_carries_its_shapes():
+    """Guards the fixture itself."""
+    lemon, soup, *_ = RecipeKeeperReader().read(str(corpus_path("recipe-keeper.zip")))
+    assert lemon.image_bytes, "recipe-keeper fixture lost its first photo"
+    assert lemon.restore is not None and lemon.restore.is_favourite
+    assert lemon.restore.list_paths == (("Weekday Bakes",),)
+    assert soup.image_bytes is None and soup.meta.prep_time is None

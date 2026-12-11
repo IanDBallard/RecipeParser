@@ -255,3 +255,22 @@ def test_assemble_carries_the_checked_yield_to_the_row():
     }
     r = assemble(recipe=refined, embedding=[0.0] * 1536, source_url=None, image_url=None, grid_categories={})
     assert r.yield_spec == refined.yield_checked
+
+
+def test_assemble_carries_restore_list_paths_and_keeps_them_out_of_tags():
+    from recipeparser.core.models import RestoreFields
+
+    r = assemble(
+        recipe=_refined(), embedding=[0.0] * 1536, source_url=None, image_url=None,
+        grid_categories={"Course": ["Dessert"]},
+        restore=RestoreFields(list_paths=(("Weekday Bakes",),)),
+    )
+    assert r.list_paths == [["Weekday Bakes"]]
+    assert "Weekday Bakes" not in r.categories
+    assert r.grid_categories == {"Course": ["Dessert"]}
+
+
+def test_recipe_keeper_extraction_error_is_an_unreadable_input():
+    from recipeparser.exceptions import RecipeKeeperExtractionError, UnreadableInputError
+
+    assert issubclass(RecipeKeeperExtractionError, UnreadableInputError)

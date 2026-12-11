@@ -17,6 +17,8 @@ import io
 import os
 import re
 import uuid
+import zipfile
+from pathlib import Path
 from typing import Any, Optional
 from unittest.mock import MagicMock, patch
 
@@ -44,6 +46,7 @@ from recipeparser.config import MAX_UPLOAD_BYTES  # noqa: E402
 from recipeparser.core.fsm import PipelineController, PipelineStatus  # noqa: E402
 from recipeparser.io.readers.url import PAGE_HEADERS, PageMeta  # noqa: E402
 from recipeparser.io.writers.image_store import SupabaseImageStore  # noqa: E402
+from tests.goldens.paths import corpus_path  # noqa: E402
 from tests.queued_ingest import QueuedIngests  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -580,6 +583,39 @@ class TestPostJobsFile:
         from recipeparser.adapters.api import _defers_ai_gate
         assert _defers_ai_gate("Recipes.melarecipes") is False
         assert _defers_ai_gate("Pie.melarecipe") is False
+
+    def test_a_recipe_keeper_export_over_the_ceiling_is_accepted(self, client: TestClient) -> None:
+        """A Recipe Keeper export is a whole collection with its photos; the ceiling is for single items."""
+        body = corpus_path("recipe-keeper.zip").read_bytes()
+        stack, _mock_client, _mock_pipeline_cls = _patch_pipeline_and_writer()
+        with stack, \
+             patch("recipeparser.adapters.ingest_jobs._RecipeKeeperReader") as mock_reader_cls, \
+             patch("recipeparser.adapters.ingest_api.MAX_UPLOAD_BYTES", 16), \
+             TestClient(app, raise_server_exceptions=False) as tc:
+            mock_reader_cls.return_value.read.return_value = [MagicMock(text="Pie")]
+            resp = tc.post(
+                "/jobs/file", files={"file": ("RecipeKeeper_20261211.zip", io.BytesIO(body), "application/zip")},
+            )
+            assert resp.status_code == 202
+            _QUEUED.run(resp.json()["job_id"], tc)
+        mock_reader_cls.return_value.read.assert_called_once()
+
+    def test_another_zip_is_a_422_even_over_the_ceiling(self, client: TestClient) -> None:
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as zf:
+            zf.writestr("readme.txt", "x" * 100)
+        with patch("recipeparser.adapters.ingest_api.MAX_UPLOAD_BYTES", 16), \
+             patch("recipeparser.adapters.ingest_api.os.unlink", wraps=os.unlink) as unlink:
+            resp = self._upload(client, "photos.zip", buf.getvalue(), "application/zip")
+        assert resp.status_code == 422
+        assert resp.json()["detail"] == "Cayenne can read a .zip only when it is a Recipe Keeper export."
+        unlink.assert_called_once()
+        assert not Path(unlink.call_args.args[0]).exists()
+
+    def test_a_recipe_keeper_export_is_not_deferred_past_the_ai_gate(self) -> None:
+        """Every Recipe Keeper recipe needs AI, so the import check runs at upload."""
+        from recipeparser.adapters.api import _defers_ai_gate
+        assert _defers_ai_gate("RecipeKeeper.zip") is False
 
     def test_a_mela_upload_is_read_by_the_mela_reader(self) -> None:
         """No existing test asserts the Paprika read call directly; this follows the

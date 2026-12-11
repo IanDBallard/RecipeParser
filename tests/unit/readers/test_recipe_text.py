@@ -37,3 +37,13 @@ def test_a_web_url_is_cited_as_the_web_page():
 def test_a_non_http_url_and_no_source_is_the_uncited_citation():
     assert source_citation(None, "mela://recipe/123") == classify_source(None).citation
     assert source_citation(None, None) == classify_source(None).citation
+
+
+def test_iso_duration_words():
+    from recipeparser.io.readers._recipe_text import iso_duration_words
+
+    assert iso_duration_words("PT15M") == "15 min"
+    assert iso_duration_words("PT1H30M") == "1 hr 30 min"
+    assert iso_duration_words("PT0S") == ""
+    assert iso_duration_words("15 mins") == "15 mins"
+    assert iso_duration_words(None) == ""
