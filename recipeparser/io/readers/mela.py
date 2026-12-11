@@ -24,6 +24,7 @@ from recipeparser.config import MAX_UPLOAD_BYTES
 from recipeparser.core.models import Chunk, InputType, RestoreFields, SourceMeta
 from recipeparser.exceptions import MelaExtractionError
 from recipeparser.io.readers import RecipeReader
+from recipeparser.io.readers._pictures import PictureBudget, picture_type
 from recipeparser.io.readers._recipe_text import recipe_text, source_citation
 
 log = logging.getLogger(__name__)
@@ -86,35 +87,7 @@ def _text(value: object) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
-def _picture_type(data: bytes) -> str:
-    if data.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "image/png"
-    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
-        return "image/webp"
-    return "image/jpeg"
-
-
-class _PictureBudget:
-    """What one read may still keep in pictures; once spent, every later picture is dropped."""
-
-    def __init__(self) -> None:
-        self.kept = 0
-        self.spent = False
-
-    def admit(self, size: int, label: str) -> bool:
-        if self.spent or self.kept + size > _MAX_KEPT_PICTURE_BYTES:
-            if not self.spent:
-                log.warning(
-                    "MelaReader: pictures kept reached %d bytes at %r — later recipes import without pictures.",
-                    _MAX_KEPT_PICTURE_BYTES, label,
-                )
-            self.spent = True
-            return False
-        self.kept += size
-        return True
-
-
-def _picture(images: object, label: str, budget: _PictureBudget) -> Tuple[Optional[bytes], str]:
+def _picture(images: object, label: str, budget: PictureBudget) -> Tuple[Optional[bytes], str]:
     """The first image, decoded; one too big, over budget or undecodable is dropped, never the recipe."""
     if not isinstance(images, list) or not images or not isinstance(images[0], str):
         return None, "image/jpeg"
@@ -134,7 +107,7 @@ def _picture(images: object, label: str, budget: _PictureBudget) -> Tuple[Option
         return None, "image/jpeg"
     if not budget.admit(len(data), label):
         return None, "image/jpeg"
-    return data, _picture_type(data)
+    return data, picture_type(data)
 
 
 def _skipped(name: str, reason: str) -> Chunk:
@@ -142,7 +115,7 @@ def _skipped(name: str, reason: str) -> Chunk:
     return Chunk(text="", input_type=InputType.MELA, skip_reason=f"{name}: {reason}", label=name or None)
 
 
-def _entry_chunk(name: str, entry: dict, budget: _PictureBudget) -> Chunk:
+def _entry_chunk(name: str, entry: dict, budget: PictureBudget) -> Chunk:
     """One Mela recipe as a full-pipeline chunk (spec §5.1 mapping table)."""
     title = _text(entry.get("title"))
     ingredients = clean_text(entry.get("ingredients")).strip()
@@ -196,7 +169,7 @@ class MelaReader(RecipeReader):
         # Entries are parsed one at a time, each entry's JSON released once its chunk is
         # built. The chunks themselves are all kept, so pictures are bounded per picture
         # and per read (_MAX_PICTURE_BYTES, _MAX_KEPT_PICTURE_BYTES).
-        budget = _PictureBudget()
+        budget = PictureBudget("MelaReader", limit=_MAX_KEPT_PICTURE_BYTES)
         for name, data in self._entries(path, single):
             entry = None
             if data is not None:
