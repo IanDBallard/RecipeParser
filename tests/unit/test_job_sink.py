@@ -607,7 +607,7 @@ def test_a_list_that_cannot_be_made_is_a_refused_link():
     assert sink.calls["links"] == []
 
 
-def test_a_failed_list_is_not_tried_again_for_the_next_recipe():
+def test_a_list_that_keeps_failing_is_tried_three_times_then_refused():
     tries = []
 
     def _boom(paths):
@@ -615,10 +615,45 @@ def test_a_failed_list_is_not_tried_again_for_the_next_recipe():
         raise RuntimeError("down")
 
     sink = _list_sink(ensure=_boom)
+    for title in "ABCDE":
+        sink.on_result(_ListRecipe(title, [("Weekday Bakes",)]))
+    assert len(tries) == 3
+    assert sink.recipe_count == 5 and sink.refused_link_count == 5
+
+
+def test_a_list_that_fails_once_is_made_for_the_next_recipe():
+    tries = []
+
+    def _flaky(paths):
+        tries.append(paths)
+        if len(tries) == 1:
+            raise RuntimeError("blip")
+        return {tuple(p): p[-1] for p in paths}
+
+    sink = _list_sink(ensure=_flaky)
     sink.on_result(_ListRecipe("A", [("Weekday Bakes",)]))
     sink.on_result(_ListRecipe("B", [("Weekday Bakes",)]))
-    assert len(tries) == 1
-    assert sink.refused_link_count == 2
+    assert [rid for rid, _g, _i in sink.calls["links"]] == ["row-B"]
+    assert sink.refused_link_count == 1
+
+
+def test_a_list_made_but_not_reloaded_is_linked_on_the_next_recipe():
+    reloads = []
+
+    def _reload():
+        reloads.append(1)
+        if len(reloads) == 1:
+            raise RuntimeError("categories GET 503")
+        return {"Weekday Bakes": "id-wb"}
+
+    sink = _list_sink(reload=_reload)
+    sink.on_result(_ListRecipe("A", [("Weekday Bakes",)]))
+    sink.on_result(_ListRecipe("B", [("Weekday Bakes",)]))
+    assert sink.calls["ensure"] == [[("Weekday Bakes",)]]  # made once, never again
+    assert len(reloads) == 2
+    assert [rid for rid, _g, _i in sink.calls["links"]] == ["row-B"]
+    assert sink.refused_link_count == 1
+    assert sink.refused_links[0]["reason"].startswith("its list could not be linked: ")
 
 
 def test_a_link_write_that_raises_is_a_refused_link():

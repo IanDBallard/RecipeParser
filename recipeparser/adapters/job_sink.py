@@ -29,6 +29,8 @@ WriteFn = Callable[..., Any]
 EnsureListsFn = Callable[[List[Tuple[str, ...]]], Dict[Tuple[str, ...], str]]
 # The grid axis an import's list links are written under; the writer only reads the names.
 _LISTS_AXIS = "lists"
+# How many recipes in a list may try to make it before the job gives up on that list.
+_LIST_TRIES = 3
 
 
 class JobSink:
@@ -62,6 +64,9 @@ class JobSink:
         # one ensure_lists did not place (no Lists root) is held as None and links nothing.
         self._lists_placed: Dict[Tuple[str, ...], Optional[str]] = {}
         self._lists_failed: Dict[Tuple[str, ...], str] = {}
+        self._list_tries: Dict[Tuple[str, ...], int] = {}
+        # Set when a list was made and the account's category ids not yet reloaded to name it.
+        self._ids_stale = False
         # The beta cap (AI caps D3, D7): set once an AI-made recipe is refused its allowance.
         # `cap` is the user's limit, for the closing note; None when it could not be read.
         self.cap_reached = False
@@ -154,7 +159,12 @@ class JobSink:
             self._link_lists(recipe, rid, _link_refused)
 
     def _link_lists(self, recipe: IngestResponse, rid: str, refuse: Callable[[Dict[str, str]], None]) -> None:
-        """Make the recipe's lists not made yet this job, then link the recipe to each. Never raises."""
+        """Make the recipe's lists not made yet this job, then link the recipe to each. Never raises.
+
+        A list made is never made again. One that could not be made is tried again for the next
+        recipe in it, up to _LIST_TRIES times; a failed reload of the account's ids is tried again
+        for the next recipe, the list itself kept as made, so one blip never leaves a list empty.
+        """
         paths: List[Tuple[str, ...]] = []
         for p in getattr(recipe, "list_paths", None) or []:
             t = tuple(p)
@@ -166,15 +176,18 @@ class JobSink:
         if new:
             try:
                 placed = self._ensure_lists(new)
-                if placed:
-                    self._category_ids.update(self._reload_category_ids())
-            except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: the recipe is written; each list is counted as a refused link
+            except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: the recipe is written; each list is counted as a refused link  # fail-loud.quota-cancel-ok: a database write raises neither
                 log.exception("Job %s: the lists %r could not be made.", self._job_id, new)
                 for p in new:
-                    self._lists_failed[p] = f"its list could not be made: {exc}"
+                    self._list_tries[p] = self._list_tries.get(p, 0) + 1
+                    if self._list_tries[p] >= _LIST_TRIES:
+                        self._lists_failed[p] = f"its list could not be made: {exc}"
+                    else:
+                        refuse({"category_id": p[-1], "reason": f"its list could not be made: {exc}"})
             else:
                 for p in new:
                     self._lists_placed[p] = placed.get(p)
+                self._ids_stale = self._ids_stale or bool(placed)
         for p in paths:
             if p in self._lists_failed:
                 refuse({"category_id": p[-1], "reason": self._lists_failed[p]})
@@ -182,8 +195,11 @@ class JobSink:
         if not names:
             return
         try:
+            if self._ids_stale:
+                self._category_ids.update(self._reload_category_ids())
+                self._ids_stale = False
             self._write_links(rid, self._user_id, {_LISTS_AXIS: names}, self._category_ids, on_link_refused=refuse)
-        except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: the recipe is written; each list is counted as a refused link
+        except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: the recipe is written; each list is counted as a refused link  # fail-loud.quota-cancel-ok: a database call raises neither
             log.exception("Job %s: the list links for %r could not be written.", self._job_id, recipe.title)
             for name in names:
                 refuse({"category_id": name, "reason": f"its list could not be linked: {exc}"})

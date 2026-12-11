@@ -124,3 +124,15 @@ def test_an_lf_export_reads_the_same(tmp_path):
     crlf = _read(make_export(tmp_path, [r]))[0]
     lf = _read(make_export(tmp_path, [], html=recipes_html([r]).replace(b"\r\n", b"\n"), name="lf.zip"))[0]
     assert (lf.text, lf.meta, lf.restore) == (crlf.text, crlf.meta, crlf.restore)
+
+
+def test_a_corrupt_photo_costs_the_photo_not_the_recipe(tmp_path):
+    path = tmp_path / "corrupt.zip"
+    make_export(tmp_path, [recipe(name="Pie", photo_src="images/a_0.jpg")], {"images/a_0.jpg": TINY_JPEG},
+                name="corrupt.zip")
+    data = bytearray(path.read_bytes())
+    at = data.index(TINY_JPEG[:16])  # the builder stores photos uncompressed; a flipped byte fails the CRC
+    data[at + 8] ^= 0xFF
+    path.write_bytes(bytes(data))
+    chunk = _read(str(path))[0]
+    assert chunk.label == "Pie" and chunk.image_bytes is None

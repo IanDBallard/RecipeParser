@@ -18,6 +18,7 @@ from __future__ import annotations
 import codecs
 import logging
 import zipfile
+import zlib
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import IO, Iterable, List, Optional, Tuple
@@ -265,7 +266,8 @@ def _photo(zf: zipfile.ZipFile, member: Optional[str], label: str, budget: Pictu
     try:
         with zf.open(info) as fh:
             data = fh.read(MAX_PICTURE_BYTES + 1)
-    except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: a photo is a nicety; corrupt (zlib.error), encrypted (RuntimeError) or truncated costs the photo, logged
+    except (zipfile.BadZipFile, zlib.error, RuntimeError, EOFError, OSError, NotImplementedError) as exc:
+        # corrupt, encrypted, truncated or an unsupported compression: the photo is lost, not the recipe
         log.warning("RecipeKeeperReader: could not read the photo of %r: %s", label, exc)
         return None
     if not data or len(data) > MAX_PICTURE_BYTES or not budget.admit(len(data), label):
