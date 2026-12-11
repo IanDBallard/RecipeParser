@@ -196,6 +196,7 @@ def assemble(
             source_uom_system=restore.source_uom_system,
             image_source=restore.image_source,
             stale=restore.stale,
+            list_paths=[list(p) for p in restore.list_paths],
         )),
     )
 

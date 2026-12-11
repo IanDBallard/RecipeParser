@@ -1643,3 +1643,15 @@ def test_a_storage_failure_for_a_restore_bucket_picture_drops_it_and_reports_it(
         [chunk], on_picture_lost=lambda label, reason: lost.append((label, reason)))
     assert len(results) == 1 and results[0].image_url is None
     assert len(lost) == 1 and "storage is down" in lost[0][1]
+
+
+def test_a_recipe_keeper_chunk_routes_to_the_full_pipeline():
+    assert _make_pipeline()._get_stages(Chunk(text="t", input_type=InputType.RECIPE_KEEPER)) == FULL_PIPELINE
+
+
+def test_a_recipe_keeper_chunk_is_extracted_in_plain_text_mode():
+    """A Recipe Keeper recipe is recipe text with no page around it, like a Mela entry."""
+    seen = _run_full_pipeline(
+        Chunk(text="Pie\n\nIngredients:\nx\n\nDirections:\ny", input_type=InputType.RECIPE_KEEPER)
+    )
+    assert seen["plain_text_mode"] is True

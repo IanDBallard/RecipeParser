@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import TYPE_CHECKING, Dict, List, Optional
+from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 
 from recipeparser.core.citation import Citation
 
@@ -44,6 +44,9 @@ class InputType(Enum):
 
     MELA = "MELA"
     """One recipe from a Mela export (.melarecipes or .melarecipe) — requires full pipeline."""
+
+    RECIPE_KEEPER = "RECIPE_KEEPER"
+    """One recipe from a Recipe Keeper export (.zip) — requires full pipeline."""
 
 
 @dataclass
@@ -108,6 +111,9 @@ class RestoreFields:
     source_uom_system: Optional[str] = None
     image_source: Optional[str] = None
     stale: bool = False
+    # An import's own lists (Recipe Keeper collections): one-level paths below the account's
+    # Lists root, made and linked when the recipe is written (Recipe Keeper import design 5.3).
+    list_paths: Tuple[Tuple[str, ...], ...] = ()
 
 
 @dataclass
