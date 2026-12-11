@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "eeb640a4b70e8bba0ec9e5358e6b4522b7dd061bc352184cf597b638a27fc688",
+  "response_text": "{\n  \"title\": \"SAUCE FOR TIDBITS\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Pepper\",\n      \"fallback_string\": \"Pepper\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Celery seed\",\n      \"fallback_string\": \"Celery seed\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Carraway\",\n      \"fallback_string\": \"Carraway\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Satury\",\n      \"fallback_string\": \"Satury\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Saffron\",\n      \"fallback_string\": \"Saffron\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Shallots\",\n      \"fallback_string\": \"Shallots\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Toasted almonds\",\n      \"fallback_string\": \"Toasted almonds\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Figdates\",\n      \"fallback_string\": \"Figdates\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Broth\",\n      \"fallback_string\": \"Broth\",\n      \"line_index\": 8\n    },\n    {\n      \"id\": \"ing_10\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Oil\",\n      \"fallback_string\": \"Oil\",\n      \"line_index\": 9\n    },\n    {\n      \"id\": \"ing_11\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Mustard\",\n      \"fallback_string\": \"Mustard\",\n      \"line_index\": 10\n    },\n    {\n      \"id\": \"ing_12\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Reduced must\",\n      \"fallback_string\": \"Reduced must\",\n      \"line_index\": 11\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Combine {{ing_01|Pepper|all}}, {{ing_02|Celery seed|all}}, {{ing_03|Carraway|all}}, {{ing_04|Satury|all}}, {{ing_05|Saffron|all}}, {{ing_06|Shallots|all}}, {{ing_07|Toasted almonds|all}}, {{ing_08|Figdates|all}}, {{ing_09|Broth|all}}, {{ing_10|Oil|all}}, {{ing_11|Mustard|all}} and color with {{ing_12|reduced must|all}}.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"component\"\n}"
+}

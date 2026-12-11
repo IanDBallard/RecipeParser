@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "d299edd607c0437958e2054af5b73055a386e4fb66c565ef89401b1a9394dc71",
+  "response_text": "{\n  \"title\": \"SMELT PIE, OR, SPRAT CUSTARD (PATINA DE ABUA SIVE APUA)\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BONELESS PIECES OF ANCHOVIES OR [other small] FISH\",\n      \"fallback_string\": \"BONELESS PIECES OF ANCHOVIES OR [other small] FISH\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"RUE\",\n      \"fallback_string\": \"RUE\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"OIL\",\n      \"fallback_string\": \"OIL\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"RAW EGGS\",\n      \"fallback_string\": \"RAW EGGS\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SEA-NETTLES\",\n      \"fallback_string\": \"SEA-NETTLES\",\n      \"line_index\": 6\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_01|BONELESS PIECES OF ANCHOVIES OR [other small] FISH|all}}, EITHER ROAST [fried] BOILED, CHOP VERY FINE.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"FILL A CASSEROLE GENEROUSLY WITH THE SAME [season with] CRUSHED {{ing_02|PEPPER|all}} AND A LITTLE {{ing_03|RUE|all}}, ADD SUFFICIENT {{ing_04|BROTH|all}} AND SOME {{ing_05|OIL|all}}, AND MIX IN, ALSO ADD ENOUGH {{ing_06|RAW EGGS|all}} SO THAT THE WHOLE FORMS ONE SOLID MASS.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"NOW CAREFULLY ADD SOME {{ing_07|SEA-NETTLES|all}} BUT TAKE PAIN THAT THEY ARE NOT MIXED WITH THE EGGS.\"\n    },\n    {\n      \"step\": 4,\n      \"text\": \"NOW PUT THE DISH INTO THE STEAM SO THAT IT MAY CONGEAL [but avoid boiling] [2]. WHEN DONE SPRINKLE WITH GROUND PEPPER AND CARRY INTO THE DINING ROOM.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"dish\"\n}"
+}

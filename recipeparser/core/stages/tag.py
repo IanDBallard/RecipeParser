@@ -14,9 +14,10 @@ No imports from recipeparser.io or recipeparser.adapters are permitted here.
 """
 import logging
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
+from typing import Any, Callable, Collection, Dict, List, Mapping, Optional, Sequence
 
 from recipeparser.core.stages.categorize import filter_batch_result
+from recipeparser.core.taxonomy import is_component
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
 from recipeparser.models import IngestResponse
 
@@ -61,6 +62,7 @@ def tag_batch(
     user_axes: Mapping[str, Sequence[str]],
     parents: Optional[Mapping[str, str]],
     categorize: CategorizeFn,
+    component_skip: Collection[str] = (),
 ) -> List[TagFailure]:
     """
     Ask for every axis over ``recipes``, one axis per call, and write each recipe's
@@ -70,6 +72,10 @@ def tag_batch(
     returned as a ``TagFailure``; the other axes are unaffected (design D8). Each
     answer is held to ``filter_batch_result``: offered tags only, no tag beside its
     own descendant, at most two per axis.
+
+    An axis named in ``component_skip`` (Meal and Course) is asked only over the
+    recipes that are not components: a component is never filed under a meal or a
+    course.  Row ids stay those of the whole batch, so an answer names its recipe.
     """
     rows = _rows(recipes)
     grids: List[Dict[str, List[str]]] = [{} for _ in recipes]
@@ -78,11 +84,19 @@ def tag_batch(
         offered = list(tags)
         if not offered:
             continue
+        asked = rows
+        if axis in component_skip:
+            asked = [
+                row for row, r in zip(rows, recipes)
+                if not is_component(r.used_as, r.used_as_detected, r.yield_spec)
+            ]
+            if not asked:
+                continue
         hits: Optional[Dict[str, List[str]]] = None
         reason = ""
         for _attempt in (1, 2):
             try:
-                raw = categorize(rows, {axis: offered})
+                raw = categorize(asked, {axis: offered})
                 hits = filter_batch_result(raw, set(offered), {axis: offered}, parents)
                 break
             except (DailyQuotaExhaustedError, JobCancelledError):

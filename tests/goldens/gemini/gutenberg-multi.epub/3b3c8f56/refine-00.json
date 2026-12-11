@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "f5acb22949ebeadd4e167b01f924f5cf03d1f2c165d0264df1051e0e24193254",
+  "response_text": "{\n  \"title\": \"ANOTHER WAY FOR TRUFFLES\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Truffles\",\n      \"fallback_string\": \"Truffles\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Pepper\",\n      \"fallback_string\": \"Pepper\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Cumin\",\n      \"fallback_string\": \"Cumin\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Silphium\",\n      \"fallback_string\": \"Silphium\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Mint\",\n      \"fallback_string\": \"Mint\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Celery\",\n      \"fallback_string\": \"Celery\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Rue\",\n      \"fallback_string\": \"Rue\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Honey\",\n      \"fallback_string\": \"Honey\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Vinegar\",\n      \"fallback_string\": \"Vinegar\",\n      \"line_index\": 8\n    },\n    {\n      \"id\": \"ing_10\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Wine\",\n      \"fallback_string\": \"Wine\",\n      \"line_index\": 9\n    },\n    {\n      \"id\": \"ing_11\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Salt\",\n      \"fallback_string\": \"Salt\",\n      \"line_index\": 10\n    },\n    {\n      \"id\": \"ing_12\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Broth\",\n      \"fallback_string\": \"Broth\",\n      \"line_index\": 11\n    },\n    {\n      \"id\": \"ing_13\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Little oil\",\n      \"fallback_string\": \"Little oil\",\n      \"line_index\": 12\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Combine ingredients with {{ing_01|truffles|all}}.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"dish\",\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

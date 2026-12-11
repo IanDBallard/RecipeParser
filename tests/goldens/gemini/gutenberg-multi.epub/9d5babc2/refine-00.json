@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "f64a2e6efd82f8127afd8155466882244c3c2397ced1187ccf310ee0fb0c562c",
+  "response_text": "{\n  \"title\": \"LUCANIAN SAUSAGE\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CUMIN\",\n      \"fallback_string\": \"CUMIN\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SAVORY\",\n      \"fallback_string\": \"SAVORY\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"RUE\",\n      \"fallback_string\": \"RUE\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PARSLEY\",\n      \"fallback_string\": \"PARSLEY\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CONDIMENT\",\n      \"fallback_string\": \"CONDIMENT\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"LAUREL BERRIES\",\n      \"fallback_string\": \"LAUREL BERRIES\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"FRESH PORK\",\n      \"fallback_string\": \"FRESH PORK\",\n      \"line_index\": 8\n    },\n    {\n      \"id\": \"ing_10\",\n      \"kind\": \"ingredient\",\n      \"name\": \"WHOLE PEPPER\",\n      \"fallback_string\": \"WHOLE PEPPER\",\n      \"line_index\": 9\n    },\n    {\n      \"id\": \"ing_11\",\n      \"kind\": \"ingredient\",\n      \"name\": \"NUTS\",\n      \"fallback_string\": \"NUTS\",\n      \"line_index\": 10\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"CRUSH {{ing_01|PEPPER|all}}, {{ing_02|CUMIN|all}}, {{ing_03|SAVORY|all}}, {{ing_04|RUE|all}}, {{ing_05|PARSLEY|all}}, {{ing_06|CONDIMENT|all}}, {{ing_07|LAUREL BERRIES|all}} AND {{ing_08|BROTH|all}}; MIX WITH FINELY CHOPPED {{ing_09|FRESH PORK|all}} AND POUND WELL WITH {{ing_08|BROTH|none}}.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"TO THIS MIXTURE, BEING RICH, ADD {{ing_10|WHOLE PEPPER|all}} AND {{ing_11|NUTS|all}}. WHEN FILLING CASINGS CAREFULLY PUSH THE MEAT THROUGH. HANG SAUSAGE UP TO SMOKE.\"\n    }\n  ],\n  \"used_as_detected\": \"dish\"\n}"
+}

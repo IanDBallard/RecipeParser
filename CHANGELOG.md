@@ -5,7 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [9.61.0] — 2026-12-11
+## [9.63.0] — 2026-12-11
 
 A Recipe Keeper export (`.zip`) can be imported, with its collections as lists.
 
@@ -21,6 +21,74 @@ A Recipe Keeper export (`.zip`) can be imported, with its collections as lists.
 
 ### 🧪 Tests
 - `tests/goldens/corpus/recipe-keeper.zip`, hand-written (built by `build_recipe_keeper`, no network), joins the corpus with a reader golden; `tests/unit/readers/recipe_keeper_builder.py` builds small exports from the same markup code. Checked against a real 1,367-recipe export (not committed): every recipe read in under a second, none skipped.
+
+## [9.62.0] — 2026-12-10
+
+The import model says *area* for the yield kind that scales by the area it covers, and answers a new question, Used as: is the recipe a dish, or made to go into or onto another dish? Its answer is written to Cayenne's `recipes.used_as_detected`; a restore carries the cook's `used_as` back too (Cayenne's Used as design, 2026-12-10, section 7). Goes live only after Cayenne's Used as database change, which adds both columns: the writers name them.
+
+### ✨ Added
+- **Used as at import.** REFINE answers `used_as_detected`, `"dish"` or `"component"`, asked as its own question beside the measuring system. `core/yields.py`'s new `check_used_as(answer)` keeps either word (in any case) and turns anything else into null with a warning: a bad answer costs the field, never the recipe. `USED_AS = ("dish", "component")` is the vocabulary the writer checks against.
+- `used_as_detected` travels where `source_uom_system_detected` does: `CayenneRefinement`, `assemble`, `IngestResponse`, the import writer's row and regeneration's `build_update`. `used_as` travels where `source_uom_system` does: `_cayenne_meta`, `RestoreFields`, a restore's `assemble` and the writer's row. Nothing else in RecipeParser writes `used_as`; the writer sends null for any value outside the two words.
+
+### 🔧 Changed
+- **Area in the model's words.** `MODEL_YIELD_KINDS = ("servings", "pieces", "area")` fills the yield rules' kinds, and the rules, `YieldAnswer.kind`, `YieldArea` and the area field define area by scaling alone: the recipe covers or fills something else and scales by the area it covers. `check_yield` stores the model's `area` as `component`, so the stored `yield_spec.kind` vocabulary (`YIELD_KINDS`, `tests/fixtures/yield_kinds.json`) and every reader of it are unchanged. A model `component` is no longer one of its words and gives no `yield_spec`. `component_lines` keeps its name.
+- The yield rules move out of `gemini.py` into `recipeparser/yield_rules.py` (with `render_kinds`), which REFINE and the yields-only prompt both format. `gemini.py`'s module-size record falls from 1,938 to 1,888 lines.
+- `is_component` (`core/taxonomy.py`) now takes `(used_as, used_as_detected, yield_spec)`: the first readable of the cook's statement, the importer's answer and the yield kind's default decides (pinned by Cayenne's `role_cases.json`). The 9.61.0 entry below describes the one-argument form it replaced.
+- The contract archive `tests/fixtures/cayenne-export-contract.paprikarecipes` is Cayenne's new export, byte for byte, with `used_as` and `used_as_detected` in each `_cayenne_meta`; the round trip checks both reach the row.
+- REFINE's prompt and schema changed, so the facts ask's did too: the six byte pins in `tests/unit/test_measures_prompt.py` are re-pinned. `measure_hash` is unchanged.
+
+### 🧪 Goldens
+- Every refine recording (538) and the four facts recordings are re-recorded on `gemini-3.1-flash-lite` against the new prompt (owner-approved paid calls). Three were asked once more: `imperial-measures` (its first reply quoted "1/2 pint milk", which is no evidence of Imperial, so the detected system was dropped), and with it its facts ask; `oven-temperatures` (see below); and one gutenberg recipe whose reply left out `used_as_detected`.
+- Used as across the 538 recorded recipes: 380 dish, 158 component (all in `gutenberg-multi.epub`, Apicius's sauces, dressings and stuffings), none missing. No recipe in the corpus is an area recipe; the two gutenberg sauces whose old replies gave the kind `component` ("Sauce for Broiled Mullet", "Sauce for Broiled Tooth Fish") now give no yield and Used as component, which is the design's point.
+- `oven-temperatures`: REFINE now marks the pork's "63°C" doneness check `,core`, as the prompt's rule asks, and the stage golden expects it.
+- The prompt and schema snapshots, the stage snapshots and the e2e goldens are regenerated; the e2e and stage outputs gain `used_as_detected` and move by model variance.
+- Model slips now pinned as expected output (accepted recordings of model variance, not code behaviour): Buttermilk Scones' step 2 token reads "plain flour" where the source step says "flour"; Counted Sizes' step 1 token reads "cans tomatoes" where the source says "tomatoes"; Overnight Country Loaf's step 2 is rewritten from "Mix the levain ingredients" to "Mix the whole wheat flour, water, and ripe starter", and its step 5 token reads "fine salt" where the source says "salt"; and in the same loaf "Add the levain" carries the token `{{ing_02|levain|none}}`, which points at the whole wheat flour line (`ing_02`): a wrong reference, recorded as the model gave it. They sit in `tests/goldens/__snapshots__/test_stages_golden.ambr` and the `phases-bakers.epub` e2e golden.
+
+---
+
+## [9.61.0] — 2026-12-10
+
+Categories are found by their `key`, not by `is_lists_root` or by name: Lists and Role are the app's, Role (Dish / Component) is never an AI axis, and components are not filed under Meal or Course. Goes live straight after Cayenne's planning categories database change (Cayenne PR #756), which adds `categories.key`.
+
+### ✨ Added
+- **One subtree decision by key** in `recipeparser/core/taxonomy.py`: `subtree_ids(key, rows)`, `without_app_owned(rows)` (drops the `lists` and `role` subtrees), `component_excluded_axes(rows)` (the top-level rows keyed `meal` and `course`) and `is_component(yield_spec)` (a non-mapping or unknown spec is a dish).
+- **`recipeparser/decisions.py`**: `DecisionsClient` and `DecisionsAPIError` moved out of `shopping_aisles.py` (still importable from there), plus `choice_questions` and `read_choices`.
+- **`scripts/retag_axis.py --model decisions [--all-users]`**: one Decisions API run fills an empty Meal and Course for each dish that is not on Cayenne's `role_disagreements` list. The CSV plan records each answer's probability; `--apply` writes only Breakfast, Dessert, Dinner and Side at 0.8 or above, and re-checks every line against the live account first (the recipe and category are that account's, the category is the keyed row, the recipe is still a dish with that axis empty and not disputed). Refused lines are logged.
+
+### 🔧 Changed
+- Every categories read selects `id,name,parent_id,key`; `without_lists` is replaced by `without_app_owned`.
+- The writer's name map (`load_category_ids`) leaves Role out; Lists stay mappable for restored list memberships.
+- Recategorise answers 422 for a Dish or Role target: "Role is set from each recipe's yield, not tagged automatically." The worker also drops app-owned rows from a queued job.
+- The import TAG stage and the recategorise worker ask a component only over axes other than Meal and Course (`CategorySource.load_component_skip`). Answers stay on their recipe: row ids are the whole batch's.
+- Restore finds the Lists root by `key = 'lists'` and drops category paths through Role before creating any level, logging how many.
+
+---
+
+## [9.60.3] — 2026-12-10
+
+On `gemini-3.1-flash-lite`, a prose-only recipe gets its ingredients listed, a keeping tip is not taken for a recipe, and a run of Fat Tokens one id late is read by their words.
+
+### 🐛 Fixed
+- **A recipe with no ingredient list gets one.** Old books name a recipe's foods only in its method. Flash-lite copied the whole method sentence of Apicius's "Beets" into one ingredient line, and REFINE gave back no ingredients. The book EXTRACT prompt (`build_extract_prompt`) now says: list each food the method names as its own line, in the method's words, and never put a method sentence in the ingredients. "Beets (Betas)" now lists beets, leeks, coriander, cumin, raisin wine, oil and vinegar.
+- **A tip is not a recipe.** The same prompt now says a note that makes nothing (how to keep, choose or clean a food) is not a recipe. "TO PREVENT BIRDS FROM SPOILING" is no longer extracted.
+- **Fat Tokens one id late are read by their words.** Flash-lite sometimes gives an ingredient a second id partway through a step, and every token after it is one id late. In "Crane or Duck with Turnips" `{{ing_15|roux}}` named no ingredient, so the recipe failed; in "Crane or Duck" the slip stopped one short of failing, and three chips silently pointed at the wrong ingredient (coriander at laser root). REFINE now reads a token whose words are exactly one other ingredient's name, and not part of its own ingredient's name, as that ingredient (`_reread_shifted_tokens`). Across every recorded refine (6,634 tokens), only those 7 late tokens match.
+- `_KNOWN_EMPTY_REFINES` in the stage golden is empty again.
+
+### 🧪 Goldens
+- The 33 book-extract recordings the prompt change drifted (`gutenberg-multi.epub` 25, `text-pages.pdf` 4, `dual-units.epub` 2, `phases-bakers.epub` 2) are re-recorded on flash-lite. Almost every gutenberg recipe's extract text changed with them, so its refines were recorded again too (518, of which 11 reused), and the 501 recordings no replay asks for are removed. Some e2e tag and facts replies were recorded for the new extracts.
+- `gutenberg-multi.epub` now finds 518 recipes (was 491). `text-pages.pdf` finds "FINE SPICED WINE", which it missed before. The re-recorded `dual-units.epub` refines are the current refine prompt's, so its e2e golden gains bake types, unit systems and states.
+- `recipeparser/gemini.py`'s module-size record rises from 1,933 to 1,938 lines: the five are the new prompt rules, which cannot move without changing the prompt the recordings are keyed to.
+
+---
+
+## [9.60.2] — 2026-12-09
+
+A long chapter is split into even parts, and a part never ends on a recipe's heading (#241).
+
+### 🐛 Fixed
+- **A recipe is no longer cut off from its heading.** `split_large_chunk` filled each part to `MAX_CHUNK_CHARS` and cut wherever the limit fell. In #241 the cut fell between a small-caps "BREAKFAST TACO RECIPE" heading and its one-paragraph body, so the last part held only the body (310 characters), the model found no recipe in it, and "Barbacoa and Egg Taco" was lost without a word. Parts are now filled to an even share of the text (still never over the limit), so the last part is not a scrap; and the heading lines that would end a part (short, one line, not ending a sentence) go into the next part with the recipe they head. The PDF reader's transcript split uses the same function.
+- The `gutenberg-multi.epub` reader golden is regenerated: the same text in the same 25 parts, with the cuts moved (smallest part 18,169 characters, was 2,596).
+- Its stage golden is re-recorded, since every chunk's text changed: 516 real replies, now from `gemini-3.1-flash-lite` (the model the pipeline runs; the old set was `gemini-2.5-flash`). Flash-lite finds 491 recipes where 2.5-flash found 503, keeps the book's capitals in ingredient names, and refines two entries to no ingredients: "Beets" (a prose-only recipe whose sentence extract put in one ingredient line) and "TO PREVENT BIRDS FROM SPOILING" (not a recipe). Those two are named in `_KNOWN_EMPTY_REFINES` so every other entry stays asserted; the test fails if the set grows, or if one of them starts refining to ingredients.
 
 ## [9.60.1] — 2026-12-08
 

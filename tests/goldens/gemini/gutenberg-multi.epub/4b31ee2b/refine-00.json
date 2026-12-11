@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "3fb4edcfa4f97152459c65797677684f536981831cab01205d89471820da4eb5",
+  "response_text": "{\n  \"title\": \"SUCKLING PIG STUFFED TWO WAYS\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Suckling pig\",\n      \"fallback_string\": \"Suckling pig\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Tarentine sausage meat\",\n      \"fallback_string\": \"Tarentine sausage meat\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Stuffing 2: Pepper, lovage, origany, laser root, broth, cooked brains, raw eggs, cooked spelt, gravy of the pig, small birds, nuts, whole pepper\",\n      \"fallback_string\": \"Stuffing 2: Pepper, lovage, origany, laser root, broth, cooked brains, raw eggs, cooked spelt, gravy of the pig, small birds, nuts, whole pepper\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Remove entrails by the throat.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Make opening under the ear, fill ox bladder with {{ing_02|sausage meat|all}}, squeeze into ear to fill body.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"Seal with parchment, close securely.\"\n    },\n    {\n      \"step\": 4,\n      \"text\": \"For second stuffing: mix {{ing_03|ingredients|all}}, stuff pig, close opening.\"\n    },\n    {\n      \"step\": 5,\n      \"text\": \"Put in the oven, dress and garnish, glaze and serve.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"dish\"\n}"
+}

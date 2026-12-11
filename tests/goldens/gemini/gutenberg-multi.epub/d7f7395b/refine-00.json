@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "3137573e879cacd2aceab894f0d5616b1f60e6ce65cc74715dfd9e2d90d1ce61",
+  "response_text": "{\n  \"title\": \"[A Sauce for] RAY\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER, RUE, SHALLOTS\",\n      \"fallback_string\": \"PEPPER, RUE, SHALLOTS\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"HONEY, BROTH, RAISIN WINE, A LITTLE WINE, A FEW DROPS OF OIL\",\n      \"fallback_string\": \"HONEY, BROTH, RAISIN WINE, A LITTLE WINE, A FEW DROPS OF OIL\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"ROUX\",\n      \"fallback_string\": \"ROUX\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"CRUSH {{ing_01|PEPPER, RUE, SHALLOTS|all}}, [adding] {{ing_02|HONEY, BROTH, RAISIN WINE, A LITTLE WINE, A FEW DROPS OF OIL|all}}; WHEN IT COMMENCES TO BOIL, BIND WITH {{ing_03|ROUX|all}}.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"component\",\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

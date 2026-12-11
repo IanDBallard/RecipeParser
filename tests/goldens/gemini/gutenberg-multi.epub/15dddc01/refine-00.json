@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "8460a157caec554a11073c7eb5980f05dc472c038f5e86fca90868d206718eb4",
+  "response_text": "{\n  \"title\": \"MUSHROOMS\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Fresh mushrooms\",\n      \"fallback_string\": \"Fresh mushrooms\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Reduced wine\",\n      \"fallback_string\": \"Reduced wine\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Bunch of green coriander\",\n      \"fallback_string\": \"Bunch of green coriander\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Stew {{ing_01|mushrooms|all}} in {{ing_02|reduced wine|all}} with a {{ing_03|bunch of green coriander|all}}.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Remove {{ing_03|coriander|none}} before serving.\"\n    }\n  ],\n  \"used_as_detected\": \"dish\"\n}"
+}

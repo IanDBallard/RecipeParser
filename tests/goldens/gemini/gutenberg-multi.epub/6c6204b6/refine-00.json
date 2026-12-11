@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "e62c1d7fa420df7c2d6e989beaffb32994e03c23c899a01ac2dd902b8bc98718",
+  "response_text": "{\n  \"title\": \"SPRINKLED HARE\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"HARE\",\n      \"fallback_string\": \"HARE\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER, RUE, SATURY, ONION, LITTLE THYME, BROTH\",\n      \"fallback_string\": \"PEPPER, RUE, SATURY, ONION, LITTLE THYME, BROTH\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"amount\": 0.5,\n      \"unit\": \"OUNCE\",\n      \"name\": \"PEPPER, RUE, ONIONS, SATURY, 4 DATES, AND RAISINS\",\n      \"fallback_string\": \"1/2 OUNCE OF PEPPER, RUE, ONIONS, SATURY, 4 DATES, AND RAISINS\",\n      \"state\": \"solid\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"WINE, OIL, BROTH, REDUCED WINE\",\n      \"fallback_string\": \"WINE, OIL, BROTH, REDUCED WINE\",\n      \"line_index\": 3\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"DRESS THE HARE AS FOR KID À LA TARPEIUS BEFORE COOKING DECORATE IT NICELY. SEASON WITH {{ing_02|PEPPER, RUE, SATURY, ONION, LITTLE THYME|all}}, MOISTEN WITH BROTH, ROAST IN THE OVEN; AND ALL OVER SPRINKLE {{ing_03|HALF AN OUNCE OF PEPPER, RUE, ONIONS, SATURY, 4 DATES, AND RAISINS|all}}.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"THE GRAVY IS GIVEN PLENTY OF COLOR OVER THE OPEN FIRE, AND IS SEASONED WITH {{ing_04|WINE, OIL, BROTH, REDUCED WINE|all}}, FREQUENTLY STIRRING IT [basting the hare] SO THAT IT MAY ABSORB ALL THE FLAVOR.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"AFTER THAT SERVE IT IN A ROUND DISH WITH DRY PEPPER.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"dish\",\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null\n}"
+}

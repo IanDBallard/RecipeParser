@@ -11,8 +11,10 @@ Rules (the starter-category trigger in Cayenne works the same way):
     ``resolution=ignore-duplicates``, so a concurrent job's insert is not an error;
     the next level re-reads to learn the ids that actually exist.
   * Depth is capped at 4 (root = 1); a node that would be deeper is not created.
-  * ``list_paths`` start BELOW the account's Lists root (the row with ``is_lists_root``, found
-    by that flag, never by its name: the owner may have renamed it) and are created under it.
+  * ``list_paths`` start BELOW the account's Lists root (the row whose ``key`` is ``lists``, found
+    by that key, never by its name: the owner may have renamed it) and are created under it.
+  * A path through Role (the row keyed ``role`` or anything beneath it) is dropped: Role follows
+    each recipe's yield, so a restore never links it.
 """
 
 import logging
@@ -22,6 +24,7 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 import httpx
 
 from recipeparser.config import live_writes_blocked
+from recipeparser.core.taxonomy import subtree_ids
 
 log = logging.getLogger(__name__)
 
@@ -38,7 +41,7 @@ def _read(user_id: str, supabase_url: str, service_key: str) -> Dict[str, Dict[s
     resp = httpx.get(
         f"{supabase_url}/rest/v1/categories",
         headers={"Authorization": f"Bearer {service_key}", "apikey": service_key},
-        params={"user_id": f"eq.{user_id}", "select": "id,name,parent_id,is_lists_root", "order": "name.asc"},
+        params={"user_id": f"eq.{user_id}", "select": "id,name,parent_id,key", "order": "name.asc"},
         timeout=10.0,
     )
     resp.raise_for_status()
@@ -96,7 +99,12 @@ def ensure_category_paths(
         return {}
 
     by_name = _read(user_id, supabase_url, service_key)
-    root = next((r["name"] for r in by_name.values() if r.get("is_lists_root")), None)
+    role_ids = subtree_ids("role", list(by_name.values()))
+    through_role = [t for t in clean if any(n in by_name and by_name[n]["id"] in role_ids for n in t)]
+    if through_role:
+        log.warning("Restore: user %s; dropping %d path(s) through Role.", user_id, len(through_role))
+        clean = [t for t in clean if t not in through_role]
+    root = next((r["name"] for r in by_name.values() if r.get("key") == "lists"), None)
     if lists and root is None:
         log.warning("Restore: user %s has no Lists root; skipping %d list path(s).", user_id, len(lists))
         lists = []

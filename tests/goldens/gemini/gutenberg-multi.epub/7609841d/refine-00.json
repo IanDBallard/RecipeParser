@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "be0e2a4ebd16fa2b4c6e2baaa84a86a24a2edbfadd015f3971de753ea3f257c3",
+  "response_text": "{\n  \"title\": \"A DISH OF SCALLOPS\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SCALLOPS OR THE FIRM PART OF OYSTERS\",\n      \"fallback_string\": \"SCALLOPS OR THE FIRM PART OF OYSTERS\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"COOKED SPELT\",\n      \"fallback_string\": \"COOKED SPELT\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"EGGS\",\n      \"fallback_string\": \"EGGS\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CAUL\",\n      \"fallback_string\": \"CAUL\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"RICH FISH SAUCE\",\n      \"fallback_string\": \"RICH FISH SAUCE\",\n      \"line_index\": 5\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"COOK {{ing_01|SCALLOPS OR THE FIRM PART OF OYSTERS|all}} REMOVE THE HARD AND OBJECTIONABLE PARTS, MINCE THE MEAT VERY FINE, MIX THIS WITH {{ing_02|COOKED SPELT|all}} AND {{ing_03|EGGS|all}}, SEASON WITH {{ing_04|PEPPER|all}}.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"SHAPE INTO CROQUETTES AND WRAP IN {{ing_05|CAUL|all}}, FRY, UNDERLAY A {{ing_06|RICH FISH SAUCE|all}} AND SERVE AS A DELICIOUS ENTRÉE.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"dish\"\n}"
+}

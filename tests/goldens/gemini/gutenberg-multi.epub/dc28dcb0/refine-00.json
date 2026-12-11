@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "186fa09554534b8d02e710e8be3484d9bcc01d5b1463ce2c78b4bfde1481a53b",
+  "response_text": "{\n  \"title\": \"PIG À LA CELSINUS\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"PIG\",\n      \"fallback_string\": \"PIG\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER, RUE, ONIONS, SATURY, THE PIG’S OWN GRAVY [and] EGGS\",\n      \"fallback_string\": \"PEPPER, RUE, ONIONS, SATURY, THE PIG’S OWN GRAVY [and] EGGS\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER, BROTH AND A LITTLE WINE\",\n      \"fallback_string\": \"PEPPER, BROTH AND A LITTLE WINE\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"PREPARE [as above] INJECT [the following dressing made of] {{ing_02|PEPPER, RUE, ONIONS, SATURY, THE PIG’S OWN GRAVY [and] EGGS|all}} THROUGH THE EAR AND OF {{ing_03|PEPPER, BROTH AND A LITTLE WINE|all}} [make a sauce which is served] IN THE SAUCE BOAT; AND ENJOY IT.\"\n    }\n  ],\n  \"used_as_detected\": \"dish\"\n}"
+}

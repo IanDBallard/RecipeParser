@@ -6,6 +6,8 @@ recordings and the resulting snapshot changes together.
 """
 from __future__ import annotations
 
+from typing import Dict, Set
+
 import pytest
 from syrupy.assertion import SnapshotAssertion
 
@@ -69,6 +71,15 @@ def _refined(fixture: str, client, monkeypatch):
 #: actually reads its diff.
 _SNAPSHOT_DETAIL_CAP = 6
 
+#: Recipes known to refine to no ingredients on the recorded model, by fixture.
+#: Empty since 9.60.3: on gemini-3.1-flash-lite "Beets" (a prose-only Apicius
+#: recipe whose sentence extract put in one ingredient line) and "TO PREVENT
+#: BIRDS FROM SPOILING" (a keeping tip, not a recipe) were here until the book
+#: extract prompt was told to list a prose recipe's foods and to skip tips.
+#: A real model weakness may be named here so every other entry stays asserted;
+#: re-recording should shrink this set, never grow it unreviewed.
+_KNOWN_EMPTY_REFINES: Dict[str, Set[str]] = {}
+
 
 @pytest.fixture(autouse=True)
 def _no_retry_sleeps(monkeypatch):
@@ -129,10 +140,13 @@ def test_stage_golden(fixture, golden_client, snapshot: SnapshotAssertion, monke
     # outside the axes or a recipe that refined to nothing is a real defect
     # wherever it appears, and these assertions are what keep the entries
     # beyond the detail cap honestly covered rather than merely executed.
+    known_empty = _KNOWN_EMPTY_REFINES.get(fixture, set())
+    empty = {e["raw"]["name"] for e in rendered if not e["refined"]["structured_ingredients"]}
+    assert empty <= known_empty, f"refined to no ingredients: {sorted(empty - known_empty)}"
+    assert known_empty <= empty, (
+        f"now refine to ingredients; drop from _KNOWN_EMPTY_REFINES: {sorted(known_empty - empty)}"
+    )
     for entry in rendered:
-        assert entry["refined"]["structured_ingredients"], (
-            f"{entry['raw']['name']!r} refined to no ingredients"
-        )
         # REFINE asks for no tags since F-246; the TAG stage has its own goldens.
         assert entry["refined"]["grid_categories"] == {}, f"{entry['raw']['name']!r} carried tags out of REFINE"
 
@@ -338,7 +352,9 @@ def test_refine_wraps_every_temperature_in_a_temp_token(golden_client, monkeypat
     assert temps["220°C/200°C fan/gas mark 7"] == (("C", 220.0), ("C", 200.0), True, False, None)
     assert temps["180"] == (("C", 180.0), None, True, False, None)
     assert temps.get("moderate oven") == (("C", 180.0), None, True, False, None)
-    assert temps["63°C"] == (("C", 63.0), None, False, False, None)
+    # The pork's doneness check: not an oven setting, and since the 9.62.0 recording marked core, as the
+    # prompt's ",core" rule asks.
+    assert temps["63°C"] == (("C", 63.0), None, False, True, None)
     assert [strip_fat_tokens(d.text) for d in refined.tokenized_directions] == raws[0].directions
 
 

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "f5fc5cf383067a0afe00aa10906120315fe59f40d5150a61e74fd45f352409eb",
+  "response_text": "{\n  \"title\": \"Sow’s Belly\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"sow’s udder\",\n      \"fallback_string\": \"sow’s udder\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"belly\",\n      \"fallback_string\": \"belly\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"salt\",\n      \"fallback_string\": \"salt\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"pepper\",\n      \"fallback_string\": \"pepper\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"lovage\",\n      \"fallback_string\": \"lovage\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"broth\",\n      \"fallback_string\": \"broth\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"pure wine\",\n      \"fallback_string\": \"pure wine\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"raisin wine\",\n      \"fallback_string\": \"raisin wine\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"roux\",\n      \"fallback_string\": \"roux\",\n      \"line_index\": 8\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Sow’s {{ing_01|udder|all}} or {{ing_02|belly|all}} with the paps on it is prepared in this manner.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"The {{ing_02|belly|none}} boil, tie it together with reeds, sprinkle with {{ing_03|salt|all}} and place it in the oven, or, start roasting on the gridiron.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"Crush {{ing_04|pepper|all}}, {{ing_05|lovage|all}}, with {{ing_06|broth|all}}, {{ing_07|pure wine|all}}, adding {{ing_08|raisin wine|none}} to taste, thicken the sauce with {{ing_09|roux|all}} and pour it over the roast.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"dish\"\n}"
+}

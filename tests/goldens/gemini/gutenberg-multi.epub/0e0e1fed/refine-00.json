@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "499a3b17bc0b044a48a10b90ad910b5d5d8ea310b428be4ec7eefa471d2eec3a",
+  "response_text": "{\n  \"title\": \"Chicken Parthian Style\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"chicken\",\n      \"fallback_string\": \"chicken\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"pepper\",\n      \"fallback_string\": \"pepper\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"lovage\",\n      \"fallback_string\": \"lovage\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"carraway\",\n      \"fallback_string\": \"carraway\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"broth\",\n      \"fallback_string\": \"broth\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"wine\",\n      \"fallback_string\": \"wine\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"laser\",\n      \"fallback_string\": \"laser\",\n      \"line_index\": 6\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Dress the {{ing_01|chicken|all}} carefully and quarter it.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Crush {{ing_02|pepper|all}}, {{ing_03|lovage|all}} and a little {{ing_04|carraway|all}} moistened with {{ing_05|broth|all}}, and add {{ing_06|wine|none}} to taste.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"After frying place the {{ing_01|chicken|none}} in an earthen dish, pour the seasoning over it, add {{ing_07|laser|all}} and {{ing_06|wine|all}}, let it assimilate with the seasoning and braise the {{ing_01|chicken|none}} to a point.\"\n    },\n    {\n      \"step\": 4,\n      \"text\": \"When done sprinkle with {{ing_02|pepper|none}} and serve.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"dish\",\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": {\n    \"kind\": \"servings\"\n  }\n}"
+}

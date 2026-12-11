@@ -8,15 +8,22 @@ the two answers differ.
 """
 from __future__ import annotations
 
+import hashlib
+import json
+from pathlib import Path
+
 import pytest
 
 from recipeparser.core.taxonomy import (
     axes_from_rows,
+    component_excluded_axes,
     descendants_of,
+    is_component,
     most_specific,
     parents_from_rows,
     root_of,
-    without_lists,
+    subtree_ids,
+    without_app_owned,
 )
 
 THREE_DEEP = [
@@ -159,18 +166,68 @@ def test_the_supabase_source_loads_parents_from_the_same_rows(monkeypatch):
 
 
 WITH_LISTS = [
-    {"id": "C", "name": "Course", "parent_id": None},
-    {"id": "M", "name": "Main", "parent_id": "C"},
-    {"id": "LR", "name": "Lists", "parent_id": None, "is_lists_root": True},
+    {"id": "ML", "name": "Meal", "parent_id": None, "key": "meal"},
+    {"id": "C", "name": "Course", "parent_id": None, "key": "course"},
+    {"id": "M", "name": "Main", "parent_id": "C", "key": "course.main"},
+    {"id": "LR", "name": "Lists", "parent_id": None, "key": "lists"},
     {"id": "T", "name": "To try", "parent_id": "LR"},
     {"id": "S", "name": "For Sue", "parent_id": "LR"},
     {"id": "B", "name": "Birthday", "parent_id": "S"},
+    {"id": "R", "name": "Role", "parent_id": None, "key": "role"},
+    {"id": "D", "name": "Dish", "parent_id": "R", "key": "role.dish"},
+    {"id": "K", "name": "Component", "parent_id": "R", "key": "role.component"},
+    {"id": "TH", "name": "Thai", "parent_id": None},
 ]
 
 
-def test_without_lists_drops_root_and_descendants():
-    assert [r["id"] for r in without_lists(WITH_LISTS)] == ["C", "M"]
+def test_subtree_ids_of_role_is_role_dish_and_component():
+    assert subtree_ids("role", WITH_LISTS) == {"R", "D", "K"}
 
 
-def test_without_lists_counts_a_missing_key_as_false():
-    assert without_lists(THREE_DEEP) == THREE_DEEP
+def test_subtree_ids_of_an_absent_key_is_empty():
+    assert subtree_ids("nope", WITH_LISTS) == set()
+
+
+def test_without_app_owned_keeps_course_and_thai_and_drops_lists_and_role():
+    kept = [r["id"] for r in without_app_owned(WITH_LISTS)]
+    assert kept == ["ML", "C", "M", "TH"]
+
+
+def test_without_app_owned_counts_a_missing_key_as_not_app_owned():
+    assert without_app_owned(THREE_DEEP) == THREE_DEEP
+
+
+def test_component_excluded_axes_follow_a_rename():
+    rows = [
+        {"id": "ML", "name": "Meals", "parent_id": None, "key": "meal"},
+        {"id": "B", "name": "Breakfast", "parent_id": "ML", "key": "meal.breakfast"},
+        {"id": "C", "name": "Course", "parent_id": None, "key": "course"},
+        {"id": "M", "name": "Main", "parent_id": "C", "key": "course.main"},
+        {"id": "TH", "name": "Thai", "parent_id": None},
+    ]
+    assert component_excluded_axes(rows) == {"Meals", "Course"}
+
+
+def test_component_excluded_axes_is_empty_without_the_keyed_roots():
+    assert component_excluded_axes(THREE_DEEP) == set()
+
+
+FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "role_cases.json"
+# The same file as Cayenne's cayenne-web/tests/fixtures/role_cases.json; Cayenne's CI pins the same digest.
+ROLE_CASES_SHA256 = "b5b1b178ddb8478bb8ddd14b7a47aaad53219ca51966da4565a90c3fa68d9695"
+
+
+def test_role_cases_is_byte_pinned():
+    assert hashlib.sha256(FIXTURE.read_bytes()).hexdigest() == ROLE_CASES_SHA256
+
+
+@pytest.mark.parametrize("used_as,detected,spec,key", json.loads(FIXTURE.read_text(encoding="utf-8")))
+def test_is_component_follows_role_cases(used_as, detected, spec, key):
+    assert is_component(used_as, detected, spec) is (key == "role.component")
+
+
+def test_is_component_is_total():
+    # A yield that cannot be read counts as a dish; a Used as outside the two values counts as absent.
+    for unreadable in ("component", ["component"], 3, True, [{"kind": "component"}]):
+        assert is_component(None, None, unreadable) is False
+    assert is_component("bogus", None, {"kind": "component"}) is True

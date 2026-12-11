@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "bf750a291fae0ced99e728f75a530f555e008fd984c753c7e37c1b69c08102f4",
+  "response_text": "{\n  \"title\": \"Julian Meal Mush\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Well-cleaned spelt\",\n      \"fallback_string\": \"Well-cleaned spelt\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Oil\",\n      \"fallback_string\": \"Oil\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Two cooked brains\",\n      \"fallback_string\": \"Two cooked brains\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"meat\",\n      \"fallback_string\": \"Half a pound of meat ground as for forcemeat\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Pepper\",\n      \"fallback_string\": \"Pepper\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Lovage\",\n      \"fallback_string\": \"Lovage\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Fennel seed\",\n      \"fallback_string\": \"Fennel seed\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Broth\",\n      \"fallback_string\": \"Broth\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Wine\",\n      \"fallback_string\": \"Wine\",\n      \"line_index\": 8\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Soak {{ing_01|well-cleaned spelt|all}}, put it on the fire; when cooked, add {{ing_02|oil|all}}.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"If it threatens to become thick, carefully thin it down.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"Take {{ing_03|two cooked brains|all}} and {{ing_04|half a pound of meat ground as for forcemeat|all}}, crush this with the {{ing_03|brains|none}} and put in a pot.\"\n    },\n    {\n      \"step\": 4,\n      \"text\": \"Crush {{ing_05|pepper|all}}, {{ing_06|lovage|all}} and {{ing_07|fennel seed|all}}, moistened with {{ing_08|broth|all}}, a little {{ing_09|wine|all}} and put it on top of the brain and meat.\"\n    },\n    {\n      \"step\": 5,\n      \"text\": \"When this forcemeat is heated sufficiently, mix it with the {{ing_01|spelt|none}} finish boiling transfer into service dish, thinned.\"\n    },\n    {\n      \"step\": 6,\n      \"text\": \"This must have the consistency of a heavy juice.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"dish\"\n}"
+}

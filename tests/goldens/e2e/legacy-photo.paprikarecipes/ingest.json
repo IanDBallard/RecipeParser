@@ -77,11 +77,11 @@
           "g_per_ml": null,
           "id": "ing_01",
           "kind": "ingredient",
-          "line_index": null,
+          "line_index": 0,
           "measure_food": null,
           "measure_form": null,
           "name": "milk",
-          "state": null,
+          "state": "liquid",
           "unit": "quart"
         },
         {
@@ -94,11 +94,11 @@
           "g_per_ml": null,
           "id": "ing_02",
           "kind": "ingredient",
-          "line_index": null,
+          "line_index": 1,
           "measure_food": null,
           "measure_form": null,
           "name": "eggs",
-          "state": null,
+          "state": "solid",
           "unit": null
         },
         {
@@ -111,11 +111,11 @@
           "g_per_ml": null,
           "id": "ing_03",
           "kind": "ingredient",
-          "line_index": null,
+          "line_index": 2,
           "measure_food": null,
           "measure_form": null,
           "name": "sugar",
-          "state": null,
+          "state": "solid",
           "unit": "cup"
         },
         {
@@ -128,11 +128,11 @@
           "g_per_ml": null,
           "id": "ing_04",
           "kind": "ingredient",
-          "line_index": null,
+          "line_index": 3,
           "measure_food": null,
           "measure_form": null,
           "name": "vanilla",
-          "state": null,
+          "state": "liquid",
           "unit": "teaspoon"
         }
       ],
@@ -140,15 +140,15 @@
       "tokenized_directions": [
         {
           "step": 1,
-          "text": "Scald the {{ing_01|milk}}."
+          "text": "Scald the {{ing_01|milk|all}}."
         },
         {
           "step": 2,
-          "text": "Beat the {{ing_02|eggs}} and {{ing_03|sugar}} together."
+          "text": "Beat the {{ing_02|eggs|all}} and {{ing_03|sugar|all}} together."
         },
         {
           "step": 3,
-          "text": "Pour the hot {{ing_01|milk}} over the {{ing_02|eggs}}, stirring."
+          "text": "Pour the hot {{ing_01|milk|none}} over the {{ing_02|eggs|none}}, stirring."
         },
         {
           "step": 4,
@@ -156,9 +156,11 @@
         },
         {
           "step": 5,
-          "text": "Cool, then stir in the {{ing_04|vanilla}}."
+          "text": "Cool, then stir in the {{ing_04|vanilla|all}}."
         }
       ],
+      "used_as": null,
+      "used_as_detected": "dish",
       "yield_spec": null
     }
   ]

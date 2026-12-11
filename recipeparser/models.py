@@ -310,7 +310,8 @@ class YieldContainer(_Lenient):
 
 
 class YieldArea(_Lenient):
-    """A component's yield: how many rounds of what size."""
+    """An area recipe's yield (the recipe covers or fills something else and scales by the area it covers): how
+    many rounds of what size."""
     count: Optional[float] = Field(default=None, description="How many tins or rounds the recipe makes.")
     noun: Optional[str] = Field(default=None, description="What they are, as the recipe says: tin, round, base.")
     diameter_mm: Optional[float] = Field(default=None, description="Each one's diameter in millimetres.")
@@ -328,11 +329,11 @@ class YieldPieces(_Lenient):
 
 class YieldAnswer(_Lenient):
     """How a recipe's yield is measured."""
-    kind: Optional[str] = Field(default=None, description="servings, pieces or component.")
+    kind: Optional[str] = Field(default=None, description="servings, pieces or area.")
     container: Optional[YieldContainer] = Field(
         default=None, description="The pastry or dough container the recipe makes; null when it makes none."
     )
-    area: Optional[YieldArea] = Field(default=None, description="Only on a component; otherwise null.")
+    area: Optional[YieldArea] = Field(default=None, description="Only on an area recipe; otherwise null.")
     pieces: Optional[YieldPieces] = Field(default=None, description="Only on a pieces recipe; otherwise null.")
 
 
@@ -469,6 +470,15 @@ class CayenneRefinement(BaseModel):
             "source host exactly as given."
         ),
     )
+    # A plain string, not a Literal (the source_uom_system_detected precedent): a word outside the two must not
+    # fail validation and cost the recipe. refine() keeps only dish or component (core.yields.check_used_as).
+    used_as_detected: Optional[str] = Field(
+        default=None,
+        description=(
+            'What the recipe is in a meal: "dish" when it is served as a dish, "component" when it is made to go '
+            "into or onto another dish (a sauce, a stock, a dough)."
+        ),
+    )
     pans: List[RecipePan] = Field(
         default_factory=list, description="The tins the recipe bakes in; [] when none."
     )
@@ -537,6 +547,8 @@ class CayenneRecipe(BaseModel):
     # What REFINE detected (verbatim-ingestion D5), written at insert and by the regen worker.
     source_uom_system_detected: Optional[str] = None
     source_uom_system_evidence: Optional[str] = None
+    # The importer's answer to Used as (dish | component); the cook's own statement is used_as below.
+    used_as_detected: Optional[str] = None
     pans: List[RecipePan] = Field(default_factory=list)
     bake_type: Optional[str] = None
     bake_step: Optional[int] = None
@@ -548,6 +560,7 @@ class CayenneRecipe(BaseModel):
     # Each path starts BELOW the account's Lists root (Cayenne Lists); restored under that root.
     list_paths: List[List[str]] = Field(default_factory=list)
     source_uom_system: Optional[str] = None
+    used_as: Optional[str] = None
     image_source: Optional[str] = None
     stale: bool = False
 

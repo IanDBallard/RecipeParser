@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "f5f2310647759b0bcae33b93b25bf747cdcdfe30639ea4653e5f36932ce8869b",
+  "response_text": "{\n  \"title\": \"To Prevent Birds from Spoiling\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"birds\",\n      \"fallback_string\": \"birds\"\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"water\",\n      \"fallback_string\": \"water\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Empty the {{ing_01|birds|all}} through the neck and steam them suspended over a kettle with {{ing_02|water|all}}.\"\n    }\n  ],\n  \"used_as_detected\": \"dish\"\n}"
+}

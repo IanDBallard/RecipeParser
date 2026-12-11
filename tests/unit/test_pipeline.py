@@ -1152,6 +1152,12 @@ def test_restore_keeps_title_and_uom():
     assert result.source_uom_system_evidence == "caster sugar"
 
 
+def test_restore_carries_both_used_as_values():
+    chunk = _restore_chunk(used_as="component", used_as_detected="dish")
+    result = _make_pipeline()._process_chunk(chunk, ["ASSEMBLE"]).results[0]
+    assert (result.used_as, result.used_as_detected) == ("component", "dish")
+
+
 def test_restore_keeps_title_on_the_embed_path_too():
     chunk = _restore_chunk(source_uom_system_detected="UK")
     chunk.pre_parsed_embedding = None
@@ -1655,3 +1661,24 @@ def test_a_recipe_keeper_chunk_is_extracted_in_plain_text_mode():
         Chunk(text="Pie\n\nIngredients:\nx\n\nDirections:\ny", input_type=InputType.RECIPE_KEEPER)
     )
     assert seen["plain_text_mode"] is True
+
+
+def test_a_component_is_not_asked_for_the_axes_the_source_skips():
+    class _Skipping(_NestedCategorySource):
+        def load_component_skip(self, user_id: str = ""):
+            return {"Cuisine"}
+
+    def refined(raw, **_):
+        r = _make_refinement(raw.name)
+        r.yield_checked = {"kind": "component"}
+        return r
+
+    GlobalRateLimiter().reset()
+    tagger = _FakeTagger({"Cuisine": ["Thai"], "Protein": ["Chicken"]})
+    pipeline = RecipePipeline(client=MagicMock(), controller=PipelineController(),
+                              category_source=_Skipping(), rpm=9999, categorize_fn=tagger, concurrency=1)
+    with patch(_PATCH_EXTRACT, return_value=Extraction([_named("Crust", None)], [])), \
+         patch(_PATCH_REFINE, side_effect=refined), patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
+        results = pipeline.run([Chunk(text="Crust", input_type=InputType.URL)])
+    assert [next(iter(axes)) for _t, axes, _p in tagger.calls] == ["Protein"]
+    assert results[0].grid_categories == {"Protein": ["Chicken"]}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "9296f7a9d8bfe79c66ea9cc51da7856a8f5c49ff903cb6853f14ad0cc5dca2cd",
+  "response_text": "{\n  \"title\": \"MURENA, EEL OR MULLET\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"fish\",\n      \"fallback_string\": \"fish\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"pepper\",\n      \"fallback_string\": \"pepper\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"lovage\",\n      \"fallback_string\": \"lovage\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"origany\",\n      \"fallback_string\": \"origany\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"mint\",\n      \"fallback_string\": \"mint\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"dry onions\",\n      \"fallback_string\": \"dry onions\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"wine\",\n      \"fallback_string\": \"wine\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"broth\",\n      \"fallback_string\": \"broth\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"honey\",\n      \"fallback_string\": \"honey\",\n      \"line_index\": 8\n    },\n    {\n      \"id\": \"ing_10\",\n      \"kind\": \"ingredient\",\n      \"name\": \"reduced must\",\n      \"fallback_string\": \"reduced must\",\n      \"line_index\": 9\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Clean the {{ing_01|fish|all}} and carefully place in a sauce pan.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"In the mortar put {{ing_02|pepper|all}}, {{ing_03|lovage|all}}, {{ing_04|origany|all}}, {{ing_05|mint|all}}, {{ing_06|dry onions|all}}, crush, moisten with a small glass of {{ing_07|wine|all}}, half of that of {{ing_08|broth|all}}, and of {{ing_09|honey|all}} one third part, and a moderate amount of {{ing_10|reduced must|all}}, say a spoonful.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"It is necessary that the {{ing_01|fish|none}} be entirely covered by this liquor so that there may be sufficient juice during the cooking.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"dish\"\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "2ea14af15757dc25714c327beabfcc6420b0aace58ac8cc70feab16b6959adda",
+  "response_text": "{\n  \"title\": \"ROSE WINE\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Rose petals\",\n      \"fallback_string\": \"Rose petals\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Wine\",\n      \"fallback_string\": \"Wine\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Honey sweetening\",\n      \"fallback_string\": \"Honey sweetening\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Make rose wine in this manner: {{ing_01|rose petals|all}}, the lower white part removed, sewed into a linen bag and immersed in {{ing_02|wine|all}} for seven days.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Thereupon add a sack of new {{ing_01|petals|none}} which allow to draw for another seven days.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"Again remove the old {{ing_01|petals|none}} and replace them by fresh {{ing_01|ones|none}} for another week; then strain the {{ing_02|wine|none}} through the colander.\"\n    },\n    {\n      \"step\": 4,\n      \"text\": \"Before serving, add {{ing_03|honey sweetening|all}} to taste.\"\n    },\n    {\n      \"step\": 5,\n      \"text\": \"Take care that only the best {{ing_01|petals|none}} free from dew be used for soaking.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"dish\"\n}"
+}

@@ -1,0 +1,15 @@
+[
+  [null, null, {"kind": "component"}, "role.component"],
+  [null, null, {"kind": "pieces"}, "role.dish"],
+  [null, null, {"kind": "servings"}, "role.dish"],
+  [null, null, null, "role.dish"],
+  [null, null, {}, "role.dish"],
+  [null, null, {"kind": "bogus"}, "role.dish"],
+  ["component", null, {"kind": "servings"}, "role.component"],
+  ["component", null, null, "role.component"],
+  ["dish", null, {"kind": "component"}, "role.dish"],
+  [null, "component", {"kind": "servings"}, "role.component"],
+  [null, "dish", {"kind": "component"}, "role.dish"],
+  ["dish", "component", {"kind": "servings"}, "role.dish"],
+  ["component", "dish", {"kind": "component"}, "role.component"]
+]

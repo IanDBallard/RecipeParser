@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "b243e3dfe6af03b7e50cd5974b7f0fe903da67a0519a24d9a8d034bc1b07216f",
+  "response_text": "{\n  \"title\": \"Lentils and Chestnuts\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\"id\": \"ing_01\", \"kind\": \"ingredient\", \"name\": \"Chestnuts\", \"fallback_string\": \"Chestnuts\"},\n    {\"id\": \"ing_02\", \"kind\": \"ingredient\", \"name\": \"Water\", \"fallback_string\": \"Water\"},\n    {\"id\": \"ing_03\", \"kind\": \"ingredient\", \"name\": \"Soda\", \"fallback_string\": \"Soda\"},\n    {\"id\": \"ing_04\", \"kind\": \"ingredient\", \"name\": \"Pepper\", \"fallback_string\": \"Pepper\"},\n    {\"id\": \"ing_05\", \"kind\": \"ingredient\", \"name\": \"Cumin\", \"fallback_string\": \"Cumin\"},\n    {\"id\": \"ing_06\", \"kind\": \"ingredient\", \"name\": \"Coriander seed\", \"fallback_string\": \"Coriander seed\"},\n    {\"id\": \"ing_07\", \"kind\": \"ingredient\", \"name\": \"Mint\", \"fallback_string\": \"Mint\"},\n    {\"id\": \"ing_08\", \"kind\": \"ingredient\", \"name\": \"Rue\", \"fallback_string\": \"Rue\"},\n    {\"id\": \"ing_09\", \"kind\": \"ingredient\", \"name\": \"Laser root\", \"fallback_string\": \"Laser root\"},\n    {\"id\": \"ing_10\", \"kind\": \"ingredient\", \"name\": \"Flea-bane\", \"fallback_string\": \"Flea-bane\"},\n    {\"id\": \"ing_11\", \"kind\": \"ingredient\", \"name\": \"Vinegar\", \"fallback_string\": \"Vinegar\"},\n    {\"id\": \"ing_12\", \"kind\": \"ingredient\", \"name\": \"Honey\", \"fallback_string\": \"Honey\"},\n    {\"id\": \"ing_13\", \"kind\": \"ingredient\", \"name\": \"Broth\", \"fallback_string\": \"Broth\"},\n    {\"id\": \"ing_14\", \"kind\": \"ingredient\", \"name\": \"Oil\", \"fallback_string\": \"Oil\"},\n    {\"id\": \"ing_15\", \"kind\": \"ingredient\", \"name\": \"Green fresh virgin oil\", \"fallback_string\": \"Green fresh virgin oil\"}\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Take a new sauce pan, place therein the {{ing_01|chestnuts|all}} carefully cleaned add {{ing_02|water|all}} and a little {{ing_03|soda|all}} and place on the fire to be cooked.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"This done, crush in the mortar {{ing_04|pepper|all}}, {{ing_05|cumin|all}}, {{ing_06|coriander seed|all}}, {{ing_07|mint|all}}, {{ing_08|rue|all}}, {{ing_09|laser root|all}} and {{ing_10|flea-bane|all}} moistened with {{ing_11|vinegar|all}}, {{ing_12|honey|all}} and {{ing_13|broth|all}}; add {{ing_11|vinegar|none}} to taste and pour this over the cooked {{ing_01|chestnuts|none}}, add {{ing_14|oil|all}} and allow to boil.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"When done crush it in the mortar to make a purée. Taste to see if something is missing and if so, put it in, and at last add {{ing_15|green fresh virgin oil|all}}.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"dish\",\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

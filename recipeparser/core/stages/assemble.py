@@ -171,6 +171,7 @@ def assemble(
         source_author=citation.author if citation else None,
         source_uom_system_detected=recipe.source_uom_system_detected,
         source_uom_system_evidence=recipe.source_uom_system_evidence,
+        used_as_detected=recipe.used_as_detected,
         pans=recipe.pans,
         bake_type=recipe.bake_type,
         bake_step=recipe.bake_step,
@@ -194,6 +195,7 @@ def assemble(
         **({} if restore is None else dict(
             is_favourite=restore.is_favourite,
             source_uom_system=restore.source_uom_system,
+            used_as=restore.used_as,
             image_source=restore.image_source,
             stale=restore.stale,
             list_paths=[list(p) for p in restore.list_paths],

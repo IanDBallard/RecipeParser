@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "ac17846da590a2f335f6b2521e415c8e39370ea97a6c549365f9ee367e3b5753",
+  "response_text": "{\n  \"title\": \"[Baked Picnic] HAM [Pork Shoulder, fresh or cured]\",\n  \"base_servings\": 6,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Ham\",\n      \"fallback_string\": \"Ham\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Figs\",\n      \"fallback_string\": \"Figs\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"amount\": 3,\n      \"name\": \"laurel leaves\",\n      \"fallback_string\": \"Three laurel leaves\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Honey\",\n      \"fallback_string\": \"Honey\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Flour\",\n      \"fallback_string\": \"Flour\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Oil\",\n      \"fallback_string\": \"Oil\",\n      \"line_index\": 5\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Braise the {{ing_01|ham|all}} with {{ing_02|figs|all}} and {{ing_03|laurel leaves|all}}.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Pull off the skin, cut into square pieces, and macerate with {{ing_04|honey|all}}.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"Make dough crumbs of {{ing_05|flour|all}} and {{ing_06|oil|all}}, lay over or around the {{ing_01|ham|none}}, stud the top with pieces of skin.\"\n    },\n    {\n      \"step\": 4,\n      \"text\": \"Bake and when done, retire and serve.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"dish\",\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": 3,\n  \"yield_spec\": {\n    \"kind\": \"servings\"\n  }\n}"
+}

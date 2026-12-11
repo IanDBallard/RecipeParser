@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "1ab46cc69ba8dc3325dadf173c2dd00c498a456cdcb3d8c0b66da25ce4080358",
+  "response_text": "{\n  \"title\": \"Omelette with mushrooms\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"mushrooms\",\n      \"fallback_string\": \"mushrooms\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"omelette\",\n      \"fallback_string\": \"omelette\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Prepare {{ing_02|omelette|all}} with {{ing_01|mushrooms|all}}.\"\n    }\n  ],\n  \"used_as_detected\": \"dish\"\n}"
+}

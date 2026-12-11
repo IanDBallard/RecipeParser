@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "c749a735642c6cbaf1fff102b0bfc29b8fb639fffd8a48407e7b1bf04c453bb8",
+  "response_text": "{\n  \"title\": \"SPICED HARE\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"HARE\",\n      \"fallback_string\": \"HARE\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"WINE, BROTH, WATER, MUSTARD [seed], DILL AND LEEKS\",\n      \"fallback_string\": \"WINE, BROTH, WATER, MUSTARD [seed], DILL AND LEEKS\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER, SATURY, ROUND ONIONS, DAMASCUS PLUMS, WINE, BROTH, REDUCED WINE, A LITTLE OIL\",\n      \"fallback_string\": \"PEPPER, SATURY, ROUND ONIONS, DAMASCUS PLUMS, WINE, BROTH, REDUCED WINE, A LITTLE OIL\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"ROUX\",\n      \"fallback_string\": \"ROUX\",\n      \"line_index\": 3\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"[The well-prepared hare] COOK IN {{ing_02|WINE, BROTH, WATER, WITH A LITTLE MUSTARD [seed], DILL AND LEEKS WITH THE ROOTS.|all}}.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"WHEN ALL IS DONE, SEASON WITH {{ing_03|PEPPER, SATURY, ROUND ONIONS, DAMASCUS PLUMS, WINE, BROTH, REDUCED WINE AND A LITTLE OIL|all}}; TIE WITH {{ing_04|ROUX|all}}, LET BOIL A LITTLE LONGER [baste] SO THAT THE HARE IS PENETRATED BY THE FLAVOR, AND SERVE IT ON A PLATTER MASKED WITH SAUCE.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"dish\"\n}"
+}

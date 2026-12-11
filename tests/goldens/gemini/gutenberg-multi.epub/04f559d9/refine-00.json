@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "a5e6e7c886a325968560fefe3384ea6fe48dd7c2b6bd5d0e4b288d39d8f108a3",
+  "response_text": "{\n  \"title\": \"Green Sauce for Fowl\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\"id\": \"ing_01\", \"kind\": \"ingredient\", \"name\": \"Pepper\", \"fallback_string\": \"Pepper\"},\n    {\"id\": \"ing_02\", \"kind\": \"ingredient\", \"name\": \"Carraway\", \"fallback_string\": \"Carraway\"},\n    {\"id\": \"ing_03\", \"kind\": \"ingredient\", \"name\": \"Indian spikenard\", \"fallback_string\": \"Indian spikenard\"},\n    {\"id\": \"ing_04\", \"kind\": \"ingredient\", \"name\": \"Cumin\", \"fallback_string\": \"Cumin\"},\n    {\"id\": \"ing_05\", \"kind\": \"ingredient\", \"name\": \"Bay leaves\", \"fallback_string\": \"Bay leaves\"},\n    {\"id\": \"ing_06\", \"kind\": \"ingredient\", \"name\": \"Green herbs\", \"fallback_string\": \"Green herbs\"},\n    {\"id\": \"ing_07\", \"kind\": \"ingredient\", \"name\": \"Dates\", \"fallback_string\": \"Dates\"},\n    {\"id\": \"ing_08\", \"kind\": \"ingredient\", \"name\": \"Honey\", \"fallback_string\": \"Honey\"},\n    {\"id\": \"ing_09\", \"kind\": \"ingredient\", \"name\": \"Vinegar\", \"fallback_string\": \"Vinegar\"},\n    {\"id\": \"ing_10\", \"kind\": \"ingredient\", \"name\": \"Wine\", \"fallback_string\": \"Wine\"},\n    {\"id\": \"ing_11\", \"kind\": \"ingredient\", \"name\": \"Broth\", \"fallback_string\": \"Broth\"},\n    {\"id\": \"ing_12\", \"kind\": \"ingredient\", \"name\": \"Oil\", \"fallback_string\": \"Oil\"}\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_01|Pepper|all}}, {{ing_02|carraway|all}}, {{ing_03|Indian spikenard|all}}, {{ing_04|cumin|all}}, {{ing_05|bay leaves|all}}, {{ing_06|all kinds of green herbs|all}}, {{ing_07|dates|all}}, {{ing_08|honey|all}}, {{ing_09|vinegar|all}}, {{ing_10|wine|all}}, {{ing_11|little broth|all}}, and {{ing_12|oil|all}}.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"component\",\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "68c1d3890424a94036c4fca253b17f0550adb8e5d226af61adcd5f66bf595b93",
+  "response_text": "{\n  \"title\": \"OXYGARUM, AN AID TO DIGESTION\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"amount\": 0.5,\n      \"unit\": \"oz\",\n      \"name\": \"pepper\",\n      \"fallback_string\": \"1/2 oz. of pepper\",\n      \"state\": \"solid\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"amount\": 3,\n      \"unit\": \"scruples\",\n      \"name\": \"Gallic silphium\",\n      \"fallback_string\": \"3 scruples of Gallic silphium\",\n      \"state\": \"solid\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"amount\": 6,\n      \"unit\": \"scruples\",\n      \"name\": \"cardamom\",\n      \"fallback_string\": \"6 scruples of cardamom\",\n      \"state\": \"solid\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"amount\": 6,\n      \"unit\": \"scruples\",\n      \"name\": \"cumin\",\n      \"fallback_string\": \"6 scruples of cumin\",\n      \"state\": \"solid\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"amount\": 1,\n      \"unit\": \"scruple\",\n      \"name\": \"leaves\",\n      \"fallback_string\": \"1 scruple of leaves\",\n      \"state\": \"solid\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"amount\": 6,\n      \"unit\": \"scruples\",\n      \"name\": \"dry mint\",\n      \"fallback_string\": \"6 scruples of dry mint\",\n      \"state\": \"solid\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Honey\",\n      \"fallback_string\": \"Honey\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Broth\",\n      \"fallback_string\": \"Broth\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Vinegar\",\n      \"fallback_string\": \"Vinegar\",\n      \"line_index\": 8\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"These ingredients are broken singly and crushed and bound by {{ing_07|honey|all}}.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"When this work is done or whenever you desire add {{ing_08|broth|all}} and {{ing_09|vinegar|all}} to taste.\"\n    }\n  ],\n  \"used_as_detected\": \"component\"\n}"
+}

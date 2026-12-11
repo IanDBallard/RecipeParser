@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "58b86209e84041bd500b4b020e3cdbc207c00e99bdada919f8b1e72d71df7efc",
+  "response_text": "{\n  \"title\": \"LIBURNIAN OIL\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Spanish oil\",\n      \"fallback_string\": \"Spanish oil\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Elecampane\",\n      \"fallback_string\": \"Elecampane\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Cyprian rush\",\n      \"fallback_string\": \"Cyprian rush\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Green laurel leaves\",\n      \"fallback_string\": \"Green laurel leaves\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Finely ground salt\",\n      \"fallback_string\": \"Finely ground salt\",\n      \"line_index\": 4\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"In order to make an oil similar to the Liburnian oil proceed as follows: in {{ing_01|Spanish oil|all}} put the following mixture of {{ing_02|elecampane|all}}, {{ing_03|Cyprian rush|all}} and {{ing_04|green laurel leaves|all}} that are not too old, all of it crushed and macerated and reduced to a fine powder.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Sift this in and add {{ing_05|finely ground salt|all}} and stir industriously for three days or more.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"Then allow to settle.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"component\",\n  \"pans\": [],\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

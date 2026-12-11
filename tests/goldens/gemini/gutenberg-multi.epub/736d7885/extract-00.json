@@ -1,0 +1,16 @@
+{
+  "stage": "extract",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "58623457a86a7497915de5eaca51954131bea663754ecf8680934a89a233be0e",
+  "response_text": "{\"recipes\":[{\"name\":\"Conditum Paradoxum\",\"ingredients\":[\"15 parts honey\",\"2 sextarii wine\",\"4 ounces pepper\",\"3 scruples mastic\",\"folii\",\"croci\"],\"directions\":[\"In a bronze vessel, place 15 parts of honey and add 2 sextarii of wine to the honey; boil the wine with the honey.\",\"Use a slow fire and dry wood, stirring with a ferula while it cooks. If it begins to boil over, sprinkle with a little wine to settle it, or remove it from the fire so it settles itself. When it has cooled, light the fire again.\",\"Repeat this process a second and third time, then remove from the fire and skim the next day.\",\"Add 4 ounces of ground pepper, 3 scruples of mastic, and the folii and croci.\"]}]}"
+}

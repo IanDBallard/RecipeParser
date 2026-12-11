@@ -27,7 +27,7 @@ from recipeparser.core.pans import apply_pan_checks, check_core_flags
 from recipeparser.core.rate_limiter import GlobalRateLimiter
 from recipeparser.core.temperatures import find_temperatures, repair_tokens, splice
 from recipeparser.core.unit_kinds import kind
-from recipeparser.core.yields import check_yield
+from recipeparser.core.yields import check_used_as, check_yield
 from recipeparser.gemini import refine_recipe_for_cayenne
 from recipeparser.models import SOURCE_SYSTEMS, CayenneRefinement, RecipeExtraction, StructuredIngredient
 from recipeparser.utils import title_case
@@ -205,6 +205,42 @@ def _repair_token_ids(refinement: CayenneRefinement) -> None:
         log.warning(
             "refine(): '%s': Fat Token id(s) read as their ingredient: %s", refinement.title, ", ".join(repaired)
         )
+
+
+def _reread_shifted_tokens(refinement: CayenneRefinement) -> None:
+    """Read, in place, a Fat Token whose words are exactly one other ingredient's name, and not part of
+    its own ingredient's name, as that other ingredient.
+
+    gemini-3.1-flash-lite sometimes gives an ingredient a second id partway through a step, and every
+    token after it is one id late: in "Crane or Duck with Turnips" (gutenberg-multi.epub)
+    ``{{ing_12|coriander}}`` pointed at laser root and ``{{ing_15|roux}}`` at no ingredient. The
+    words are the source's own, so they say which ingredient was meant. Over every recorded refine
+    (6,634 tokens) the rule matches only such late ids. Words that name no ingredient, or two, are
+    left alone.
+    """
+    names: Dict[str, List[str]] = {}
+    own: Dict[str, str] = {}
+    for ing in refinement.structured_ingredients:
+        name = (ing.name or "").strip().lower()
+        own[ing.id] = name
+        if name:
+            names.setdefault(name, []).append(ing.id)
+    reread: List[str] = []
+
+    def fix(match: "re.Match[str]") -> str:
+        token_id, words = match.group(1), match.group(2).strip().lower()
+        if is_special_id(token_id) or words in own.get(token_id, ""):
+            return match.group(0)
+        others = [i for i in names.get(words, []) if i != token_id]
+        if len(others) != 1:
+            return match.group(0)
+        reread.append(f"{token_id}→{others[0]} ({words})")
+        return "{{" + others[0] + match.group(0)[2 + len(token_id):]
+
+    for step in refinement.tokenized_directions:
+        step.text = TOKEN_RE.sub(fix, step.text)
+    if reread:
+        log.warning("refine(): '%s': Fat Token(s) read by their words: %s", refinement.title, ", ".join(reread))
 
 
 def _validate_fat_tokens(refinement: CayenneRefinement) -> None:
@@ -582,7 +618,11 @@ def refine(
         result.yield_checked, yield_warnings = None, []
     for line in yield_warnings:
         log.warning("refine(): '%s': %s", result.title, line)
+    result.used_as_detected, used_as_warnings = check_used_as(result.used_as_detected)
+    for line in used_as_warnings:
+        log.warning("refine(): '%s': %s", result.title, line)
     _repair_token_ids(result)
+    _reread_shifted_tokens(result)
     _restore_dropped_counts(result)
     summed = _sum_extra_amounts(result)
     _validate_fat_tokens(result)

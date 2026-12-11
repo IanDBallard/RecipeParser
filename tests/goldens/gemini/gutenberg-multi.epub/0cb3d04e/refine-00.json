@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "31210ff9ad0056ff1e717cf08b4f500ee3a73bf043a6a2a706ad03577c20974a",
+  "response_text": "{\n  \"title\": \"OTHER SALACACCABIA (ALITER)\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"ALEXANDRINE LOAF OF BREAD\",\n      \"fallback_string\": \"ALEXANDRINE LOAF OF BREAD\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"POSCA [a mixture of water, wine, vinegar or lemon juice]\",\n      \"fallback_string\": \"POSCA [a mixture of water, wine, vinegar or lemon juice]\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"HONEY\",\n      \"fallback_string\": \"HONEY\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"MINT\",\n      \"fallback_string\": \"MINT\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"GARLIC\",\n      \"fallback_string\": \"GARLIC\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"FRESH CORIANDER\",\n      \"fallback_string\": \"FRESH CORIANDER\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SALTED COW’S CHEESE\",\n      \"fallback_string\": \"SALTED COW’S CHEESE\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"WATER\",\n      \"fallback_string\": \"WATER\",\n      \"line_index\": 8\n    },\n    {\n      \"id\": \"ing_10\",\n      \"kind\": \"ingredient\",\n      \"name\": \"OIL\",\n      \"fallback_string\": \"OIL\",\n      \"line_index\": 9\n    },\n    {\n      \"id\": \"ing_11\",\n      \"kind\": \"ingredient\",\n      \"name\": \"WINE\",\n      \"fallback_string\": \"WINE\",\n      \"line_index\": 10\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"HOLLOW OUT AN {{ing_01|ALEXANDRINE LOAF OF BREAD|all}}, SOAK THE CRUMBS WITH {{ing_02|POSCA [a mixture of water, wine, vinegar or lemon juice]|all}} AND MAKE A PASTE OF IT.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"PUT IN THE MORTAR {{ing_03|PEPPER|all}}, {{ing_04|HONEY|all}}, {{ing_05|MINT|all}}, {{ing_06|GARLIC|all}}, {{ing_07|FRESH CORIANDER|all}}, {{ing_08|SALTED COW’S CHEESE|all}}, {{ing_09|WATER|all}} AND {{ing_10|OIL|all}}.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"{{ing_11|WINE|all}} POURED OVER BEFORE SERVING.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"dish\"\n}"
+}

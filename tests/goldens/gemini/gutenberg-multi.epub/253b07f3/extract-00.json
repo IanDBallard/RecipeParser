@@ -1,0 +1,16 @@
+{
+  "stage": "extract",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "7cb47d09cc777a8e0d728f6cf1d216e873c2c455215d4b9c95fea6262cf5e502",
+  "response_text": "{\"recipes\": [{\"name\": \"Conditum meliromum\", \"ingredients\": [\"pp tritum\", \"melle despumato\", \"uini lenis\"], \"directions\": [\"In cupellam mittis conditi loco.\", \"Ad mouendum quantum sit bibendum tantum aut mellis proferas: aut uinum inferas.\", \"Suaserit non nihil uini meliromo mittas adiiciendum propter exitum solutiorem.\"]}, {\"name\": \"Absynthium romanum\", \"ingredients\": [\"absynthi ponthici purgati terembitique unciam thebaicam\", \"masticis folii iii scrupulos senos\", \"croci scrupulos iii\", \"uini eiusmodi sextarios xviii\"], \"directions\": [\"Conditi camerini præceptis utique pro absynthio cessante: in cuius uicem absynthi ponthici purgati terembitique unciam thebaicam dabis.\", \"Masticis folii iii scrupulos senos.\", \"Croci scrupulos iii.\", \"Uini eiusmodi sextarios xviii.\", \"Carbones amaritudo non exigit.\"]}]}"
+}

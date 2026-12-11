@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "71f5ccd39d3c1f7dffb045788f9408eb10689f78bd7d7c3a69cca4196cf84351",
+  "response_text": "{\n  \"title\": \"STILL ANOTHER\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"Sauce for wild goat\",\n      \"fallback_string\": \"Sauce for wild goat\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Parsley\",\n      \"fallback_string\": \"Parsley\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Marjoram\",\n      \"fallback_string\": \"Marjoram\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Prepare as above using {{ing_02|parsley|all}} and {{ing_03|marjoram|all}}.\"\n    }\n  ],\n  \"used_as_detected\": \"component\"\n}"
+}

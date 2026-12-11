@@ -111,6 +111,17 @@ def test_both_extract_prompts_name_the_three_fields():
         assert "total_time:" in prompt and "description:" in prompt and "nutritional_info:" in prompt
 
 
+def test_book_extract_prompt_lists_a_prose_recipes_foods_and_skips_tips():
+    """gutenberg-multi.epub on flash-lite: "Beets" came back with its whole method as one
+    ingredient line, and "TO PREVENT BIRDS FROM SPOILING" (a keeping tip) was kept as a recipe."""
+    from recipeparser import gemini
+
+    prompt = gemini.build_extract_prompt("x")
+    assert "without an ingredient list" in prompt
+    assert "Never put a method sentence in the ingredients." in prompt
+    assert "is not a recipe" in prompt
+
+
 from recipeparser.models import CayenneRecipe, CayenneRefinement, PanAnswer, RecipePan  # noqa: E402
 
 
@@ -183,6 +194,20 @@ def test_cayenne_recipe_accepts_v2_fields():
     assert r.is_favourite is True
     assert r.category_paths == [["Course", "Dessert"], ["Cuisine"]]
     assert r.source_uom_system == "UK" and r.image_source == "generated" and r.stale is True
+
+
+def test_cayenne_recipe_keeps_both_used_as_values_from_an_archive_meta():
+    from recipeparser.models import CayenneRecipe
+    r = CayenneRecipe.model_validate({**_V2, "used_as": "component", "used_as_detected": "dish"})
+    assert (r.used_as, r.used_as_detected) == ("component", "dish")
+
+
+def test_cayenne_refinement_has_the_used_as_answer():
+    from recipeparser.models import CayenneRefinement
+    r = CayenneRefinement.model_validate({"title": "T", "base_servings": 4, "structured_ingredients": [],
+                                          "tokenized_directions": [], "used_as_detected": "component"})
+    assert r.used_as_detected == "component"
+    assert "used_as_detected" in CayenneRefinement.model_json_schema()["properties"]
 
 
 def test_cayenne_recipe_v1_meta_still_validates():

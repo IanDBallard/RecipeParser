@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "4c08cc71789e4e1d284e9143d6efbb3e6391256c71f9bd69fa8438039e6aea8b",
+  "response_text": "{\n  \"title\": \"EVERYDAY DISH (PATINA QUOTIDIANA)\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"STEWED BRAINS [calf’s, pig’s, etc.]\",\n      \"fallback_string\": \"STEWED BRAINS [calf’s, pig’s, etc.]\"\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\"\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CUMIN\",\n      \"fallback_string\": \"CUMIN\"\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"LASER\",\n      \"fallback_string\": \"LASER\"\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\"\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"THICKENED WINE\",\n      \"fallback_string\": \"THICKENED WINE\"\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"MILK\",\n      \"fallback_string\": \"MILK\"\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"EGGS\",\n      \"fallback_string\": \"EGGS\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"MAKE A PASTE OF {{ing_01|STEWED BRAINS [calf’s, pig’s, etc.]|all}} SEASON WITH {{ing_02|PEPPER|all}}, {{ing_03|CUMIN|all}}, {{ing_04|LASER|all}}, {{ing_05|BROTH|all}}, {{ing_06|THICKENED WINE|all}}, {{ing_07|MILK|all}} AND {{ing_08|EGGS|all}}\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"POACH IT OVER A WEAK FIRE OR IN A HOT WATER [BATH].\"\n    }\n  ],\n  \"used_as_detected\": \"dish\"\n}"
+}

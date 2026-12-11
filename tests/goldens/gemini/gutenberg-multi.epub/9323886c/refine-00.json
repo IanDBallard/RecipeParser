@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "dd15a950a80e6c8dfb6990e4574ee5625ad28794628b1a89a26a338afac7d36b",
+  "response_text": "{\n  \"title\": \"Boiled Cuttlefish\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Cuttlefish\",\n      \"fallback_string\": \"Cuttlefish\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Cold water\",\n      \"fallback_string\": \"Cold water\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Pepper\",\n      \"fallback_string\": \"Pepper\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Laser\",\n      \"fallback_string\": \"Laser\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Broth\",\n      \"fallback_string\": \"Broth\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Nuts\",\n      \"fallback_string\": \"Nuts\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Eggs\",\n      \"fallback_string\": \"Eggs\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Seasoning\",\n      \"fallback_string\": \"Seasoning\",\n      \"line_index\": 7\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Place in a copper kettle with {{ing_02|cold water|all}} and {{ing_03|pepper|all}}, {{ing_04|laser|all}}, {{ing_05|broth|all}}, {{ing_06|nuts|all}}, {{ing_07|eggs|all}}, and any other {{ing_08|seasoning|all}} you may wish.\"\n    }\n  ],\n  \"used_as_detected\": \"dish\"\n}"
+}

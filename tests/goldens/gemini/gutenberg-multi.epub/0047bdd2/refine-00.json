@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "0dd65f20029d90c461d9cd48e11d0338fe9fe3ad7919cee7ce6a5d65583a2f12",
+  "response_text": "{\n  \"title\": \"SAUCE FOR TIDBITS\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\"id\": \"ing_01\", \"kind\": \"ingredient\", \"name\": \"Pepper\", \"fallback_string\": \"Pepper\"},\n    {\"id\": \"ing_02\", \"kind\": \"ingredient\", \"name\": \"Lovage\", \"fallback_string\": \"Lovage\"},\n    {\"id\": \"ing_03\", \"kind\": \"ingredient\", \"name\": \"Carraway\", \"fallback_string\": \"Carraway\"},\n    {\"id\": \"ing_04\", \"kind\": \"ingredient\", \"name\": \"Mint\", \"fallback_string\": \"Mint\"},\n    {\"id\": \"ing_05\", \"kind\": \"ingredient\", \"name\": \"Leaves of spikenard\", \"fallback_string\": \"Leaves of spikenard\"},\n    {\"id\": \"ing_06\", \"kind\": \"ingredient\", \"name\": \"Yolks\", \"fallback_string\": \"Yolks\"},\n    {\"id\": \"ing_07\", \"kind\": \"ingredient\", \"name\": \"Honey\", \"fallback_string\": \"Honey\"},\n    {\"id\": \"ing_08\", \"kind\": \"ingredient\", \"name\": \"Mead\", \"fallback_string\": \"Mead\"},\n    {\"id\": \"ing_09\", \"kind\": \"ingredient\", \"name\": \"Vinegar\", \"fallback_string\": \"Vinegar\"},\n    {\"id\": \"ing_10\", \"kind\": \"ingredient\", \"name\": \"Broth\", \"fallback_string\": \"Broth\"},\n    {\"id\": \"ing_11\", \"kind\": \"ingredient\", \"name\": \"Oil\", \"fallback_string\": \"Oil\"},\n    {\"id\": \"ing_12\", \"kind\": \"ingredient\", \"name\": \"Satury\", \"fallback_string\": \"Satury\"},\n    {\"id\": \"ing_13\", \"kind\": \"ingredient\", \"name\": \"Leeks\", \"fallback_string\": \"Leeks\"},\n    {\"id\": \"ing_14\", \"kind\": \"ingredient\", \"name\": \"Roux\", \"fallback_string\": \"Roux\"}\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Stir well with {{ing_12|satury|all}} and {{ing_13|leeks|all}} and tie with {{ing_14|roux|all}}.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"component\",\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

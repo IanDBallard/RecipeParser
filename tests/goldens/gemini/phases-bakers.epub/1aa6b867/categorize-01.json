@@ -1,0 +1,16 @@
+{
+  "stage": "categorize",
+  "ordinal": 1,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "5ae72ed564ce00d74b807946a1d81cebb40c581a6a4ff38423e9122b71f8ec6e",
+  "response_text": "{\n  \"results\": [\n    {\n      \"recipe_id\": \"recipe-1\",\n      \"tags\": [\n        \"Bread\"\n      ]\n    },\n    {\n      \"recipe_id\": \"recipe-2\",\n      \"tags\": [\n        \"Bread\"\n      ]\n    }\n  ]\n}"
+}

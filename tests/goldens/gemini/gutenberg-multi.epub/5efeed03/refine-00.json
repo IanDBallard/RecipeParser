@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "c9b98f5f28f6b78c3d14b987e6d1b263eff3e8a82115e61ee66ae4779e068355",
+  "response_text": "{\n  \"title\": \"MAKING A LITTLE LASER GO A LONG WAY\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Laser\",\n      \"fallback_string\": \"Laser\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"amount\": 20.0,\n      \"name\": \"pine kernels\",\n      \"fallback_string\": \"20 pine kernels\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Put the {{ing_01|Laser|all}} in a spacious glass vessel; immerse about {{ing_02|20|20}} pine kernels.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"If you need laser flavor, take some nuts, crush them; they will impart to your dish an admirable flavor.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"Replace the used nuts with a like number of fresh ones.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"component\"\n}"
+}

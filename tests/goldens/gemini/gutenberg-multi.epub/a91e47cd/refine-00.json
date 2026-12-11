@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "f3b8e092d77b16cff55f858c3258c4b06059ae81142b1394522d0423bc986460",
+  "response_text": "{\n  \"title\": \"ROASTING, PLAIN\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"Meats to be roasted\",\n      \"fallback_string\": \"Meats to be roasted\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Salt\",\n      \"fallback_string\": \"Salt\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Honey\",\n      \"fallback_string\": \"Honey\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Simply put the {{ing_01|meats to be roasted|all}} in the oven, generously sprinkled with {{ing_02|salt|all}}.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Serve glazed with {{ing_03|honey|all}}.\"\n    }\n  ],\n  \"used_as_detected\": \"dish\"\n}"
+}

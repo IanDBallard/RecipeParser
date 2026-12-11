@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "50d2ab04bfa60f8a70f9ceadaf23d300a798de991be60a24272c24a748896d72",
+  "response_text": "{\n  \"title\": \"Conditum meliromum\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"pp tritum\",\n      \"fallback_string\": \"pp tritum\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"melle despumato\",\n      \"fallback_string\": \"melle despumato\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"uini lenis\",\n      \"fallback_string\": \"uini lenis\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"In cupellam mittis conditi loco.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Ad mouendum quantum sit bibendum tantum aut {{ing_02|melle despumato|none}} proferas: aut {{ing_03|uini lenis|none}} inferas.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"Suaserit non nihil {{ing_03|uini lenis|none}} meliromo mittas adiiciendum propter exitum solutiorem.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"dish\",\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

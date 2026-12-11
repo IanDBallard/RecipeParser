@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "517dccc285352360d9d40910fc65c18621f66f901a88f5a41a253db5b8a7f017",
+  "response_text": "{\n  \"title\": \"Barley Broth\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Barley\",\n      \"fallback_string\": \"Barley\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Water or broth\",\n      \"fallback_string\": \"Water or broth\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Boil {{ing_01|barley|all}} in {{ing_02|water or broth|all}} until tender.\"\n    }\n  ],\n  \"used_as_detected\": \"dish\"\n}"
+}

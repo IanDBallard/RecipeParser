@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import os
 import re
 import tempfile
@@ -271,6 +272,26 @@ def extract_chapters_with_image_markers(
     return chunks
 
 
+# A heading line: short, one line, and not the end of a sentence. Small caps come
+# out of the HTML as fragments ("B", "REAKFAST", "T", "ACO"), each one such line.
+_HEADING_MAX_CHARS = 40
+_HEADING_MAX_LINES = 12
+_SENTENCE_END = (".", "!", "?", "…", ":", ";", ",", '"', "”", "’", ")")
+
+
+def _is_heading_line(unit: str) -> bool:
+    line = unit.strip()
+    return 0 < len(line) <= _HEADING_MAX_CHARS and "\n" not in line and not line.endswith(_SENTENCE_END)
+
+
+def _trailing_heading(units: List[str]) -> List[str]:
+    """The heading lines that end ``units``, to go into the next part; never all of it."""
+    n = 0
+    while n < min(len(units) - 1, _HEADING_MAX_LINES) and _is_heading_line(units[-1 - n]):
+        n += 1
+    return units[len(units) - n:] if n else []
+
+
 def split_large_chunk(text: str, max_chars: int = MAX_CHUNK_CHARS) -> List[str]:
     """
     Split a text chunk that exceeds max_chars at paragraph boundaries, falling
@@ -282,17 +303,28 @@ def split_large_chunk(text: str, max_chars: int = MAX_CHUNK_CHARS) -> List[str]:
         return [text]
 
     def pack(units: List[str], sep: str) -> List[str]:
+        # Parts are filled to an even share of the text, not to the limit, so
+        # the last part is not a scrap; and a part never ends on a heading,
+        # which goes forward with the recipe it heads (#241).
+        sep_len = len(sep)
+        total = sum(len(u) + sep_len for u in units)
+        target = total / math.ceil(total / max_chars)
+
         grouped: List[str] = []
         current: List[str] = []
         current_len = 0
-        sep_len = len(sep)
 
         for unit in units:
             unit_len = len(unit) + sep_len
-            if current_len + unit_len > max_chars and current:
-                grouped.append(sep.join(current))
-                current = [unit]
-                current_len = unit_len
+            if current and (current_len + unit_len > max_chars or current_len >= target):
+                carried = _trailing_heading(current)
+                carried_len = sum(len(u) + sep_len for u in carried)
+                if carried_len + unit_len > max_chars:
+                    carried = []
+                    carried_len = 0
+                grouped.append(sep.join(current[: len(current) - len(carried)]))
+                current = carried + [unit]
+                current_len = carried_len + unit_len
             else:
                 current.append(unit)
                 current_len += unit_len

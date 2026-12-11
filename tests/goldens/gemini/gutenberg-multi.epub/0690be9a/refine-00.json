@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "2062373c5a3ecbc1bcdc8aa30cfd252d00290a208db2eee7fedaf17f0928ac71",
+  "response_text": "{\n  \"title\": \"A DISH OF SORB-APPLE, HOT OR COLD PATINA DE SORBIS CALIDA ET FRIGIDA\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Medlars\",\n      \"fallback_string\": \"Medlars\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"amount\": 4,\n      \"name\": \"cooked brains (calf’s or pork)\",\n      \"fallback_string\": \"4 cooked brains (calf’s or pork)\",\n      \"state\": \"solid\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"amount\": 8,\n      \"unit\": \"scruples\",\n      \"name\": \"pepper\",\n      \"fallback_string\": \"8 scruples of pepper\",\n      \"state\": \"solid\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"broth\",\n      \"fallback_string\": \"broth\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"amount\": 8,\n      \"name\": \"eggs\",\n      \"fallback_string\": \"8 eggs\",\n      \"state\": \"solid\",\n      \"line_index\": 4\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Take {{ing_01|medlars|all}}, clean them; crush them in the mortar and strain through colander.\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"{{ing_02|4 cooked brains|all}}, skinned and freed from stringy parts, put in the mortar with {{ing_03|8 scruples of pepper|all}}, dilute with {{ing_04|broth|none}} and crush, adding the {{ing_01|medlar pulp|all}} and combine all.\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"Now break {{ing_05|8 eggs|all}} and add a small glass of {{ing_04|broth|none}}.\"\n    },\n    {\n      \"step\": 4,\n      \"text\": \"Oil a clean pan and place it in the hot bath or in the hot ashes; after you have filled it with the preparation, make sure that the pan gets enough heat from below; let it congeal, and when done sprinkle with a little fine {{ing_03|pepper|none}} and serve.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"dish\",\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": \"custard\",\n  \"bake_step\": 3,\n  \"yield_spec\": {\n    \"kind\": \"servings\"\n  }\n}"
+}

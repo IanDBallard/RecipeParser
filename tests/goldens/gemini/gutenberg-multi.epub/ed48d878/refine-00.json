@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "ced3bcb62be2cc7502097b923590ac62d0962c8efa343e8f9286d21191dd88d9",
+  "response_text": "{\n  \"title\": \"BOILED RAY\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"RAY\",\n      \"fallback_string\": \"RAY\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER, LOVAGE, PARSLEY, MINT, ORIGANY, YOLKS OF EGG, HONEY, BROTH, RAISIN WINE, WINE, AND OIL\",\n      \"fallback_string\": \"PEPPER, LOVAGE, PARSLEY, MINT, ORIGANY, YOLKS OF EGG, HONEY, BROTH, RAISIN WINE, WINE, AND OIL\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"MUSTARD, VINEGAR\",\n      \"fallback_string\": \"MUSTARD, VINEGAR\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"RAISINS\",\n      \"fallback_string\": \"RAISINS\",\n      \"line_index\": 3\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_02|PEPPER, LOVAGE, PARSLEY, MINT, ORIGANY, YOLKS OF EGG, HONEY, BROTH, RAISIN WINE. WINE, AND OIL|all}}. IF YOU WISH, ADD {{ing_03|MUSTARD AND VINEGAR|none}}, OR, IF DESIRED RICHER, ADD {{ing_04|RAISINS|all}}.\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"used_as_detected\": \"dish\"\n}"
+}
