@@ -492,7 +492,9 @@ def test_calls_are_attributed_to_the_rows_owner() -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("stop", [DailyQuotaExhaustedError(3600), AiPaymentRequiredError(), JobCancelledError("cancelled")])
+@pytest.mark.parametrize(
+    "stop", [DailyQuotaExhaustedError(3600), AiPaymentRequiredError(), JobCancelledError("cancelled")]
+)
 def test_quota_payment_and_cancel_release_their_own_claim_and_go_on_up(stop: Exception) -> None:
     fake = FakeSupabase(_row())
     with pytest.raises(type(stop)):
