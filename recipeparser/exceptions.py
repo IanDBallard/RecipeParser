@@ -193,6 +193,20 @@ class DailyQuotaExhaustedError(RecipeParserError):
         super().__init__(text)
 
 
+class AiPaymentRequiredError(DailyQuotaExhaustedError):
+    """Gemini refuses every call until the account is paid for: a 402, as when its credit runs out.
+
+    A DailyQuotaExhaustedError by type, so whatever stops for the quota stops for this too: a
+    worker releases its claim, a run keeps the recipes already made. It has no reset time, so no
+    run waits it out. The message is the sentence the cook sees on the job row; the cause is for
+    the owner and goes to the log.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.args = ("The AI service is unavailable right now. Try again later.",)
+
+
 class AIServiceTimeoutError(RuntimeError):
     """The AI service kept timing out (504 DEADLINE_EXCEEDED, or our own per-call
     timeout) until the retry budget ran out.

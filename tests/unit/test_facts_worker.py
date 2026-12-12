@@ -11,13 +11,14 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from unittest.mock import MagicMock
 
 import pytest
+from google.genai import errors as genai_errors
 
 from recipeparser import gemini, usage
 from recipeparser.adapters import facts_worker
 from recipeparser.adapters.facts_worker import FactsWorker
 from recipeparser.core import stored_facts
 from recipeparser.core.regen import build_update
-from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
+from recipeparser.exceptions import AiPaymentRequiredError, DailyQuotaExhaustedError, JobCancelledError
 from recipeparser.models import MEASURE_FIELDS, CayenneRefinement, RecipeExtraction, StructuredIngredient
 
 CLAIM = "2026-12-01T10:00:00.123456+00:00"
@@ -491,14 +492,27 @@ def test_calls_are_attributed_to_the_rows_owner() -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("stop", [DailyQuotaExhaustedError(3600), JobCancelledError("cancelled")])
-def test_quota_and_cancel_release_their_own_claim_and_go_on_up(stop: Exception) -> None:
+@pytest.mark.parametrize("stop", [DailyQuotaExhaustedError(3600), AiPaymentRequiredError(), JobCancelledError("cancelled")])
+def test_quota_payment_and_cancel_release_their_own_claim_and_go_on_up(stop: Exception) -> None:
     fake = FakeSupabase(_row())
     with pytest.raises(type(stop)):
         _worker(fake, MagicMock(side_effect=stop)).run_once()
     (ops,) = _updates(fake)
     assert ops[0][1][0] == {"facts_claimed_at": None}
     assert _filters(ops) == {"id": "r1", "facts_claimed_at": CLAIM}
+    assert fake.table_rows[0]["facts_claimed_at"] is None and fake.table_rows[0]["facts_due"] is True
+    assert _failed(fake) == []
+
+
+def test_a_402_from_gemini_leaves_the_recipe_queued_after_one_call() -> None:
+    """Through the real ask: on 2026-12-12 each 402 took a minute of retries, then held its recipe for a day."""
+    fake, client = FakeSupabase(_row()), MagicMock()
+    client.models.generate_content.side_effect = genai_errors.ClientError(
+        402, {"error": {"code": 402, "status": "RESOURCE_EXHAUSTED", "message": "Payment required."}}
+    )
+    with pytest.raises(AiPaymentRequiredError):
+        FactsWorker(fake, client).run_once()
+    assert client.models.generate_content.call_count == 1
     assert fake.table_rows[0]["facts_claimed_at"] is None and fake.table_rows[0]["facts_due"] is True
     assert _failed(fake) == []
 

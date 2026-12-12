@@ -16,9 +16,10 @@ from __future__ import annotations
 
 import datetime
 import logging
+import re
 import threading
 import time
-from typing import Callable, Optional
+from typing import Any, Callable, Dict, Optional
 
 from recipeparser.exceptions import DailyQuotaExhaustedError, _duration
 
@@ -30,6 +31,48 @@ MARGIN_SECS = 60.0
 FALLBACK_SECS = 30 * 60.0
 #: How long one stretch of waiting may last before the run gives up.
 GIVE_UP_SECS = 24 * 3600.0
+
+
+# A 429 is the daily quota (not the per-minute one) when its QuotaFailure names a per-day
+# quota, or when Gemini asks for longer than this before a retry (#161).
+_DAILY_RETRY_SECS = 15 * 60.0
+# "Please retry in 17081.5s" or, as Gemini writes it for hours, "Please retry in 4h44m41.229156774s".
+_RETRY_IN = re.compile(
+    r"retry in (?:(?P<h>[0-9]+)h)?(?:(?P<m>[0-9]+)m)?(?:(?P<s>[0-9]+(?:\.[0-9]+)?)s)?",
+    re.IGNORECASE,
+)
+
+
+def _retry_delay_secs(error: Dict[str, Any], message: str) -> Optional[float]:
+    """Gemini's suggested delay: RetryInfo's ``retryDelay`` ("17040s"), else "Please retry in 17040.5s"."""
+    for detail in error.get("details") or []:
+        if isinstance(detail, dict) and str(detail.get("@type", "")).endswith("RetryInfo"):
+            delay = str(detail.get("retryDelay", "")).strip()
+            if delay.endswith("s"):
+                try:
+                    return float(delay[:-1])
+                except ValueError:
+                    pass
+    found = _RETRY_IN.search(message or "")
+    if not found or not any(found.group(g) for g in ("h", "m", "s")):
+        return None
+    return int(found.group("h") or 0) * 3600 + int(found.group("m") or 0) * 60 + float(found.group("s") or 0)
+
+
+def daily_reset_secs(error: Dict[str, Any], message: str) -> Optional[float]:
+    """Seconds until the daily quota in a 429's ``error`` body resets; 0.0 when daily with no delay given; None
+    when it is not the daily quota."""
+    delay = _retry_delay_secs(error, message)
+    per_day = any(
+        "perday" in str(violation.get("quotaId", "")).lower()
+        for detail in error.get("details") or []
+        if isinstance(detail, dict)
+        for violation in detail.get("violations") or []
+        if isinstance(violation, dict)
+    )
+    if per_day or (delay is not None and delay > _DAILY_RETRY_SECS):
+        return delay or 0.0
+    return None
 
 
 class QuotaWait:

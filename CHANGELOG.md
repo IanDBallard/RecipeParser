@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.63.1] — 2026-12-12
+
+A payment error from Gemini stops AI work at once and leaves it queued.
+
+### 🐛 Fixed
+- **A 402 is no longer read as a rate limit.** Gemini answers 402 with the status `RESOURCE_EXHAUSTED` when the account needs paying, so each call climbed the back-off ladder for about a minute, and the facts worker then held each recipe for a day. From 07:03 to 11:37 UTC on 2026-12-12 that parked about 250 recipes. `_with_backoff` now raises `AiPaymentRequiredError` on the first 402 and logs Google's reason. It is a `DailyQuotaExhaustedError` by type, so a worker releases its claim, and an import stops, keeps the recipes already made and says "The AI service is unavailable right now. Try again later." Unlike the daily quota it has no reset time, so an import does not wait for it.
+
+### 🔧 Changed
+- Reading the reset time out of a quota reply moved from `gemini.py` to `core/quota_wait.py`, beside the wait it feeds; behaviour is unchanged.
+
 ## [9.63.0] — 2026-12-11
 
 A Recipe Keeper export (`.zip`) can be imported, with its collections as lists.

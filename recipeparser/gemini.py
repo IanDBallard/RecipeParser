@@ -38,6 +38,7 @@ from recipeparser.core import job_signal, quota_wait
 from recipeparser.core.pans import BAKE_TYPES, HINT_KEYS, PAN_FAMILIES, PAN_SHAPES
 from recipeparser.core.picture_check import FoodVerdict
 from recipeparser.exceptions import (
+    AiPaymentRequiredError,
     AIServiceTimeoutError,
     DailyQuotaExhaustedError,
     ExtractionParseError,
@@ -326,30 +327,10 @@ def call_once(client, model: str, contents: str, config: dict, *, what: str) -> 
         raise ModelCallError(type(exc).__name__) from exc
 
 
-# A 429 is the daily quota (not the per-minute one) when its QuotaFailure names a per-day
-# quota, or when Gemini asks for longer than this before a retry (#161).
-_DAILY_RETRY_SECS = 15 * 60.0
-# "Please retry in 17081.5s" or, as Gemini writes it for hours, "Please retry in 4h44m41.229156774s".
-_RETRY_IN = re.compile(
-    r"retry in (?:(?P<h>[0-9]+)h)?(?:(?P<m>[0-9]+)m)?(?:(?P<s>[0-9]+(?:\.[0-9]+)?)s)?",
-    re.IGNORECASE,
-)
-
-
-def _retry_delay_secs(error: Dict[str, Any], message: str) -> Optional[float]:
-    """Gemini's suggested delay: RetryInfo's ``retryDelay`` ("17040s"), else "Please retry in 17040.5s"."""
-    for detail in error.get("details") or []:
-        if isinstance(detail, dict) and str(detail.get("@type", "")).endswith("RetryInfo"):
-            delay = str(detail.get("retryDelay", "")).strip()
-            if delay.endswith("s"):
-                try:
-                    return float(delay[:-1])
-                except ValueError:
-                    pass
-    found = _RETRY_IN.search(message or "")
-    if not found or not any(found.group(g) for g in ("h", "m", "s")):
-        return None
-    return int(found.group("h") or 0) * 3600 + int(found.group("m") or 0) * 60 + float(found.group("s") or 0)
+def _payment_required(exc: BaseException) -> bool:
+    """A 402: Gemini refuses every call until the account is paid for. Its status is RESOURCE_EXHAUSTED,
+    a rate limit's, so it is told apart by the typed error's code."""
+    return isinstance(exc, genai_errors.APIError) and getattr(exc, "code", None) == 402
 
 
 def daily_quota_retry_after(exc: BaseException) -> Optional[float]:
@@ -365,17 +346,7 @@ def daily_quota_retry_after(exc: BaseException) -> Optional[float]:
     body = getattr(exc, "details", None)
     body = body if isinstance(body, dict) else {}
     error = body.get("error") if isinstance(body.get("error"), dict) else body
-    delay = _retry_delay_secs(error, str(error.get("message") or getattr(exc, "message", "") or ""))
-    per_day = any(
-        "perday" in str(violation.get("quotaId", "")).lower()
-        for detail in error.get("details") or []
-        if isinstance(detail, dict)
-        for violation in detail.get("violations") or []
-        if isinstance(violation, dict)
-    )
-    if per_day or (delay is not None and delay > _DAILY_RETRY_SECS):
-        return delay or 0.0
-    return None
+    return quota_wait.daily_reset_secs(error, str(error.get("message") or getattr(exc, "message", "") or ""))
 
 
 def _with_backoff(
@@ -393,6 +364,8 @@ def _with_backoff(
     A used-up daily quota is not climbed (#161): with a ``quota_wait`` policy installed
     (the CLI) the call waits until the quota resets and tries again, spending no attempt;
     without one (the server) it raises ``DailyQuotaExhaustedError`` at once.
+
+    A 402 raises ``AiPaymentRequiredError`` at once, policy or none: only a payment ends it.
     """
     delay = BACKOFF_BASE_SECS
     started = _clock()
@@ -407,6 +380,9 @@ def _with_backoff(
         try:
             result = call()
         except Exception as exc:
+            if _payment_required(exc):
+                log.error("Gemini refuses every call until its payment is sorted out: %s", exc)
+                raise AiPaymentRequiredError() from exc
             retry_after = daily_quota_retry_after(exc)
             if retry_after is not None:
                 policy = quota_wait.current()
