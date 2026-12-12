@@ -20,7 +20,7 @@ from google.genai import errors as genai_errors
 from recipeparser import gemini
 from recipeparser.core import quota_wait
 from recipeparser.core.quota_wait import QuotaWait
-from recipeparser.exceptions import DailyQuotaExhaustedError
+from recipeparser.exceptions import AiPaymentRequiredError, DailyQuotaExhaustedError
 
 PER_DAY = "GenerateRequestsPerDayPerProjectPerModel-FreeTier"
 PER_MINUTE = "GenerateRequestsPerMinutePerProjectPerModel-FreeTier"
@@ -288,3 +288,53 @@ def test_two_succeeded_calls_invoke_on_resume_once():
     policy.succeeded()
     policy.succeeded()
     assert resumed == ["cleared"]
+
+
+# --- Payment required: Google refuses every call until the owner pays (2026-12-12) ------------
+
+def _payment_402():
+    """Credit, a spending limit or a failed payment: the body production logged began this way."""
+    return genai_errors.ClientError(402, {"error": {
+        "code": 402, "status": "RESOURCE_EXHAUSTED", "message": "Billing must be resolved.",
+    }})
+
+
+def test_a_402_stops_at_once_instead_of_climbing_the_ladder(monkeypatch):
+    slept: List[float] = []
+    monkeypatch.setattr(gemini.time, "sleep", slept.append)
+    calls = []
+
+    def call():
+        calls.append(1)
+        raise _payment_402()
+
+    with pytest.raises(AiPaymentRequiredError) as caught:
+        gemini._with_backoff(call)
+    assert (len(calls), slept) == (1, [])
+    assert str(caught.value) == "The AI service is unavailable right now. Try again later."
+
+
+def test_a_402_is_not_waited_out(waiting, clock):
+    """It has no reset time, so a run with the waiting policy stops too."""
+    def call():
+        raise _payment_402()
+
+    with pytest.raises(AiPaymentRequiredError):
+        gemini._with_backoff(call)
+    assert (clock.slept, waiting.pauses) == ([], 0)
+
+
+def test_the_log_names_the_payment_and_googles_reason(caplog):
+    def call():
+        raise _payment_402()
+
+    with pytest.raises(AiPaymentRequiredError):
+        gemini._with_backoff(call)
+    [record] = [r for r in caplog.records if r.name == "recipeparser.gemini"]
+    assert record.levelname == "ERROR"
+    assert "payment" in record.getMessage() and "Billing must be resolved." in record.getMessage()
+
+
+def test_every_handler_of_the_daily_quota_stop_takes_a_payment_stop():
+    """The workers release their claim, the pipeline stops the run and the readers let it through, by type."""
+    assert issubclass(AiPaymentRequiredError, DailyQuotaExhaustedError)

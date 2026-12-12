@@ -681,3 +681,12 @@ def test_a_used_up_daily_quota_is_its_own_sentence_on_the_job_row():
     assert ingest_jobs.job_error_message("The Food Lab.epub", exc) == (
         "Gemini's daily request quota is used up. It resets in about 4 h 44 min."
     )
+
+
+def test_a_payment_stop_is_its_own_sentence_on_the_job_row():
+    """A 402 from Gemini is the owner's to fix: the cook is told only that the AI is unavailable."""
+    from recipeparser.exceptions import AiPaymentRequiredError
+
+    assert ingest_jobs.job_error_message("export.zip", AiPaymentRequiredError()) == (
+        "The AI service is unavailable right now. Try again later."
+    )
