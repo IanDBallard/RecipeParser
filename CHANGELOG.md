@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.63.3] — 2026-12-13
+
+A page that came back almost empty is really read again.
+
+### 🐛 Fixed
+- **The second read of a short page skips Jina's stored copy** (Cayenne F-914). Jina answers an address it read moments ago from what it stored, so the second read could only return the same short page. On a site that refuses the direct fetch nothing was left: a kitchenfunwithmy3sons.com link ended "came back almost empty" on 2026-12-12, and the same page read in full the next day. That read now sends `x-no-cache`. The first read is unchanged.
+
+---
+
 ## [9.63.2] — 2026-12-12
 
 A recipe with nothing in it is no longer saved, and a share.google link is credited to its page.
