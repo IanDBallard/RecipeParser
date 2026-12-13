@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.63.2] — 2026-12-12
+
+A recipe with nothing in it is no longer saved, and a share.google link is credited to its page.
+
+### 🐛 Fixed
+- **A recipe with no ingredients and no steps is missed, not written** (Cayenne F-951). Android's Google app shares a page as its title and a `share.google` link; Cayenne sent that as recipe text, and "Hamburger Stew" was saved empty under "Recipe added". The pipeline now drops such a recipe and reports "no ingredients or steps were found: <title>" under "What was missed", for pasted text, links, photos and books. An entry from another app's export (Paprika, Mela, Recipe Keeper) is still kept as it is: it is the cook's own record.
+- **A `share.google` link names the recipe's own site.** The link is followed through Google's redirects before the page is read, each hop checked as the direct fetch's are, so the source is the page and not share.google. A link that leads nowhere usable is read as given.
+
+---
+
 ## [9.63.1] — 2026-12-12
 
 A payment error from Gemini stops AI work at once and leaves it queued.

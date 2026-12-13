@@ -641,6 +641,40 @@ class UrlReader(RecipeReader):
         return text
 
 
+def _is_google(url: str) -> bool:
+    host = (urlparse(url).hostname or "").lower()
+    return host in ("share.google", "google.com") or host.endswith(".google.com")
+
+
+def resolve_share_link(url: str, timeout: float = _REQUEST_TIMEOUT) -> str:
+    """The page a share.google link points to; any other link, or one that leads nowhere usable, as given.
+
+    Android's Google app shares a page as ``https://share.google/<code>``. Jina reads the page
+    through it, but the recipe would then name share.google as its source. Google's own redirects
+    are followed by hand, each hop checked as the direct fetch's are; the page itself is not fetched.
+    """
+    if (urlparse(url).hostname or "").lower() != "share.google":
+        return url
+    target = url
+    try:
+        for _ in range(_MAX_REDIRECTS):
+            if is_unsafe_fetch_target(target):
+                break
+            if not _is_google(target):
+                return target
+            if not _resolves_to_public(urlparse(target).hostname or ""):
+                break
+            response = requests.get(target, headers=_PAGE_HEADERS, timeout=timeout, allow_redirects=False)
+            location = response.headers.get("location")
+            if not location:
+                break
+            target = urljoin(target, location)
+    except (requests.RequestException, ValueError) as exc:
+        log.warning("UrlReader: following %s failed: %r", url, exc)
+    log.warning("UrlReader: %s led to no page (last: %s) — keeping the share link.", url, target)
+    return url
+
+
 def fetch_page_html(source: str, timeout: float) -> str:
     """The page's HTML, fetched directly with a browser user-agent, or the error saying why not.
 
