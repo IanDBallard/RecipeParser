@@ -229,8 +229,10 @@ def _is_scan(doc: "fitz.Document", client: Any) -> bool:
         )
     if doc.page_count > PDF_OCR_MAX_PAGES:
         raise PdfExtractionError(
-            f"has little or no extractable text and {doc.page_count} pages; "
-            f"a scan is transcribed page by page, up to {PDF_OCR_MAX_PAGES}."
+            f"is a scan of {doc.page_count} pages, and the limit for a scan is {PDF_OCR_MAX_PAGES}. "
+            "AI has to transcribe every scanned page, which takes far more computing, and costs far more, "
+            "than reading a PDF that has real text. "
+            "Import just the pages you want, or a copy whose text you can select."
         )
     log.info("Scanned PDF detected (avg %.0f chars/page) — transcribing through Gemini Vision.", avg_chars)
     return True
