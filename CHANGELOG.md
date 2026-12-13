@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.63.4] — 2026-12-13
+
+A scan over the page limit is refused in words a cook can act on.
+
+### 🐛 Fixed
+- **The refusal of a long scanned PDF says it is a limit, why, and what to do** (Cayenne bug report `c710658a`). "has little or no extractable text and 356 pages; a scan is transcribed page by page, up to 40." was read as a fault and reported as one. It now says how many pages the scan has, that the limit is 40, that AI transcribes every scanned page at far more computing and cost than reading real text, and to import just the pages wanted or a copy whose text can be selected. The limit itself is unchanged.
+
+---
+
 ## [9.63.3] — 2026-12-13
 
 A page that came back almost empty is really read again.

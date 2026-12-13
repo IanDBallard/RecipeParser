@@ -129,8 +129,15 @@ def test_a_scan_over_the_ocr_cap_is_refused_before_any_vision_call(tmp_path, mon
     path = tmp_path / "two-blank-pages.pdf"
     doc.save(str(path))
     doc.close()
-    with pytest.raises(PdfExtractionError, match="up to 1"):
+    with pytest.raises(PdfExtractionError) as excinfo:
         load_pdf(str(path), str(tmp_path / "out"), client=client)
+    # What a cook reads, after their file's name (Cayenne bug report c710658a): the limit,
+    # why there is one, and what to do instead.
+    assert str(excinfo.value) == (
+        "is a scan of 2 pages, and the limit for a scan is 1. AI has to transcribe every scanned page, "
+        "which takes far more computing, and costs far more, than reading a PDF that has real text. "
+        "Import just the pages you want, or a copy whose text you can select."
+    )
     client.models.generate_content.assert_not_called()
 
 
@@ -196,7 +203,7 @@ def test_the_cli_keeps_the_ocr_page_cap_too(tmp_path, monkeypatch):
 
     monkeypatch.setattr(pdf_mod, "PDF_OCR_MAX_PAGES", 1)
     client = _client("must not be read")
-    with pytest.raises(PdfExtractionError, match="up to 1"):
+    with pytest.raises(PdfExtractionError, match="the limit for a scan is 1"):
         extract_text_from_pdf(_two_page_pdf(tmp_path), client=client)
     client.models.generate_content.assert_not_called()
 
