@@ -13,7 +13,8 @@ seriouseats.com, 2026-10-02 — and those sites serve the page itself to an
 ordinary GET.
 
 A page that comes back very short (``SHORT_PAGE_CHARS``) is read again after a
-pause, then directly, and the longest reading is kept (Cayenne F-914).
+pause, past Jina's stored copy, then directly, and the longest reading is kept
+(Cayenne F-914).
 
 With ``PAGE_FETCH_PROXY`` set, the direct fetch (never Jina's) goes through that
 HTTP proxy: in production the owner's Raspberry Pi, so the page is fetched from
@@ -33,6 +34,7 @@ Usage::
 
 from __future__ import annotations
 
+import functools
 import html as html_mod
 import ipaddress
 import json
@@ -56,6 +58,8 @@ from recipeparser.io.readers._recipe_text import iso_duration_words
 log = logging.getLogger(__name__)
 
 _JINA_PREFIX = "https://r.jina.ai/"
+# Jina answers an address it read lately from its stored copy; this asks it to read the page anew.
+_JINA_FRESH_HEADERS = {"x-no-cache": "true"}
 _REQUEST_TIMEOUT = 30  # seconds
 _MAX_REDIRECTS = 5
 # Statuses that mean "this site will not serve an automated reader": 402 is
@@ -573,15 +577,18 @@ class UrlReader(RecipeReader):
             )
         ]
 
-    def _read_via_jina(self, source: str) -> str:
-        """The page as Jina renders it, or a UrlFetchError saying why not."""
+    def _read_via_jina(self, source: str, *, fresh: bool = False) -> str:
+        """The page as Jina renders it, or a UrlFetchError saying why not; ``fresh`` skips its stored copy."""
         from recipeparser.exceptions import SiteRefusedError, UrlFetchError
 
         jina_url = f"{_JINA_PREFIX}{source}"
         log.info("UrlReader: fetching %s via %s", source, jina_url)
 
         try:
-            response = requests.get(jina_url, timeout=self.timeout)
+            if fresh:
+                response = requests.get(jina_url, headers=_JINA_FRESH_HEADERS, timeout=self.timeout)
+            else:
+                response = requests.get(jina_url, timeout=self.timeout)
             response.raise_for_status()
         except requests.HTTPError as exc:
             status = getattr(exc.response, "status_code", "?")
@@ -609,8 +616,9 @@ class UrlReader(RecipeReader):
         return text
 
     def _read_short_page_again(self, source: str, first: str) -> str:
-        """The longest of ``first``, a second Jina read and the direct fetch, stopping at a full page.
+        """The longest of ``first``, a fresh Jina read and the direct fetch, stopping at a full page.
 
+        The second read skips Jina's stored copy, which would be the same short page.
         A failed read is logged and ``first`` stands, since Jina did return it; a cancel or a spent
         quota passes through. The job decides what a short page with no recipe means.
         """
@@ -622,7 +630,7 @@ class UrlReader(RecipeReader):
         )
         time.sleep(SHORT_PAGE_PAUSE)
         best = first
-        for read in (self._read_via_jina, self._read_directly):
+        for read in (functools.partial(self._read_via_jina, fresh=True), self._read_directly):
             try:
                 best = max(best, read(source), key=len)
             except (UrlFetchError, requests.RequestException, ValueError) as exc:

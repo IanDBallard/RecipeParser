@@ -61,6 +61,26 @@ def test_a_short_page_is_read_again_after_a_pause(pauses: List[float]) -> None:
     assert pauses == [url_module.SHORT_PAGE_PAUSE]
 
 
+def test_the_second_read_is_not_jinas_stored_copy(pauses: List[float]) -> None:
+    """
+    Jina stores what it read and answers the same address from that copy for a while, so a plain second
+    read got the short page again. Only ``x-no-cache`` makes it read the page anew (checked against the
+    live service 2026-12-13, after a kitchenfunwithmy3sons.com import failed on 2026-12-12).
+    """
+
+    def jina_with_a_stored_stub(url: str, **kwargs: Any) -> MagicMock:
+        if not url.startswith("https://r.jina.ai/"):
+            return _page("Just a moment", status=403)
+        skips_the_store = (kwargs.get("headers") or {}).get("x-no-cache") == "true"
+        return _jina(FULL if skips_the_store else STUB)
+
+    with patch("recipeparser.io.readers.url.requests.get", side_effect=jina_with_a_stored_stub) as get:
+        [chunk] = UrlReader().read(SOURCE)
+
+    assert chunk.text == FULL
+    assert "headers" not in get.call_args_list[0].kwargs  # the first read may use the stored copy
+
+
 def test_a_page_short_twice_is_read_directly(pauses: List[float]) -> None:
     chunk, _get = _read([_jina(STUB), _jina(STUB), _page(f"<html><body><p>{FULL}</p></body></html>")])
     assert "Toss the sprouts" in chunk.text
