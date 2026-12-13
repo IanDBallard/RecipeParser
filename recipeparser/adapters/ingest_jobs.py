@@ -62,7 +62,7 @@ from recipeparser.io.readers.mela import MelaReader as _MelaReader
 from recipeparser.io.readers.paprika import PaprikaReader as _PaprikaReader
 from recipeparser.io.readers.pdf import PdfReader as _PdfReader
 from recipeparser.io.readers.recipe_keeper import RecipeKeeperReader as _RecipeKeeperReader
-from recipeparser.io.readers.url import PASTE_INSTEAD, PageMeta, UrlReader, is_short_page
+from recipeparser.io.readers.url import PASTE_INSTEAD, PageMeta, UrlReader, is_short_page, resolve_share_link
 from recipeparser.io.writers.image_store import SupabaseImageStore
 from recipeparser.io.writers.supabase import _get_creds, write_recipe_to_supabase
 
@@ -298,19 +298,20 @@ class IngestJobs:
 
             page_meta = PageMeta(None, None)
             if url:
-                source_url = url
+                # The page's own address from here on, so the recipe names its site and not share.google.
+                source_url = page_url = await asyncio.to_thread(resolve_share_link, url)
                 # UrlReader is the one place that decides what a fetched URL means: the Jina
                 # fetch, its timeout, and every refusal (an HTTP error, a timeout, a blank page,
                 # a bot-protection challenge) as a UrlFetchError. This endpoint kept its own copy
                 # until 2026-09-28, and #54's reader fix was dead code here until #55 copied it
                 # (RecipeParser#57, Fix Roadmap F-014). The reader is synchronous, so it runs in
                 # a thread.
-                [fetched] = await asyncio.to_thread(UrlReader().read, url)
+                [fetched] = await asyncio.to_thread(UrlReader().read, page_url)
                 markdown_text = fetched.text
                 # The page's own head first (og:image, the description), the
                 # scraper's markdown second: the markdown dropped both on the
                 # NYT page of 2026-09-12 and offered a logo instead.
-                page_meta = await fetch_page_meta(url)
+                page_meta = await fetch_page_meta(page_url)
                 # Tried in order, the first that is food stored (F-209): a page whose og:image
                 # is its logo or an advert falls through to the recipe's own photo.
                 recipe_id_for_img = str(uuid.uuid4())

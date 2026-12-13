@@ -610,7 +610,14 @@ class RecipePipeline:
             limiter=self._limiter,
         )
         skipped = [f"ingredient lines did not match the source: {title}" for title in extraction.rewritten]
-        if not extraction.recipes:
+        recipes = extraction.recipes
+        # Another app's entry is the cook's own record, kept however little it holds; anywhere else a
+        # title alone (a shared link's, say) is not a recipe (Cayenne F-951).
+        if not plain_text:
+            recipes = [r for r in recipes if _has_content(r)]
+            empty = [r.name for r in extraction.recipes if not _has_content(r)]
+            skipped += [f"no ingredients or steps were found: {title}" for title in empty]
+        if not recipes:
             log.info("_process_chunk: no recipes kept from chunk — skipping.")
             return ChunkResult([], skipped)
 
@@ -636,7 +643,7 @@ class RecipePipeline:
             # The photo the model picked from the book's markers, stored per
             # recipe (one chunk can hold several); else the chunk's own.
             image_url, photo = self._pictures.book_picture(
-                chunk, raw.photo_filename, alone=len(extraction.recipes) == 1, label=raw.name
+                chunk, raw.photo_filename, alone=len(recipes) == 1, label=raw.name
             )
 
             # ASSEMBLE (no separate DB stage — stays at EMBEDDING per §7.2)
@@ -674,7 +681,7 @@ class RecipePipeline:
         try:
             done: List[Tuple[int, IngestResponse]] = []
             failed: List[Tuple[int, RecipeExtraction]] = []
-            for position, raw in enumerate(extraction.recipes):
+            for position, raw in enumerate(recipes):
                 try:
                     done.append((position, _one(raw)))
                 except (JobCancelledError, DailyQuotaExhaustedError):
@@ -709,6 +716,11 @@ class RecipePipeline:
 # ──────────────────────────────────────────────────────────────────────────────
 # Private helpers
 # ──────────────────────────────────────────────────────────────────────────────
+
+def _has_content(recipe: RecipeExtraction) -> bool:
+    """Whether an extracted recipe has any ingredient or step that is not blank."""
+    return any(line.strip() for line in [*recipe.ingredients, *recipe.directions])
+
 
 def _cause(exc: Exception) -> Exception:
     """The failure inside a ``_ChunkFailed``, or the exception itself."""

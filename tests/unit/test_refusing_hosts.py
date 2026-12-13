@@ -15,6 +15,7 @@ from recipeparser.adapters import ingest_jobs, refusing_hosts
 from recipeparser.core.fsm import PipelineController
 from recipeparser.core.models import Chunk, InputType
 from recipeparser.exceptions import SiteRefusedError
+from recipeparser.io.readers.url import PageMeta
 from tests.queued_ingest import QueuedIngests
 
 _QUEUED = QueuedIngests()
@@ -154,6 +155,28 @@ def test_refusal_cleared_on_url_success(monkeypatch):
 
 def _chunk(text: str) -> Chunk:
     return Chunk(text=text, input_type=InputType.URL, source_url="https://food52.com/x")
+
+
+def test_a_share_google_link_is_read_and_credited_as_the_page_it_points_to(monkeypatch):
+    page = "https://food52.com/stew"
+    read_urls: List[str] = []
+
+    def fetched(url: str) -> List[Chunk]:
+        read_urls.append(url)
+        return [_chunk("Stew. " * 200)]
+
+    async def meta(url: str) -> PageMeta:
+        read_urls.append(url)
+        return PageMeta(None, None)
+
+    monkeypatch.setattr(api._ingest, "_model_client", lambda: MagicMock())
+    monkeypatch.setattr(ingest_jobs, "UrlReader", lambda: MagicMock(read=fetched))
+    monkeypatch.setattr(ingest_jobs, "fetch_page_meta", meta)
+    monkeypatch.setattr(ingest_jobs, "resolve_share_link", lambda url: page)
+    _client, [chunk] = asyncio.run(api._ingest.build_read({"url": "https://share.google/abc"}, [])())
+    assert read_urls == [page, page]
+    assert chunk.source_url == page
+    assert chunk.citation.title == "food52.com"
 
 
 def test_a_url_job_that_found_nothing_does_not_clear(monkeypatch):

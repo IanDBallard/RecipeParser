@@ -907,6 +907,38 @@ def test_a_rewritten_recipe_is_reported_by_name_and_its_neighbours_kept():
     assert skips_seen == [("ingredient lines did not match the source: Carbonara", 0)]
 
 
+def _run_extracted(input_type: InputType, recipes: List[RecipeExtraction]) -> Tuple[List[str], List[str]]:
+    """The titles written and the skip reasons of one chunk whose EXTRACT gave ``recipes``."""
+    skips_seen: List[str] = []
+    with patch(_PATCH_EXTRACT, return_value=Extraction(recipes, [])), \
+         patch(_PATCH_REFINE, side_effect=lambda raw, **_kwargs: _make_refinement(raw.name)), \
+         patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
+        results = _make_pipeline().run(
+            [Chunk(text="the text", input_type=input_type)], on_skip=lambda c, reason, index: skips_seen.append(reason)
+        )
+    return [r.title for r in results], skips_seen
+
+
+def test_a_recipe_with_no_ingredients_and_no_steps_is_missed_not_written():
+    """Cayenne F-951: "Hamburger Stew Recipe https://share.google/..." was saved as a recipe with nothing in it."""
+    written, skips = _run_extracted(InputType.URL, [
+        RecipeExtraction(name="Hamburger Stew", ingredients=[], directions=["  "]),
+        RecipeExtraction(name="Only Ingredients", ingredients=["2 eggs"], directions=[]),
+        RecipeExtraction(name="Only Steps", ingredients=[], directions=["Boil the eggs."]),
+    ])
+    assert written == ["Only Ingredients", "Only Steps"]
+    assert skips == ["no ingredients or steps were found: Hamburger Stew"]
+
+
+def test_another_apps_empty_entry_is_still_written():
+    """A Paprika entry holding only a title and notes is the cook's own record: an import keeps it."""
+    written, skips = _run_extracted(
+        InputType.PAPRIKA_LEGACY, [RecipeExtraction(name="Gran's Pie", ingredients=[], directions=[])]
+    )
+    assert written == ["Gran's Pie"]
+    assert skips == []
+
+
 def test_a_rewritten_title_is_reported_even_when_a_later_stage_fails_the_chunk():
     """D2: a REFINE failure on the kept recipe must not swallow EXTRACT's named drop."""
     chunk = Chunk(text="book page", input_type=InputType.EPUB)
