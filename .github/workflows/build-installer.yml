@@ -4,12 +4,15 @@ name: Build Windows Installer
 # Pipeline overview
 #
 #   test        — unit tests on every push/PR (fast feedback, no Windows needed)
+#   tag         — on master, tag a new minor version and start its release
 #   build       — PyInstaller + Inno Setup on windows-latest (tags only)
 #   smoke-test  — launch the built .exe, verify --help / --version / error paths
 #   release     — create GitHub Release and attach the versioned installer
 #
 # Triggers
 #   • Any push or PR  →  test job only
+#   • Push to master with a new minor version  →  tag it, then run the full
+#     pipeline on the tag (scripts/ci/release_tag.py decides)
 #   • Push a tag v*   →  full pipeline (test → build → smoke-test → release)
 #   • workflow_dispatch with a tag  →  full pipeline (manual re-run)
 # ─────────────────────────────────────────────────────────────────────────────
@@ -69,6 +72,48 @@ jobs:
             --tb=short \
             --cov=recipeparser \
             --cov-report=term-missing
+
+  # ═══════════════════════════════════════════════════════════════════════════
+  # Job 1b: Tag — the first version of a new minor series merged to master gets
+  # its tag here; a patch is tagged by hand when it matters
+  # ═══════════════════════════════════════════════════════════════════════════
+  tag:
+    name: Tag a new minor version
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # push the tag
+      actions: write    # start the release run
+    # One at a time, so two quick merges cannot both decide to tag.
+    concurrency:
+      group: release-tag
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      # A tag pushed with GITHUB_TOKEN starts no workflow, so the release run is
+      # started by name. If that step fails the tag is already there: run this
+      # workflow by hand with the tag.
+      - name: Tag and start the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(python scripts/ci/release_tag.py)"
+          if [ -z "$tag" ]; then
+            echo "No release for this merge." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git tag "$tag" "$GITHUB_SHA"
+          git push origin "refs/tags/$tag"
+          gh workflow run build-installer.yml --ref "$tag" -f tag="$tag"
+          echo "Tagged $tag and started its release." >> "$GITHUB_STEP_SUMMARY"
 
   # ═══════════════════════════════════════════════════════════════════════════
   # Job 2: Build installer — only on tag pushes, requires tests to pass
