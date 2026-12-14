@@ -422,7 +422,7 @@ build_installer.ps1     One-click build pipeline (PowerShell)
 
 ## Build & Release Pipeline
 
-**GitHub Actions is the source of truth for releases.** The workflow builds on a fixed environment (Python 3.11, pinned deps) so the installer is consistent across all contributors, regardless of local Python version. To publish a release: bump the version, commit, tag, and push — CI does the rest.
+**GitHub Actions is the source of truth for releases.** The workflow builds on a fixed environment (Python 3.11, pinned deps) so the installer is consistent across all contributors, regardless of local Python version. To publish a release, merge a new minor version to `master`: CI tags it and does the rest. A patch is released only when you tag it yourself.
 
 The local `build_installer.ps1` script is for development and testing only. It does not create releases.
 
@@ -442,7 +442,7 @@ tests/smoke_test_docker.py ← post-build Docker image smoke test (run by CI on 
   build-installer.yml   ← GitHub Actions CI/CD pipeline
 ```
 
-The pipeline has five jobs:
+The pipeline has six jobs. The five that build and publish are below; the sixth, `tag`, runs after the tests on a push to `master`, and starts them for a new minor version:
 
 ```
 Any push / PR
@@ -508,13 +508,15 @@ installer.iss    →  #define AppVersion "3.0.0"
 
 > The CI workflow validates these match before building. If they differ it fails immediately with a clear error message.
 
-**Step 2 — Commit, tag, and push:**
+**Step 2 — Merge to `master`:**
+
+When the tests pass, the `tag` job tags the first version of a new minor series (`3.1.0` after `3.0.x`) and starts its release. Nothing else is needed.
+
+A patch (`3.1.1` after `v3.1.0`) is not tagged. To release one, tag its merge commit on `master`:
 
 ```bash
-git add pyproject.toml installer.iss
-git commit -m "Bump version to 3.0.0"
-git tag v3.0.0
-git push origin master --tags
+git tag v3.1.1 <commit>
+git push origin v3.1.1
 ```
 
 **Step 3 — GitHub Actions takes over automatically:**
