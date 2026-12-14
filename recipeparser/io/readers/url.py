@@ -249,8 +249,8 @@ def _is_recipe_node(node: Dict[str, Any]) -> bool:
     return any(isinstance(k, str) and k.split("/")[-1].lower() == "recipe" for k in kinds)
 
 
-def find_json_ld_recipe(html: str) -> Optional[Dict[str, Any]]:
-    """The first schema.org Recipe a page declares in a JSON-LD script, or None.
+def _json_ld_recipes(html: str) -> Iterator[Dict[str, Any]]:
+    """Every schema.org Recipe a page declares in its JSON-LD scripts, in order.
 
     A script that is not valid JSON is skipped, not raised: some sites ship one
     broken block beside the good one.
@@ -264,8 +264,12 @@ def find_json_ld_recipe(html: str) -> Optional[Dict[str, Any]]:
             continue
         for node in _iter_json_ld_nodes(data):
             if _is_recipe_node(node):
-                return node
-    return None
+                yield node
+
+
+def find_json_ld_recipe(html: str) -> Optional[Dict[str, Any]]:
+    """The first schema.org Recipe a page declares in a JSON-LD script, or None."""
+    return next(_json_ld_recipes(html), None)
 
 
 def _clean(value: Any) -> str:
@@ -310,6 +314,18 @@ def _instruction_lines(value: Any) -> List[str]:
             lines.extend(_instruction_lines(item))
         return lines
     return []
+
+
+def declares_whole_recipe(html: str) -> bool:
+    """Whether any schema.org Recipe the page declares carries both an ingredient and a step.
+
+    A site's collection page may declare a Recipe too: BBC Good Food's "Leftover rice recipes" names
+    itself as its one ingredient and gives no steps (2026-12-14)."""
+    return any(
+        _strings(recipe.get("recipeIngredient") or recipe.get("ingredients"))
+        and _instruction_lines(recipe.get("recipeInstructions"))
+        for recipe in _json_ld_recipes(html)
+    )
 
 
 def recipe_json_ld_to_text(recipe: Dict[str, Any]) -> str:
@@ -686,7 +702,7 @@ def resolve_share_link(url: str, timeout: float = _REQUEST_TIMEOUT) -> str:
 def fetch_page_html(source: str, timeout: float) -> str:
     """The page's HTML, fetched directly with a browser user-agent, or the error saying why not.
 
-    The URL reader's direct fetch, shared with the search look's recipe check (Cayenne F-866).
+    The URL reader's direct fetch, shared with the recipe check of the look and the find (Cayenne F-866).
     ``timeout`` bounds the connect and each read. With ``PAGE_FETCH_PROXY`` set the fetch goes
     through that proxy; a proxy that cannot be reached (or cannot open the tunnel) is skipped and
     the page is fetched without it, so the proxy being down is never worse than no proxy.

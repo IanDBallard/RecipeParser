@@ -10,12 +10,19 @@ import time
 import pytest
 
 from recipeparser.adapters.ai_search.look import RawCandidate
-from recipeparser.adapters.ai_search.recipe_pages import PAGE_TIMEOUT_S, TOTAL_TIMEOUT_S, keep_recipe_pages
+from recipeparser.adapters.ai_search.recipe_pages import (
+    PAGE_TIMEOUT_S,
+    TOTAL_TIMEOUT_S,
+    check_pages,
+    keep_recipe_pages,
+)
 from recipeparser.exceptions import SiteRefusedError, UrlFetchError
 
 RECIPE_HTML = (
     '<html><head><script type="application/ld+json">'
-    + json.dumps({"@context": "https://schema.org", "@type": "Recipe", "name": "Gravy"})
+    + json.dumps(
+        {"@type": "Recipe", "name": "Gravy", "recipeIngredient": ["1 cup stock"], "recipeInstructions": "Simmer."}
+    )
     + "</script></head><body>Gravy</body></html>"
 )
 ROUNDUP_HTML = (
@@ -63,6 +70,29 @@ def test_a_page_declaring_a_recipe_is_kept_and_one_declaring_none_is_dropped():
     )
     got = keep_recipe_pages([_c("https://a.com/list"), _c("https://a.com/r"), _c("https://a.com/g")], fetch=fetch)
     assert [c.url for c in got] == ["https://a.com/r"]
+
+
+def _page(**recipe: object) -> str:
+    data = {"@context": "https://schema.org", "@type": "Recipe", "name": "Leftover rice recipes", **recipe}
+    return f'<script type="application/ld+json">{json.dumps(data)}</script>'
+
+
+@pytest.mark.parametrize(
+    "declared",
+    [
+        {"recipeIngredient": ["Leftover rice recipes"]},  # BBC Good Food's collection pages, 2026-12-14
+        {"recipeInstructions": [{"@type": "HowToStep", "text": "Select your favorite recipe."}]},
+        {"recipeIngredient": [], "recipeInstructions": ""},
+        {},
+    ],
+)
+def test_a_declared_recipe_without_both_ingredients_and_steps_is_none(declared: dict[str, object]):
+    assert check_pages(["https://a.com/c"], fetch=FakeFetch({"https://a.com/c": _page(**declared)})) == ["none"]
+
+
+def test_a_whole_recipe_after_an_empty_one_counts():
+    html = _page(aggregateRating={"ratingValue": 5}) + RECIPE_HTML
+    assert check_pages(["https://a.com/r"], fetch=FakeFetch({"https://a.com/r": html})) == ["recipe"]
 
 
 def test_order_and_fields_are_kept():
@@ -121,6 +151,26 @@ def test_a_page_still_loading_at_the_overall_bound_is_kept_and_the_check_returns
         hold.set()
     assert [c.url for c in got] == ["https://slow.com/r"]
     assert elapsed < 2.0
+
+
+def test_check_pages_gives_one_verdict_per_address_in_order():
+    fetch = FakeFetch(
+        {
+            "https://a.com/x": UrlFetchError("did not respond in time."),
+            "https://a.com/list": ROUNDUP_HTML,
+            "https://a.com/r": RECIPE_HTML,
+        }
+    )
+    urls = ["https://a.com/x", "https://a.com/list", "https://a.com/r"]
+    assert check_pages(urls, fetch=fetch) == ["unread", "none", "recipe"]
+    assert check_pages([], fetch=fetch) == []
+
+
+def test_a_numbered_roundup_is_dropped_unfetched_even_if_it_declares_a_recipe():
+    fetch = FakeFetch({"https://a.com/r": RECIPE_HTML, "https://a.com/30": RECIPE_HTML})
+    roundup = RawCandidate(gap=0, url="https://a.com/30", title="The 30 BEST Leftover Rice Recipes", note="")
+    assert keep_recipe_pages([roundup, _c("https://a.com/r")], fetch=fetch) == [_c("https://a.com/r")]
+    assert [url for url, _ in fetch.calls] == ["https://a.com/r"]
 
 
 def test_nothing_to_check_fetches_nothing():

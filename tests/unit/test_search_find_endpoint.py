@@ -23,6 +23,7 @@ from recipeparser.adapters.ai_gate import AiGate
 from recipeparser.adapters.ai_search import ai_db
 from recipeparser.adapters.ai_search.ai_db import QueryResult
 from recipeparser.adapters.brave import BraveError, BraveResult, BraveSearch
+from recipeparser.exceptions import UrlFetchError
 
 MODEL = "claude-opus-5-5"
 SUB = "11111111-1111-1111-1111-111111111111"
@@ -38,6 +39,12 @@ SE_3 = "https://www.seriouseats.com/pad-thai-3"
 SE_4 = "https://www.seriouseats.com/pad-thai-4"
 F52 = "https://food52.com/recipes/1-pad-thai"
 WEB = [f"https://site{i}.example/pad-thai" for i in range(8)]
+
+RECIPE = (
+    '<script type="application/ld+json">{"@type": "Recipe", "name": "Pad Thai", '
+    '"recipeIngredient": ["8 oz rice noodles"], "recipeInstructions": "Soak the noodles."}</script>'
+)
+NO_RECIPE = "<html><body>Roasting Guides</body></html>"
 
 
 class FakeDb:
@@ -119,6 +126,7 @@ def _app(
     gate: AiGate | None = None,
     service: Any = None,
     client: Any = None,
+    fetch: Any = None,
 ) -> tuple[TestClient, dict[str, Any]]:
     state: dict[str, Any] = {
         "db": FakeDb() if db == "default" else db,
@@ -136,6 +144,7 @@ def _app(
             lambda: service,
             MODEL,
             lambda: state["brave"],
+            fetch_page=fetch or (lambda url, timeout: RECIPE),  # never the network
         )
     )
     return TestClient(app, raise_server_exceptions=False), state
@@ -175,7 +184,7 @@ def test_find_returns_sites_then_web() -> None:
     reply = resp.json()
 
     assert len(brave.queries) == 2
-    assert brave.counts == [10, 10]
+    assert brave.counts == [20, 20]
     assert any(q.endswith("(site:seriouseats.com OR site:food52.com)") for q in brave.queries)
     assert "pad thai recipe" in brave.queries
 
@@ -304,6 +313,71 @@ def test_find_rows_hold_only_wire_fields() -> None:
     for row in rows:
         assert set(row) <= WIRE_KEYS
     assert secret not in resp.text
+
+
+# -- the recipe check -------------------------------------------------------------------------------
+
+
+def test_find_drops_pages_with_no_recipe_and_refills() -> None:
+    bad = {WEB[0], WEB[2]}
+    tc, _ = _app(
+        db=FakeDb(sites=[]),
+        brave=FakeBrave(web=_web_results()),
+        fetch=lambda url, timeout: NO_RECIPE if url in bad else RECIPE,
+    )
+    assert [r["url"] for r in _post(tc).json()["web"]] == [WEB[1], WEB[3], WEB[4], WEB[5], WEB[6]]
+
+
+def test_find_never_fetches_a_marked_page() -> None:
+    calls: list[str] = []
+    web = [BraveResult(url, "Pad Thai", has_recipe=True) for url in WEB]
+    tc, _ = _app(
+        db=FakeDb(sites=[]), brave=FakeBrave(web=web), fetch=lambda url, timeout: calls.append(url) or RECIPE
+    )
+    assert len(_post(tc).json()["web"]) == 5
+    assert calls == []
+
+
+def test_find_with_every_fetch_failing_still_answers() -> None:
+    def refuse(url: str, timeout: float) -> str:
+        raise UrlFetchError("did not respond in time.")
+
+    tc, _ = _app(fetch=refuse)
+    reply = _post(tc).json()
+    assert (len(reply["sites"]), len(reply["web"])) == (3, 5)
+
+
+def test_find_with_only_roundups_is_an_empty_group() -> None:
+    web = [BraveResult(url, f"{i + 10} Leftover Rice Recipes", has_recipe=True) for i, url in enumerate(WEB)]
+    tc, _ = _app(db=FakeDb(sites=[]), brave=FakeBrave(web=web))
+    resp = _post(tc, {"query": "leftover rice recipes"})
+    assert resp.status_code == 200
+    assert resp.json()["web"] == []
+
+
+def test_find_fetches_a_page_in_both_groups_once_and_shows_it_once() -> None:
+    calls: list[str] = []
+    page = BraveResult(SE_1, "Pad Thai")
+    tc, _ = _app(brave=FakeBrave(sites=[page], web=[page]), fetch=lambda url, timeout: calls.append(url) or RECIPE)
+    reply = _post(tc).json()
+    assert calls == [SE_1]
+    assert [r["url"] for r in reply["sites"]] == [SE_1]
+    assert reply["web"] == []
+
+
+def test_find_logs_its_counts_without_the_query_or_an_address(caplog: pytest.LogCaptureFixture) -> None:
+    web = [BraveResult(WEB[0], "12 Pad Thai Recipes"), BraveResult(WEB[1], "Pad Thai"), BraveResult(WEB[2], "Guide")]
+    tc, _ = _app(
+        db=FakeDb(sites=[]),
+        brave=FakeBrave(web=web),
+        fetch=lambda url, timeout: NO_RECIPE if url == WEB[2] else RECIPE,
+    )
+    with caplog.at_level("INFO", logger="recipeparser"):
+        _post(tc)
+    ours = [r.getMessage() for r in caplog.records if r.name.startswith("recipeparser")]
+    line = next(m for m in ours if m.startswith("search find user="))
+    assert "roundups=1 fetched=2 dropped=1 unread=0" in line
+    assert not any("pad thai" in m.lower() or ".example" in m for m in ours)
 
 
 # -- usage and the gate ---------------------------------------------------------------------------

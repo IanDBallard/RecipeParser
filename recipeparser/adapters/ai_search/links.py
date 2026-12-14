@@ -6,7 +6,7 @@ import html
 from collections.abc import Iterable, Sequence
 from typing import Literal
 
-from recipeparser.adapters.ai_search.find import recipe_suffix
+from recipeparser.adapters.ai_search.find import recipe_question, recipe_suffix
 from recipeparser.adapters.ai_search.look import (
     KNOWN_UNSEARCHABLE,
     MAX_NOTE_CHARS,
@@ -18,6 +18,7 @@ from recipeparser.adapters.ai_search.look import (
     _plain,
     normalise_url,
 )
+from recipeparser.adapters.ai_search.roundups import is_roundup_title
 from recipeparser.adapters.brave import BraveResult, links_query
 
 MAX_LINKS = 3
@@ -39,10 +40,10 @@ def links_sites(scope: Literal["sites", "web"], cook_hosts: Iterable[str]) -> li
 
 
 def look_links_query(question: str, sites: Sequence[str]) -> str | None:
-    """The lane's one Brave query: the question plus " recipe" as the find's ``web_query`` adds it,
+    """The lane's one Brave query: the question ending in "recipe" as the find's ``web_query`` ends it,
     restricted to ``sites``. "recipe" is kept whole when a long question is trimmed to Brave's limits
     (F-866: without it Brave offered round-ups and guides). The caller fits ``sites`` first."""
-    return links_query(question, sites, suffix=recipe_suffix(question))
+    return links_query(recipe_question(question), sites, suffix=recipe_suffix(question))
 
 
 def to_links(
@@ -71,7 +72,7 @@ def to_links(
         except ValueError:
             continue
         title = _clip(html.unescape(_plain(result.title)), MAX_TITLE_CHARS)
-        if key in seen or not title:
+        if key in seen or not title or is_roundup_title(title):
             continue
         seen.add(key)
         links.append(
