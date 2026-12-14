@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.64.0] — 2026-12-14
+
+Add Recipe's web search offers recipes, not round-ups.
+
+### ✨ Changed
+- **The web search reads the pages Brave did not mark as recipes before offering them.** `POST /search/find` offered whatever Brave ranked first, so "24 Simple Leftover Rice Recipes" showed as a recipe and its import then failed. Unmarked results are now fetched with the look's own check (`check_pages`, split out of `keep_recipe_pages`): one that declares no schema.org Recipe is dropped, and one that cannot be read is offered after the rest. At most 8 pages a search, in parallel, within 4 s. The fetch uses `PAGE_FETCH_PROXY`, as the import's does. The request and the reply are unchanged.
+- **A numbered round-up is dropped by its title** (`is_roundup_title`), in the web search and in the look. Some declare themselves a Recipe, so neither the page check nor Brave's marker refuses them.
+- **A question ending in "recipes" is sent to Brave ending in "recipe"**, and Brave is asked for 20 results instead of 10, to refill what is dropped.
+- The find's log line counts round-ups, pages fetched, dropped and unread.
+
+**Deploy notes:** nothing to set or migrate; `PAGE_FETCH_PROXY` is already in the `api` service's environment. Merging deploys (container restart).
+
+---
+
 ## [9.63.4] — 2026-12-13
 
 A scan over the page limit is refused in words a cook can act on.

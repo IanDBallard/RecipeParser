@@ -51,7 +51,16 @@ from recipeparser.adapters.ai_search.answer import (
     finalize,
     raw_ids,
 )
-from recipeparser.adapters.ai_search.find import SITES_MAX, WEB_MAX, pick, site_names, sites_query, web_query
+from recipeparser.adapters.ai_search.find import (
+    SITES_MAX,
+    WEB_MAX,
+    settle,
+    shortlist,
+    site_names,
+    sites_query,
+    to_check,
+    web_query,
+)
 from recipeparser.adapters.ai_search.links import links_sites, look_links_query, to_links
 from recipeparser.adapters.ai_search.look import (
     KNOWN_UNSEARCHABLE,
@@ -74,7 +83,7 @@ from recipeparser.adapters.ai_search.look_prompt import (
     web_look_system_blocks,
 )
 from recipeparser.adapters.ai_search.prompt import request_text, system_blocks
-from recipeparser.adapters.ai_search.recipe_pages import PageFetcher, keep_recipe_pages
+from recipeparser.adapters.ai_search.recipe_pages import PageFetcher, PageVerdict, check_pages, keep_recipe_pages
 from recipeparser.adapters.ai_search.tools import ToolBox
 from recipeparser.adapters.brave import BraveError, BraveResult, BraveSearch, fit_sites
 from recipeparser.io.readers.url import fetch_page_html
@@ -102,6 +111,8 @@ LINKS_WORKER_NAME = "search-look-links"
 # long the find waits for them from submission, and the reply's own refusals.
 FIND_STEP = "find"
 FIND_TIMEOUT_S = 5.0
+# Results asked of Brave, its most in one request: spares for what the title rule and the page check drop.
+BRAVE_COUNT = 20
 FIND_WORKER_NAME = "search-find"
 MAX_QUERY_CHARS = 120
 FIND_UNSET_DETAIL = "Searching the web isn't set up."
@@ -417,7 +428,7 @@ def _start_links(brave: BraveSearch | None, body: LookRequest, db: AiReaderDb, c
         return _Links(sites=sites, names=names)
     executor = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix=LINKS_WORKER_NAME)
     submitted = time.monotonic()
-    future = executor.submit(brave.search, query)
+    future = executor.submit(brave.search, query, count=BRAVE_COUNT)
     return _Links(sites=sites, names=names, future=future, executor=executor, submitted=submitted)
 
 
@@ -676,8 +687,13 @@ def _find_work(
     db: AiReaderDb,
     brave: BraveSearch,
     get_service_client: Callable[[], Any],
+    fetch_page: PageFetcher,
 ) -> dict[str, Any]:
     """Ask Brave about the cook's sites and the open web at once and build the two groups of rows.
+
+    A numbered round-up is never a row. The pages Brave did not mark as recipes are fetched with
+    ``fetch_page`` (at most ``SITES_MAX + WEB_MAX``): one that declares no recipe is dropped, and one
+    that cannot be read comes after the rest.
 
     Returns ``{"sites": [...], "web": [...], "sites_asked": bool}``; a group whose request failed is
     empty. Raises 502 when every request sent failed. Each request sent is one ``ai_usage`` row."""
@@ -685,7 +701,8 @@ def _find_work(
     started = time.monotonic()
     sites_rows: list[dict[str, Any]] = []
     web_rows: list[dict[str, Any]] = []
-    requests = 0
+    requests = roundups = 0
+    verdicts: dict[str, PageVerdict] = {}
     try:
         with usage.attributed(sub, "search", get_client=get_service_client):
             cook = cook_sites(db, claims)
@@ -694,8 +711,10 @@ def _find_work(
             executor = concurrent.futures.ThreadPoolExecutor(max_workers=2, thread_name_prefix=FIND_WORKER_NAME)
             try:
                 submitted = time.monotonic()
-                sites_future = executor.submit(brave.search, sites_q) if sites_q is not None else None
-                web_future = executor.submit(brave.search, web_query(body.query))
+                sites_future = (
+                    None if sites_q is None else executor.submit(brave.search, sites_q, count=BRAVE_COUNT)
+                )
+                web_future = executor.submit(brave.search, web_query(body.query), count=BRAVE_COUNT)
                 sites_results = _find_result(sites_future, "sites", submitted)
                 web_results = _find_result(web_future, "web", submitted)
             finally:
@@ -707,16 +726,28 @@ def _find_work(
             if sites_results is None and web_results is None:
                 raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=FIND_FAILED_DETAIL)
 
-            seen: set[str] = set()
+            exclude: set[str] = set()
             for url in body.exclude:
                 try:
-                    seen.add(normalise_url(url))
+                    exclude.add(normalise_url(url))
                 except ValueError:
                     continue
-            picked_sites = pick(
-                sites_results or [], hosts=set(cook_hosts), seen=seen, limit=SITES_MAX, recipes_first=True
+            sites_list = shortlist(
+                sites_results or [], hosts=set(cook_hosts), exclude=exclude, limit=SITES_MAX, recipes_first=True
             )
-            picked_web = pick(web_results or [], hosts=None, seen=seen, limit=WEB_MAX)
+            web_list = shortlist(
+                web_results or [],
+                hosts=None,
+                exclude=exclude,
+                limit=WEB_MAX,
+                spoken_for={p.key for p in sites_list.picks},
+            )
+            roundups = sites_list.roundups + web_list.roundups
+            pages = to_check(sites_list.picks, web_list.picks)
+            verdicts = dict(zip([p.key for p in pages], check_pages([p.row.url for p in pages], fetch=fetch_page)))
+            seen = set(exclude)
+            picked_sites = settle(sites_list.picks, verdicts, seen=seen, limit=SITES_MAX)
+            picked_web = settle(web_list.picks, verdicts, seen=seen, limit=WEB_MAX)
             picked = picked_sites + picked_web
             if picked:
                 own = own_source_urls(db, claims, [c.url for c in picked])
@@ -730,11 +761,16 @@ def _find_work(
             return {"sites": sites_rows, "web": web_rows, "sites_asked": sites_future is not None}
     finally:
         logger.info(
-            "search find user=%s sites=%d web=%d requests=%d duration_ms=%.0f",
+            "search find user=%s sites=%d web=%d requests=%d "
+            "roundups=%d fetched=%d dropped=%d unread=%d duration_ms=%.0f",
             sub,
             len(sites_rows),
             len(web_rows),
             requests,
+            roundups,
+            len(verdicts),
+            sum(1 for v in verdicts.values() if v == "none"),
+            sum(1 for v in verdicts.values() if v == "unread"),
             (time.monotonic() - started) * 1000,
         )
 
@@ -795,7 +831,8 @@ def build_router(
             media_type=MEDIA_TYPE,
         )
 
-    # JSON, not a stream: no model runs, and both Brave requests end within FIND_TIMEOUT_S.
+    # JSON, not a stream: no model runs, both Brave requests end within FIND_TIMEOUT_S, and the page
+    # check within recipe_pages.TOTAL_TIMEOUT_S more. The client waits 15 s.
     @router.post("/search/find")
     def find(body: FindRequest, claims: dict[str, Any] = Depends(verify_jwt)) -> dict[str, Any]:
         db = get_db()
@@ -805,6 +842,13 @@ def build_router(
         if brave is None:
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=FIND_UNSET_DETAIL)
         gate.check(str(claims.get("sub", "")), find=True)  # 503 / 429; a find spends one find slot
-        return _find_work(body=body, claims=dict(claims), db=db, brave=brave, get_service_client=get_service_client)
+        return _find_work(
+            body=body,
+            claims=dict(claims),
+            db=db,
+            brave=brave,
+            get_service_client=get_service_client,
+            fetch_page=fetch_page,
+        )
 
     return router

@@ -2,15 +2,18 @@ from recipeparser.adapters.ai_search.find import (
     SITES_MAX,
     VIDEO_SOCIAL_HOSTS,
     WEB_MAX,
-    pick,
+    Pick,
     row_note,
     row_title,
+    settle,
+    shortlist,
     site_names,
     sites_query,
     strip_amp,
+    to_check,
     web_query,
 )
-from recipeparser.adapters.ai_search.look import MAX_NOTE_CHARS, MAX_TITLE_CHARS, normalise_url
+from recipeparser.adapters.ai_search.look import MAX_NOTE_CHARS, MAX_TITLE_CHARS, RawCandidate, normalise_url
 from recipeparser.adapters.brave import BraveResult
 
 
@@ -20,6 +23,16 @@ def _r(url="https://a.com/r", title="Title", **kw):
 
 def _urls(rows):
     return [row.url for row in rows]
+
+
+def _short(results, *, hosts=None, exclude=frozenset(), limit=5, **kw):
+    """The shortlisted addresses."""
+    return [p.row.url for p in shortlist(results, hosts=hosts, exclude=set(exclude), limit=limit, **kw).picks]
+
+
+def _p(n, marked=False):
+    url = f"https://a.com/{n}"
+    return Pick(row=RawCandidate(gap=0, url=url, title="T", note=""), key=normalise_url(url), marked=marked)
 
 
 def test_constants():
@@ -55,14 +68,14 @@ def test_sites_query_groups_hosts():
     assert sites_query("x", []) is None
 
 
-def test_pick_keeps_order_and_limit():
+def test_shortlist_keeps_brave_order():
     results = [_r(f"https://a.com/r{i}") for i in range(7)]
-    rows = pick(results, hosts=None, seen=set(), limit=5)
-    assert _urls(rows) == [f"https://a.com/r{i}" for i in range(5)]
-    assert all(row.gap == 0 for row in rows)
+    picks = shortlist(results, hosts=None, exclude=set(), limit=5).picks
+    assert [p.row.url for p in picks] == [f"https://a.com/r{i}" for i in range(7)]  # none marked: no early stop
+    assert all(p.row.gap == 0 and not p.marked for p in picks)
 
 
-def test_pick_drops_http_offsite_and_video_social():
+def test_shortlist_drops_http_offsite_and_video_social():
     results = [
         _r("http://a.com/r"),
         _r("https://www.youtube.com/watch?v=1"),
@@ -71,20 +84,66 @@ def test_pick_drops_http_offsite_and_video_social():
         _r("https://other.com/r"),
         _r("https://www.food52.com/r"),
     ]
-    assert _urls(pick(results, hosts={"food52.com"}, seen=set(), limit=5)) == ["https://www.food52.com/r"]
-    assert _urls(pick(results[:4], hosts=None, seen=set(), limit=5)) == []
+    assert _short(results, hosts={"food52.com"}) == ["https://www.food52.com/r"]
+    assert _short(results[:4]) == []
 
 
 def test_exclude_matches_after_normalising():
-    seen = {normalise_url("https://seriouseats.com/x")}
-    assert pick([_r("https://www.seriouseats.com/x/")], hosts=None, seen=seen, limit=5) == []
+    exclude = {normalise_url("https://seriouseats.com/x")}
+    assert _short([_r("https://www.seriouseats.com/x/")], exclude=exclude) == []
 
 
-def test_pick_fills_seen_for_the_next_group():
+def test_shortlist_offers_a_page_once_and_leaves_exclude_alone():
+    exclude: set[str] = set()
+    got = shortlist([_r("https://a.com/r"), _r("https://www.a.com/r/")], hosts=None, exclude=exclude, limit=5)
+    assert [p.row.url for p in got.picks] == ["https://a.com/r"]
+    assert exclude == set()
+
+
+def test_shortlist_stops_at_enough_marked_results():
+    results = [_r(f"https://a.com/{i}", has_recipe=i in (1, 3)) for i in range(6)]
+    assert _short(results, limit=2) == [f"https://a.com/{i}" for i in range(4)]
+
+
+def test_shortlist_does_not_count_a_page_the_sites_hold():
+    results = [_r(f"https://a.com/{i}", has_recipe=True) for i in range(4)]
+    assert len(_short(results, limit=2, spoken_for={normalise_url("https://a.com/0")})) == 3
+
+
+def test_shortlist_drops_roundups_by_either_title_and_counts_them():
+    results = [
+        _r("https://a.com/1", "24 Simple Leftover Rice Recipes"),
+        _r("https://a.com/2", "Leftover rice", recipe_title="The Best 30 Leftover Rice Recipes", has_recipe=True),
+        _r("https://a.com/4", "30 <b>Best</b> Rice Recipes", recipe_title="Fried Rice", has_recipe=True),
+        _r("https://a.com/3", "Egg Fried Rice"),
+    ]
+    got = shortlist(results, hosts=None, exclude=set(), limit=5)
+    assert [p.row.url for p in got.picks] == ["https://a.com/3"]
+    assert got.roundups == 3
+
+
+def test_to_check_takes_three_sites_and_five_web_once_each():
+    sites = [_p(i) for i in range(4)] + [_p(90, marked=True)]
+    web = [_p(0), _p(91, marked=True)] + [_p(i) for i in range(10, 17)]
+    assert [p.key for p in to_check(sites, web)] == [_p(i).key for i in (0, 1, 2, 10, 11, 12, 13, 14)]
+
+
+def test_settle_drops_none_keeps_order_and_puts_unread_last():
+    picks = [_p(0), _p(1), _p(2, marked=True), _p(3)]
+    verdicts = {_p(0).key: "unread", _p(1).key: "none", _p(3).key: "recipe"}
+    assert _urls(settle(picks, verdicts, seen=set(), limit=5)) == [f"https://a.com/{i}" for i in (2, 3, 0)]
+
+
+def test_settle_never_drops_or_moves_a_marked_page_for_a_verdict():
+    picks = [_p(0, marked=True), _p(1, marked=True)]
+    assert _urls(settle(picks, {_p(0).key: "none"}, seen=set(), limit=5)) == ["https://a.com/0", "https://a.com/1"]
+
+
+def test_settle_claims_only_what_it_keeps():
     seen: set[str] = set()
-    assert len(pick([_r("https://a.com/r")], hosts=None, seen=seen, limit=5)) == 1
-    assert normalise_url("https://a.com/r") in seen
-    assert pick([_r("https://a.com/r")], hosts=None, seen=seen, limit=5) == []
+    assert _urls(settle([_p(0), _p(1, marked=True)], {}, seen=seen, limit=1)) == ["https://a.com/1"]
+    assert seen == {_p(1).key}
+    assert _urls(settle([_p(1, marked=True), _p(0)], {}, seen=seen, limit=5)) == ["https://a.com/0"]
 
 
 def test_title_prefers_recipe_block():
@@ -118,8 +177,8 @@ def test_title_is_clipped():
 
 def test_amp_copy_is_the_same_page():
     both = [_r("https://food52.com/recipes/1-x"), _r("https://food52.com/recipes/1-x/amp")]
-    assert _urls(pick(both, hosts=None, seen=set(), limit=5)) == ["https://food52.com/recipes/1-x"]
-    assert _urls(pick(both[1:], hosts=None, seen=set(), limit=5)) == ["https://food52.com/recipes/1-x"]
+    assert _short(both) == ["https://food52.com/recipes/1-x"]
+    assert _short(both[1:]) == ["https://food52.com/recipes/1-x"]
 
 
 def test_strip_amp():
@@ -134,16 +193,12 @@ def test_strip_amp():
 
 def test_recipes_first_orders_sites_stably():
     a, b, c, d = (_r(f"https://a.com/{n}", has_recipe=n in "bd") for n in "abcd")
-    assert _urls(pick([a, b, c, d], hosts=None, seen=set(), limit=3, recipes_first=True)) == [
-        b.url,
-        d.url,
-        a.url,
-    ]
-    assert _urls(pick([a, b, c, d], hosts=None, seen=set(), limit=3)) == [a.url, b.url, c.url]
+    assert _short([a, b, c, d], limit=3, recipes_first=True) == [b.url, d.url, a.url, c.url]
+    assert _short([a, b, c, d], limit=3) == [a.url, b.url, c.url, d.url]
 
 
 def test_empty_title_drops_the_row():
-    assert pick([_r(title="  <b></b> ")], hosts=None, seen=set(), limit=5) == []
+    assert _short([_r(title="  <b></b> ")]) == []
 
 
 def test_note_prefers_recipe_description_then_description():
