@@ -38,7 +38,13 @@ def test_constants():
 def test_web_query_adds_recipe_once():
     assert web_query("pad thai") == "pad thai recipe"
     assert web_query("cookies Recipe") == "cookies Recipe"
-    assert web_query("best recipes") == "best recipes"
+
+
+def test_web_query_asks_for_one_recipe():
+    assert web_query("best recipes") == "best recipe"
+    assert web_query("recipes") == "recipe"
+    assert web_query("PIE RECIPES") == "PIE RECIPE"
+    assert web_query("recipes for two") == "recipes for two recipe"
 
 
 def test_sites_query_groups_hosts():

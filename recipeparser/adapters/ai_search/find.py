@@ -35,10 +35,17 @@ def recipe_suffix(query: str) -> str:
     return "" if _ENDS_WITH_RECIPE.search(query.strip()) else "recipe"
 
 
+def recipe_question(query: str) -> str:
+    """The question, asking for one recipe: a closing "recipes" loses its "s" ("recipes" finds lists)."""
+    query = query.strip()
+    return query[:-1] if _ENDS_WITH_RECIPE.search(query) and query[-1] in "sS" else query
+
+
 def web_query(query: str) -> str:
-    """The question plus " recipe", unless it already ends in "recipe" or "recipes"."""
+    """The question ending in "recipe": added, or cut from a closing "recipes"."""
     suffix = recipe_suffix(query)
-    return f"{query} {suffix}" if suffix else query
+    question = recipe_question(query)
+    return f"{question} {suffix}" if suffix else question
 
 
 def sites_query(query: str, hosts: Sequence[str]) -> str | None:

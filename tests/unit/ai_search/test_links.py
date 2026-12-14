@@ -123,7 +123,7 @@ def test_look_links_query_adds_recipe_the_way_find_does():
 
     assert look_links_query("christmas dinner sides", ["a.com"]) == "christmas dinner sides recipe (site:a.com)"
     assert look_links_query("christmas dinner sides", ["a.com"]) == sites_query("christmas dinner sides", ["a.com"])
-    assert look_links_query("vegan pie recipes", ["a.com"]) == "vegan pie recipes (site:a.com)"
+    assert look_links_query("vegan pie recipes", ["a.com"]) == "vegan pie recipe (site:a.com)"
 
 
 def test_look_links_query_keeps_recipe_when_a_long_question_is_trimmed():
