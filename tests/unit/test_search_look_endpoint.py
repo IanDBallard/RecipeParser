@@ -108,7 +108,8 @@ class FakeDb:
 
 RECIPE_PAGE = (
     '<html><head><script type="application/ld+json">'
-    '{"@context": "https://schema.org", "@type": "Recipe", "name": "A recipe"}'
+    '{"@context": "https://schema.org", "@type": "Recipe", "name": "A recipe", '
+    '"recipeIngredient": ["1 cup stock"], "recipeInstructions": "Simmer."}'
     "</script></head><body>A recipe</body></html>"
 )
 ROUNDUP_PAGE = (

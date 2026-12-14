@@ -40,7 +40,10 @@ SE_4 = "https://www.seriouseats.com/pad-thai-4"
 F52 = "https://food52.com/recipes/1-pad-thai"
 WEB = [f"https://site{i}.example/pad-thai" for i in range(8)]
 
-RECIPE = '<script type="application/ld+json">{"@type": "Recipe", "name": "Pad Thai"}</script>'
+RECIPE = (
+    '<script type="application/ld+json">{"@type": "Recipe", "name": "Pad Thai", '
+    '"recipeIngredient": ["8 oz rice noodles"], "recipeInstructions": "Soak the noodles."}</script>'
+)
 NO_RECIPE = "<html><body>Roasting Guides</body></html>"
 
 

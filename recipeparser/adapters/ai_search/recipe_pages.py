@@ -8,7 +8,8 @@ Before the look answers, every surviving candidate page, from both lanes, is fet
 Add Recipe's search answers, the results Brave did not mark as recipes: ``find.to_check``) with the
 URL import's own direct fetch (``fetch_page_html``: its browser user-agent, page proxy and
 private-address checks) and read with its own JSON-LD reader (``find_json_ld_recipe``). A page whose
-HTML declares no schema.org Recipe is dropped. A page that cannot be read (a timeout, an error
+HTML declares no schema.org Recipe with ingredients and steps is dropped (a collection page may declare
+an empty one). A page that cannot be read (a timeout, an error
 status, a refusal, a challenge page, or still loading when the check's time is up) is kept: the
 import says why when the cook adds it.
 
@@ -27,7 +28,7 @@ from typing import Literal
 from recipeparser.adapters.ai_search.look import RawCandidate
 from recipeparser.adapters.ai_search.roundups import is_roundup_title
 from recipeparser.exceptions import UrlFetchError
-from recipeparser.io.readers.url import fetch_page_html, find_json_ld_recipe
+from recipeparser.io.readers.url import fetch_page_html, find_json_ld_recipe, states_ingredients_and_steps
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +44,8 @@ PageVerdict = Literal["recipe", "none", "unread"]
 
 
 def _declares_recipe(fetch: PageFetcher, url: str, timeout: float) -> bool:
-    return find_json_ld_recipe(fetch(url, timeout)) is not None
+    recipe = find_json_ld_recipe(fetch(url, timeout))
+    return recipe is not None and states_ingredients_and_steps(recipe)
 
 
 def _verdict(future: concurrent.futures.Future[bool]) -> PageVerdict:
@@ -65,7 +67,7 @@ def check_pages(
     page_timeout: float = PAGE_TIMEOUT_S,
     total_timeout: float = TOTAL_TIMEOUT_S,
 ) -> list[PageVerdict]:
-    """One verdict per address, in order: it declares a schema.org Recipe, declares none, or was not read."""
+    """One verdict per address, in order: it declares a whole schema.org Recipe, declares none, or was not read."""
     if not urls:
         return []
     executor = concurrent.futures.ThreadPoolExecutor(max_workers=len(urls), thread_name_prefix=WORKER_NAME)

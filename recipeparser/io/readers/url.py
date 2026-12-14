@@ -312,6 +312,15 @@ def _instruction_lines(value: Any) -> List[str]:
     return []
 
 
+def states_ingredients_and_steps(recipe: Dict[str, Any]) -> bool:
+    """Whether a schema.org Recipe carries both an ingredient and a step.
+
+    A site's collection page may declare a Recipe too: BBC Good Food's "Leftover rice recipes" names
+    itself as its one ingredient and gives no steps (2026-12-14)."""
+    ingredients = _strings(recipe.get("recipeIngredient") or recipe.get("ingredients"))
+    return bool(ingredients and _instruction_lines(recipe.get("recipeInstructions")))
+
+
 def recipe_json_ld_to_text(recipe: Dict[str, Any]) -> str:
     """A schema.org Recipe as plain text laid out like a recipe page, for the extract stage."""
     out: List[str] = []

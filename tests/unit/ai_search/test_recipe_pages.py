@@ -20,7 +20,7 @@ from recipeparser.exceptions import SiteRefusedError, UrlFetchError
 
 RECIPE_HTML = (
     '<html><head><script type="application/ld+json">'
-    + json.dumps({"@context": "https://schema.org", "@type": "Recipe", "name": "Gravy"})
+    + json.dumps({"@type": "Recipe", "name": "Gravy", "recipeIngredient": ["1 cup stock"], "recipeInstructions": "Simmer."})
     + "</script></head><body>Gravy</body></html>"
 )
 ROUNDUP_HTML = (
@@ -68,6 +68,24 @@ def test_a_page_declaring_a_recipe_is_kept_and_one_declaring_none_is_dropped():
     )
     got = keep_recipe_pages([_c("https://a.com/list"), _c("https://a.com/r"), _c("https://a.com/g")], fetch=fetch)
     assert [c.url for c in got] == ["https://a.com/r"]
+
+
+def _page(**recipe: object) -> str:
+    data = {"@context": "https://schema.org", "@type": "Recipe", "name": "Leftover rice recipes", **recipe}
+    return f'<script type="application/ld+json">{json.dumps(data)}</script>'
+
+
+@pytest.mark.parametrize(
+    "declared",
+    [
+        {"recipeIngredient": ["Leftover rice recipes"]},  # BBC Good Food's collection pages, 2026-12-14
+        {"recipeInstructions": [{"@type": "HowToStep", "text": "Select your favorite recipe."}]},
+        {"recipeIngredient": [], "recipeInstructions": ""},
+        {},
+    ],
+)
+def test_a_declared_recipe_without_both_ingredients_and_steps_is_none(declared: dict[str, object]):
+    assert check_pages(["https://a.com/c"], fetch=FakeFetch({"https://a.com/c": _page(**declared)})) == ["none"]
 
 
 def test_order_and_fields_are_kept():
