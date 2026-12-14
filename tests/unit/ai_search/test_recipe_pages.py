@@ -20,7 +20,9 @@ from recipeparser.exceptions import SiteRefusedError, UrlFetchError
 
 RECIPE_HTML = (
     '<html><head><script type="application/ld+json">'
-    + json.dumps({"@type": "Recipe", "name": "Gravy", "recipeIngredient": ["1 cup stock"], "recipeInstructions": "Simmer."})
+    + json.dumps(
+        {"@type": "Recipe", "name": "Gravy", "recipeIngredient": ["1 cup stock"], "recipeInstructions": "Simmer."}
+    )
     + "</script></head><body>Gravy</body></html>"
 )
 ROUNDUP_HTML = (
