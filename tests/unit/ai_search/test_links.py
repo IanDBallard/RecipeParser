@@ -57,6 +57,12 @@ def test_links_keep_three_in_order():
     assert [c.url for c in got] == [f"https://seriouseats.com/{i}" for i in range(3)]
 
 
+def test_a_numbered_roundup_never_takes_one_of_the_three_places():
+    results = [_r("https://seriouseats.com/sides", "13 <b>Christmas</b> Dinner Sides")]
+    results += [_r(f"https://seriouseats.com/{i}") for i in range(3)]
+    assert [c.url for c in to_links(results, **_kw())] == [f"https://seriouseats.com/{i}" for i in range(3)]
+
+
 def test_links_drop_http_and_off_site():
     results = [
         _r("http://www.seriouseats.com/a"),

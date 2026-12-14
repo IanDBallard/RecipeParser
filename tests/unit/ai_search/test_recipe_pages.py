@@ -10,7 +10,12 @@ import time
 import pytest
 
 from recipeparser.adapters.ai_search.look import RawCandidate
-from recipeparser.adapters.ai_search.recipe_pages import PAGE_TIMEOUT_S, TOTAL_TIMEOUT_S, keep_recipe_pages
+from recipeparser.adapters.ai_search.recipe_pages import (
+    PAGE_TIMEOUT_S,
+    TOTAL_TIMEOUT_S,
+    check_pages,
+    keep_recipe_pages,
+)
 from recipeparser.exceptions import SiteRefusedError, UrlFetchError
 
 RECIPE_HTML = (
@@ -121,6 +126,26 @@ def test_a_page_still_loading_at_the_overall_bound_is_kept_and_the_check_returns
         hold.set()
     assert [c.url for c in got] == ["https://slow.com/r"]
     assert elapsed < 2.0
+
+
+def test_check_pages_gives_one_verdict_per_address_in_order():
+    fetch = FakeFetch(
+        {
+            "https://a.com/x": UrlFetchError("did not respond in time."),
+            "https://a.com/list": ROUNDUP_HTML,
+            "https://a.com/r": RECIPE_HTML,
+        }
+    )
+    urls = ["https://a.com/x", "https://a.com/list", "https://a.com/r"]
+    assert check_pages(urls, fetch=fetch) == ["unread", "none", "recipe"]
+    assert check_pages([], fetch=fetch) == []
+
+
+def test_a_numbered_roundup_is_dropped_unfetched_even_if_it_declares_a_recipe():
+    fetch = FakeFetch({"https://a.com/r": RECIPE_HTML, "https://a.com/30": RECIPE_HTML})
+    roundup = RawCandidate(gap=0, url="https://a.com/30", title="The 30 BEST Leftover Rice Recipes", note="")
+    assert keep_recipe_pages([roundup, _c("https://a.com/r")], fetch=fetch) == [_c("https://a.com/r")]
+    assert [url for url, _ in fetch.calls] == ["https://a.com/r"]
 
 
 def test_nothing_to_check_fetches_nothing():

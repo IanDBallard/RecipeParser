@@ -18,6 +18,7 @@ from recipeparser.adapters.ai_search.look import (
     _plain,
     normalise_url,
 )
+from recipeparser.adapters.ai_search.roundups import is_roundup_title
 from recipeparser.adapters.brave import BraveResult, links_query
 
 MAX_LINKS = 3
@@ -71,7 +72,7 @@ def to_links(
         except ValueError:
             continue
         title = _clip(html.unescape(_plain(result.title)), MAX_TITLE_CHARS)
-        if key in seen or not title:
+        if key in seen or not title or is_roundup_title(title):
             continue
         seen.add(key)
         links.append(
