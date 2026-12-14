@@ -483,7 +483,8 @@ def _look_work(
     With ``brave``, the links lane runs alongside the agent and its plain links follow the agent's
     finds in the one ``candidates`` line. The lane never adds an error: when the agent fails, its
     error line stands alone. Every page from either lane is then fetched with ``fetch_page`` and
-    dropped when it declares no schema.org Recipe (``keep_recipe_pages``, F-866)."""
+    dropped when it declares no whole schema.org Recipe; a numbered round-up is dropped by its title
+    (``keep_recipe_pages``, F-866)."""
     sub = str(claims.get("sub", ""))
     started = time.monotonic()
     kind = "failed"
@@ -692,7 +693,7 @@ def _find_work(
     """Ask Brave about the cook's sites and the open web at once and build the two groups of rows.
 
     A numbered round-up is never a row. The pages Brave did not mark as recipes are fetched with
-    ``fetch_page`` (at most ``SITES_MAX + WEB_MAX``): one that declares no recipe is dropped, and one
+    ``fetch_page`` (at most ``find.CHECKS_MAX``): one that declares no recipe is dropped, and one
     that cannot be read comes after the rest.
 
     Returns ``{"sites": [...], "web": [...], "sites_asked": bool}``; a group whose request failed is

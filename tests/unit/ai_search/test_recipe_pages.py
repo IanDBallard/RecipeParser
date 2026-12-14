@@ -90,6 +90,11 @@ def test_a_declared_recipe_without_both_ingredients_and_steps_is_none(declared: 
     assert check_pages(["https://a.com/c"], fetch=FakeFetch({"https://a.com/c": _page(**declared)})) == ["none"]
 
 
+def test_a_whole_recipe_after_an_empty_one_counts():
+    html = _page(aggregateRating={"ratingValue": 5}) + RECIPE_HTML
+    assert check_pages(["https://a.com/r"], fetch=FakeFetch({"https://a.com/r": html})) == ["recipe"]
+
+
 def test_order_and_fields_are_kept():
     pages = {f"https://a.com/{i}": RECIPE_HTML for i in range(4)}
     cands = [RawCandidate(gap=i % 2, url=f"https://a.com/{i}", title=f"t{i}", note=f"n{i}") for i in range(4)]

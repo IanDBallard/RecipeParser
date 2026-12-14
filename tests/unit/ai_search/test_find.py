@@ -128,6 +128,12 @@ def test_to_check_takes_three_sites_and_five_web_once_each():
     assert [p.key for p in to_check(sites, web)] == [_p(i).key for i in (0, 1, 2, 10, 11, 12, 13, 14)]
 
 
+def test_to_check_gives_the_web_what_the_sites_leave_of_the_eight():
+    web = [_p(i) for i in range(12)]
+    assert [p.key for p in to_check([], web)] == [_p(i).key for i in range(8)]
+    assert len(to_check([_p(20)], web)) == 8
+
+
 def test_settle_drops_none_keeps_order_and_puts_unread_last():
     picks = [_p(0), _p(1), _p(2, marked=True), _p(3)]
     verdicts = {_p(0).key: "unread", _p(1).key: "none", _p(3).key: "recipe"}

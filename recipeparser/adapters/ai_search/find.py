@@ -27,6 +27,7 @@ from recipeparser.adapters.brave import BraveResult, fit_sites, links_query
 
 SITES_MAX = 3
 WEB_MAX = 5
+CHECKS_MAX = SITES_MAX + WEB_MAX  # pages fetched for one search
 VIDEO_SOCIAL_HOSTS: frozenset[str] = frozenset(
     {"youtube.com", "tiktok.com", "instagram.com", "pinterest.com", "facebook.com", "x.com", "reddit.com"}
 )
@@ -170,11 +171,11 @@ def shortlist(
 
 
 def to_check(sites: Sequence[Pick], web: Sequence[Pick]) -> list[Pick]:
-    """The pages to fetch before answering: those Brave did not mark, each once, at most ``SITES_MAX``
-    from the cook's sites and ``WEB_MAX`` from the web."""
+    """The pages to fetch before answering: those Brave did not mark, each once, at most ``CHECKS_MAX``:
+    up to ``SITES_MAX`` from the cook's sites, and the web has the rest."""
     first = [p for p in sites if not p.marked][:SITES_MAX]
     held = {p.key for p in first}
-    return first + [p for p in web if not p.marked and p.key not in held][:WEB_MAX]
+    return first + [p for p in web if not p.marked and p.key not in held][: CHECKS_MAX - len(first)]
 
 
 def settle(

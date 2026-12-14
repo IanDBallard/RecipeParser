@@ -325,7 +325,6 @@ def test_find_drops_pages_with_no_recipe_and_refills() -> None:
         brave=FakeBrave(web=_web_results()),
         fetch=lambda url, timeout: NO_RECIPE if url in bad else RECIPE,
     )
-    # The first five are checked; the rest are past the cap, so they are unread and fill in last.
     assert [r["url"] for r in _post(tc).json()["web"]] == [WEB[1], WEB[3], WEB[4], WEB[5], WEB[6]]
 
 

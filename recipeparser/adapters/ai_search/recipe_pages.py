@@ -7,7 +7,7 @@ failed with "Nothing there looked like a recipe" (owner's holiday test, 2026-11-
 Before the look answers, every surviving candidate page, from both lanes, is fetched here (and before
 Add Recipe's search answers, the results Brave did not mark as recipes: ``find.to_check``) with the
 URL import's own direct fetch (``fetch_page_html``: its browser user-agent, page proxy and
-private-address checks) and read with its own JSON-LD reader (``find_json_ld_recipe``). A page whose
+private-address checks) and read with its own JSON-LD reader (``declares_whole_recipe``). A page whose
 HTML declares no schema.org Recipe with ingredients and steps is dropped (a collection page may declare
 an empty one). A page that cannot be read (a timeout, an error
 status, a refusal, a challenge page, or still loading when the check's time is up) is kept: the
@@ -28,7 +28,7 @@ from typing import Literal
 from recipeparser.adapters.ai_search.look import RawCandidate
 from recipeparser.adapters.ai_search.roundups import is_roundup_title
 from recipeparser.exceptions import UrlFetchError
-from recipeparser.io.readers.url import fetch_page_html, find_json_ld_recipe, states_ingredients_and_steps
+from recipeparser.io.readers.url import declares_whole_recipe, fetch_page_html
 
 logger = logging.getLogger(__name__)
 
@@ -44,8 +44,7 @@ PageVerdict = Literal["recipe", "none", "unread"]
 
 
 def _declares_recipe(fetch: PageFetcher, url: str, timeout: float) -> bool:
-    recipe = find_json_ld_recipe(fetch(url, timeout))
-    return recipe is not None and states_ingredients_and_steps(recipe)
+    return declares_whole_recipe(fetch(url, timeout))
 
 
 def _verdict(future: concurrent.futures.Future[bool]) -> PageVerdict:
