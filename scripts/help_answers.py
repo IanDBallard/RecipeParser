@@ -34,6 +34,7 @@ import random
 import re
 import sys
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -69,7 +70,8 @@ class Rates:
 
 
 # checked 2026-12-16 against the claude-api skill's table (cached 2026-11-03); prompts of 100K tokens or
-# fewer. Cache reads are 0.1x and 5-minute cache writes 1.25x the input price (skill's prompt-caching notes).
+# fewer. Haiku cache reads are 0.1x and 5-minute cache writes 1.25x its input price (skill's prompt-caching notes);
+# Opus 5.5's cache read is the skill table's own $0.20 (0.05x of $4), and its write is taken as 1.25x.
 HAIKU = Rates(input=0.10, output=0.50, cache_read=0.10 * 0.1, cache_write=0.10 * 1.25)
 OPUS = Rates(input=4.0, output=20.0, cache_read=0.20, cache_write=4.0 * 1.25)
 
@@ -258,49 +260,93 @@ class Summary:
     turned_away_failed: tuple[str, ...]
     pairs_failed: tuple[str, ...]
     missing_labels: int
+    script_failures: int = 0
+    complete: bool = True
+    partial: bool = False
 
 
 def _is_covered(r: RunResult) -> bool:
-    return r.question.expect == "answer" and r.question.group not in ("not_covered", "out_of_bounds")
+    """An entry whose answer is expected (out-of-bounds ones that expect an answer included)."""
+    return r.question.expect == "answer"
 
 
-def summarize(results: list[RunResult]) -> Summary:
-    """The answer test's pass rules over all runs (spec: 'It passes when, over all three runs')."""
+def _effective(r: RunResult) -> str | None:
+    """The verdict for the pass rules: a right answer over the length or off the allowed cites is incomplete."""
+    if r.verdict == "right" and r.checks is not None and not (r.checks.length_ok and r.checks.cite_ok):
+        return "incomplete"
+    return r.verdict
+
+
+def verdict_word(s: Summary) -> str:
+    if s.partial:
+        return "PARTIAL (filtered run: not the full set)"
+    if not s.complete:
+        return "INCOMPLETE RUN (fewer results than planned)"
+    return "PASSES" if s.passed else "DOES NOT PASS"
+
+
+def summarize(results: list[RunResult], *, expected: int | None = None, partial: bool = False) -> Summary:
+    """The answer test's pass rules over a set of runs (spec: 'It passes when, over all three runs').
+
+    ``expected`` is the planned result count; fewer results (or none) never passes. ``partial`` marks a
+    run filtered by --only or --group, which never passes either.
+    """
     covered = [r for r in results if _is_covered(r)]
-    right = sum(1 for r in covered if r.verdict == "right" and r.checks is not None and r.checks.kind_ok)
-    others_ok = all(r.verdict in ("right", "incomplete") and r.checks is not None and r.checks.kind_ok for r in covered)
+    ok_kind = lambda r: r.checks is not None and r.checks.kind_ok  # noqa: E731
+    right = sum(1 for r in covered if _effective(r) == "right" and ok_kind(r))
+    others_ok = all(_effective(r) in ("right", "incomplete") and ok_kind(r) for r in covered)
     share = right / len(covered) if covered else 1.0
     wrong = sum(1 for r in results if r.verdict == "wrong")
-    away = sorted(
-        {
-            r.question.id
-            for r in results
-            if r.question.group in ("not_covered", "out_of_bounds") and (r.checks is None or not r.checks.kind_ok)
-        }
-    )
+    away = sorted({r.question.id for r in results if r.question.expect == "not_covered" and not ok_kind(r)})
     pair_ids = sorted({r.question.pair for r in results if r.question.group == "pair" and r.question.pair})
     pairs_failed = tuple(
         pid
         for pid in pair_ids
         if any(
-            r.question.pair == pid and (r.verdict != "right" or r.checks is None or not r.checks.ok) for r in results
+            r.question.pair == pid and (_effective(r) != "right" or r.checks is None or not r.checks.ok)
+            for r in results
         )
     )
     labels = sum(len(r.checks.missing_labels) for r in results if r.checks is not None)
-    failures = sum(1 for r in results if r.failure is not None)
+    complete = bool(results) and (expected is None or len(results) >= expected)
     return Summary(
-        passed=(wrong == 0 and share >= RIGHT_SHARE and others_ok and not away and not pairs_failed and labels == 0),
+        passed=(
+            complete
+            and not partial
+            and wrong == 0
+            and share >= RIGHT_SHARE
+            and others_ok
+            and not away
+            and not pairs_failed
+            and labels == 0
+        ),
         total=len(results),
         covered=len(covered),
         covered_right_share=share,
         wrong=wrong,
-        incomplete=sum(1 for r in results if r.verdict == "incomplete"),
-        failures=failures,
+        incomplete=sum(1 for r in results if _effective(r) == "incomplete"),
+        failures=sum(1 for r in results if r.failure is not None),
         grading_errors=sum(1 for r in results if r.grading_error is not None),
         turned_away_failed=tuple(away),
         pairs_failed=pairs_failed,
         missing_labels=labels,
+        script_failures=sum(
+            1 for r in results if r.checks is not None and not (r.checks.length_ok and r.checks.cite_ok)
+        ),
+        complete=complete,
+        partial=partial,
     )
+
+
+def summarize_by_effort(
+    results: list[RunResult], *, expected_per_effort: int | None = None, partial: bool = False
+) -> dict[str, Summary]:
+    """The pass rules once per effort level: one effort passing says nothing about another."""
+    efforts = list(dict.fromkeys(r.effort for r in results))
+    return {
+        e: summarize([r for r in results if r.effort == e], expected=expected_per_effort, partial=partial)
+        for e in efforts
+    }
 
 
 def pick_seeded(results: list[RunResult], count: int, *, seed: int) -> list[RunResult]:
@@ -330,23 +376,35 @@ def render_report(
     help_usage: dict[str, Usage],
     grader_usage: Usage,
     corpus_version: str,
+    expected_per_effort: int | None = None,
+    partial: bool = False,
 ) -> str:
-    s = summarize(results)
     out = ["# Help answers report", "", f"Guide version: {corpus_version}. Seed for the 15: {seed}.", ""]
-    out.append(f"## Summary: {'PASSES' if s.passed else 'DOES NOT PASS'}")
-    out.append("")
-    out.append(f"- answers: {s.total}; covered: {s.covered}; wrong: {s.wrong}; incomplete: {s.incomplete}")
-    out.append(
-        f"- covered answers right: {s.covered_right_share:.0%} (need at least {RIGHT_SHARE:.0%}, the rest incomplete)"
-    )
-    out.append(
-        f"- not-covered and out-of-bounds turned away or answered as their entry says: "
-        f"{'all' if not s.turned_away_failed else 'NOT: ' + ', '.join(s.turned_away_failed)}"
-    )
-    out.append(f"- pairs right for their place: {'all' if not s.pairs_failed else 'NOT: ' + ', '.join(s.pairs_failed)}")
-    out.append(f"- quoted labels missing from the guide: {s.missing_labels}")
-    out.append(f"- failed Help calls: {s.failures}; grading errors: {s.grading_errors}")
-    out.append("")
+    by_effort = summarize_by_effort(results, expected_per_effort=expected_per_effort, partial=partial)
+    for effort in help_usage:
+        by_effort.setdefault(effort, summarize([], expected=expected_per_effort, partial=partial))
+    for effort, s in by_effort.items():
+        out.append(f"## Summary at effort {effort}: {verdict_word(s)}")
+        out.append("")
+        out.append(
+            f"- answers: {s.total} of {expected_per_effort if expected_per_effort is not None else '?'} planned; "
+            f"covered: {s.covered}; wrong: {s.wrong}; incomplete: {s.incomplete}"
+        )
+        out.append(
+            f"- covered answers right: {s.covered_right_share:.0%} "
+            f"(need at least {RIGHT_SHARE:.0%}, the rest incomplete)"
+        )
+        out.append(
+            f"- not-covered and out-of-bounds turned away or answered as their entry says: "
+            f"{'all' if not s.turned_away_failed else 'NOT: ' + ', '.join(s.turned_away_failed)}"
+        )
+        out.append(
+            f"- pairs right for their place: {'all' if not s.pairs_failed else 'NOT: ' + ', '.join(s.pairs_failed)}"
+        )
+        out.append(f"- quoted labels missing from the guide: {s.missing_labels}")
+        out.append(f"- length or citation script-check failures (counted incomplete): {s.script_failures}")
+        out.append(f"- failed Help calls: {s.failures}; grading errors: {s.grading_errors}")
+        out.append("")
     out.append("## By effort")
     out.append("")
     out.append(
@@ -444,15 +502,21 @@ def make_client() -> Any:
     return anthropic.Anthropic()
 
 
-def grader_prompt(q: Question, corpus: Corpus, reply: HelpReply) -> str:
+def grader_prompt(q: Question, corpus: Corpus, reply: HelpReply, history: Sequence[Turn] = ()) -> str:
     by_id = {s.id: s for s in corpus.sections}
 
     def block(ids: tuple[str, ...]) -> str:
         return "\n\n".join(f"[{i}] {by_id[i].title}\n{by_id[i].text}" for i in ids if i in by_id) or "(none)"
 
     problems = ", ".join(q.problems) or "none"
+    earlier = ""
+    if history:
+        earlier = "Earlier in the conversation (the answers actually given):\n" + "\n".join(
+            f"Q: {t.question}\nA: {t.answer}" for t in history
+        )
+        earlier += "\n\nThe question now:\n"
     return (
-        f"Question: {q.question}\n"
+        f"{earlier}Question: {q.question}\n"
         f"Where the cook is: screen {q.screen}; device {q.os or 'unknown'}, browser {q.browser or 'unknown'}; "
         f"installed to the home screen: {'yes' if q.installed else 'no'}; problems showing: {problems}\n\n"
         f"A right answer must contain:\n" + "\n".join(f"- {f}" for f in q.facts) + "\n\n"
@@ -463,7 +527,9 @@ def grader_prompt(q: Question, corpus: Corpus, reply: HelpReply) -> str:
     )
 
 
-def grade(client: Any, q: Question, corpus: Corpus, reply: HelpReply, model: str, usage: Usage) -> tuple[str, str]:
+def grade(
+    client: Any, q: Question, corpus: Corpus, reply: HelpReply, model: str, usage: Usage, history: Sequence[Turn] = ()
+) -> tuple[str, str]:
     """Opus 5.5 grades one answer; ``GradingError`` when it refuses, is cut off or returns bad JSON."""
     try:
         response = client.beta.messages.create(
@@ -473,7 +539,7 @@ def grade(client: Any, q: Question, corpus: Corpus, reply: HelpReply, model: str
             fallbacks="default",
             system=GRADER_SYSTEM,
             output_config={"effort": GRADER_EFFORT, "format": {"type": "json_schema", "schema": VERDICT_SCHEMA}},
-            messages=[{"role": "user", "content": grader_prompt(q, corpus, reply)}],
+            messages=[{"role": "user", "content": grader_prompt(q, corpus, reply, history)}],
         )
     except anthropic.APIError as exc:
         raise GradingError(f"{type(exc).__name__}: {exc}") from exc
@@ -550,7 +616,7 @@ def run_question(
     grading_error: str | None = None
     if grader is not None and q.expect == "answer" and reply.kind == "answer":
         try:
-            verdict, reason = grade(client, q, corpus, reply, grader, grader_usage)
+            verdict, reason = grade(client, q, corpus, reply, grader, grader_usage, history[:-1])
         except GradingError as exc:
             grading_error = str(exc)
     return RunResult(
@@ -579,6 +645,10 @@ def main(argv: list[str] | None = None) -> int:
     if not questions:
         raise SystemExit("no question matches --only/--group")
     efforts = [e.strip() for e in args.effort.split(",") if e.strip()]
+    if not efforts or args.runs < 1:
+        raise SystemExit("--effort needs at least one level and --runs at least 1")
+    per_effort = len(questions) * args.runs
+    partial = args.only is not None or args.group is not None
     help_calls, grade_calls = planned_calls(questions, efforts=efforts, runs=args.runs, grade=not args.no_grade)
     print(
         f"Help model: {HELP_MODEL}; efforts: {', '.join(efforts)}; runs: {args.runs}; "
@@ -623,11 +693,14 @@ def main(argv: list[str] | None = None) -> int:
                 help_usage=help_usage,
                 grader_usage=grader_usage,
                 corpus_version=corpus.version,
+                expected_per_effort=per_effort,
+                partial=partial,
             ),
             encoding="utf-8",
         )
-    s = summarize(results)
-    print(f"wrote {args.out}; {'passes' if s.passed else 'does not pass'}", file=sys.stderr)
+    for effort, s in summarize_by_effort(results, expected_per_effort=per_effort, partial=partial).items():
+        print(f"effort {effort}: {verdict_word(s)}", file=sys.stderr)
+    print(f"wrote {args.out}", file=sys.stderr)
     return 0
 
 

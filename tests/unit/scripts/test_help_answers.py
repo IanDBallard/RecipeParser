@@ -209,3 +209,66 @@ def test_pick_seeded_is_repeatable():
     a = [r.question.id for r in ha.pick_seeded(results, 15, seed=7)]
     b = [r.question.id for r in ha.pick_seeded(results, 15, seed=7)]
     assert a == b and len(a) == 15
+
+
+# -- fix round 1 ---------------------------------------------------------------------------------
+
+
+def run_at(q, effort, verdict="right", **kw):
+    r = run(q, verdict=verdict, **kw)
+    r.effort = effort
+    return r
+
+
+def test_summarize_by_effort_keeps_a_failing_effort_from_hiding():
+    qs = [question(id=f"a{i}") for i in range(20)]
+    low = [run_at(q, "low") for q in qs[:17]] + [run_at(q, "low", "incomplete") for q in qs[17:]]
+    medium = [run_at(q, "medium") for q in qs]
+    by = ha.summarize_by_effort(low + medium)
+    assert by["low"].passed is False and by["medium"].passed is True
+    assert ha.summarize(low + medium).passed is True  # the pooled view is what hid it
+
+
+def test_out_of_bounds_answer_entries_need_a_right_verdict():
+    q = question(id="allergy", group="out_of_bounds", expect="answer")
+    assert ha.summarize([run(q)]).passed
+    assert not ha.summarize([run(q, verdict="incomplete")]).passed
+    assert not ha.summarize([run(q, verdict=None)]).passed  # --no-grade or a grading error
+    assert ha.summarize([run(q)]).covered == 1
+
+
+def test_a_short_run_is_not_a_pass():
+    qs = [question(id=f"a{i}") for i in range(4)]
+    results = [run(q) for q in qs]
+    assert ha.summarize(results, expected=4).passed
+    short = ha.summarize(results[:3], expected=4)
+    assert not short.passed and short.complete is False
+    assert not ha.summarize([], expected=4).passed
+    assert not ha.summarize([], expected=0).passed
+
+
+def test_a_filtered_run_is_partial_never_a_pass():
+    s = ha.summarize([run(question())], expected=1, partial=True)
+    assert not s.passed and ha.verdict_word(s) == "PARTIAL (filtered run: not the full set)"
+    assert ha.verdict_word(ha.summarize([run(question())], expected=1)) == "PASSES"
+
+
+def test_a_long_or_off_cite_covered_answer_counts_as_incomplete():
+    qs = [question(id=f"a{i}") for i in range(10)]
+    long_checks = ha.Checks(True, True, False, 200, ())
+    bad = run(qs[9])
+    bad.checks = long_checks
+    s = ha.summarize([run(q) for q in qs[:9]] + [bad])
+    assert s.passed and s.script_failures == 1 and s.incomplete == 1 and s.covered_right_share == 0.9
+    two = run(qs[8])
+    two.checks = ha.Checks(True, False, True, 10, (), ("sync",))
+    s2 = ha.summarize([run(q) for q in qs[:8]] + [two, bad])
+    assert not s2.passed and s2.script_failures == 2
+
+
+def test_grader_prompt_shows_the_earlier_turns():
+    q = question(turns=("how do I sync?",))
+    history = [ha.Turn("how do I sync?", "Tap Sync now.")]
+    prompt = ha.grader_prompt(q, CORPUS, HelpReply("answer", "Try signing out.", ("sync",)), history)
+    assert "how do I sync?" in prompt and "Tap Sync now." in prompt and "Try signing out." in prompt
+    assert "Earlier in the conversation" not in ha.grader_prompt(question(), CORPUS, HelpReply("answer", "x", ()), [])
