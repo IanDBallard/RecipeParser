@@ -207,6 +207,22 @@ def ai_search_secrets() -> Optional[tuple[str, str]]:
     return (key, dsn) if key and dsn else None
 
 
+# ---------------------------------------------------------------------------
+# Help answers (POST /assist/ask)
+# ---------------------------------------------------------------------------
+
+# Where Cayenne publishes its help guide as JSON. Unset means Help answers 503.
+HELP_CORPUS_URL: str = os.environ.get("HELP_CORPUS_URL", "")
+# The model behind POST /assist/ask, and its effort (Haiku 5.5's own default is medium, so it is always sent).
+HELP_MODEL: str = os.environ.get("HELP_MODEL", "claude-haiku-5-5")
+HELP_EFFORT: str = os.environ.get("HELP_EFFORT", "low")
+
+
+def anthropic_secret() -> Optional[str]:
+    """The Anthropic key alone from the environment, stripped, or None when unset or blank."""
+    return os.environ.get(ANTHROPIC_API_KEY, "").strip() or None
+
+
 # The Brave Search key behind a look's plain links (Cayenne AI search §11), read when first used.
 # Without it a look shows no plain links and otherwise runs as before; it never 503s. Never logged.
 BRAVE_SEARCH_API_KEY: str = "BRAVE_SEARCH_API_KEY"

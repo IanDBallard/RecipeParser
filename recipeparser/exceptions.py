@@ -147,6 +147,13 @@ class ModelCallError(RecipeParserError):
     """
 
 
+class CorpusShapeError(RecipeParserError):
+    """The help guide Cayenne published is not the shape the contract promises (``adapters.help_corpus``).
+
+    The message names what is wrong (a key, an id, a kind), never the guide's text.
+    """
+
+
 class JobCancelledError(RecipeParserError):
     """Raised at a job checkpoint once its owner has cancelled it (Cayenne F-426).
 
