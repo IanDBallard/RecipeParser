@@ -1,4 +1,4 @@
-"""The in-process rate windows behind the AI gate: embeds per minute, searches and finds per hour and per day.
+"""The in-process rate windows behind the AI gate: embeds per minute; searches, finds and Help per hour and day.
 
 Each window is a deque of the times a user spent a slot, held in this process only: a
 restart clears them, and two API processes would each keep their own. The database-backed
@@ -11,7 +11,7 @@ from __future__ import annotations
 import threading
 import time
 from collections import defaultdict, deque
-from typing import Callable, Deque, Dict
+from typing import Callable, Deque, Dict, Literal, Mapping, Optional, Tuple
 
 _MINUTE = 60.0
 _HOUR = 3600.0
@@ -32,42 +32,34 @@ def _window_wait(hour: Deque[float], day: Deque[float], per_hour: int, per_day: 
     return wait
 
 
+LimitKind = Literal["search", "find", "help"]
+
+# Per hour, per day. One row per kind of AI work; each kind keeps its own windows.
+WINDOWS: Dict[LimitKind, Tuple[int, int]] = {"search": (10, 30), "find": (30, 100), "help": (20, 60)}
+
+
 class RateLimiter:
     def __init__(
         self,
         *,
         clock: Callable[[], float] = time.monotonic,
         embed_per_minute: int = 60,
-        search_per_hour: int = 10,
-        search_per_day: int = 30,
-        find_per_hour: int = 30,
-        find_per_day: int = 100,
+        windows: Optional[Mapping[LimitKind, Tuple[int, int]]] = None,
     ) -> None:
         self._clock = clock
         self._embed_per_minute = embed_per_minute
-        self._search_per_hour = search_per_hour
-        self._search_per_day = search_per_day
-        self._find_per_hour = find_per_hour
-        self._find_per_day = find_per_day
+        self._windows: Mapping[LimitKind, Tuple[int, int]] = windows if windows is not None else WINDOWS
         self._lock = threading.Lock()
         self._embeds: Dict[str, Deque[float]] = defaultdict(deque)
-        self._search_hour: Dict[str, Deque[float]] = defaultdict(deque)
-        self._search_day: Dict[str, Deque[float]] = defaultdict(deque)
-        self._find_hour: Dict[str, Deque[float]] = defaultdict(deque)
-        self._find_day: Dict[str, Deque[float]] = defaultdict(deque)
+        self._hour: Dict[LimitKind, Dict[str, Deque[float]]] = {k: defaultdict(deque) for k in self._windows}
+        self._day: Dict[LimitKind, Dict[str, Deque[float]]] = {k: defaultdict(deque) for k in self._windows}
 
-    def _window_slot(
-        self,
-        hours: Dict[str, Deque[float]],
-        days: Dict[str, Deque[float]],
-        user_id: str,
-        per_hour: int,
-        per_day: int,
-    ) -> float:
-        """Spend a slot in the user's two windows and return 0, or spend nothing and return the wait in seconds."""
+    def slot(self, kind: LimitKind, user_id: str) -> float:
+        """Spend a slot in the kind's two windows and return 0, or spend nothing and return the wait in seconds."""
+        per_hour, per_day = self._windows[kind]
         now = self._clock()
         with self._lock:
-            hour, day = hours[user_id], days[user_id]
+            hour, day = self._hour[kind][user_id], self._day[kind][user_id]
             wait = _window_wait(hour, day, per_hour, per_day, now)
             if wait > 0:
                 return wait
@@ -75,25 +67,12 @@ class RateLimiter:
             day.append(now)
             return 0.0
 
-    def search_slot(self, user_id: str) -> float:
-        """Spend a search slot and return 0, or spend nothing and return the wait in seconds."""
-        return self._window_slot(
-            self._search_hour, self._search_day, user_id, self._search_per_hour, self._search_per_day
-        )
-
-    def find_slot(self, user_id: str) -> float:
-        """Spend a find slot (its own windows, apart from search) and return 0, or the wait in seconds."""
-        return self._window_slot(self._find_hour, self._find_day, user_id, self._find_per_hour, self._find_per_day)
-
     def search_retry_after(self, user_id: str) -> float:
         """Seconds until a search slot frees for this user, 0 when one is free."""
+        per_hour, per_day = self._windows["search"]
         with self._lock:
             return _window_wait(
-                self._search_hour[user_id],
-                self._search_day[user_id],
-                self._search_per_hour,
-                self._search_per_day,
-                self._clock(),
+                self._hour["search"][user_id], self._day["search"][user_id], per_hour, per_day, self._clock()
             )
 
     def embed_slot(self, user_id: str) -> bool:

@@ -162,20 +162,20 @@ def _search_gate(clock, *, paused=False, exempt=False):
 def test_search_allows_ten_an_hour_then_429() -> None:
     gate = _search_gate(_Clock())
     for _ in range(10):
-        gate.check("u1", search=True)
+        gate.check("u1", limit="search")
     with pytest.raises(HTTPException) as e:
-        gate.check("u1", search=True)
+        gate.check("u1", limit="search")
     assert (e.value.status_code, e.value.detail) == (429, "You can search more deeply again in 60 minutes.")
-    gate.check("u2", search=True)  # another user is unaffected
+    gate.check("u2", limit="search")  # another user is unaffected
 
 
 def test_search_hour_window_slides() -> None:
     clock = _Clock()
     gate = _search_gate(clock)
     for _ in range(10):
-        gate.check("u1", search=True)
+        gate.check("u1", limit="search")
     clock.t = 3600.0
-    gate.check("u1", search=True)
+    gate.check("u1", limit="search")
 
 
 def test_search_day_cap_thirty() -> None:
@@ -184,10 +184,10 @@ def test_search_day_cap_thirty() -> None:
     for hour in range(3):
         clock.t = hour * 3600.0
         for _ in range(10):
-            gate.check("u1", search=True)
+            gate.check("u1", limit="search")
     clock.t = 3 * 3600.0  # the hour window is clear
     with pytest.raises(HTTPException) as e:
-        gate.check("u1", search=True)
+        gate.check("u1", limit="search")
     assert e.value.status_code == 429
     assert e.value.headers["Retry-After"] == str(86400 - 3 * 3600)
     assert e.value.detail == "You can search more deeply again in 21 hours."
@@ -196,12 +196,12 @@ def test_search_day_cap_thirty() -> None:
 def test_search_exempt_uncapped_and_unpaused() -> None:
     gate = _search_gate(_Clock(), paused=True, exempt=True)
     for _ in range(50):
-        gate.check("u1", search=True)
+        gate.check("u1", limit="search")
 
 
 def test_search_paused_503_for_non_exempt() -> None:
     with pytest.raises(HTTPException) as e:
-        _search_gate(_Clock(), paused=True).check("u1", search=True)
+        _search_gate(_Clock(), paused=True).check("u1", limit="search")
     assert (e.value.status_code, e.value.detail) == (503, ai_gate.PAUSED_DETAIL)
 
 
@@ -209,24 +209,24 @@ def test_search_refusal_spends_no_slot() -> None:
     clock = _Clock()
     gate = _search_gate(clock)
     for _ in range(10):
-        gate.check("u1", search=True)
+        gate.check("u1", limit="search")
     clock.t = 1000.0
     for _ in range(5):
         with pytest.raises(HTTPException):
-            gate.check("u1", search=True)
+            gate.check("u1", limit="search")
     clock.t = 3600.0  # the first window clears on schedule, the refusals extended nothing
     for _ in range(10):
-        gate.check("u1", search=True)
+        gate.check("u1", limit="search")
 
 
 def test_search_retry_after_header() -> None:
     clock = _Clock()
     gate = _search_gate(clock)
     for _ in range(10):
-        gate.check("u1", search=True)
+        gate.check("u1", limit="search")
     clock.t = 0.4
     with pytest.raises(HTTPException) as e:
-        gate.check("u1", search=True)
+        gate.check("u1", limit="search")
     seconds = gate.limits.search_retry_after("u1")
     assert e.value.headers["Retry-After"] == str(math.ceil(seconds)) == "3600"
     assert gate.limits.search_retry_after("nobody") == 0
@@ -243,7 +243,7 @@ def test_search_when_wording() -> None:
 def test_search_does_not_touch_embed_window() -> None:
     gate = _search_gate(_Clock())
     for _ in range(10):
-        gate.check("u1", search=True)
+        gate.check("u1", limit="search")
     for _ in range(60):
         gate.check("u1", embed=True)
 
@@ -254,14 +254,14 @@ def test_search_does_not_touch_embed_window() -> None:
 def test_find_has_its_own_windows() -> None:
     gate = _search_gate(_Clock())
     for _ in range(30):
-        gate.check("u1", find=True)
+        gate.check("u1", limit="find")
     with pytest.raises(HTTPException) as e:
-        gate.check("u1", find=True)
+        gate.check("u1", limit="find")
     assert e.value.status_code == 429
     assert "You can search again in" in e.value.detail
     assert e.value.headers["Retry-After"] == "3600"
-    gate.check("u1", search=True)  # the search allowance is untouched
-    gate.check("u2", find=True)  # another user is unaffected
+    gate.check("u1", limit="search")  # the search allowance is untouched
+    gate.check("u2", limit="find")  # another user is unaffected
 
 
 def test_find_day_window() -> None:
@@ -270,10 +270,10 @@ def test_find_day_window() -> None:
     for hour, count in enumerate((30, 30, 30, 10)):
         clock.t = hour * 3600.0
         for _ in range(count):
-            gate.check("u1", find=True)
+            gate.check("u1", limit="find")
     clock.t = 4 * 3600.0  # the hour window is clear, the day holds 100
     with pytest.raises(HTTPException) as e:
-        gate.check("u1", find=True)
+        gate.check("u1", limit="find")
     assert e.value.status_code == 429
     assert e.value.headers["Retry-After"] == str(86400 - 4 * 3600)
     assert e.value.detail == "You can search again in 20 hours."
@@ -282,17 +282,60 @@ def test_find_day_window() -> None:
 def test_search_slots_do_not_spend_finds() -> None:
     gate = _search_gate(_Clock())
     for _ in range(10):
-        gate.check("u1", search=True)
-    gate.check("u1", find=True)
+        gate.check("u1", limit="search")
+    gate.check("u1", limit="find")
 
 
 def test_exempt_is_not_capped_for_finds() -> None:
     gate = _search_gate(_Clock(), paused=True, exempt=True)
     for _ in range(150):
-        gate.check("u1", find=True)
+        gate.check("u1", limit="find")
 
 
 def test_paused_refuses_finds() -> None:
     with pytest.raises(HTTPException) as e:
-        _search_gate(_Clock(), paused=True).check("u1", find=True)
+        _search_gate(_Clock(), paused=True).check("u1", limit="find")
+    assert (e.value.status_code, e.value.detail) == (503, ai_gate.PAUSED_DETAIL)
+
+
+# --- help windows (Help answers): apart from search and find ---
+
+
+def test_help_allows_twenty_an_hour_then_429_with_its_sentence() -> None:
+    gate = _search_gate(_Clock())
+    for _ in range(20):
+        gate.check("u1", limit="help")
+    with pytest.raises(HTTPException) as e:
+        gate.check("u1", limit="help")
+    assert (e.value.status_code, e.value.detail) == (429, "You can ask Help again in 60 minutes.")
+    assert e.value.headers["Retry-After"] == "3600"
+    gate.check("u1", limit="search")  # the other allowances are untouched
+    gate.check("u1", limit="find")
+    gate.check("u2", limit="help")
+
+
+def test_help_day_window_sixty() -> None:
+    clock = _Clock()
+    gate = _search_gate(clock)
+    for hour in range(3):
+        clock.t = hour * 3600.0
+        for _ in range(20):
+            gate.check("u1", limit="help")
+    clock.t = 3 * 3600.0
+    with pytest.raises(HTTPException) as e:
+        gate.check("u1", limit="help")
+    assert e.value.status_code == 429
+    assert e.value.headers["Retry-After"] == str(86400 - 3 * 3600)
+    assert e.value.detail == "You can ask Help again in 21 hours."
+
+
+def test_exempt_is_never_limited_for_help() -> None:
+    gate = _search_gate(_Clock(), paused=True, exempt=True)
+    for _ in range(100):
+        gate.check("u1", limit="help")
+
+
+def test_paused_refuses_help() -> None:
+    with pytest.raises(HTTPException) as e:
+        _search_gate(_Clock(), paused=True).check("u1", limit="help")
     assert (e.value.status_code, e.value.detail) == (503, ai_gate.PAUSED_DETAIL)

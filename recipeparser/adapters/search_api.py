@@ -797,7 +797,7 @@ def build_router(
         client = get_anthropic()
         if db is None or client is None:
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=NOT_CONFIGURED_DETAIL)
-        gate.check(str(claims.get("sub", "")), search=True)  # 503 / 429; the slot is spent here
+        gate.check(str(claims.get("sub", "")), limit="search")  # 503 / 429; the slot is spent here
         return StreamingResponse(
             ask_stream(
                 body=body,
@@ -817,7 +817,7 @@ def build_router(
         client = get_anthropic()
         if db is None or client is None:
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=NOT_CONFIGURED_DETAIL)
-        gate.check(str(claims.get("sub", "")), search=True)  # 503 / 429; a look spends one search slot
+        gate.check(str(claims.get("sub", "")), limit="search")  # 503 / 429; a look spends one search slot
         return StreamingResponse(
             look_stream(
                 body=body,
@@ -842,7 +842,7 @@ def build_router(
         brave = get_brave()
         if brave is None:
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=FIND_UNSET_DETAIL)
-        gate.check(str(claims.get("sub", "")), find=True)  # 503 / 429; a find spends one find slot
+        gate.check(str(claims.get("sub", "")), limit="find")  # 503 / 429; a find spends one find slot
         return _find_work(
             body=body,
             claims=dict(claims),

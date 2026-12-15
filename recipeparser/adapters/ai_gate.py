@@ -20,7 +20,7 @@ from typing import Any, Callable, Optional
 
 from fastapi import HTTPException, status
 
-from recipeparser.adapters.rate_limits import RateLimiter
+from recipeparser.adapters.rate_limits import LimitKind, RateLimiter
 
 log = logging.getLogger(__name__)
 
@@ -29,6 +29,13 @@ CAP_DETAIL = "You've used all {cap} of your beta recipe imports."
 EMBED_RATE_DETAIL = "Searching too quickly. Try again in a moment."
 SEARCH_RATE_DETAIL = "You can search more deeply again in {when}."
 FIND_RATE_DETAIL = "You can search again in {when}."
+HELP_RATE_DETAIL = "You can ask Help again in {when}."
+
+LIMIT_DETAIL: dict[LimitKind, str] = {
+    "search": SEARCH_RATE_DETAIL,
+    "find": FIND_RATE_DETAIL,
+    "help": HELP_RATE_DETAIL,
+}
 
 _HOUR = 3600.0
 
@@ -57,10 +64,6 @@ class AiGate:
         clock: Callable[[], float] = time.monotonic,
         embed_per_minute: int = 60,
         paused_ttl: float = 30.0,
-        search_per_hour: int = 10,
-        search_per_day: int = 30,
-        find_per_hour: int = 30,
-        find_per_day: int = 100,
     ) -> None:
         self._get_client = get_client
         self._clock = clock
@@ -69,14 +72,7 @@ class AiGate:
         self._paused_value = False
         self._lock = threading.Lock()
         self._warned_unconfigured = False
-        self.limits = RateLimiter(
-            clock=clock,
-            embed_per_minute=embed_per_minute,
-            search_per_hour=search_per_hour,
-            search_per_day=search_per_day,
-            find_per_hour=find_per_hour,
-            find_per_day=find_per_day,
-        )
+        self.limits = RateLimiter(clock=clock, embed_per_minute=embed_per_minute)
 
     def _client(self) -> Any:
         sb = self._get_client()
@@ -141,8 +137,7 @@ class AiGate:
         *,
         imports: bool = False,
         embed: bool = False,
-        search: bool = False,
-        find: bool = False,
+        limit: LimitKind | None = None,
     ) -> None:
         try:
             row = self.allowance(user_id)
@@ -157,20 +152,12 @@ class AiGate:
             raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail=CAP_DETAIL.format(cap=row.recipe_cap))
         if embed and not self.limits.embed_slot(user_id):
             raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail=EMBED_RATE_DETAIL)
-        if search and not row.exempt:
-            wait = self.limits.search_slot(user_id)
+        if limit is not None and not row.exempt:
+            wait = self.limits.slot(limit, user_id)
             if wait > 0:
                 raise HTTPException(
                     status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail=SEARCH_RATE_DETAIL.format(when=search_when(wait)),
-                    headers={"Retry-After": str(max(1, math.ceil(wait)))},
-                )
-        if find and not row.exempt:
-            wait = self.limits.find_slot(user_id)
-            if wait > 0:
-                raise HTTPException(
-                    status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail=FIND_RATE_DETAIL.format(when=search_when(wait)),
+                    detail=LIMIT_DETAIL[limit].format(when=search_when(wait)),
                     headers={"Retry-After": str(max(1, math.ceil(wait)))},
                 )
 

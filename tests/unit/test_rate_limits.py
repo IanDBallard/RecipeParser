@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from recipeparser.adapters.rate_limits import RateLimiter
+from recipeparser.adapters.rate_limits import WINDOWS, RateLimiter
 
 
 class _Clock:
@@ -25,19 +25,46 @@ def test_embed_window_slides_per_minute() -> None:
 
 def test_search_and_find_windows_are_apart() -> None:
     clock = _Clock()
-    limits = RateLimiter(clock=clock, search_per_hour=1, find_per_hour=1)
-    assert limits.search_slot("u1") == 0
-    assert limits.search_slot("u1") == 3600.0
-    assert limits.find_slot("u1") == 0
+    limits = RateLimiter(clock=clock, windows={"search": (1, 30), "find": (1, 100)})
+    assert limits.slot("search", "u1") == 0
+    assert limits.slot("search", "u1") == 3600.0
+    assert limits.slot("find", "u1") == 0
     clock.t = 600.0
     assert limits.search_retry_after("u1") == 3000.0
 
 
 def test_refusal_spends_nothing() -> None:
     clock = _Clock()
-    limits = RateLimiter(clock=clock, search_per_hour=1)
-    limits.search_slot("u1")
+    limits = RateLimiter(clock=clock, windows={"search": (1, 30)})
+    limits.slot("search", "u1")
     clock.t = 1800.0
-    assert limits.search_slot("u1") == 1800.0
+    assert limits.slot("search", "u1") == 1800.0
     clock.t = 3600.0
-    assert limits.search_slot("u1") == 0
+    assert limits.slot("search", "u1") == 0
+
+
+def test_the_table_holds_the_three_windows() -> None:
+    assert WINDOWS == {"search": (10, 30), "find": (30, 100), "help": (20, 60)}
+
+
+def test_help_allows_twenty_an_hour_then_waits() -> None:
+    clock = _Clock()
+    limits = RateLimiter(clock=clock)
+    for _ in range(20):
+        assert limits.slot("help", "u1") == 0
+    assert limits.slot("help", "u1") == 3600.0
+    assert limits.slot("help", "u2") == 0
+    assert limits.slot("search", "u1") == 0  # apart from search
+    clock.t = 3600.0
+    assert limits.slot("help", "u1") == 0
+
+
+def test_help_day_window_sixty() -> None:
+    clock = _Clock()
+    limits = RateLimiter(clock=clock)
+    for hour in range(3):
+        clock.t = hour * 3600.0
+        for _ in range(20):
+            assert limits.slot("help", "u1") == 0
+    clock.t = 3 * 3600.0
+    assert limits.slot("help", "u1") == 86400.0 - 3 * 3600.0
