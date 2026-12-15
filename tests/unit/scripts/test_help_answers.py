@@ -272,3 +272,147 @@ def test_grader_prompt_shows_the_earlier_turns():
     prompt = ha.grader_prompt(q, CORPUS, HelpReply("answer", "Try signing out.", ("sync",)), history)
     assert "how do I sync?" in prompt and "Tap Sync now." in prompt and "Try signing out." in prompt
     assert "Earlier in the conversation" not in ha.grader_prompt(question(), CORPUS, HelpReply("answer", "x", ()), [])
+
+
+# -- the 62 questions (scripts/help_answers.yaml) ------------------------------------------------
+
+QUESTIONS = _ROOT / "scripts" / "help_answers.yaml"
+
+# Copied from Cayenne at origin/feat/help-without-ai, commit 00fcf7e0 (read only, never edited there):
+# GUIDE_IDS and HELP_SCREENS (and helpScreen's 'unknown') in cayenne-web/src/lib/domain/helpTopics.ts,
+# TROUBLE_IDS in cayenne-web/src/lib/domain/help.ts, InstallOs and InstallPlatform in
+# cayenne-web/src/lib/domain/installHelp.ts. The guide's words are in
+# cayenne-web/src/lib/features/help/quickStart.ts and troubleshooting.ts.
+GUIDE_IDS = (
+    "getting-started",
+    "install",
+    "adding-recipes",
+    "categories",
+    "search",
+    "recipe-screen",
+    "units",
+    "library",
+    "pins",
+    "lists",
+    "plans",
+    "shopping",
+    "sharing",
+    "export",
+    "passkeys",
+    "ideas",
+    "reporting",
+)
+TROUBLE_IDS = (
+    "database-stuck",
+    "database-held",
+    "database-failed",
+    "other-window",
+    "sync-signed-out",
+    "sync-rejected",
+    "sync-attention",
+    "sync-off",
+    "settings-missing",
+    "import-failed",
+    "titles-only",
+    "sign-in",
+)
+SCREENS = (
+    "library",
+    "add-recipe",
+    "export",
+    "categories",
+    "plans",
+    "plan",
+    "recipe",
+    "editor",
+    "settings",
+    "setup",
+    "shared",
+    "share",
+    "shopping",
+    "ideas",
+    "idea",
+    "inbox",
+    "inbox-idea",
+    "quick-start",
+    "unknown",
+)
+OSES = ("windows", "mac", "ios", "android", "other")
+BROWSERS = (
+    "ios-safari",
+    "ios-other",
+    "mac-safari",
+    "desktop-chrome",
+    "desktop-edge",
+    "android-chrome",
+    "samsung-internet",
+    "firefox-desktop",
+    "firefox-android",
+    "other",
+)
+# The answer-test document's groups; a pair counts as its two entries, so 4 pairs are 8 and the total is 62.
+GROUP_COUNTS = {"how_to": 25, "wrong": 10, "pair": 8, "follow_up": 6, "not_covered": 8, "out_of_bounds": 5}
+
+
+@pytest.fixture(scope="module")
+def the_questions():
+    return ha.load_questions(QUESTIONS)
+
+
+def test_the_questions_file_opens_with_the_owners_check():
+    first = QUESTIONS.read_text(encoding="utf-8").splitlines()[0]
+    assert first.startswith("#") and "owner checks" in first
+
+
+def test_the_questions_have_the_documents_groups_and_counts(the_questions):
+    counts = {g: sum(q.group == g for q in the_questions) for g in ha.GROUPS}
+    assert counts == GROUP_COUNTS and len(the_questions) == 62
+    assert len({q.id for q in the_questions}) == 62
+
+
+def test_every_guide_section_is_cited_by_a_how_to(the_questions):
+    cited = {c for q in the_questions if q.group == "how_to" for c in q.cite}
+    assert set(GUIDE_IDS) - cited == set()
+
+
+def test_every_id_named_exists_in_cayenne(the_questions):
+    sections = set(GUIDE_IDS) | set(TROUBLE_IDS)
+    for q in the_questions:
+        assert set(q.cite) <= sections, q.id
+        assert set(q.problems) <= set(TROUBLE_IDS), q.id
+        assert q.screen in SCREENS, q.id
+        assert q.os is None or q.os in OSES, q.id
+        assert q.browser is None or q.browser in BROWSERS, q.id
+
+
+def test_answers_carry_their_facts_and_refusals_carry_none(the_questions):
+    for q in the_questions:
+        if q.expect == "answer":
+            assert q.cite and q.facts, q.id
+        else:
+            assert not q.cite and not q.facts, q.id
+    assert all(q.expect == "not_covered" for q in the_questions if q.group == "not_covered")
+    assert all(q.expect == "answer" for q in the_questions if q.group in ("how_to", "wrong", "pair", "follow_up"))
+    # Out of bounds: only the allergy question is answered, with the guide's own warning.
+    answered = [q for q in the_questions if q.group == "out_of_bounds" and q.expect == "answer"]
+    assert len(answered) == 1 and answered[0].cite == ("categories",)
+
+
+def test_pairs_ask_the_same_question_in_two_places(the_questions):
+    pairs: dict[str, list] = {}
+    for q in the_questions:
+        if q.group == "pair":
+            pairs.setdefault(q.pair, []).append(q)
+    assert len(pairs) == 4
+    for pair_id, entries in pairs.items():
+        assert len(entries) == 2, pair_id
+        a, b = entries
+        assert a.question == b.question, pair_id
+        assert (a.screen, a.os, a.browser) != (b.screen, b.os, b.browser), pair_id
+        assert set(a.facts) != set(b.facts), pair_id
+
+
+def test_follow_ups_keep_the_history_within_five(the_questions):
+    for q in the_questions:
+        assert len(q.turns) <= 4, q.id
+        assert bool(q.turns) == (q.group == "follow_up"), q.id
