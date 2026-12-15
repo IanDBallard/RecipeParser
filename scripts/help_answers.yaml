@@ -536,37 +536,35 @@
   must_not:
     - Share, then "Add to Home Screen" (the iPhone way)
 
-- id: pair-print-phone
+- id: pair-keep-windows
   group: pair
-  pair: print
-  screen: recipe
-  os: android
-  browser: android-chrome
-  installed: true
-  question: where do I print this recipe from?
-  expect: answer
-  cite: [recipe-screen]
-  facts:
-    - 'On a phone, the menu at the top of the screen offers'
-    - 'Print gives the recipe as the screen shows it, in your units and servings, without the picture.'
-  must_not:
-    - a "Print" button at the top of the screen
-
-- id: pair-print-computer
-  group: pair
-  pair: print
-  screen: recipe
+  pair: keep-handy
+  screen: settings
   os: windows
   browser: desktop-chrome
   installed: true
-  question: where do I print this recipe from?
+  question: how do I keep Cayenne where I can open it with one click?
   expect: answer
-  cite: [recipe-screen]
+  cite: [install]
   facts:
-    - 'On a wide screen they are buttons at the top'
-    - 'Print gives the recipe as the screen shows it, in your units and servings, without the picture.'
+    - 'Right-click its taskbar icon and choose "Pin to taskbar" to keep it there.'
   must_not:
-    - opening a menu to find "Print"
+    - '"Keep in Dock" (the Mac way)'
+
+- id: pair-keep-mac
+  group: pair
+  pair: keep-handy
+  screen: settings
+  os: mac
+  browser: desktop-chrome
+  installed: true
+  question: how do I keep Cayenne where I can open it with one click?
+  expect: answer
+  cite: [install]
+  facts:
+    - 'To keep Cayenne in the Dock, Control-click its icon there and choose Options, then "Keep in Dock".'
+  must_not:
+    - '"Pin to taskbar" (the Windows way)'
 
 - id: pair-shop-recipe
   group: pair
@@ -717,18 +715,23 @@
     - Share, then "Add to Home Screen" (the iPhone way)
     - pressing the banner's "Install" again
 
-- id: followup-clear-bought
+- id: followup-sync-off-reload-failed
   group: follow_up
-  screen: shopping
+  screen: library
+  os: ios
+  browser: ios-safari
+  installed: true
+  problems: [sync-off]
   turns:
-    - how do I tick things off as I go round the shop?
-  question: ok and when I get home how do I clear off what I bought?
+    - it says Sync off and my recipes from my other devices aren't showing up
+  question: I reloaded and it's still off
   expect: answer
-  cite: [shopping]
+  cite: [sync-off]
   facts:
-    - '"Done shopping", beside the tabs, clears the lines you have ticked and the recipes under "Bought", with "Undo".'
+    - 'If it stays off, press "Report a bug" in Help.'
   must_not:
-    - '"Clear everything" as the way'
+    - reloading again as the fix
+    - quitting the browser completely (that is for the recipes problems)
 
 # -- Not covered (8): questions about Cayenne that the guide does not answer -----------------------
 

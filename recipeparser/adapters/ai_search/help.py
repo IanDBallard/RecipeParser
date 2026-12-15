@@ -45,11 +45,15 @@ INSTRUCTIONS = (
 
 
 class HelpFailed(RecipeParserError):
-    """The model call failed or its reply was unusable; ``timeout`` is true when it ran out of time."""
+    """The model call failed or its reply was unusable; ``timeout`` is true when it ran out of time.
 
-    def __init__(self, message: str, *, timeout: bool = False) -> None:
+    ``usage`` is the response's usage when the call was billed but its reply was unusable.
+    """
+
+    def __init__(self, message: str, *, timeout: bool = False, usage: object | None = None) -> None:
         super().__init__(message)
         self.timeout = timeout
+        self.usage = usage
 
 
 @dataclass(frozen=True)
@@ -173,4 +177,9 @@ def ask(
     except anthropic.APIError as exc:
         logger.warning("help: Anthropic call failed: %s", type(exc).__name__)
         raise HelpFailed(type(exc).__name__) from exc
-    return decide(response, corpus), response.usage
+    try:
+        reply = decide(response, corpus)
+    except HelpFailed as exc:
+        exc.usage = response.usage  # billed, though the reply was unusable
+        raise
+    return reply, response.usage

@@ -65,7 +65,7 @@ def _filtered(body: AskRequest, corpus: Corpus) -> tuple[Facts, list[str]]:
         dropped.append("screen")
     troubles = corpus.trouble_ids
     problems = tuple(dict.fromkeys(p for p in body.problems if p in troubles))
-    if len(problems) != len(body.problems):
+    if any(p not in troubles for p in body.problems):
         dropped.append("problems")
     os = body.os if body.os in corpus.os else None
     if body.os is not None and os is None:
@@ -77,9 +77,13 @@ def _filtered(body: AskRequest, corpus: Corpus) -> tuple[Facts, list[str]]:
 
 
 def _tokens(response_usage: object | None) -> int:
+    """The total ``usage.record_claude`` counts: every input token (cached or not) plus the output."""
     if response_usage is None:
         return 0
-    return int(getattr(response_usage, "input_tokens", 0) or 0) + int(getattr(response_usage, "output_tokens", 0) or 0)
+    return sum(
+        int(getattr(response_usage, name, 0) or 0)
+        for name in ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
+    )
 
 
 def build_router(
@@ -113,25 +117,36 @@ def build_router(
         result: Literal["answer", "not_covered", "failed"] = "failed"
         tokens = 0
         reply = None
+        recorded = False
         with usage.attributed(sub, "help", get_client=get_service_client):
             try:
-                reply, response_usage = ask(client, corpus, facts, history, body.question, model=model, effort=effort)
-            except HelpFailed as exc:
-                # No traceback: its cause is the API error, whose text is no business of the log.
-                logger.warning("help ask failed timeout=%s reason=%s", exc.timeout, exc)
-                usage.record_claude(f"failed:{screen}", model, None)
-            else:
-                result = reply.kind
-                tokens = _tokens(response_usage)
-                usage.record_claude(f"{result}:{screen}", model, response_usage)
-        logger.info(
-            "help ask user=%s result=%s screen=%s tokens=%d duration_ms=%.0f",
-            sub,
-            result,
-            screen,
-            tokens,
-            (time.monotonic() - started) * 1000,
-        )
+                try:
+                    reply, response_usage = ask(
+                        client, corpus, facts, history, body.question, model=model, effort=effort
+                    )
+                except HelpFailed as exc:
+                    # No traceback: its cause is the API error, whose text is no business of the log.
+                    logger.warning("help ask failed timeout=%s reason=%s", exc.timeout, exc)
+                    tokens = _tokens(exc.usage)
+                    usage.record_claude(f"failed:{screen}", model, exc.usage)
+                    recorded = True
+                else:
+                    tokens = _tokens(response_usage)
+                    usage.record_claude(f"{reply.kind}:{screen}", model, response_usage)
+                    recorded = True
+                    result = reply.kind
+            finally:
+                # Any other failure still propagates (a 500), but leaves its row and its one line.
+                if not recorded:
+                    usage.record_claude(f"failed:{screen}", model, None)
+                logger.info(
+                    "help ask user=%s result=%s screen=%s tokens=%d duration_ms=%.0f",
+                    sub,
+                    result,
+                    screen,
+                    tokens,
+                    (time.monotonic() - started) * 1000,
+                )
         if reply is None:
             raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=FAILED_DETAIL)
         if reply.kind == "not_covered":

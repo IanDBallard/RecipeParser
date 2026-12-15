@@ -143,6 +143,10 @@ def test_refresh_failure_keeps_old_copy_and_logs(responder, reason, caplog) -> N
         (lambda d: d.update(version=3), "version"),
         (lambda d: d.update(os=["ok", 4]), "os"),
         (lambda d: d.update(sections="nope"), "sections"),
+        (lambda d: d.update(sections=[]), "sections is empty"),
+        (lambda d: d["sections"][1].update(title="  "), "sections[1] title is empty"),
+        (lambda d: d["sections"][2].update(text=""), "sections[2] text is empty"),
+        (lambda d: d["sections"][3].update(text=" \n\t"), "sections[3] text is empty"),
     ],
 )
 def test_parse_corpus_refuses_bad_shapes(mutate, fragment) -> None:
@@ -169,6 +173,20 @@ def test_bad_shape_on_refresh_keeps_copy_and_logs_message(caplog) -> None:
     with caplog.at_level(logging.ERROR):
         assert help_corpus.get() is first
     assert "duplicate" in caplog.text
+    assert "age=301" in caplog.text
+
+
+def test_an_empty_guide_on_refresh_keeps_the_good_copy(caplog) -> None:
+    server, clock = Server(), Clock()
+    help_corpus = make(server, clock)
+    first = help_corpus.get()
+    clock.now += 301
+    empty = good()
+    empty["sections"] = []
+    server.responder = lambda r: httpx.Response(200, json=empty)
+    with caplog.at_level(logging.ERROR):
+        assert help_corpus.get() is first
+    assert "sections is empty" in caplog.text
     assert "age=301" in caplog.text
 
 

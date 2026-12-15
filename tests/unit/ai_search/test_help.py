@@ -199,3 +199,17 @@ def test_decide_failure_propagates_from_ask() -> None:
     client = FakeAnthropic(_response([_text("x", 0)], "refusal"))
     with pytest.raises(HelpFailed):
         ask(client, CORPUS, FACTS, (), "q?", model=MODEL, effort="low")
+
+
+def test_a_billed_unusable_reply_carries_its_usage() -> None:
+    response = _response([_text("x", 0)], "max_tokens")
+    with pytest.raises(HelpFailed) as info:
+        ask(FakeAnthropic(response), CORPUS, FACTS, (), "q?", model=MODEL, effort="low")
+    assert info.value.usage is response.usage
+
+
+def test_a_call_that_never_answered_carries_no_usage() -> None:
+    error = anthropic.APIConnectionError(request=httpx.Request("POST", "https://x"))
+    with pytest.raises(HelpFailed) as info:
+        ask(FakeAnthropic(error), CORPUS, FACTS, (), "q?", model=MODEL, effort="low")
+    assert info.value.usage is None

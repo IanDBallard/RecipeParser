@@ -21,7 +21,7 @@ from fastapi.testclient import TestClient
 
 from recipeparser.adapters import api, help_api
 from recipeparser.adapters.ai_gate import PAUSED_DETAIL, AiGate
-from recipeparser.adapters.help_corpus import parse_corpus
+from recipeparser.adapters.help_corpus import Corpus, parse_corpus
 
 MODEL = "claude-haiku-5-5"
 SUB = "11111111-1111-1111-1111-111111111111"
@@ -239,7 +239,7 @@ def test_not_configured_503_spends_no_slot(missing: str) -> None:
 
 def test_a_guide_with_no_sections_is_no_usable_guide() -> None:
     gate = AiGate(lambda: _supabase())
-    empty = parse_corpus({"version": "1", "sections": [], "screens": [], "os": [], "browsers": []})
+    empty = Corpus("1", (), frozenset(), frozenset(), frozenset())
     client = FakeAnthropic([])
     tc, _ = _app(client=client, corpus=FakeCorpus(empty), gate=gate)
     resp = _post(tc)
@@ -401,6 +401,54 @@ def test_the_summary_line(caplog: pytest.LogCaptureFixture) -> None:
     assert line.startswith(f"help ask user={SUB} result=answer screen=shopping tokens=120 duration_ms=")
 
 
+def test_the_summary_line_counts_cache_tokens_like_the_usage_row(caplog: pytest.LogCaptureFixture) -> None:
+    response = _answer()
+    response.usage = SimpleNamespace(
+        input_tokens=100, output_tokens=20, cache_creation_input_tokens=300, cache_read_input_tokens=4000
+    )
+    tc, _ = _app(client=FakeAnthropic([response]))
+    with caplog.at_level("INFO", logger="recipeparser"):
+        _post(tc)
+    line = next(r.getMessage() for r in caplog.records if r.getMessage().startswith("help ask user="))
+    assert " tokens=4420 " in line
+
+
+def test_repeated_problems_are_not_a_drop(caplog: pytest.LogCaptureFixture) -> None:
+    client = FakeAnthropic([_answer()])
+    tc, _ = _app(client=client)
+    with caplog.at_level("INFO", logger="recipeparser"):
+        _post(tc, problems=["sync-off", "sync-off"])
+    assert not any("dropped" in r.getMessage() for r in caplog.records)
+    assert "Problems showing now: Sync is off\n" in _facts_text(client)
+
+
+def test_a_billed_unusable_reply_records_its_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
+    rows: list[tuple[str, object]] = []
+    monkeypatch.setattr(help_api.usage, "record_claude", lambda step, model, u: rows.append((step, u)))
+    refused = SimpleNamespace(stop_reason="max_tokens", content=[], model=MODEL, usage=_usage())
+    tc, _ = _app(client=FakeAnthropic([refused]))
+    assert _post(tc).status_code == 502
+    assert rows == [("failed:shopping", refused.usage)]
+
+
+def test_an_unexpected_failure_still_records_a_row_and_logs_one_line(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    captured = _spy_usage(monkeypatch)
+    broken = SimpleNamespace(content=[], model=MODEL, usage=_usage())  # no stop_reason
+    tc, _ = _app(client=FakeAnthropic([broken]))
+    with caplog.at_level("DEBUG", logger="recipeparser"):
+        resp = _post(tc, question=SECRET_Q)
+    assert resp.status_code == 500
+    assert captured[0][1] == "help"
+    assert [(r["step"], r["model"]) for r in captured[0][2]] == [("failed:shopping", MODEL)]
+    ours = [r.getMessage() for r in caplog.records if r.name.startswith("recipeparser")]
+    lines = [m for m in ours if m.startswith("help ask user=")]
+    assert len(lines) == 1 and "result=failed screen=shopping tokens=0 " in lines[0]
+    assert not any(SECRET_Q in m for m in ours)
+    assert SECRET_Q not in json.dumps(captured, default=str)
+
+
 def test_a_failure_logs_zero_tokens_and_no_traceback(caplog: pytest.LogCaptureFixture) -> None:
     error = anthropic.APIConnectionError(request=httpx.Request("POST", "https://x"))
     tc, _ = _app(client=FakeAnthropic([error]))
@@ -436,7 +484,6 @@ def test_no_question_or_history_in_any_log_or_usage_row(
         assert SECRET_Q not in text and SECRET_HISTORY not in text
     assert SECRET_Q not in json.dumps(captured, default=str)
     assert SECRET_HISTORY not in json.dumps(captured, default=str)
-    assert SECRET_Q not in "Tap Add."  # the answer text is not echoed into logs either
     assert not any("Tap Add." in r.getMessage() for r in ours)
 
 

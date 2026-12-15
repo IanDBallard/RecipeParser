@@ -78,12 +78,13 @@ def _section(raw: object, index: int) -> Section:
     kind = raw["kind"]
     if kind not in _KINDS:
         raise CorpusShapeError(f"sections[{index}] kind is not one of guide, trouble")
-    return Section(
-        section_id,
-        cast(Literal["guide", "trouble"], kind),
-        _string(raw["title"], f"sections[{index}] title"),
-        _string(raw["text"], f"sections[{index}] text"),
-    )
+    title = _string(raw["title"], f"sections[{index}] title")
+    if not title.strip():
+        raise CorpusShapeError(f"sections[{index}] title is empty")
+    text = _string(raw["text"], f"sections[{index}] text")
+    if not text.strip():
+        raise CorpusShapeError(f"sections[{index}] text is empty")
+    return Section(section_id, cast(Literal["guide", "trouble"], kind), title, text)
 
 
 def parse_corpus(data: object) -> Corpus:
@@ -96,6 +97,8 @@ def parse_corpus(data: object) -> Corpus:
     raw_sections = data.get("sections")
     if not isinstance(raw_sections, list):
         raise CorpusShapeError("sections is missing or not a list")
+    if not raw_sections:
+        raise CorpusShapeError("sections is empty")
     sections = tuple(_section(raw, i) for i, raw in enumerate(raw_sections))
     seen: set[str] = set()
     for section in sections:
