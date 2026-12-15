@@ -105,6 +105,9 @@ class EpubReader(RecipeReader):
 
         # Filter to recipe-candidate chapters
         candidate_chunks = [c for c in chapters if is_recipe_candidate(c)]
+        indexes = sum(1 for c in chapters if is_index_page(c))
+        if indexes:
+            log.info("EPUB: %d index chapter(s) left out; an index lists titles, not recipes.", indexes)
         if not candidate_chunks:
             # Fallback: return all chapters rather than an empty list
             candidate_chunks = chapters
@@ -344,6 +347,28 @@ def split_large_chunk(text: str, max_chars: int = MAX_CHUNK_CHARS) -> List[str]:
     return parts
 
 
+# A line that ends in a page reference: "Basic Quick Waffles, 157", "538–39,", "best size to buy, 628".
+_PAGE_REFERENCE = re.compile(r"(?:^|[\s,])\d{1,4}(?:\s*[–—-]\s*\d{1,4})?,?$")
+# An index page: most of its lines end in page references. The Food Lab's index runs at 81 to 90%;
+# its recipes at no more than 10%, a conversions table at 32%, a glossary at 34%.
+_INDEX_REFERENCE_SHARE = 0.5
+# Fewer lines than this is a short recipe whose yield and step lines can end in numbers.
+_INDEX_MIN_LINES = 20
+
+
+def is_index_page(text: str) -> bool:
+    """Whether ``text`` is a back-of-book index: at least 20 lines, most ending in a page reference.
+
+    An index names every recipe and is full of cooking words, so it passes the keyword test, and
+    the model makes a recipe of each title it lists (#241).
+    """
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if len(lines) < _INDEX_MIN_LINES:
+        return False
+    references = sum(1 for line in lines if _PAGE_REFERENCE.search(line))
+    return references / len(lines) >= _INDEX_REFERENCE_SHARE
+
+
 def is_recipe_candidate(text: str) -> bool:
     """
     Lightweight heuristic to skip obviously non-recipe content (TOC, copyright
@@ -352,7 +377,11 @@ def is_recipe_candidate(text: str) -> bool:
     Requires both:
       - at least 2 distinct unit/cooking keywords (quantity signals)
       - at least 1 structural keyword (ingredients/directions heading or method verb)
+
+    A back-of-book index is never one, however many keywords it holds (``is_index_page``).
     """
+    if is_index_page(text):
+        return False
     text_lower = text.lower()
 
     quantity_keywords = [
