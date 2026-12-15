@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.64.1] — 2026-12-14
+
+A cookbook's index no longer turns into recipes.
+
+### 🐛 Fixed
+- **An EPUB's back-of-book index is left out of extraction** (#241). The index names every recipe and is full of cooking words, so it passed the recipe filter, and the model made a recipe of the titles it listed: The Food Lab came out with 124 titles twice or three times, the second copy empty or invented ("Roast the prime rib to perfection."). A chapter of at least 20 lines, half or more of them ending in a page reference, is now an index (`is_index_page`); the reader leaves it out and logs that it did. The Food Lab's index runs at 81 to 90%, its other chapters at no more than 32%.
+
+---
+
 ## [9.64.0] — 2026-12-14
 
 Add Recipe's web search offers recipes, not round-ups.

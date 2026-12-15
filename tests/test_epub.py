@@ -117,6 +117,34 @@ class TestIsRecipeCandidate:
         text = "Use 2 CUPS flour and 1 TBSP sugar. PREHEAT the oven."
         assert is_recipe_candidate(text) is True
 
+    def test_back_of_book_index_rejected(self):
+        """The Food Lab's index names a cup, a tablespoon and a bake on every page, and the
+        model turned its titles into recipes ("Roast the prime rib to perfection.", #241)."""
+        text = (
+            "INDEX\n"
+            "Page numbers listed correspond to the print edition of this book.\n"
+            "Beef roasts.\nSee also\nPrime Rib\n"
+            "best cooking methods, 630–33\n"
+            "best size to buy, 628\n"
+            "Tender Italian Meatballs with Rich Tomato Sauce,\n536,\n538–39,\n541\n"
+            "Basic Quick Waffles, 157\n"
+            "Caper(s)\nBasic Tartar Sauce, 383\n"
+            "Extra-Tangy Tartar Sauce, 894,\n895\n"
+            "1 cup flour, ratio for biscuits, 158–62\n"
+            "tablespoon, volume and weight conversions, 9\n"
+            "bake times, 166\nsimmer, temperature of, 190\nstir-fries, 448–50\n"
+        )
+        assert is_recipe_candidate(text) is False
+
+    def test_recipe_with_lines_ending_in_numbers_passes(self):
+        """A short recipe's yield and step numbers end in digits; it is not an index."""
+        text = (
+            "BASIC TARTAR SAUCE\nMAKES ABOUT 1 CUP\nSERVES 4\n"
+            "1/2 cup mayonnaise\n2 tablespoons sweet pickle relish\n1 teaspoon sugar\n"
+            "Step 1\nCombine everything and stir.\nStep 2\nRefrigerate for 1 hour.\n"
+        )
+        assert is_recipe_candidate(text) is True
+
 
 # ---------------------------------------------------------------------------
 # split_large_chunk
