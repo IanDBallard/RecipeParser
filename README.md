@@ -701,3 +701,11 @@ The `[HERO IMAGE:]` look-ahead mechanism specifically addresses books where the 
 - **Image-only EPUBs** cannot be processed.
 - **Very long PDFs**, over 2,000 pages, are refused.
 - **DRM-protected EPUBs** and **password-protected PDFs** cannot be opened. You must hold a legitimate copy in a DRM-free format (e.g. via your own Calibre library).
+
+---
+
+## License
+
+RecipeParser is free software under the [GNU General Public License v3.0](LICENSE) (GPL-3.0-only). You may use, change and share it; if you distribute a version of it, you must provide that version's source code under the same license.
+
+It uses two libraries under the GNU Affero General Public License: [EbookLib](https://github.com/aerkalov/ebooklib), which reads EPUBs, and [PyMuPDF](https://github.com/pymupdf/PyMuPDF), which reads PDFs. The AGPL adds a condition for network services: if you change RecipeParser and let people use it over a network, offer them the source code of the version you run.
