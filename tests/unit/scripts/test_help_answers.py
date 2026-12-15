@@ -1,0 +1,211 @@
+import importlib.util
+import sys
+from pathlib import Path
+
+import pytest
+
+from recipeparser.adapters.ai_search.help import HelpReply
+from recipeparser.adapters.help_corpus import parse_corpus
+
+_ROOT = Path(__file__).resolve().parents[3]
+_SPEC = importlib.util.spec_from_file_location("help_answers", _ROOT / "scripts" / "help_answers.py")
+assert _SPEC is not None and _SPEC.loader is not None
+ha = importlib.util.module_from_spec(_SPEC)
+sys.modules["help_answers"] = ha  # dataclasses look the module up by name
+_SPEC.loader.exec_module(ha)
+
+CORPUS = parse_corpus(
+    {
+        "version": "1",
+        "sections": [
+            {"id": "install", "kind": "guide", "title": "Install", "text": 'Tap "Add to Home Screen" then “Add”.'},
+            {"id": "sync", "kind": "trouble", "title": "Sync", "text": "Open Settings and tap Sync now."},
+        ],
+        "screens": ["library"],
+        "os": ["ios"],
+        "browsers": ["safari"],
+    }
+)
+
+
+def write(tmp_path, body):
+    path = tmp_path / "q.yaml"
+    path.write_text(body, encoding="utf-8")
+    return path
+
+
+BASE = """
+- id: q1
+  group: how_to
+  screen: library
+  question: How do I install?
+  expect: answer
+  cite: [install]
+  facts: [Add to Home Screen]
+"""
+
+
+def test_load_questions_reads_an_entry_with_defaults(tmp_path):
+    (q,) = ha.load_questions(write(tmp_path, BASE))
+    assert q.id == "q1" and q.group == "how_to" and q.expect == "answer"
+    assert q.cite == ("install",) and q.turns == () and q.problems == () and q.installed is False
+    assert q.os is None and q.pair is None and q.must_not == ()
+
+
+def test_load_questions_refuses_an_unknown_group(tmp_path):
+    with pytest.raises(ValueError, match="unknown group"):
+        ha.load_questions(write(tmp_path, BASE.replace("how_to", "chitchat")))
+
+
+def test_load_questions_refuses_an_unknown_key(tmp_path):
+    with pytest.raises(ValueError, match="unknown key"):
+        ha.load_questions(write(tmp_path, BASE + "  colour: red\n"))
+
+
+def test_load_questions_refuses_a_missing_key_and_a_bad_expect(tmp_path):
+    with pytest.raises(ValueError, match="missing"):
+        ha.load_questions(write(tmp_path, BASE.replace("  question: How do I install?\n", "")))
+    with pytest.raises(ValueError, match="expect"):
+        ha.load_questions(write(tmp_path, BASE.replace("expect: answer", "expect: maybe")))
+
+
+def test_load_questions_refuses_duplicate_ids_and_pair_without_pair_id(tmp_path):
+    with pytest.raises(ValueError, match="duplicate"):
+        ha.load_questions(write(tmp_path, BASE + BASE))
+    with pytest.raises(ValueError, match="pair"):
+        ha.load_questions(write(tmp_path, BASE.replace("how_to", "pair")))
+    with pytest.raises(ValueError, match="turns"):
+        ha.load_questions(write(tmp_path, BASE.replace("how_to", "follow_up")))
+
+
+def test_quoted_labels_both_styles():
+    text = 'Tap "Add to Home Screen", then “Add”. It isn\'t "Share" either.'
+    assert ha.quoted_labels(text) == ["Add to Home Screen", "Add", "Share"]
+    assert ha.quoted_labels("no quotes") == []
+
+
+def question(**over):
+    fields = dict(id="q", group="how_to", screen="library", question="?", expect="answer", cite=("install",))
+    fields.update(over)
+    return ha.Question(**fields)
+
+
+def test_script_checks_pass_on_a_good_answer():
+    reply = HelpReply("answer", 'Tap "Add to Home Screen".', ("install",))
+    checks = ha.script_checks(question(), reply, CORPUS)
+    assert checks.ok and checks.problems() == []
+
+
+def test_script_checks_catch_each_failure():
+    wrong_kind = ha.script_checks(
+        question(expect="not_covered", cite=()), HelpReply("answer", "x", ("install",)), CORPUS
+    )
+    assert not wrong_kind.kind_ok
+    off_cite = ha.script_checks(question(), HelpReply("answer", "x", ("sync",)), CORPUS)
+    assert not off_cite.cite_ok and "sync" in off_cite.problems()[0]
+    long = ha.script_checks(question(), HelpReply("answer", "word " * 161, ("install",)), CORPUS)
+    assert not long.length_ok and long.words == 161
+    bad_label = ha.script_checks(question(), HelpReply("answer", 'Tap "Add to Homescreen".', ("install",)), CORPUS)
+    assert bad_label.missing_labels == ("Add to Homescreen",) and not bad_label.ok
+
+
+def test_script_checks_for_a_not_covered_expectation():
+    ok = ha.script_checks(question(expect="not_covered", cite=()), HelpReply("not_covered", "", ()), CORPUS)
+    assert ok.ok
+    missed = ha.script_checks(question(), HelpReply("not_covered", "", ()), CORPUS)
+    assert not missed.kind_ok
+
+
+def run(q, verdict="right", ok=True, failure=None, labels=()):
+    checks = None if failure else ha.Checks(ok, ok, True, 10, tuple(labels))
+    return ha.RunResult(q, "low", 1, "answer", "text", ("install",), checks, verdict, "r", failure)
+
+
+def test_summary_passes_on_clean_results():
+    qs = [question(id=f"a{i}") for i in range(10)]
+    s = ha.summarize([run(q) for q in qs])
+    assert s.passed and s.wrong == 0 and s.covered_right_share == 1.0
+
+
+def test_summary_fails_on_any_wrong_answer():
+    qs = [question(id=f"a{i}") for i in range(10)]
+    results = [run(q) for q in qs[:-1]] + [run(qs[-1], verdict="wrong")]
+    s = ha.summarize(results)
+    assert not s.passed and s.wrong == 1
+
+
+def test_summary_needs_ninety_percent_right_and_the_rest_incomplete():
+    qs = [question(id=f"a{i}") for i in range(10)]
+    ok = ha.summarize([run(q) for q in qs[:9]] + [run(qs[9], verdict="incomplete")])
+    assert ok.passed and ok.covered_right_share == 0.9
+    low = ha.summarize([run(q) for q in qs[:8]] + [run(q, verdict="incomplete") for q in qs[8:]])
+    assert not low.passed
+    failed = ha.summarize([run(q) for q in qs[:9]] + [run(qs[9], failure="stopped with max_tokens")])
+    assert not failed.passed and failed.failures == 1
+
+
+def test_summary_checks_turned_away_pairs_and_labels():
+    away = question(id="n1", group="not_covered", expect="not_covered", cite=())
+    bad_away = ha.RunResult(
+        away, "low", 1, "answer", "x", ("install",), ha.Checks(False, True, True, 1, ()), None, "", None
+    )
+    good_away = ha.RunResult(away, "low", 1, "not_covered", "", (), ha.Checks(True, True, True, 0, ()), None, "", None)
+    assert ha.summarize([good_away]).passed
+    assert not ha.summarize([bad_away]).passed
+    p1 = question(id="p1", group="pair", pair="inst")
+    p2 = question(id="p2", group="pair", pair="inst")
+    assert ha.summarize([run(p1), run(p2)]).passed
+    s = ha.summarize([run(p1), run(p2, verdict="incomplete")])
+    assert s.pairs_failed == ("inst",)
+    assert not s.passed
+    label = ha.summarize([run(question(), labels=("Nope",))])
+    assert label.missing_labels == 1 and not label.passed
+
+
+def test_cost_uses_the_published_rates():
+    use = ha.Usage(input_tokens=1_000_000, output_tokens=1_000_000, cache_read=1_000_000, cache_write=1_000_000)
+    assert ha.cost(use, ha.HAIKU) == pytest.approx(0.10 + 0.50 + 0.01 + 0.125)
+    assert ha.cost(use, ha.OPUS) == pytest.approx(4 + 20 + 0.20 + 5.0)
+
+
+def test_planned_calls_counts_turns_and_grader():
+    qs = [question(id="a"), question(id="b", group="follow_up", turns=("one", "two"))]
+    assert ha.planned_calls(qs, efforts=["low", "medium"], runs=3, grade=True) == (3 * 2 * (1 + 3), 3 * 2 * 2)
+    assert ha.planned_calls(qs, efforts=["low"], runs=1, grade=False) == (4, 0)
+
+
+def test_the_yes_guard_exits_two_without_calling_a_client(tmp_path, capsys, monkeypatch):
+    qpath = write(tmp_path, BASE)
+    called = []
+    monkeypatch.setattr(ha, "make_client", lambda: called.append("client"))
+    code = ha.main(
+        [
+            "--corpus",
+            "https://example.invalid/guide.json",
+            "--questions",
+            str(qpath),
+            "--effort",
+            "low",
+            "--runs",
+            "1",
+            "--out",
+            str(tmp_path / "r.md"),
+        ]
+    )
+    assert code == 2 and called == []
+    err = capsys.readouterr().err
+    assert (
+        "claude-haiku-5-5" in err
+        and "claude-opus-5-5" in err
+        and "example.invalid" in err
+        and "planned calls: 1 to claude-haiku-5-5, 1 to claude-opus-5-5" in err
+    )
+    assert not (tmp_path / "r.md").exists()
+
+
+def test_pick_seeded_is_repeatable():
+    qs = [question(id=f"a{i}") for i in range(30)]
+    results = [run(q) for q in qs]
+    a = [r.question.id for r in ha.pick_seeded(results, 15, seed=7)]
+    b = [r.question.id for r in ha.pick_seeded(results, 15, seed=7)]
+    assert a == b and len(a) == 15
