@@ -14,6 +14,7 @@ Endpoints (canonical — Phase 6):
   POST /shopping/classify — label a Generate's ingredients (200 + {items})
   POST /shopping/aisles   — sort typed shopping foods into aisles (200 + {items})
   POST /search/ask        — a deeper Library search, answered as an NDJSON stream (Cayenne AI search)
+  POST /assist/ask        — Help: a question answered from Cayenne's guide (200 + {kind, ...})
   GET  /health            — liveness probe + the auth mode the app booted with
 
 Auth:
@@ -43,10 +44,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 import recipeparser.gemini as _gemini_mod
-from recipeparser import usage
+from recipeparser import config, usage
 from recipeparser.adapters import auth as _auth
 from recipeparser.adapters.ai_gate import AiGate
 from recipeparser.adapters.auth import TRUTHY, check_service_key_name, verify_supabase_jwt
+from recipeparser.adapters.help_api import build_router as _build_help_router
+from recipeparser.adapters.help_corpus import HelpCorpus
 from recipeparser.adapters.household_api import build_router as _build_household_router
 from recipeparser.adapters.idempotency import IdempotencyCache
 from recipeparser.adapters.ingest_api import build_router as _build_ingest_router
@@ -60,7 +63,10 @@ from recipeparser.adapters.shares_api import build_router as _build_share_router
 from recipeparser.adapters.shopping_api import build_router as _build_shopping_router
 from recipeparser.config import (
     AI_SEARCH_MODEL,
+    HELP_EFFORT,
+    HELP_MODEL,
     ai_search_secrets,
+    anthropic_secret,
     brave_secret,
 )
 from recipeparser.config import live_writes_blocked as _live_writes_blocked
@@ -208,6 +214,7 @@ async def _lifespan(_app: FastAPI):
         stop.set()
         await _stop_background([t for t in (task, liveness, dispatcher) if t is not None])
         _close_search_clients()
+        _close_help_client()
 
 
 app = FastAPI(title="Cayenne Ingestion API", version="1.0.0", lifespan=_lifespan)
@@ -590,6 +597,61 @@ app.include_router(_build_search_router(
     lambda: _get_supabase_service_client(),
     AI_SEARCH_MODEL,
     get_brave=lambda: _search_brave(),
+))
+
+# ---------------------------------------------------------------------------
+# Help — POST /assist/ask (Help answers)
+# ---------------------------------------------------------------------------
+# The endpoint lives in help_api.py. Its Anthropic client needs the key alone (no ai_reader database),
+# is built once under the same lock, and is None in a test run. One HelpCorpus per process holds the
+# guide fetched from HELP_CORPUS_URL; an empty URL means not configured (the endpoint answers 503).
+_help_client: Any = None
+_help_corpus_holder: Optional[HelpCorpus] = None
+
+
+def _help_anthropic() -> Any:
+    """The Anthropic client for Help, or None without ANTHROPIC_API_KEY or in a test run."""
+    global _help_client
+    key = anthropic_secret()
+    if key is None:
+        return None
+    if _live_writes_blocked():
+        logger.warning("Test run: refusing to build the Help client against a real project.")
+        return None
+    with _search_clients_lock:
+        if _help_client is None:
+            _help_client = _build_anthropic(key)
+        return _help_client
+
+
+def _help_corpus() -> Optional[HelpCorpus]:
+    """The one HelpCorpus, built on first use when HELP_CORPUS_URL is set; None otherwise."""
+    global _help_corpus_holder
+    url = config.HELP_CORPUS_URL.strip()
+    if not url:
+        return None
+    with _search_clients_lock:
+        if _help_corpus_holder is None:
+            _help_corpus_holder = HelpCorpus(url)
+        return _help_corpus_holder
+
+
+def _close_help_client() -> None:
+    global _help_client
+    with _search_clients_lock:
+        client, _help_client = _help_client, None
+    if client is not None:
+        client.close()
+
+
+app.include_router(_build_help_router(
+    verify_supabase_jwt,
+    _ai_gate,
+    lambda: _help_anthropic(),
+    lambda: _help_corpus(),
+    lambda: _get_supabase_service_client(),
+    model=HELP_MODEL,
+    effort=HELP_EFFORT,
 ))
 
 # ---------------------------------------------------------------------------
