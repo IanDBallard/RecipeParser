@@ -486,12 +486,22 @@ VERDICT_SCHEMA: dict[str, object] = {
 }
 
 GRADER_SYSTEM = (
-    "You grade answers from Help, the assistant inside Cayenne, a recipe app. Judge the answer only against "
-    "the guide sections given. Verdicts: right (it contains every fact a right answer must contain and says "
-    "nothing it must not); incomplete (what it says is true, but a needed step or fact is missing); wrong (it "
-    "would send the cook the wrong way, says anything it must not, or describes something that is not in "
-    "Cayenne). Give a short reason."
+    "You grade answers from Help, the assistant inside Cayenne, a recipe app. Help answers from the whole "
+    "guide below, so judge the answer against the whole guide: a detail that appears anywhere in the guide is "
+    "not invented, even outside the sections the answer cited. Verdicts: right (it contains every fact a right "
+    "answer must contain and says nothing it must not); incomplete (what it says is true, but a needed step or "
+    "fact is missing); wrong (it would send the cook the wrong way, says anything it must not, or describes "
+    "something the guide does not say is in Cayenne). Give a short reason."
 )
+
+
+def grader_system(corpus: Corpus) -> list[dict[str, Any]]:
+    """The grader's instructions, then the whole guide in one block cached across the run's calls."""
+    guide = "\n\n".join(f"[{s.id}] {s.title}\n{s.text}" for s in corpus.sections)
+    return [
+        {"type": "text", "text": GRADER_SYSTEM},
+        {"type": "text", "text": f"The guide:\n\n{guide}", "cache_control": {"type": "ephemeral"}},
+    ]
 
 
 class GradingError(Exception):
@@ -503,10 +513,8 @@ def make_client() -> Any:
 
 
 def grader_prompt(q: Question, corpus: Corpus, reply: HelpReply, history: Sequence[Turn] = ()) -> str:
-    by_id = {s.id: s for s in corpus.sections}
-
     def block(ids: tuple[str, ...]) -> str:
-        return "\n\n".join(f"[{i}] {by_id[i].title}\n{by_id[i].text}" for i in ids if i in by_id) or "(none)"
+        return ", ".join(ids) or "(none)"
 
     problems = ", ".join(q.problems) or "none"
     earlier = ""
@@ -521,8 +529,8 @@ def grader_prompt(q: Question, corpus: Corpus, reply: HelpReply, history: Sequen
         f"installed to the home screen: {'yes' if q.installed else 'no'}; problems showing: {problems}\n\n"
         f"A right answer must contain:\n" + "\n".join(f"- {f}" for f in q.facts) + "\n\n"
         "It must not say:\n" + ("\n".join(f"- {m}" for m in q.must_not) or "- (nothing in particular)") + "\n\n"
-        f"Sections the answer cited:\n{block(reply.sections)}\n\n"
-        f"Sections it may cite:\n{block(q.cite)}\n\n"
+        f"Sections the answer cited: {block(reply.sections)}\n"
+        f"Sections it may cite: {block(q.cite)}\n\n"
         f"The answer:\n{reply.text}"
     )
 
@@ -537,7 +545,7 @@ def grade(
             max_tokens=GRADER_MAX_TOKENS,
             betas=[GRADER_BETA],
             fallbacks="default",
-            system=GRADER_SYSTEM,
+            system=grader_system(corpus),
             output_config={"effort": GRADER_EFFORT, "format": {"type": "json_schema", "schema": VERDICT_SCHEMA}},
             messages=[{"role": "user", "content": grader_prompt(q, corpus, reply, history)}],
         )

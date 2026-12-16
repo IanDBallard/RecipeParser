@@ -274,6 +274,20 @@ def test_grader_prompt_shows_the_earlier_turns():
     assert "Earlier in the conversation" not in ha.grader_prompt(question(), CORPUS, HelpReply("answer", "x", ()), [])
 
 
+def test_the_grader_reads_the_whole_guide_cached():
+    # Help answers from the whole guide, so a detail from any section is not invented: the grader sees
+    # every section, in one cached system block, and the prompt names the cited and allowed ones by id.
+    system = ha.grader_system(CORPUS)
+    guide = system[-1]
+    assert guide["cache_control"] == {"type": "ephemeral"}
+    for section in CORPUS.sections:
+        assert f"[{section.id}] {section.title}" in guide["text"] and section.text in guide["text"]
+    assert "anywhere in the guide" in system[0]["text"]
+    prompt = ha.grader_prompt(question(), CORPUS, HelpReply("answer", "x", ("sync",)))
+    assert "Sections the answer cited: sync" in prompt and "Sections it may cite: install" in prompt
+    assert "Open Settings and tap Sync now." not in prompt
+
+
 # -- the 62 questions (scripts/help_answers.yaml) ------------------------------------------------
 
 QUESTIONS = _ROOT / "scripts" / "help_answers.yaml"
