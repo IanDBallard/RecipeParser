@@ -211,7 +211,7 @@
   cite: [units]
   facts:
     - '"Cookbook locale"'
-    - '"Weight" prefers grams or ounces'
+    - 'To see grams, choose a metric locale ("UK", "Europe" or "Australia") and "Weight".'
     - 'They change only what you see: every recipe is stored as its writer wrote it'
   must_not:
     - that the recipes themselves are converted and saved in grams
