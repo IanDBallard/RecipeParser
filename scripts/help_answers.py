@@ -7,9 +7,10 @@ the full 62 questions at both effort levels, nearly all of it the grader). It ca
 ``recipeparser.adapters.ai_search.help.ask`` directly, not the HTTP endpoint, with the facts filtered
 the way the endpoint filters them. Each question runs ``--runs`` times at each ``--effort`` level.
 
-Grading, per answer: (1) by script: the kind matches ``expect``, every cited section is allowed,
-at most 160 words, every quoted label appears word for word in the guide; (2) by Claude Opus 5.5 with a
-JSON-schema output: right, incomplete or wrong, with a reason (an answer is graded only when an answer
+Grading, per answer: (1) by script: the kind matches ``expect``, at least one cited section is
+allowed (others beside it are listed), at most 160 words, every quoted label appears word for word in
+the guide (or is a section title or the cook's own words); (2) by Claude Opus 5.5 with a JSON-schema
+output: right, incomplete or wrong, with a reason (an answer is graded only when an answer
 was expected and given). The owner reads the incomplete and wrong ones and the ``--seed``-picked 15
 right ones in the report.
 
@@ -81,7 +82,8 @@ VERDICTS = ("right", "incomplete", "wrong")
 _REQUIRED = ("id", "group", "screen", "question", "expect")
 _OPTIONAL = ("os", "browser", "installed", "problems", "turns", "cite", "facts", "must_not", "pair")
 
-_LABEL = re.compile(r"“([^”]+)”|\"([^\"]+)\"")
+# A label is short and on one line: a longer or line-crossing "quote" is two unpaired quote marks.
+_LABEL = re.compile(r"“([^”\n]{1,60})”|\"([^\"\n]{1,60})\"")
 
 
 @dataclass(frozen=True)
@@ -187,7 +189,7 @@ class Checks:
         if not self.kind_ok:
             found.append("kind differs from expect")
         if not self.cite_ok:
-            found.append(f"cites sections not allowed: {', '.join(self.stray_sections)}")
+            found.append(f"cites no allowed section: {', '.join(self.stray_sections) or 'none'}")
         if not self.length_ok:
             found.append(f"{self.words} words (limit {MAX_WORDS})")
         found.extend(f"label not in the guide: {label!r}" for label in self.missing_labels)
@@ -195,12 +197,23 @@ class Checks:
 
 
 def script_checks(q: Question, reply: HelpReply, corpus: Corpus) -> Checks:
-    """The script's checks of one reply against its entry and the guide."""
+    """The script's checks of one reply against its entry and the guide.
+
+    The cite check passes when the answer cites at least one allowed section: an extra section
+    beside it is listed, not failed (owner, 2026-12-16). A quote is a missing label only when it is
+    in neither the guide's text, a section's title, nor the cook's own words.
+    """
     stray = tuple(s for s in reply.sections if s not in q.cite)
+    cite_ok = not q.cite or any(s in q.cite for s in reply.sections)
     words = len(reply.text.split())
-    guide_text = "\n".join(s.text for s in corpus.sections)
-    missing = tuple(label for label in quoted_labels(reply.text) if label not in guide_text)
-    return Checks(reply.kind == q.expect, not stray, words <= MAX_WORDS, words, missing, stray)
+    guide_text = "\n".join([s.text for s in corpus.sections] + [s.title for s in corpus.sections])
+    asked = " ".join((q.question, *q.turns)).casefold()
+    missing = tuple(
+        label
+        for label in quoted_labels(reply.text)
+        if (bare := label.strip().rstrip(".,;:")) not in guide_text and bare.casefold() not in asked
+    )
+    return Checks(reply.kind == q.expect, cite_ok, words <= MAX_WORDS, words, missing, stray)
 
 
 # -- results and the pass rules (pure) ---------------------------------------------------------

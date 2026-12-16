@@ -109,6 +109,22 @@ def test_script_checks_catch_each_failure():
     assert bad_label.missing_labels == ("Add to Homescreen",) and not bad_label.ok
 
 
+def test_an_extra_cite_beside_an_allowed_one_passes_and_is_listed():
+    # Owner, 2026-12-16: only an answer citing no allowed section fails the cite check.
+    extra = ha.script_checks(question(), HelpReply("answer", "x", ("install", "sync")), CORPUS)
+    assert extra.cite_ok and extra.ok and extra.stray_sections == ("sync",)
+    none_cited = ha.script_checks(question(), HelpReply("answer", "x", ()), CORPUS)
+    assert not none_cited.cite_ok
+
+
+def test_labels_skip_titles_the_cooks_own_words_and_unpaired_quotes():
+    q = question(question='how do I find "beef stew"?', turns=("is it in Sync?",))
+    text = 'See "Sync", search "Beef stew", tap "Add". Then "\nstray text across lines\n" and "' + "w" * 61 + '"'
+    assert ha.script_checks(q, HelpReply("answer", text, ("install",)), CORPUS).missing_labels == ()
+    invented = ha.script_checks(q, HelpReply("answer", 'Tap "Pin it".', ("install",)), CORPUS)
+    assert invented.missing_labels == ("Pin it",)
+
+
 def test_script_checks_for_a_not_covered_expectation():
     ok = ha.script_checks(question(expect="not_covered", cite=()), HelpReply("not_covered", "", ()), CORPUS)
     assert ok.ok
