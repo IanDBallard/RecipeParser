@@ -58,6 +58,8 @@ COLUMNS = "id,title,tokenized_directions,body_rev,derived_rev"
 KINDS = ("step", "heading")
 MAX_ATTEMPTS = 3
 _TICK = re.compile(r"^- \[(?P<tick>[ xX])\] `(?P<key>[^`]+)`.* <!-- text:(?P<text>\".*\") -->$")
+_FAT_TOKEN = re.compile(r"\{\{.*?\}\}")
+_KEY = re.compile(r"^step:\d+$")
 _RECIPE = re.compile(r"^### .* <!-- id:(?P<id>[^ ]+) -->$")
 
 
@@ -78,6 +80,8 @@ class RowPlan:
     reason: str = ""
     entries: List[Dict[str, Any]] = field(default_factory=list)
     proposals: List[Proposal] = field(default_factory=list)
+    bold_headings: int = 0  # bold lines this plan turns into headings
+    lost_tokens: List[Tuple[str, str]] = field(default_factory=list)  # (before, after) where a heading loses a token
 
 
 def _words(text: str) -> str:
@@ -116,7 +120,11 @@ def plan_row(row: Dict[str, Any]) -> RowPlan:
         if "kind" in e:
             plan.entries.append(dict(e))
         elif is_bold_heading(e["text"]):
-            plan.entries.append({**e, "text": _words(e["text"]), "kind": "heading"})
+            words = _words(e["text"])
+            plan.entries.append({**e, "text": words, "kind": "heading"})
+            plan.bold_headings += 1
+            if _FAT_TOKEN.search(e["text"]):
+                plan.lost_tokens.append((e["text"], words))
         else:
             plan.entries.append({**e, "kind": "step"})
             if _is_plain_colon_line(e["text"]):
@@ -159,7 +167,16 @@ def apply_decisions(plan: RowPlan, accepted: Dict[str, str]) -> List[Dict[str, A
 def render_review(plans: List[RowPlan]) -> str:
     out = ["# Direction headings backfill - review", "",
            "Each line below is a short plain line ending in a colon. It stays a step unless ticked;",
-           "tick it to make it a heading (shown as the words after `becomes`). Bold lines are already headings.", ""]
+           "tick it to make it a heading (shown as the words after `becomes`). Bold lines are already headings.", "",
+           f"Bold lines that become headings: {sum(p.bold_headings for p in plans)}", ""]
+    lossy = [(p, before, after) for p in plans for before, after in p.lost_tokens]
+    if lossy:
+        out += ["## Bold headings that lose tokens", "",
+                "Information only, nothing to tick: each of these bold headings holds a Fat Token that is dropped",
+                "from its words.", ""]
+        out += [f"- {p.id} {_one_line(p.title)}: {_one_line(before)} \u2192 {_one_line(after)}"
+                for p, before, after in lossy]
+        out.append("")
     for plan in plans:
         if not plan.proposals:
             continue
@@ -179,12 +196,15 @@ def parse_review(text: str) -> Dict[str, Dict[str, str]]:
     """Each recipe's ticks as {key: the line text it was ticked against}."""
     accepted: Dict[str, Dict[str, str]] = {}
     current: Optional[str] = None
-    for line in text.splitlines():
+    for n, line in enumerate(text.splitlines(), start=1):
         if m := _RECIPE.match(line):
             current = m.group("id")
             accepted.setdefault(current, {})
-        elif (m := _TICK.match(line)) and current and m.group("tick") in "xX":
-            accepted[current][m.group("key")] = json.loads(m.group("text"))
+        elif m := _TICK.match(line):
+            if not _KEY.match(m.group("key")):
+                raise SystemExit(f"review line {n}: bad tick key {m.group('key')!r} (expected step:<number>): {line}")
+            if current and m.group("tick") in "xX":
+                accepted[current][m.group("key")] = json.loads(m.group("text"))
     return {k: v for k, v in accepted.items() if v}
 
 
@@ -358,11 +378,14 @@ def main() -> int:
     if args.review:
         args.review.write_text(render_review(plans), encoding="utf-8")
         print(f"{len(rows)} rows; {sum(len(p.proposals) for p in plans)} lines to review; "
+              f"{sum(p.bold_headings for p in plans)} bold line(s) become headings, "
+              f"{sum(len(p.lost_tokens) for p in plans)} of them losing tokens; "
               f"{len(malformed)} malformed; review at {args.review}")
         return 1 if malformed else 0
 
     accepted = parse_review(args.apply.read_text(encoding="utf-8"))
     counts: Dict[str, int] = {}
+    bold = 0
     fh = writer = None
     if args.live:
         fh = open_record(args.record)
@@ -391,9 +414,12 @@ def main() -> int:
             if outcome == "moved":
                 print(f"moved repeatedly, not written: {plan.id} {plan.title}")
         counts[outcome] = counts.get(outcome, 0) + 1
+        if outcome in ("would-write", "written"):
+            bold += plan.bold_headings
     if fh:
         fh.close()
     print(f"{len(rows)} rows read: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
+    print(f"{bold} bold line(s) {'became' if args.live else 'become'} headings")
     if not args.live:
         print("DRY RUN - nothing was written. Re-run with --live --record <file> to apply.")
     return 1 if malformed or counts.get("moved") or counts.get("gone") else 0

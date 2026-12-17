@@ -278,3 +278,53 @@ def test_record_without_live_is_an_error(monkeypatch, tmp_path):
         assert "--record" in str(exc)
     else:
         raise AssertionError("--record without --live was accepted")
+
+
+def test_plan_counts_bold_headings_and_lists_those_that_lose_tokens():
+    row = _row([_d(1, "**For the dough**"), _d(2, "**{{ing_01|Flour}} Day 1:**"), _d(3, "Mix."), _d(4, "**Sauce**")])
+    plan = mod.plan_row(row)
+    assert plan.bold_headings == 3
+    assert plan.lost_tokens == [("**{{ing_01|Flour}} Day 1:**", "Flour Day 1")]
+    assert mod.plan_row(_row([_d(1, "Mix.")])).bold_headings == 0
+    assert mod.plan_row(_row([_d(1, "**A**", kind="heading")])).bold_headings == 0  # already marked
+
+
+def test_review_states_the_bold_count_and_lists_lost_tokens():
+    plan = mod.plan_row(_row([_d(1, "**{{ing_01|Flour}} Day 1**"), _d(2, "**Sauce**"), _d(3, "Mix.")]))
+    review = mod.render_review([plan])
+    assert "Bold lines that become headings: 2" in review
+    assert "## Bold headings that lose tokens" in review
+    assert "r1 Pie: **{{ing_01|Flour}} Day 1** → Flour Day 1" in review
+    assert mod.parse_review(review.replace("- [ ]", "- [x]")) == {}  # information only, nothing to tick
+    clean = mod.render_review([mod.plan_row(_row([_d(1, "**Sauce**")]))])
+    assert "Bold lines that become headings: 1" in clean and "lose tokens" not in clean
+
+
+def test_bold_count_is_printed_by_review_and_apply(monkeypatch, capsys, tmp_path):
+    rows = [_row([_d(1, "**{{ing_01|Flour}} Day 1**"), _d(2, "**Sauce**"), _d(3, "Mix.")])]
+    review = tmp_path / "r.md"
+    assert _run_main(monkeypatch, ["--review", str(review)], rows) == 0
+    assert "2 bold line(s) become headings" in capsys.readouterr().out
+    assert _run_main(monkeypatch, ["--apply", str(review)], rows) == 0
+    assert "2 bold line(s) become headings" in capsys.readouterr().out
+
+
+def test_a_bad_tick_key_fails_before_anything_is_written(monkeypatch, tmp_path):
+    plan = mod.plan_row(_row([_d(1, "For the sauce:")]))
+    review = mod.render_review([plan]).replace("`step:0`", "`step:one`").replace("- [ ]", "- [x]")
+    path = tmp_path / "r.md"
+    path.write_text(review, encoding="utf-8")
+    try:
+        mod.parse_review(review)
+    except SystemExit as exc:
+        assert "step:one" in str(exc) and "line" in str(exc)
+    else:
+        raise AssertionError("a bad tick key was accepted")
+    try:
+        _run_main(monkeypatch, ["--apply", str(path), "--live", "--record", str(tmp_path / "b.csv")],
+                  [_row([_d(1, "For the sauce:")])])
+    except SystemExit as exc:
+        assert "step:one" in str(exc)
+    else:
+        raise AssertionError("a bad tick key was accepted")
+    assert not (tmp_path / "b.csv").exists()

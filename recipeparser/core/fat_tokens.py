@@ -454,7 +454,10 @@ def splice_mentions(
     for index, text in enumerate(steps):
         placed: List[Tuple[int, int, DirectionMention]] = []
         taken: Set[int] = set()
-        for m in [] if kinds[index] == "heading" else by_step.get(index + 1, []):
+        for m in by_step.get(index + 1, []):
+            if kinds[index] == "heading":
+                dropped.append(f"step {index + 1}: mention in a heading")
+                continue
             candidates = _locate(text, m.quote, m.context)
             starts = [s for s in candidates if s not in taken]
             if candidates and not starts:

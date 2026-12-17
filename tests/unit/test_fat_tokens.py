@@ -267,8 +267,9 @@ class TestTheFirstSample:
                                      use="none"),
                     DirectionMention(step=2, quote="flour", context="Add the flour", ingredient_id="ing_02",
                                      use="none")]
-        directions, _ = splice_mentions(["For the flour", "Add the flour."], mentions, ["ing_02"],
-                                        ["heading", "step"])
+        directions, dropped = splice_mentions(["For the flour", "Add the flour."], mentions, ["ing_02"],
+                                              ["heading", "step"])
+        assert dropped == ["step 1: mention in a heading"]
         assert directions[0].text == "For the flour" and directions[0].kind == "heading"
         assert directions[1].text == "Add the {{ing_02|flour|none}}." and directions[1].kind == "step"
 
