@@ -166,7 +166,9 @@ def render_review(plans: List[RowPlan]) -> str:
         out.append(f"### {_one_line(plan.title)} <!-- id:{plan.id} -->")
         for p in plan.proposals:
             stored = json.dumps(p.text).replace(">", "\\u003e")  # the text the tick is made against
-            out.append(f"- [ ] `{p.key}` {_one_line(p.text)} becomes {_one_line(_words(p.text))} <!-- text:{stored} -->")
+            out.append(
+                f"- [ ] `{p.key}` {_one_line(p.text)} becomes {_one_line(_words(p.text))} <!-- text:{stored} -->"
+            )
             out.append(f"  - before: {_one_line(p.before) or '(first line)'}")
             out.append(f"  - after: {_one_line(p.after) or '(last line)'}")
         out.append("")
@@ -326,8 +328,12 @@ def main() -> int:
     mode.add_argument("--apply", type=Path, help="Apply the ticks in this reviewed file.")
     mode.add_argument("--verify", action="store_true", help="List rows with an entry lacking kind.")
     mode.add_argument("--restore", type=Path, help="Write this record's tokenized_directions back; nothing else.")
-    ap.add_argument("--live", action="store_true", help="With --apply or --restore: actually write. Omit for a dry run.")
-    ap.add_argument("--record", type=Path, help="New CSV of each written row's id, title, revs and old tokenized_directions.")
+    ap.add_argument(
+        "--live", action="store_true", help="With --apply or --restore: actually write. Omit for a dry run."
+    )
+    ap.add_argument(
+        "--record", type=Path, help="New CSV of each written row's id, title, revs and old tokenized_directions."
+    )
     args = ap.parse_args()
     if args.record and not (args.apply and args.live):
         raise SystemExit("--record only goes with --apply --live.")

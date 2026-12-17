@@ -299,7 +299,9 @@ def test_build_update_wraps_the_counts_against_the_rows_own_yield():
         title="Brownies",
         base_servings=99,
         structured_ingredients=[StructuredIngredient(id="ing_01", kind="ingredient", amount=4, unit=None, name="eggs", fallback_string="4 eggs")],
-        tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Beat all four of the {{ing_01|eggs|none}}, then cut into 16 squares.")],
+        tokenized_directions=[
+            TokenizedDirection(step=1, kind="step", text="Beat all four of the {{ing_01|eggs|none}}, then cut into 16 squares.")
+        ],
     )
     payload = build_update(ref, [0.1] * 3, read_rev=1, yields={16})
     assert payload["tokenized_directions"][0]["text"] == "Beat all {{ing_01|four|4}} of the {{ing_01|eggs|none}}, then cut into {{yield:16|16}} squares."

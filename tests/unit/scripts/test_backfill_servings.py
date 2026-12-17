@@ -20,7 +20,10 @@ def row(**over):
     base = {
         "id": "r1", "title": "Cake", "body_rev": 2, "derived_rev": 2,
         "ingredient_lines": ["200g flour"],
-        "tokenized_directions": [{"step": 1, "kind": "step", "text": "Mix."}, {"step": 2, "kind": "step", "text": "Bake."}],
+        "tokenized_directions": [
+            {"step": 1, "kind": "step", "text": "Mix."},
+            {"step": 2, "kind": "step", "text": "Bake."},
+        ],
         "servings_min": 1, "servings_max": 1, "servings_note": "cake",
         "base_servings": 1, "servings_source": None, "pans": [], "bake_type": None, "cook_servings": None,
     }

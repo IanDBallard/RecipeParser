@@ -471,7 +471,9 @@ class _TwoTable(FakeSupabase):
 
 def _tin_refinement():
     r = _refinement()
-    r.tokenized_directions = [TokenizedDirection(step=1, kind="step", text="Bake in {{pan_01|two tins}} and {{pan_02|a tray}}.")]
+    r.tokenized_directions = [
+        TokenizedDirection(step=1, kind="step", text="Bake in {{pan_01|two tins}} and {{pan_02|a tray}}.")
+    ]
     r.pans = [RecipePan(id="pan_01", raw="two tins", count=2), RecipePan(id="pan_02", raw="a tray")]
     return r
 

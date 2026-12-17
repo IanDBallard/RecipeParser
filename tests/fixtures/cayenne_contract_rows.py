@@ -62,7 +62,11 @@ LEMON = {
         _ing("ing_05", "ingredient", 4, "caster sugar", 100, "g", "100 g caster sugar"),
     ],
     "tokenized_directions": [
-        {"step": 1, "kind": "step", "text": "Heat the oven to {{temp:180C,oven|180C}} and line {{pan_01|a 20 cm tin}}."},
+        {
+            "step": 1,
+            "kind": "step",
+            "text": "Heat the oven to {{temp:180C,oven|180C}} and line {{pan_01|a 20 cm tin}}.",
+        },
         {"step": 2, "kind": "step", "text": "Mix {{ing_02|the flour}} and {{ing_03|the lemon juice}}."},
         {"step": 3, "kind": "step", "text": "Bake, then pour over {{ing_05|the syrup}}."},
     ],

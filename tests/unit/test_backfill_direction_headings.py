@@ -65,13 +65,17 @@ def test_plan_marks_every_entry():
 
 
 def test_plan_lists_plain_colon_lines_for_review():
-    row = _row([_d(1, "For the sauce:"), _d(2, "Melt the butter."), _d(3, "Stir in the cream, then simmer until thick:"),
-                _d(4, "**Bold:**")])
+    row = _row([
+        _d(1, "For the sauce:"), _d(2, "Melt the butter."),
+        _d(3, "Stir in the cream, then simmer until thick:"), _d(4, "**Bold:**"),
+    ])
     plan = mod.plan_row(row)
     assert [p.text for p in plan.proposals] == ["For the sauce:"]  # long line and bold line are not listed
     key = plan.proposals[0].key
     assert mod.apply_decisions(plan, {})[0] == {"step": 1, "text": "For the sauce:", "kind": "step"}
-    assert mod.apply_decisions(plan, {key: "For the sauce:"})[0] == {"step": 1, "text": "For the sauce", "kind": "heading"}
+    assert mod.apply_decisions(plan, {key: "For the sauce:"})[0] == {
+        "step": 1, "text": "For the sauce", "kind": "heading"
+    }
     review = mod.render_review([plan])
     assert "- [ ] `" + key + "`" in review and "Melt the butter." in review and "<!-- id:r1 -->" in review
     assert mod.parse_review(review.replace("- [ ]", "- [x]")) == {"r1": {key: "For the sauce:"}}
@@ -158,7 +162,9 @@ def test_tick_is_honoured_only_for_the_reviewed_text():
     key = plan.proposals[0].key
     assert mod.apply_decisions(plan, {key: "For the sauce:"})[1]["kind"] == "heading"
     moved = mod.plan_row(_row([_d(1, "Mix."), _d(2, "Bake until done:")]))
-    assert mod.apply_decisions(moved, {key: "For the sauce:"})[1] == {"step": 2, "text": "Bake until done:", "kind": "step"}
+    assert mod.apply_decisions(moved, {key: "For the sauce:"})[1] == {
+        "step": 2, "text": "Bake until done:", "kind": "step"
+    }
     [message] = mod.tick_mismatches(moved, {key: "For the sauce:"})
     assert "r1" in message and "entry 1" in message and "For the sauce:" in message and "Bake until done:" in message
 
@@ -184,7 +190,12 @@ def test_record_holds_only_written_rows_with_their_revs():
 
 
 def test_restore_is_guarded_and_lists_moved_rows(tmp_path):
-    records = [{"id": "r1", "title": "Pie", "body_rev": 4, "derived_rev": 4, "tokenized_directions": [{"step": 1, "text": "Mix."}]}]
+    records = [
+        {
+            "id": "r1", "title": "Pie", "body_rev": 4, "derived_rev": 4,
+            "tokenized_directions": [{"step": 1, "text": "Mix."}],
+        }
+    ]
     sb = FakeSb([{"id": "r1"}])
     assert mod.restore_rows(sb, records, True) == (1, [])
     payload, filters = sb.updates[0]
@@ -196,7 +207,9 @@ def test_restore_is_guarded_and_lists_moved_rows(tmp_path):
 
 def test_restore_dry_run_parses_every_record(tmp_path):
     path = tmp_path / "r.csv"
-    path.write_text("id,title,body_rev,derived_rev,tokenized_directions\nr1,Pie,4,4,[]\nr2,Tart,4,4,{not json\n", encoding="utf-8")
+    path.write_text(
+        "id,title,body_rev,derived_rev,tokenized_directions\nr1,Pie,4,4,[]\nr2,Tart,4,4,{not json\n", encoding="utf-8"
+    )
     try:
         mod.read_record(path)
     except SystemExit as exc:

@@ -432,7 +432,8 @@ def splice_mentions(
     its context, else by an unambiguous quote — and the placements are then taken in text order,
     so a model that lists mentions out of order or twice loses nothing; a repeat of a placement
     already taken, or one that would overlap it, is dropped. Returns the directions and one line
-    per mention that could not be placed. ``kinds`` gives each step's kind, one per step; ``step_numbers`` keeps a recipe's own numbering.
+    per mention that could not be placed. ``kinds`` gives each step's kind, one per step;
+    ``step_numbers`` keeps a recipe's own numbering.
     """
     if len(kinds) != len(steps):
         raise ValueError(f"splice_mentions: {len(kinds)} kinds for {len(steps)} steps; give one kind per step")

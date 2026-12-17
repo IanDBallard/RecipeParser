@@ -502,7 +502,9 @@ class TestAnExtraAmount:
         refinement = _refinement(cream)
         refinement.tokenized_directions = [
             TokenizedDirection(step=1, kind="step", text="Stir in {{ing_01|60g|60 g}} coconut cream."),
-            TokenizedDirection(step=2, kind="step", text="Whisk {{ing_01|100g|100 g}} coconut cream with the coriander."),
+            TokenizedDirection(
+                step=2, kind="step", text="Whisk {{ing_01|100g|100 g}} coconut cream with the coriander."
+            ),
         ]
         result, _ = _refine(refinement, raw=_raw(line))
         assert [d.text for d in result.tokenized_directions] == [d.text for d in refinement.tokenized_directions]

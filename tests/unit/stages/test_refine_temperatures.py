@@ -101,8 +101,10 @@ def test_a_bare_figure_takes_in_its_unit_words_and_a_range_end_is_unwrapped():
                            directions=["Heat oven to 350 degrees.", "Heat to 500 to 550°F."])
     refinement = CayenneRefinement(
         title="Roast", base_servings=4, structured_ingredients=[FLOUR],
-        tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Heat oven to {{temp:350F,oven|350}} degrees."),
-                              TokenizedDirection(step=2, kind="step", text="Heat to 500 to {{temp:550F,oven|550°F}}.")],
+        tokenized_directions=[
+            TokenizedDirection(step=1, kind="step", text="Heat oven to {{temp:350F,oven|350}} degrees."),
+            TokenizedDirection(step=2, kind="step", text="Heat to 500 to {{temp:550F,oven|550°F}}."),
+        ],
     )
     with patch("recipeparser.core.stages.refine.refine_recipe_for_cayenne", return_value=refinement):
         result = refine(raw, client=MagicMock())

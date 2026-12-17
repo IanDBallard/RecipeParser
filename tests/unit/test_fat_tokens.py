@@ -115,7 +115,9 @@ class TestSpliceMentions:
             DirectionMention(step=2, quote="flour", context="add more flour until", ingredient_id="ing_02", use="none"),
             DirectionMention(step=3, quote="Salt", ingredient_id="ing_03", use="None"),
         ]
-        directions, dropped = splice_mentions(GNOCCHI_STEPS, mentions, ["ing_01", "ing_02", "ing_03"], ["step"] * len(GNOCCHI_STEPS))
+        directions, dropped = splice_mentions(
+            GNOCCHI_STEPS, mentions, ["ing_01", "ing_02", "ing_03"], ["step"] * len(GNOCCHI_STEPS)
+        )
         assert dropped == []
         assert [d.text for d in directions] == [
             "Drain the {{ing_01|ricotta|all}} overnight.",

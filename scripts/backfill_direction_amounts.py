@@ -118,7 +118,9 @@ def plan_row(row: Dict[str, Any], tag: Tagger, force: bool = False) -> RowResult
     except Exception as exc:  # noqa: BLE001
         result.status, result.error = "failed", str(exc)
         return result
-    spliced, result.dropped = splice_mentions(steps, mentions, [i.id for i in ingredients], [d.kind for d in old], [d.step for d in old])
+    spliced, result.dropped = splice_mentions(
+        steps, mentions, [i.id for i in ingredients], [d.kind for d in old], [d.step for d in old]
+    )
     result.directions, result.demoted = check_mentions(ingredients, spliced)
     return result
 
