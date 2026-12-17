@@ -57,7 +57,7 @@ PAGE = 500
 COLUMNS = "id,title,tokenized_directions,body_rev,derived_rev"
 KINDS = ("step", "heading")
 MAX_ATTEMPTS = 3
-_TICK = re.compile(r"^- \[(?P<tick>[ xX])\] `(?P<key>[^`]+)`")
+_TICK = re.compile(r"^- \[(?P<tick>[ xX])\] `(?P<key>[^`]+)`.* <!-- text:(?P<text>\".*\") -->$")
 _RECIPE = re.compile(r"^### .* <!-- id:(?P<id>[^ ]+) -->$")
 
 
@@ -75,6 +75,7 @@ class RowPlan:
     id: str
     title: str
     status: str  # ok | marked | malformed
+    reason: str = ""
     entries: List[Dict[str, Any]] = field(default_factory=list)
     proposals: List[Proposal] = field(default_factory=list)
 
@@ -97,11 +98,16 @@ def plan_row(row: Dict[str, Any]) -> RowPlan:
     """What one row would be marked as, writing nothing."""
     plan = RowPlan(id=row["id"], title=str(row.get("title") or ""), status="ok")
     raw = row.get("tokenized_directions")
-    if (not isinstance(raw, list)
-            or any(not isinstance(e, dict) or not isinstance(e.get("text"), str) or not isinstance(e.get("step"), int)
-                   or ("kind" in e and e["kind"] not in KINDS) for e in raw)):
-        plan.status = "malformed"
+    if not isinstance(raw, list):
+        plan.status, plan.reason = "malformed", f"tokenized_directions is {type(raw).__name__}, not a list"
         return plan
+    for i, e in enumerate(raw):
+        if not isinstance(e, dict) or not isinstance(e.get("text"), str) or not isinstance(e.get("step"), int):
+            plan.status, plan.reason = "malformed", f"entry {i} is not an object with an integer step and a text"
+            return plan
+        if "kind" in e and e["kind"] not in KINDS:
+            plan.status, plan.reason = "malformed", f"entry {i} has kind {e['kind']!r}"
+            return plan
     if all("kind" in e for e in raw):
         plan.status = "marked"  # includes []: nothing to write
         plan.entries = [dict(e) for e in raw]
@@ -121,9 +127,31 @@ def plan_row(row: Dict[str, Any]) -> RowPlan:
     return plan
 
 
-def apply_decisions(plan: RowPlan, accepted: Set[str]) -> List[Dict[str, Any]]:
-    """The row's entries with each ticked plain colon line made a heading with its D2 words."""
-    ticked = {p.index for p in plan.proposals if p.key in accepted}
+def _honoured(plan: RowPlan, accepted: Dict[str, str]) -> Set[int]:
+    """Indexes of ticks whose line still has the text that was reviewed."""
+    return {p.index for p in plan.proposals if p.key in accepted and accepted[p.key] == p.text}
+
+
+def tick_mismatches(plan: RowPlan, accepted: Dict[str, str]) -> List[str]:
+    """One message per tick the row no longer matches: the line at that index is not the one reviewed."""
+    out = []
+    by_key = {p.key: p for p in plan.proposals}
+    for key, expected in sorted(accepted.items()):
+        p = by_key.get(key)
+        if p is not None and p.text == expected:
+            continue
+        index = int(key.split(":", 1)[1])
+        found = plan.entries[index]["text"] if index < len(plan.entries) else "(no such entry)"
+        out.append(f"tick not applied, row {plan.id} entry {index}: expected {expected!r}, found {found!r}")
+    return out
+
+
+def apply_decisions(plan: RowPlan, accepted: Dict[str, str]) -> List[Dict[str, Any]]:
+    """The row's entries with each ticked plain colon line made a heading with its D2 words.
+
+    `accepted` maps a tick's key to the line text it was ticked against; a tick is honoured only when
+    the row's line at that index still has that text."""
+    ticked = _honoured(plan, accepted)
     return [({**e, "text": _words(e["text"]), "kind": "heading"} if i in ticked else dict(e))
             for i, e in enumerate(plan.entries)]
 
@@ -137,22 +165,24 @@ def render_review(plans: List[RowPlan]) -> str:
             continue
         out.append(f"### {_one_line(plan.title)} <!-- id:{plan.id} -->")
         for p in plan.proposals:
-            out.append(f"- [ ] `{p.key}` {_one_line(p.text)} becomes {_one_line(_words(p.text))}")
+            stored = json.dumps(p.text).replace(">", "\\u003e")  # the text the tick is made against
+            out.append(f"- [ ] `{p.key}` {_one_line(p.text)} becomes {_one_line(_words(p.text))} <!-- text:{stored} -->")
             out.append(f"  - before: {_one_line(p.before) or '(first line)'}")
             out.append(f"  - after: {_one_line(p.after) or '(last line)'}")
         out.append("")
     return "\n".join(out)
 
 
-def parse_review(text: str) -> Dict[str, Set[str]]:
-    accepted: Dict[str, Set[str]] = {}
+def parse_review(text: str) -> Dict[str, Dict[str, str]]:
+    """Each recipe's ticks as {key: the line text it was ticked against}."""
+    accepted: Dict[str, Dict[str, str]] = {}
     current: Optional[str] = None
     for line in text.splitlines():
         if m := _RECIPE.match(line):
             current = m.group("id")
-            accepted.setdefault(current, set())
+            accepted.setdefault(current, {})
         elif (m := _TICK.match(line)) and current and m.group("tick") in "xX":
-            accepted[current].add(m.group("key"))
+            accepted[current][m.group("key")] = json.loads(m.group("text"))
     return {k: v for k, v in accepted.items() if v}
 
 
@@ -174,20 +204,23 @@ def _reread_row(sb: Any, row_id: str) -> Optional[Dict[str, Any]]:
     return data[0] if data else None
 
 
-def write_planned(sb: Any, row: Dict[str, Any], accepted: Set[str],
+def write_planned(sb: Any, row: Dict[str, Any], accepted: Dict[str, str],
                   reread: Callable[[Any, str], Optional[Dict[str, Any]]] = _reread_row,
-                  on_before: Optional[Callable[[Dict[str, Any]], None]] = None) -> str:
+                  on_written: Optional[Callable[[Dict[str, Any]], None]] = None,
+                  warn: Callable[[str], None] = print) -> str:
     """Plan and write one row; when it moved, read it again and plan afresh. Returns the outcome."""
     for _ in range(MAX_ATTEMPTS):
         plan = plan_row(row)
         if plan.status != "ok":
             return plan.status
+        for message in tick_mismatches(plan, accepted):
+            warn(message)
         directions = apply_decisions(plan, accepted)
         if directions == row["tokenized_directions"]:
             return "unchanged"
-        if on_before:
-            on_before(row)
         if write_row(sb, row, directions):
+            if on_written:
+                on_written(row)  # the row as read: its old value and the revs the write left unchanged
             return "written"
         fresh = reread(sb, row["id"])
         if fresh is None:
@@ -223,18 +256,67 @@ def _read_rows(sb: Any, columns: str = COLUMNS) -> List[Dict[str, Any]]:
         offset += PAGE
 
 
-def _restore(sb: Any, path: Path, live: bool) -> int:
-    restored = 0
+RECORD_HEADER = ["id", "title", "body_rev", "derived_rev", "tokenized_directions"]
+
+
+def open_record(path: Path) -> Any:
+    """A new record file; an existing one is never overwritten, it is an earlier run's way back."""
+    try:
+        return path.open("x", newline="", encoding="utf-8")
+    except FileExistsError:
+        raise SystemExit(f"{path} already exists: it may be an earlier run's only way back. Name a new --record file.")
+
+
+def record_line(row: Dict[str, Any]) -> List[Any]:
+    """One written row's record: its old value and the revs the write was guarded on (and left unchanged)."""
+    return [row["id"], row.get("title") or "", row.get("body_rev") or 0, row.get("derived_rev") or 0,
+            json.dumps(row["tokenized_directions"])]
+
+
+def read_record(path: Path) -> List[Dict[str, Any]]:
+    """Every record parsed up front, so a corrupt one fails before anything is written."""
+    out = []
     with path.open(newline="", encoding="utf-8") as fh:
-        for rec in csv.DictReader(fh):
-            if live:
-                sb.table("recipes").update({"tokenized_directions": json.loads(rec["tokenized_directions"])}) \
-                    .eq("id", rec["id"]).execute()
+        for n, rec in enumerate(csv.DictReader(fh), start=2):
+            try:
+                out.append({"id": rec["id"], "title": rec["title"], "body_rev": int(rec["body_rev"]),
+                            "derived_rev": int(rec["derived_rev"]),
+                            "tokenized_directions": json.loads(rec["tokenized_directions"])})
+            except (KeyError, TypeError, ValueError) as exc:
+                raise SystemExit(f"{path} line {n}: corrupt record ({exc!r})")
+    return out
+
+
+def restore_rows(sb: Any, records: List[Dict[str, Any]], live: bool) -> Tuple[int, List[str]]:
+    """Write each record's old value back, guarded on the revs recorded; a row that moved is listed, not overwritten."""
+    restored, skipped = 0, []
+    for rec in records:
+        if not live:
             restored += 1
+            continue
+        response = (
+            sb.table("recipes")
+            .update({"tokenized_directions": rec["tokenized_directions"]})
+            .eq("id", rec["id"])
+            .eq("body_rev", rec["body_rev"])
+            .eq("derived_rev", rec["derived_rev"])
+            .execute()
+        )
+        if response.data:
+            restored += 1
+        else:
+            skipped.append(rec["id"])
+    return restored, skipped
+
+
+def _restore(sb: Any, path: Path, live: bool) -> int:
+    restored, skipped = restore_rows(sb, read_record(path), live)
     print(f"{'restored' if live else 'would restore'} {restored} recipe(s) from {path}")
+    for row_id in skipped:
+        print(f"moved since the record, not restored: {row_id}")
     if not live:
         print("DRY RUN - nothing was written. Re-run with --live to apply.")
-    return 0
+    return 1 if skipped else 0
 
 
 def main() -> int:
@@ -245,8 +327,10 @@ def main() -> int:
     mode.add_argument("--verify", action="store_true", help="List rows with an entry lacking kind.")
     mode.add_argument("--restore", type=Path, help="Write this record's tokenized_directions back; nothing else.")
     ap.add_argument("--live", action="store_true", help="With --apply or --restore: actually write. Omit for a dry run.")
-    ap.add_argument("--record", type=Path, help="CSV of each rewritten row's id, title and old tokenized_directions.")
+    ap.add_argument("--record", type=Path, help="New CSV of each written row's id, title, revs and old tokenized_directions.")
     args = ap.parse_args()
+    if args.record and not (args.apply and args.live):
+        raise SystemExit("--record only goes with --apply --live.")
     if args.live and args.apply and not args.record:
         raise SystemExit("--live needs --record: the record is the only way back.")
 
@@ -257,42 +341,47 @@ def main() -> int:
         return _restore(sb, args.restore, args.live)
     if args.verify:
         bad = verify(_read_rows(sb, "id,tokenized_directions"))
-        print(f"{len(bad)} row(s) with an entry lacking kind" + (f": {', '.join(bad[:20])}" if bad else ""))
+        print(f"{len(bad)} row(s) with an entry lacking kind" + (f": {', '.join(bad)}" if bad else ""))
         return 1 if bad else 0
 
     rows = _read_rows(sb)
     plans = [plan_row(r) for r in rows]
-    malformed = [p.id for p in plans if p.status == "malformed"]
+    malformed = [p for p in plans if p.status == "malformed"]
+    for p in malformed:
+        print(f"MALFORMED {p.id} {p.title!r}: {p.reason}")
     if args.review:
         args.review.write_text(render_review(plans), encoding="utf-8")
         print(f"{len(rows)} rows; {sum(len(p.proposals) for p in plans)} lines to review; "
               f"{len(malformed)} malformed; review at {args.review}")
-        return 0
+        return 1 if malformed else 0
 
     accepted = parse_review(args.apply.read_text(encoding="utf-8"))
     counts: Dict[str, int] = {}
     fh = writer = None
     if args.live:
-        fh = args.record.open("w", newline="", encoding="utf-8")
+        fh = open_record(args.record)
         writer = csv.writer(fh)
-        writer.writerow(["id", "title", "tokenized_directions"])
+        writer.writerow(RECORD_HEADER)
         fh.flush()
 
     def record(r: Dict[str, Any]) -> None:
-        # The record line is written, and flushed, before the row: the record is the way back.
         assert writer is not None and fh is not None
-        writer.writerow([r["id"], r.get("title") or "", json.dumps(r["tokenized_directions"])])
+        writer.writerow(record_line(r))
         fh.flush()
 
+    mismatched = 0
     for row, plan in zip(rows, plans):
+        ticks = accepted.get(plan.id, {})
         if plan.status != "ok":
             outcome = plan.status
-        elif apply_decisions(plan, accepted.get(plan.id, set())) == row["tokenized_directions"]:
-            outcome = "unchanged"
         elif not args.live:
-            outcome = "would-write"
+            for message in tick_mismatches(plan, ticks):
+                mismatched += 1
+                print(message)
+            outcome = "unchanged" if apply_decisions(plan, ticks) == row["tokenized_directions"] else "would-write"
         else:
-            outcome = write_planned(sb, row, accepted.get(plan.id, set()), on_before=record)
+            outcome = write_planned(sb, row, ticks, on_written=record,
+                                    warn=lambda m: (print(m), None)[1])
             if outcome == "moved":
                 print(f"moved repeatedly, not written: {plan.id} {plan.title}")
         counts[outcome] = counts.get(outcome, 0) + 1
@@ -301,7 +390,7 @@ def main() -> int:
     print(f"{len(rows)} rows read: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
     if not args.live:
         print("DRY RUN - nothing was written. Re-run with --live --record <file> to apply.")
-    return 1 if counts.get("moved") or counts.get("gone") else 0
+    return 1 if malformed or counts.get("moved") or counts.get("gone") else 0
 
 
 if __name__ == "__main__":
