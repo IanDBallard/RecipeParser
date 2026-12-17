@@ -556,3 +556,19 @@ def test_an_old_archive_without_an_embedding_makes_that_call_alone(live: None, t
     refine.assert_not_called()
     extract.assert_not_called()
     assert row["embedding"] == VECTOR and row["facts_due"] is True
+
+
+def test_restore_reads_an_archive_without_kind(tmp_path: Path) -> None:
+    """An archive written before direction ``kind`` restores, its bold heading marked (direction headings D12)."""
+    meta = {
+        "title": "Pie", "base_servings": 4, "categories": [], "grid_categories": {},
+        "structured_ingredients": [],
+        "tokenized_directions": [{"step": 1, "text": "**Day 1**"}, {"step": 2, "text": "Mix."}],
+    }
+    path = tmp_path / "nokind.paprikarecipes"
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("pie.paprikarecipe", gzip.compress(json.dumps({"name": "Pie", "_cayenne_meta": meta}).encode()))
+    (chunk,) = PaprikaReader().read(str(path))
+    assert chunk.skip_reason is None
+    got = [(d.kind, d.text) for d in chunk.pre_parsed.tokenized_directions]
+    assert got == [("heading", "Day 1"), ("step", "Mix.")]

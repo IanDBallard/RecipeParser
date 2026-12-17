@@ -10,7 +10,10 @@ left to the owner's review, never guessed.
 No imports from recipeparser.io or recipeparser.adapters are permitted here.
 """
 import re
+from collections.abc import Mapping
 from typing import Literal, Optional
+
+from recipeparser.core.fat_tokens import strip_fat_tokens
 
 _EMPHASIS = "*_ \t"
 _BOLD = re.compile(r"^\*\*.+\*\*$")
@@ -53,3 +56,18 @@ def heading_shape(text: str) -> Optional[Literal["heading", "unsure"]]:
 def is_bold_heading(text: str) -> bool:
     """Whether a direction line is one bold span and an optional colon: the shape REFINE marks as a heading."""
     return _BOLD_HEADING.fullmatch(text.strip()) is not None
+
+
+def read_archive_direction(entry: Mapping[str, object]) -> dict[str, object]:
+    """
+    One direction entry of an archive, marked: a permanent reader of an old file format, as
+    read_archive_line is (Cayenne direction headings D12). An archive written before ``kind`` existed
+    holds a heading as a bold line, so that line becomes a heading with its display name and every
+    other entry a step; an entry that already has ``kind`` comes back unchanged.
+    """
+    if "kind" in entry:
+        return dict(entry)
+    text = entry.get("text")
+    if isinstance(text, str) and is_bold_heading(text):
+        return {**entry, "text": heading_name(strip_fat_tokens(text)), "kind": "heading"}
+    return {**entry, "kind": "step"}

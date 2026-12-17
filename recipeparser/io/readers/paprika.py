@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Union
 
 from recipeparser.core.durations import summed_duration_text
+from recipeparser.core.headings import read_archive_direction
 from recipeparser.core.measure_facts import drop_bad_facts, read_archive_line
 from recipeparser.core.models import Chunk, InputType, SourceMeta
 from recipeparser.exceptions import PaprikaExtractionError
@@ -227,6 +228,9 @@ class PaprikaReader(RecipeReader):
                         lines = [x for x, _ in mapped]
                         changed = sum(moved for _, moved in mapped)
                         meta_copy["structured_ingredients"] = lines
+                    steps = meta_copy.get("tokenized_directions")
+                    if isinstance(steps, list) and all(isinstance(x, dict) for x in steps):
+                        meta_copy["tokenized_directions"] = [read_archive_direction(x) for x in steps]
                     pre_parsed = CayenneRecipe(**meta_copy)
                     # It parsed, so every line read was an object, and the model keeps their order.
                     for line, read in zip(pre_parsed.structured_ingredients, lines or [], strict=True):

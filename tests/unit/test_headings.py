@@ -60,3 +60,14 @@ def test_not_headings(line):
 ])
 def test_is_bold_heading(text, expected):
     assert is_bold_heading(text) is expected
+
+
+def test_read_archive_direction():
+    from recipeparser.core.headings import read_archive_direction
+
+    assert read_archive_direction({"step": 2, "text": "**Day 1**"}) == {"step": 2, "text": "Day 1", "kind": "heading"}
+    assert read_archive_direction({"step": 3, "text": "For the sauce:"}) == {
+        "step": 3, "text": "For the sauce:", "kind": "step",
+    }
+    marked = {"step": 4, "text": "**Day 2**", "kind": "step"}
+    assert read_archive_direction(marked) == marked
