@@ -338,9 +338,11 @@ def create_provider(name: str, api_key: str, model: Optional[str] = None) -> LLM
 
 | Provider | Class | Model | Status |
 |----------|-------|-------|--------|
-| `gemini` | none; direct calls in `gemini.py` | `GEMINI_MODEL`, `gemini-3.1-flash-lite` by default (`gemini-2.5-flash` retires 2026-10-16) | ✅ The only one |
-| `openai` | `OpenAIProvider` | `gpt-4o` | 🔲 Future |
-| `anthropic` | `AnthropicProvider` | `claude-3-5-sonnet` | 🔲 Future |
+| `gemini` | none; direct calls in `gemini.py` | `GEMINI_MODEL`, `gemini-3.1-flash-lite` by default (`gemini-2.5-flash` is retired) | ✅ The only extraction provider |
+| `openai` | `OpenAIProvider` | `gpt-4o` | 🔲 Never built |
+| `anthropic` | `AnthropicProvider` | `claude-3-5-sonnet` | 🔲 Never built. Claude is used directly, not as an extraction provider: `POST /search/ask` (`AI_SEARCH_MODEL`, `claude-opus-5-5`) and `POST /assist/ask` (`HELP_MODEL`, `claude-haiku-5-5`) |
+
+Every model in use is in the README's [AI models](README.md#ai-models) table.
 | `mock` | `MockProvider` | n/a | ✅ Tests |
 
 ### Retry & Back-off

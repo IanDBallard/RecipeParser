@@ -1,6 +1,8 @@
 # Gemini CLI Context: RecipeParser
 
-This project is a production-grade tool designed to extract recipes from EPUB and PDF cookbooks and export them as `.cayennerecipes` or `.paprikarecipes` archives. It leverages Google's **Gemini 2.5 Flash** model for structured data extraction, image matching, automatic categorization, and vector embedding via `gemini-embedding-001`.
+This project is a production-grade tool designed to extract recipes from EPUB and PDF cookbooks and export them as `.cayennerecipes` or `.paprikarecipes` archives. It uses Google's Gemini for structured data extraction, image matching, automatic categorization, and vector embedding via `gemini-embedding-001`, and Anthropic's Claude for the two question endpoints. The models in use, and the variables that change them, are in the README's [AI models](README.md#ai-models) table.
+
+> **Status, 2026-12-17:** the provider layer described below (`LLMProvider`, `core/providers/`, `LLM_PROVIDER`) was never built. The Gemini calls are made directly from `recipeparser/gemini.py` and the modules beside it. Read the architecture sections as the design it was.
 
 > **Architecture Status:** The project is undergoing a big-bang refactor to a clean layered architecture. See `ARCHITECTURE.md` for the full design, `PROVIDER_GUIDE.md` for adding new LLM/embedding providers, and `MIGRATION_PLAN.md` for the cutover checklist. The descriptions below reflect the **target architecture**.
 
