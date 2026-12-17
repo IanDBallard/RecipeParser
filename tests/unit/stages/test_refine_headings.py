@@ -56,3 +56,39 @@ def test_a_token_naming_a_heading_is_unwrapped_to_its_words(caplog):
     result = _run(_refinement([heading, salt], steps=("Combine {{ing_01|the marinade|all}} with {{ing_02|salt|all}}.",)))
     assert result.tokenized_directions[0].text == "Combine the marinade with {{ing_02|salt|all}}."
     assert "ing_01" in caplog.text
+
+
+def _run_directions(directions, entries):
+    raw = RecipeExtraction(name="Shrimp", ingredients=["1/4 tsp salt"], directions=directions)
+    salt = StructuredIngredient(id="ing_01", kind="ingredient", amount=0.25, unit="tsp", name="salt",
+                                fallback_string="1/4 tsp salt", line_index=0)
+    refinement = CayenneRefinement(
+        title="Shrimp", base_servings=2, structured_ingredients=[salt],
+        tokenized_directions=[TokenizedDirection(step=n, kind=k, text=t) for n, (k, t) in enumerate(entries, 1)],
+    )
+    from recipeparser.core.stages.refine import refine
+    with patch("recipeparser.core.stages.refine.refine_recipe_for_cayenne", return_value=refinement):
+        return refine(raw, client=MagicMock())
+
+
+def test_bold_heading_keeps_its_words():
+    result = _run_directions(["**Phase 1**", "Mix."], [("heading", "**Phase 1**"), ("step", "Mix.")])
+    assert [(d.kind, d.text) for d in result.tokenized_directions] == [("heading", "Phase 1"), ("step", "Mix.")]
+
+
+def test_plain_heading_keeps_its_words():
+    result = _run_directions(["For the sauce:", "Mix."], [("heading", "For the sauce:"), ("step", "Mix.")])
+    assert result.tokenized_directions[0].text == "For the sauce"
+
+
+def test_heading_takes_no_temperature():
+    text = "**Day 2: oven at 180°C**"
+    result = _run_directions([text, "Bake."], [("heading", text), ("step", "Bake.")])
+    assert result.tokenized_directions[0].text == "Day 2: oven at 180°C"
+    assert "{{temp:" not in result.tokenized_directions[0].text
+
+
+def test_heading_token_unwrapped():
+    result = _run_directions(["**Add {{ing_01|flour}}**"], [("heading", "**Add {{ing_01|flour}}**")])
+    text = result.tokenized_directions[0].text
+    assert "flour" in text and "{{" not in text

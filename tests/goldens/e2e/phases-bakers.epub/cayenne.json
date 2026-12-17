@@ -25,7 +25,7 @@
         ],
         "embedding": {
           "len": 1536,
-          "sha256": "6cb601ac98bb8f6735dbd5b1acc4fd66e47ace8813fe365624ee0d138eb54bd2"
+          "sha256": "729c3cb86bf24329d2ba35a0f0d4d3d2b53341f50817ff6e271c4a2c8d4f6e35"
         },
         "grid_categories": {
           "Meal Type": [
@@ -227,9 +227,9 @@
         "title": "Overnight Country Loaf",
         "tokenized_directions": [
           {
-            "kind": "step",
+            "kind": "heading",
             "step": 1,
-            "text": "**PHASE 1**"
+            "text": "PHASE 1"
           },
           {
             "kind": "step",
@@ -237,9 +237,9 @@
             "text": "Mix the {{ing_02|whole wheat flour|all}}, {{ing_03|water|all}}, and {{ing_04|ripe starter|all}} and leave at room temperature for 10 hours."
           },
           {
-            "kind": "step",
+            "kind": "heading",
             "step": 3,
-            "text": "**PHASE 2**"
+            "text": "PHASE 2"
           },
           {
             "kind": "step",
@@ -278,7 +278,7 @@
       "cook_time": "40 mins",
       "description": "",
       "difficulty": "",
-      "directions": "**PHASE 1**\nMix the whole wheat flour, water, and ripe starter and leave at room temperature for 10 hours.\n**PHASE 2**\nMix the bread flour, whole wheat flour and water and rest for 40 minutes.\nAdd the levain and fine salt, then fold every 30 minutes for 3 hours.\nShape, retard overnight, and bake at 475F in a covered pot for 20 minutes, then 20 uncovered.",
+      "directions": "PHASE 1\nMix the whole wheat flour, water, and ripe starter and leave at room temperature for 10 hours.\nPHASE 2\nMix the bread flour, whole wheat flour and water and rest for 40 minutes.\nAdd the levain and fine salt, then fold every 30 minutes for 3 hours.\nShape, retard overnight, and bake at 475F in a covered pot for 20 minutes, then 20 uncovered.",
       "hash": "<fixed>",
       "image_url": "",
       "ingredients": "**PHASE 1 — Levain**\n28g (1 oz) whole wheat flour\n28g (2 tablespoons) water\n6g (1 teaspoon) ripe starter\n**PHASE 2 — Final Dough**\n450g (1 lb) bread flour\n50g (1/3 cup) whole wheat flour\n360g (1 1/2 cups) water\n10g (2 teaspoons) fine salt",

@@ -24,7 +24,7 @@
       ],
       "embedding": {
         "len": 1536,
-        "sha256": "6cb601ac98bb8f6735dbd5b1acc4fd66e47ace8813fe365624ee0d138eb54bd2"
+        "sha256": "729c3cb86bf24329d2ba35a0f0d4d3d2b53341f50817ff6e271c4a2c8d4f6e35"
       },
       "grid_categories": {
         "Meal Type": [
@@ -226,9 +226,9 @@
       "title": "Overnight Country Loaf",
       "tokenized_directions": [
         {
-          "kind": "step",
+          "kind": "heading",
           "step": 1,
-          "text": "**PHASE 1**"
+          "text": "PHASE 1"
         },
         {
           "kind": "step",
@@ -236,9 +236,9 @@
           "text": "Mix the {{ing_02|whole wheat flour|all}}, {{ing_03|water|all}}, and {{ing_04|ripe starter|all}} and leave at room temperature for 10 hours."
         },
         {
-          "kind": "step",
+          "kind": "heading",
           "step": 3,
-          "text": "**PHASE 2**"
+          "text": "PHASE 2"
         },
         {
           "kind": "step",

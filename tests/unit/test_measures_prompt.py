@@ -48,10 +48,10 @@ def _sha(text: str) -> str:
 @pytest.mark.parametrize(
     ("host", "measures", "sha"),
     [
-        (None, True, "6ce6e12c9a0e0766f2694ffef5aba8284a45fa06d99f50051183c4394e4d7ae8"),
-        ("taste.com.au", True, "6c914797c18e5b96e7e430048270709f3773081ba45cec3e3e8dc9b7c6c12b9f"),
-        (None, False, "0f3170ecac22cb36e753d1ae84c86803ce3e261956e952daa0e50fcd177c31a9"),
-        ("taste.com.au", False, "c6c94d9e1d8686313224f9fbf0718c9fe6651d0aea87979fa0a3fa563dd0c653"),
+        (None, True, "8838fb20d997d42d6e5cfd8fdddc3faeae769657b0cda15f75447bb422294677"),
+        ("taste.com.au", True, "0ea0d52266f1173e2f951e0c863e5cdd3f2014c43d74a1ea7320e43922720203"),
+        (None, False, "0d9d455a645bb147ddf2a141c9c16dc38a8dae971d70efed68151264ae83ebc1"),
+        ("taste.com.au", False, "4cbba6a88a972ddfc6537dcb93aa55dd24c5205842f5a12b06b7bd3a35aa3552"),
     ],
 )
 def test_the_prompts_are_byte_identical_to_the_ones_scored(host: Any, measures: bool, sha: str) -> None:

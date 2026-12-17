@@ -3293,9 +3293,9 @@
           'title': 'Overnight Country Loaf',
           'tokenized_directions': list([
             dict({
-              'kind': 'step',
+              'kind': 'heading',
               'step': 1,
-              'text': '**PHASE 1**',
+              'text': 'PHASE 1',
             }),
             dict({
               'kind': 'step',
@@ -3303,9 +3303,9 @@
               'text': 'Mix the {{ing_02|whole wheat flour|all}}, {{ing_03|water|all}}, and {{ing_04|ripe starter|all}} and leave at room temperature for 10 hours.',
             }),
             dict({
-              'kind': 'step',
+              'kind': 'heading',
               'step': 3,
-              'text': '**PHASE 2**',
+              'text': 'PHASE 2',
             }),
             dict({
               'kind': 'step',
