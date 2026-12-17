@@ -5,6 +5,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.65.0] — 2026-12-16
+
+Cayenne's Help can answer a cook's question about the app.
+
+### ✨ Added
+- **`POST /assist/ask`: Claude Haiku 5.5 answers a question about Cayenne from a guide Cayenne publishes.** The request is `{ question, history, screen, problems, os, browser, installed }` (the question 1–500 characters; up to 5 earlier turns); the reply is `{"kind":"answer","text","sections"}` with the ids of the guide sections it cited, or `{"kind":"not_covered"}`. The server decides which: `NOT_COVERED` in the text, or an answer with no citation, is `not_covered`. The guide is sent as one document per section with citations on. The model is `claude-haiku-5-5` (`HELP_MODEL`), effort `low` (`HELP_EFFORT`), 2,000 tokens, 20 s, no retries.
+- **The guide is fetched from `HELP_CORPUS_URL`** at the first question and at most every 300 s after (3 s timeout; 30 s back-off after a failure). When a refresh fails, the held copy is served for up to 24 hours, then the endpoint answers 503. A `screen`, troubleshooting id, `os` or `browser` the guide does not list is dropped (logged by field name only; a dropped screen counts as `unknown`).
+- **Help is limited to 20 an hour and 60 a day per cook** (the owner is not limited); the AI pause applies. `rate_limits.WINDOWS` is now one table of limits, with search at 10/30 and find at 30/100 as before.
+- **`scripts/help_answers.py` and `scripts/help_answers.yaml`**: a by-hand test of 62 questions against the guide file, run locally with `--corpus`. Its report decides the effort level.
+- Each question writes `ai_usage` rows under the action `help`, step `<answer|not_covered|failed>:<screen>`. The log has one line per question (result, screen, tokens, milliseconds); the question, the history and the answer are neither logged nor stored.
+
+**Deploy notes:** `HELP_CORPUS_URL` is already set by Cayenne's compose (#805). Until Cayenne serves the guide file the endpoint answers 503 ("Help can't answer questions right now.") and nothing calls it. `ai_usage` must accept the action `help`: Cayenne's migration in #805 adds it, and it should be applied before the first question. Without it the usage insert is refused. The write never fails the cook's request (`usage.flush` logs `usage: could not write …` and goes on), so the answer still returns, but that question's usage rows are lost. Merging deploys (container restart).
+
+---
+
 ## [9.64.1] — 2026-12-14
 
 A cookbook's index no longer turns into recipes.

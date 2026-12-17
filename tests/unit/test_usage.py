@@ -1,6 +1,7 @@
 # tests/unit/test_usage.py
 from concurrent.futures import ThreadPoolExecutor
 import contextvars
+import typing
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -130,3 +131,12 @@ def test_snapshot_is_a_copy() -> None:
 def test_record_claude_without_context_keeps_nothing() -> None:
     usage.record_claude("agent", "m", _claude())
     assert usage.ai_context.get() is None
+
+
+def test_action_accepts_help() -> None:
+    assert "help" in typing.get_args(usage.Action)
+    sb = MagicMock()
+    with usage.attributed("u1", "help", get_client=lambda: sb):
+        usage.record_claude("answer:screen", "claude-haiku-5-5", _claude())
+    rows = sb.table.return_value.insert.call_args.args[0]
+    assert rows[0]["action"] == "help" and rows[0]["step"] == "answer:screen"

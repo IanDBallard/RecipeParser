@@ -1,0 +1,12 @@
+{
+  "version": "2026-12-16.1",
+  "sections": [
+    {"id": "shopping", "kind": "guide", "title": "Shopping lists", "text": "Add a recipe to a shopping list from its menu. Tick items off as you buy them."},
+    {"id": "install", "kind": "guide", "title": "Installing Cayenne", "text": "Open Cayenne in your browser and choose Add to Home Screen or Install."},
+    {"id": "sync-off", "kind": "trouble", "title": "Sync is off", "text": "If sync is off, check you are signed in and online, then pull down to refresh."},
+    {"id": "import-failed", "kind": "trouble", "title": "An import failed", "text": "If an import fails, try the page again later or paste the recipe text instead."}
+  ],
+  "screens": ["library", "shopping", "settings"],
+  "os": ["windows", "ios"],
+  "browsers": ["desktop-edge", "ios-safari"]
+}

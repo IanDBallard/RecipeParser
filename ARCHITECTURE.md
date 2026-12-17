@@ -83,6 +83,8 @@ recipeparser/
 │   ├── shopping_api.py            # The shopping classify and aisles endpoints
 │   ├── ai_gate.py                 # The AI gate: kill switch, recipe cap, embed and search rate limits
 │   ├── search_api.py              # POST /search/ask: the search agent, streamed as NDJSON
+│   ├── help_api.py                # POST /assist/ask: Help's answer from the guide
+│   ├── help_corpus.py             # Fetches and holds Cayenne's guide (HELP_CORPUS_URL)
 │   ├── ai_search/                 # The search agent: sql_gate, ai_db, tools, prompt, answer, agent
 │   ├── cli.py                     # CLI adapter: Reader → RecipePipeline → PaprikaWriter
 │   └── gui.py                     # CustomTkinter GUI
@@ -830,3 +832,17 @@ Spec: Cayenne's Library AI search design (§7) and its Stage 3 plan. A cook's de
 **The categories.** Every request carries the cook's category tree, built by `ai_search/ai_db.py`'s `cook_categories` and rendered by `prompt.categories_block` after the measuring line: one quoted, escaped line per top-level category (a name is data, and control characters cannot add a line), cut to the top two levels past a size limit. `semantic_search` and `keyword_search` rows carry each recipe's `categories`; `get_recipe` adds `filed_under` (`axis`, `category`, direct filings only) read from the view `ai.recipe_filed_under` (Cayenne migration `20261118120000_ai_recipe_filed_under.sql`, which must be live before this code is: every `/search/ask` request reads the view before the agent starts, so without it every deeper search fails. If the migration lands after this code is already running, restart the API, because the SQL gate loads its list of views once per process and refuses `run_sql` on `ai.recipe_filed_under` until then). The system prompt tells the agent to look in the cook's categories first, to treat a category as everything below it, and to lead a count with the Library filter's count and reconcile any other recipes after it.
 
 **The stream.** After the gate the response is `application/x-ndjson`: `{"type":"progress","text":…}` lines (`Looking for …`, `Checking …`, `Checking the details`), then exactly one `{"type":"answer","answer":…}` or `{"type":"error","code":"timeout"|"failed","detail":…}`. The agent runs in a worker thread inside `usage.attributed(sub, "search")`; progress crosses to the response through the event loop's thread-safe hand-off. Any failure after the stream began (Anthropic, Gemini, Postgres, the pool) is one `failed` line, logged at ERROR; when the client disconnects, the stream's `finally` sets the cancel event and the agent stops before its next model call. One summary line is logged per request: user, rounds, kind, duration, tokens.
+
+## 16. Help (`POST /assist/ask`)
+
+A cook's question about the Cayenne app is answered by Claude Haiku 5.5 (`HELP_MODEL`, effort `HELP_EFFORT`, default `low`) from a guide file Cayenne publishes. It is one JSON reply with no stream and no tools, and the device holds the conversation (0–5 earlier turns sent as `history`).
+
+**The guide.** `help_corpus.py`'s `HelpCorpus` fetches `HELP_CORPUS_URL` at the first question and at most every 300 s after (3 s timeout; no new attempt for 30 s after a failure). The JSON is `{version, sections: [{id, kind: guide|trouble, title, text}], screens, os, browsers}`. A failed refresh serves the held copy until it is 24 hours old, then the endpoint answers 503. The request's `screen`, `problems`, `os` and `browser` are kept only if the guide lists them; a dropped value is logged by field name, never by value.
+
+**The call.** `ai_search/help.py` (the only new module that imports the SDK) sends one `document` block per section with citations on and `cache_control` on the last, then the app's facts, the earlier turns and the question, under a constant system prompt. The server decides the kind: `NOT_COVERED` in the text, or no citation, is `not_covered`; a refusal, `max_tokens`, empty text, a timeout or an API error is a failure (502).
+
+**The gate.** `help_api.py` refuses in order: 401, 422, 503 (not configured or no usable guide, before a slot is spent), then `AiGate.check(sub, limit="help")`: 503 paused, 429 with `Retry-After`. Help is 20 an hour and 60 a day per cook, one row of `rate_limits.WINDOWS`; the owner is not limited.
+
+**Privacy.** The question, history and answer are never logged or recorded. Each question writes `ai_usage` rows with action `help` and step `<answer|not_covered|failed>:<screen>`, and logs one line: result, screen, tokens, milliseconds. `usage.flush` never raises, so a refused write (for instance before Cayenne's migration allows the action `help`) is logged and that question's rows are lost.
+
+**The answer test.** `scripts/help_answers.py` runs the 62 questions in `scripts/help_answers.yaml` against a guide file (`--corpus`) by hand and reports per effort level; the question box does not ship until it passes.
