@@ -60,7 +60,7 @@ def _new(line: str, amount: Any = None, unit: Any = None, pair: Any = (None, Non
 def _read(tmp_path: Path, lines: Any, embedding: Optional[List[float]] = VECTOR) -> Chunk:
     meta = {
         "title": "Pie", "base_servings": 4, "categories": [], "grid_categories": {},
-        "structured_ingredients": lines, "tokenized_directions": [{"step": 1, "text": "Mix."}],
+        "structured_ingredients": lines, "tokenized_directions": [{"step": 1, "kind": "step", "text": "Mix."}],
     }
     if embedding is not None:
         meta["embedding"] = embedding
@@ -366,7 +366,7 @@ def test_lines_that_fail_today_fail_the_same(tmp_path: Path, lines: Any, caplog:
 
     with pytest.raises(ValidationError) as today:
         CayenneRecipe(title="Pie", base_servings=4, structured_ingredients=lines,
-                      tokenized_directions=[{"step": 1, "text": "Mix."}])
+                      tokenized_directions=[{"step": 1, "kind": "step", "text": "Mix."}])
     chunk = _read(tmp_path, lines)
     assert chunk.pre_parsed is None
     assert chunk.skip_reason == "Pie: the Cayenne data in this entry could not be read"
@@ -556,3 +556,34 @@ def test_an_old_archive_without_an_embedding_makes_that_call_alone(live: None, t
     refine.assert_not_called()
     extract.assert_not_called()
     assert row["embedding"] == VECTOR and row["facts_due"] is True
+
+
+def test_restore_reads_an_archive_without_kind(tmp_path: Path) -> None:
+    """An archive written before direction ``kind`` restores, its bold heading marked (direction headings D12)."""
+    meta = {
+        "title": "Pie", "base_servings": 4, "categories": [], "grid_categories": {},
+        "structured_ingredients": [],
+        "tokenized_directions": [{"step": 1, "text": "**Day 1**"}, {"step": 2, "text": "Mix."}],
+    }
+    path = tmp_path / "nokind.paprikarecipes"
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("pie.paprikarecipe", gzip.compress(json.dumps({"name": "Pie", "_cayenne_meta": meta}).encode()))
+    (chunk,) = PaprikaReader().read(str(path))
+    assert chunk.skip_reason is None
+    got = [(d.kind, d.text) for d in chunk.pre_parsed.tokenized_directions]
+    assert got == [("heading", "Day 1"), ("step", "Mix.")]
+
+
+def test_restore_strips_a_fat_token_from_a_bold_heading(tmp_path: Path) -> None:
+    """A bold heading that holds a token restores as its clean words (direction headings D12)."""
+    meta = {
+        "title": "Pie", "base_servings": 4, "categories": [], "grid_categories": {},
+        "structured_ingredients": [],
+        "tokenized_directions": [{"step": 1, "text": "**{{ing_01|Flour}} Day 1**"}, {"step": 2, "text": "Mix."}],
+    }
+    path = tmp_path / "tokenhead.paprikarecipes"
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("pie.paprikarecipe", gzip.compress(json.dumps({"name": "Pie", "_cayenne_meta": meta}).encode()))
+    (chunk,) = PaprikaReader().read(str(path))
+    got = [(d.kind, d.text) for d in chunk.pre_parsed.tokenized_directions]
+    assert got == [("heading", "Flour Day 1"), ("step", "Mix.")]

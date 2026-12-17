@@ -62,9 +62,13 @@ LEMON = {
         _ing("ing_05", "ingredient", 4, "caster sugar", 100, "g", "100 g caster sugar"),
     ],
     "tokenized_directions": [
-        {"step": 1, "text": "Heat the oven to {{temp:180C,oven|180C}} and line {{pan_01|a 20 cm tin}}."},
-        {"step": 2, "text": "Mix {{ing_02|the flour}} and {{ing_03|the lemon juice}}."},
-        {"step": 3, "text": "Bake, then pour over {{ing_05|the syrup}}."},
+        {
+            "step": 1,
+            "kind": "step",
+            "text": "Heat the oven to {{temp:180C,oven|180C}} and line {{pan_01|a 20 cm tin}}.",
+        },
+        {"step": 2, "kind": "step", "text": "Mix {{ing_02|the flour}} and {{ing_03|the lemon juice}}."},
+        {"step": 3, "kind": "step", "text": "Bake, then pour over {{ing_05|the syrup}}."},
     ],
     "body_rev": 0, "derived_rev": 0,
     "embedding_length": 1536,
@@ -89,8 +93,8 @@ XMAS = {
         _ing("ing_02", "ingredient", 1, "butter", 250, "g", "250 g butter"),
     ],
     "tokenized_directions": [
-        {"step": 1, "text": "Soak {{ing_01|the fruit}} overnight."},
-        {"step": 2, "text": "Cream {{ing_02|the butter}}, then bake slowly."},
+        {"step": 1, "kind": "step", "text": "Soak {{ing_01|the fruit}} overnight."},
+        {"step": 2, "kind": "step", "text": "Cream {{ing_02|the butter}}, then bake slowly."},
     ],
     "body_rev": 0, "derived_rev": 0,
     "embedding_length": 1536,
@@ -110,7 +114,7 @@ SCONES = {
     "ingredient_lines": ["225 g self-raising flour"],
     "direction_steps": ["Rub the flour with butter."],
     "structured_ingredients": [_ing("ing_01", "ingredient", 0, "self-raising flour", 225, "g", "225 g self-raising flour")],
-    "tokenized_directions": [{"step": 1, "text": "Rub {{ing_01|the flour}} with butter."}],
+    "tokenized_directions": [{"step": 1, "kind": "step", "text": "Rub {{ing_01|the flour}} with butter."}],
     "body_rev": 1, "derived_rev": 0,
     "embedding_length": 1536,
 }
@@ -139,7 +143,7 @@ CHICKENS = {
         ),
     ],
     "tokenized_directions": [
-        {"step": 1, "text": "Dust {{ing_03|the chickens}} with {{ing_02|the flour}} and roast."},
+        {"step": 1, "kind": "step", "text": "Dust {{ing_03|the chickens}} with {{ing_02|the flour}} and roast."},
     ],
     "body_rev": 0, "derived_rev": 0,
     "embedding_length": 1536,

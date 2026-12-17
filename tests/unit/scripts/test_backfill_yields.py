@@ -33,8 +33,8 @@ def row(**over):
         "id": "r1", "title": "Pie", "body_rev": 2, "derived_rev": 2,
         "structured_ingredients": INGREDIENTS,
         "tokenized_directions": [
-            {"step": 1, "text": "Line a {{pan_01|9-inch pie plate}} with the pastry."},
-            {"step": 2, "text": "Bake at {{temp:200C|200°C}}."},
+            {"step": 1, "kind": "step", "text": "Line a {{pan_01|9-inch pie plate}} with the pastry."},
+            {"step": 2, "kind": "step", "text": "Bake at {{temp:200C|200°C}}."},
         ],
         "pans": [{"id": "pan_01", "raw": "9-inch pie plate", "shape": "round", "family": "pie", "dims_mm": {"d": 229}}],
         "bake_type": "pie-fruit",

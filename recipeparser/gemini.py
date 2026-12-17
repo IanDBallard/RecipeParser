@@ -1281,7 +1281,7 @@ RULES:
      "**Soaker**"), keep every one of those headings as its own entry, in
      place, in both lists.
    - A heading is not an ingredient: in the ingredients list it is an entry with "kind": "heading"
-     (rule 1); in the directions it is a step whose text is the heading, with no fat tokens.
+     (rule 1); in the directions it is an entry with "kind": "heading" whose text is the heading's words, with no fat tokens. A heading arrives as a bold line ("**Day 1**") or a short line ending in a colon ("For the sauce:"); decide by meaning. Every other direction entry has "kind": "step".
      Never put a heading's id in a fat token.
    - Do NOT flatten, merge, renumber, or drop a phase. The reader must still
      be able to tell where one session ends and the next begins.

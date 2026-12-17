@@ -15,8 +15,8 @@ INGREDIENTS = [
 ]
 STEPS = ["Drain the ricotta.", "Add about 1/2 cup flour; add more flour until sticky."]
 LEGACY = [
-    {"step": 1, "text": "Drain the {{ing_01|ricotta}}."},
-    {"step": 2, "text": "Add about 1/2 cup {{ing_02|flour}}; add more {{ing_02|flour}} until sticky."},
+    {"step": 1, "kind": "step", "text": "Drain the {{ing_01|ricotta}}."},
+    {"step": 2, "kind": "step", "text": "Add about 1/2 cup {{ing_02|flour}}; add more {{ing_02|flour}} until sticky."},
 ]
 MENTIONS = [
     DirectionMention(step=1, quote="ricotta", ingredient_id="ing_01", use="all"),
@@ -54,7 +54,7 @@ def test_tags_a_legacy_recipe_and_keeps_every_word():
 
 def test_never_calls_the_model_for_a_row_it_skips():
     calls: List[int] = []
-    tagged = [{"step": 1, "text": "Drain the {{ing_01|ricotta|all}}."}]
+    tagged = [{"step": 1, "kind": "step", "text": "Drain the {{ing_01|ricotta|all}}."}]
     assert plan_row(_row(tokenized_directions=tagged), _tag(calls)).status == "already-tagged"
     assert plan_row(_row(body_rev=3), _tag(calls)).status == "stale"
     assert plan_row(_row(tokenized_directions=[]), _tag(calls)).status == "empty"
@@ -64,7 +64,7 @@ def test_never_calls_the_model_for_a_row_it_skips():
 
 
 def test_force_re_tags_a_tagged_recipe():
-    tagged = [{"step": 1, "text": "Drain the {{ing_01|ricotta|all}}."}]
+    tagged = [{"step": 1, "kind": "step", "text": "Drain the {{ing_01|ricotta|all}}."}]
     assert plan_row(_row(tokenized_directions=tagged), _tag([]), force=True).status == "tagged"
 
 
@@ -77,7 +77,7 @@ def test_a_model_failure_is_reported_not_raised():
 
 def test_tags_the_text_the_kitchen_shows_not_the_noisy_raw_steps():
     # The import cleaned "1 In a wok ... cook. stirring"; the raw column still carries it.
-    shown = [{"step": 3, "text": "In a wok, heat the {{ing_02|flour}}, stirring."}]
+    shown = [{"step": 3, "kind": "step", "text": "In a wok, heat the {{ing_02|flour}}, stirring."}]
     noisy = ["1 In a wok, heat the flour. stirring"]
     seen: List[List[str]] = []
 
@@ -219,7 +219,7 @@ def test_main_writes_each_recipe_as_its_call_returns(monkeypatch, tmp_path, caps
 
 def test_a_recipe_whose_only_token_is_a_tin_is_already_tagged():
     calls: List[int] = []
-    tin = [{"step": 1, "text": "Grease the {{pan_01|two tins}}."}]
+    tin = [{"step": 1, "kind": "step", "text": "Grease the {{pan_01|two tins}}."}]
     for force in (False, True):
         row = _row(tokenized_directions=tin, direction_steps=["Grease the two tins."])
         result = plan_row(row, _tag(calls), force=force)
@@ -229,7 +229,7 @@ def test_a_recipe_whose_only_token_is_a_tin_is_already_tagged():
 
 def test_a_recipe_carrying_a_temperature_token_is_never_rewritten_even_with_force():
     calls: List[int] = []
-    legacy = [{"step": 1, "text": "Bake at {{temp:350F,oven|350°F}}."}]
+    legacy = [{"step": 1, "kind": "step", "text": "Bake at {{temp:350F,oven|350°F}}."}]
     for force in (False, True):
         result = plan_row(_row(tokenized_directions=legacy, direction_steps=["Bake at 350°F."]), _tag(calls), force=force)
         assert result.status == "already-tagged"

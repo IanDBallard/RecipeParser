@@ -139,18 +139,22 @@
         "title": "Brown Butter Shortbread",
         "tokenized_directions": [
           {
+            "kind": "step",
             "step": 1,
             "text": "Brown the {{ing_01|butter|all}} in a pale pan until it smells of hazelnuts, then cool until thick."
           },
           {
+            "kind": "step",
             "step": 2,
             "text": "Beat in the {{ing_02|sugar|all}}, then the {{ing_03|flour|all}} and {{ing_04|salt|all}}, to a stiff paste."
           },
           {
+            "kind": "step",
             "step": 3,
             "text": "Press into a tin, dock all over, and bake at {{temp:325F,oven|325F}} for 40 minutes."
           },
           {
+            "kind": "step",
             "step": 4,
             "text": "Cut while warm and cool in the tin."
           }
@@ -348,18 +352,22 @@
         "title": "Buttermilk Scones",
         "tokenized_directions": [
           {
+            "kind": "step",
             "step": 1,
             "text": "Heat the oven to {{temp:425F,oven|425F}}. Line a tray with parchment."
           },
           {
+            "kind": "step",
             "step": 2,
             "text": "Rub the {{ing_04|butter|all}} into the {{ing_01|plain flour|all}}, {{ing_02|baking powder|all}} and {{ing_03|salt|all}} until it looks like coarse crumbs."
           },
           {
+            "kind": "step",
             "step": 3,
             "text": "Stir in the {{ing_05|buttermilk|all}} until a shaggy dough forms. Do not overwork it."
           },
           {
+            "kind": "step",
             "step": 4,
             "text": "Pat out to 1 inch thick, cut rounds, and bake for 12 to 14 minutes."
           }

@@ -224,6 +224,9 @@ class TokenizedDirection(BaseModel):
             "{{temp:VALUE|words}}, VALUE such as '180C,oven,fan=160C', '350F', 'gas4' or '155F-160F,core'."
         )
     )
+    kind: Literal["step", "heading"] = Field(
+        description="step, or heading for a section heading whose text is the heading's words."
+    )
 
 
 class DirectionMention(BaseModel):

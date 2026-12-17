@@ -25,7 +25,7 @@ def _refine(step: str, names=NAMES):
     from recipeparser.core.stages.refine import refine
     refinement = CayenneRefinement(
         title="Sauce", base_servings=None, structured_ingredients=[_ing(i, n) for i, n in enumerate(names)],
-        tokenized_directions=[TokenizedDirection(step=1, text=step)],
+        tokenized_directions=[TokenizedDirection(step=1, kind="step", text=step)],
     )
     with patch("recipeparser.core.stages.refine.refine_recipe_for_cayenne", return_value=refinement):
         return refine(RAW, client=MagicMock())

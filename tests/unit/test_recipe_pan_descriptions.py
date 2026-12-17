@@ -43,7 +43,10 @@ def test_check_bake_keeps_batter_pudding():
     from recipeparser.core.pans import check_bake
     from recipeparser.models import TokenizedDirection
 
-    d = [TokenizedDirection(step=1, text="Heat the fat in the tin."), TokenizedDirection(step=2, text="Bake 25 min.")]
+    d = [
+        TokenizedDirection(step=1, kind="step", text="Heat the fat in the tin."),
+        TokenizedDirection(step=2, kind="step", text="Bake 25 min."),
+    ]
     assert check_bake("batter-pudding", 1, d, set()) == ("batter-pudding", 1)
 
 
@@ -63,7 +66,10 @@ def test_check_bake_keeps_pie_shell():
     from recipeparser.core.pans import check_bake
     from recipeparser.models import TokenizedDirection
 
-    d = [TokenizedDirection(step=1, text="Line the plate."), TokenizedDirection(step=2, text="Bake 20 min.")]
+    d = [
+        TokenizedDirection(step=1, kind="step", text="Line the plate."),
+        TokenizedDirection(step=2, kind="step", text="Bake 20 min."),
+    ]
     assert check_bake("pie-shell", 1, d, set(), filling_quote=None) == ("pie-shell", 1)
 
 
@@ -73,11 +79,16 @@ def test_check_bake_drops_pie_shell_when_the_recipe_fills_its_crust():
     from recipeparser.core.pans import check_bake
     from recipeparser.models import TokenizedDirection
 
-    d = [TokenizedDirection(step=1, text="Press the crumbs into the pan."), TokenizedDirection(step=2, text="Bake 12 min.")]
+    d = [
+        TokenizedDirection(step=1, kind="step", text="Press the crumbs into the pan."),
+        TokenizedDirection(step=2, kind="step", text="Bake 12 min."),
+    ]
     assert check_bake("pie-shell", 1, d, set(), filling_quote="Divide custard between cooled crusts") == (None, None)
     assert check_bake("pie-shell", 1, d, set(), filling_quote=None) == ("pie-shell", 1)
     assert check_bake("pie-shell", 1, d, set(), filling_quote="  ") == ("pie-shell", 1)
-    assert check_bake("pie-custard", 1, d, set(), filling_quote="Divide custard between cooled crusts") == ("pie-custard", 1)
+    assert check_bake(
+        "pie-custard", 1, d, set(), filling_quote="Divide custard between cooled crusts"
+    ) == ("pie-custard", 1)
 
 
 def test_refine_drops_pie_shell_when_the_recipe_fills_its_crust():
@@ -86,8 +97,8 @@ def test_refine_drops_pie_shell_when_the_recipe_fills_its_crust():
 
     r = CayenneRefinement(
         title="Mango Pie", base_servings=8, structured_ingredients=[],
-        tokenized_directions=[TokenizedDirection(step=1, text="Press crumbs in."),
-                              TokenizedDirection(step=2, text="Bake 12 min.")],
+        tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Press crumbs in."),
+                              TokenizedDirection(step=2, kind="step", text="Bake 12 min.")],
         bake_type="pie-shell", bake_step=1, filling_quote="Divide custard between cooled crusts",
     )
     apply_pan_checks(r, ["Press crumbs in.", "Bake 12 min."])

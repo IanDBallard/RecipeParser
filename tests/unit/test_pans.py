@@ -27,8 +27,11 @@ def pan(**kw):
     return RecipePan.model_validate(base)
 
 
-def steps(*texts):
-    return [TokenizedDirection(step=i + 1, text=t) for i, t in enumerate(texts)]
+def steps(*texts, headings=()):
+    return [
+        TokenizedDirection(step=i + 1, kind="heading" if i in headings else "step", text=t)
+        for i, t in enumerate(texts)
+    ]
 
 
 def test_normalise_keeps_a_sized_tin_and_drops_an_unsized_one():
@@ -111,11 +114,21 @@ def test_apply_pan_checks_wires_everything_and_unwraps_tokens_of_dropped_tins():
     assert (r.bake_type, r.bake_step) == ("sponge", 1) and warnings
 
 
-def test_heading_steps_is_one_bold_span_with_an_optional_colon():
+def test_heading_steps_reads_kind():
     from recipeparser.core.pans import heading_steps
 
-    d = steps("**Bake**", "**For the filling**:", "**Bake** at 180C then **cool**", "Bake.", "**a** and **b**")
-    assert heading_steps(d) == {0, 1}
+    d = steps("Mix", "For the sauce", "Bake", headings={1})
+    assert heading_steps(d) == {1}
+    # Bold text alone does not make a heading: only the mark does.
+    assert heading_steps(steps("**Bold**")) == set()
+
+
+def test_check_bake_refuses_a_plain_heading():
+    from recipeparser.core.pans import heading_steps
+
+    d = steps("Mix", "For the sauce", "Bake", headings={1})
+    assert check_bake("sponge", 1, d, heading_steps(d)) == ("sponge", None)
+    assert check_bake("sponge", 2, d, heading_steps(d)) == ("sponge", 2)
 
 
 def test_normalise_nulls_the_hint_of_a_sized_tin_and_keeps_it():

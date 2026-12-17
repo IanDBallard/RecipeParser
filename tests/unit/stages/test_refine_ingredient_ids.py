@@ -28,7 +28,7 @@ def _refinement(ids, step_text="Mix.") -> CayenneRefinement:
         title="Cake",
         base_servings=4,
         structured_ingredients=[_ing(i, f"thing {n}") for n, i in enumerate(ids)],
-        tokenized_directions=[TokenizedDirection(step=1, text=step_text)],
+        tokenized_directions=[TokenizedDirection(step=1, kind="step", text=step_text)],
     )
 
 

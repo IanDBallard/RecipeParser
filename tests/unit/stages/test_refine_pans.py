@@ -31,14 +31,16 @@ PAN = RecipePan(
 )
 
 
-def _run(steps, pans=(), **kw):
+def _run(steps, pans=(), headings=(), **kw):
     from recipeparser.core.stages.refine import refine
 
     refinement = CayenneRefinement(
         title="Sponge",
         base_servings=4,
         structured_ingredients=[FLOUR],
-        tokenized_directions=[TokenizedDirection(step=n, text=t) for n, t in enumerate(steps, 1)],
+        tokenized_directions=[TokenizedDirection(step=n, kind="heading" if n - 1 in headings else "step", text=t)
+            for n, t in enumerate(steps, 1)
+        ],
         pans=list(pans),
         **kw,
     )
@@ -85,7 +87,7 @@ def test_an_unknown_bake_type_is_dropped_with_its_step_and_the_recipe_kept(caplo
 
 
 def test_a_bake_step_on_a_heading_is_nulled():
-    result = _run(["**Cake**", "Bake."], bake_type="sponge", bake_step=0)
+    result = _run(["**Cake**", "Bake."], headings={0}, bake_type="sponge", bake_step=0)
     assert result.bake_type == "sponge"
     assert result.bake_step is None
 

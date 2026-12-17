@@ -67,7 +67,7 @@ def _refinement():
         title="Cake", base_servings=4,
         structured_ingredients=[StructuredIngredient(id="ing_01", kind="ingredient", name="flour",
                                                      fallback_string="1 cup flour", line_index=0)],
-        tokenized_directions=[TokenizedDirection(step=1, text="Mix {{ing_01|flour}}.")],
+        tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Mix {{ing_01|flour}}.")],
     )
 
 
@@ -471,7 +471,9 @@ class _TwoTable(FakeSupabase):
 
 def _tin_refinement():
     r = _refinement()
-    r.tokenized_directions = [TokenizedDirection(step=1, text="Bake in {{pan_01|two tins}} and {{pan_02|a tray}}.")]
+    r.tokenized_directions = [
+        TokenizedDirection(step=1, kind="step", text="Bake in {{pan_01|two tins}} and {{pan_02|a tray}}.")
+    ]
     r.pans = [RecipePan(id="pan_01", raw="two tins", count=2), RecipePan(id="pan_02", raw="a tray")]
     return r
 

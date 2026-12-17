@@ -5,6 +5,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.66.0] — 2026-12-17
+
+A recipe's direction headings are marked as headings, so no step-level token lands in one (Cayenne F-1070).
+
+### ✨ Added
+- **`tokenized_directions` entries carry a `kind`** (`"step"` or `"heading"`). REFINE marks a direction that is a section heading as `heading` and cleans its words; a heading is not a step.
+- **The count, temperature, pan and mention token passes skip a heading**, so no token is placed in one.
+- **Restoring an archive written before `kind` existed marks its bold lines as headings.**
+- **`scripts/backfill_direction_headings.py` marks stored rows.** It is reviewed (before anything is written, the review file lists the plain colon lines to tick, the count of bold lines that become headings, and each bold heading that loses a Fat Token), guarded by each row's revision, and records what it changes so it can restore it.
+
+### ⚠️ Changed
+- **Breaking: `kind` is required on every `tokenized_directions` entry.** `TokenizedDirection` has no default for it, so an entry without `kind` is refused (a payload from a client that does not send it, or a stored row read back through the model).
+
+**Deploy notes:** nothing to set or migrate. Cayenne reads `kind` from F-1070 on. Merging deploys (container restart); the backfill is run by hand afterwards. Until it has run, the older backfills and `probe_yield_kinds` report a pre-kind row as malformed, since its entries lack `kind`. The earlier backfills' `--restore` modes write their recorded arrays back unmarked, so they must not be used after this backfill has run, or once Cayenne's constraint requiring `kind` lands.
+
+---
+
 ## [9.65.0] — 2026-12-16
 
 Cayenne's Help can answer a cook's question about the app.

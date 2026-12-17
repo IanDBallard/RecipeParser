@@ -68,7 +68,7 @@ def _make_recipe(
     else:
         direction_text = "Whisk flour until smooth."
 
-    direction = TokenizedDirection(step=1, text=direction_text)
+    direction = TokenizedDirection(step=1, kind="step", text=direction_text)
 
     return IngestResponse(
         title=title,

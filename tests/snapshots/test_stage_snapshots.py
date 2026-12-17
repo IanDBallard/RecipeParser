@@ -48,7 +48,7 @@ def _make_refinement(title: str = "Test Cake") -> CayenneRefinement:
         structured_ingredients=[ing],
         tokenized_directions=[
             TokenizedDirection(
-                step=1,
+                step=1, kind="step",
                 text="Mix {{ing_01|1.5 cups flour}} until smooth.",
             )
         ],

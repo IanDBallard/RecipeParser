@@ -1,7 +1,7 @@
 """The heading text rules (Cayenne ingredient headings design D3, backfill rules)."""
 import pytest
 
-from recipeparser.core.headings import heading_name, heading_shape
+from recipeparser.core.headings import heading_name, heading_shape, is_bold_heading
 
 
 @pytest.mark.parametrize("line, name", [
@@ -48,3 +48,26 @@ def test_short_title_case_lines_are_unsure(line):
 ])
 def test_not_headings(line):
     assert heading_shape(line) is None
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("**Day 1**", True),
+    ("**For the sauce**:", True),
+    ("  **Soaker**  ", True),
+    ("**Make the dough:** Mix the flour", False),
+    ("For the sauce:", False),
+    ("**A** and **B**", False),
+])
+def test_is_bold_heading(text, expected):
+    assert is_bold_heading(text) is expected
+
+
+def test_read_archive_direction():
+    from recipeparser.core.headings import read_archive_direction
+
+    assert read_archive_direction({"step": 2, "text": "**Day 1**"}) == {"step": 2, "text": "Day 1", "kind": "heading"}
+    assert read_archive_direction({"step": 3, "text": "For the sauce:"}) == {
+        "step": 3, "text": "For the sauce:", "kind": "step",
+    }
+    marked = {"step": 4, "text": "**Day 2**", "kind": "step"}
+    assert read_archive_direction(marked) == marked

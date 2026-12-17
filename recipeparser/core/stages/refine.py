@@ -19,6 +19,7 @@ from recipeparser.core.fat_tokens import (
     is_special_id,
     is_temp_id,
     parse_temp_value,
+    strip_fat_tokens,
 )
 from recipeparser.core.headings import heading_name
 from recipeparser.core.measure_facts import added_amount, settle_measures, work_out
@@ -120,6 +121,16 @@ def _unwrap_heading_tokens(refinement: CayenneRefinement) -> None:
         log.warning("refine(): '%s': tokens naming a heading unwrapped: %s", refinement.title, "; ".join(unwrapped))
 
 
+def _clean_direction_headings(refinement: CayenneRefinement) -> None:
+    """
+    Give, in place, every direction heading its words alone: no fat token (a heading takes no
+    chip), no emphasis markers, no trailing colon. A heading is a label, never a step to scale.
+    """
+    for step in refinement.tokenized_directions:
+        if step.kind == "heading":
+            step.text = heading_name(strip_fat_tokens(step.text))
+
+
 def _words_state_value(value: Any, words: str) -> bool:
     """Words with figures must carry one of the value's (main, fan or Gas Mark); words without any
     (a described oven) are taken as they are."""
@@ -150,6 +161,8 @@ def _check_temperatures(refinement: CayenneRefinement, raw: RecipeExtraction) ->
         return match.group(2)
 
     for step in refinement.tokenized_directions:
+        if step.kind == "heading":
+            continue
         # A bare "350" takes in the "degrees" after it; one end of a range is unwrapped (2026-10-13).
         step.text = TOKEN_RE.sub(check, repair_tokens(step.text)[0])
     if unwrapped:
@@ -159,6 +172,8 @@ def _check_temperatures(refinement: CayenneRefinement, raw: RecipeExtraction) ->
     # above). It also re-tags a token unwrapped above with the value its words state. ",core" is the model's.
     added: List[str] = []
     for step in refinement.tokenized_directions:
+        if step.kind == "heading":
+            continue
         found = [f for f in find_temperatures(step.text) if _plain(f.words) in source]
         if found:
             added.extend(f.words for f in found)
@@ -602,6 +617,7 @@ def refine(
     _ensure_unique_ids(result)
     _normalise_headings(result)
     _unwrap_heading_tokens(result)
+    _clean_direction_headings(result)
     # R-B: strip a misplaced ",core" first, or _check_temperatures unwraps the whole token.
     result.tokenized_directions, core_warnings = check_core_flags(result.tokenized_directions)
     for line in core_warnings:
