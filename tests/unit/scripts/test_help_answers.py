@@ -446,3 +446,12 @@ def test_follow_ups_keep_the_history_within_five(the_questions):
     for q in the_questions:
         assert len(q.turns) <= 4, q.id
         assert bool(q.turns) == (q.group == "follow_up"), q.id
+
+
+def test_a_quote_made_only_of_the_cooks_words_is_not_a_missing_label():
+    asked = question(question="Can I just ask it what to make with leftover roast chicken instead of searching?")
+    reworded = HelpReply("answer", 'Ask "What can I make with leftover roast chicken?"', ("install",))
+    assert ha.script_checks(asked, reworded, CORPUS).missing_labels == ()
+    # One word the cook never used makes it a label to find in the guide.
+    invented = HelpReply("answer", 'Press "Make with leftovers"', ("install",))
+    assert ha.script_checks(asked, invented, CORPUS).missing_labels == ("Make with leftovers",)

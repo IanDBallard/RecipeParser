@@ -9,7 +9,7 @@ the way the endpoint filters them. Each question runs ``--runs`` times at each `
 
 Grading, per answer: (1) by script: the kind matches ``expect``, at least one cited section is
 allowed (others beside it are listed), at most 160 words, every quoted label appears word for word in
-the guide (or is a section title or the cook's own words); (2) by Claude Opus 5.5 with a JSON-schema
+the guide (or is a section title or the cook's own words, reworded or not); (2) by Claude Opus 5.5 with a JSON-schema
 output: right, incomplete or wrong, with a reason (an answer is graded only when an answer
 was expected and given). The owner reads the incomplete and wrong ones and the ``--seed``-picked 15
 right ones in the report.
@@ -166,6 +166,9 @@ def load_questions(path: Path) -> list[Question]:
 # -- script grading (pure) ---------------------------------------------------------------------
 
 
+_WORD = re.compile(r"[\w']+")
+
+
 def quoted_labels(text: str) -> list[str]:
     """Every piece of text in “…” or "…", in order."""
     return [m.group(1) or m.group(2) for m in _LABEL.finditer(text)]
@@ -201,17 +204,21 @@ def script_checks(q: Question, reply: HelpReply, corpus: Corpus) -> Checks:
 
     The cite check passes when the answer cites at least one allowed section: an extra section
     beside it is listed, not failed (owner, 2026-12-16). A quote is a missing label only when it is
-    in neither the guide's text, a section's title, nor the cook's own words.
+    in neither the guide's text, a section's title, nor the cook's own words: a quote made only of
+    words the cook used counts as theirs, reworded or not (owner, 2026-12-17).
     """
     stray = tuple(s for s in reply.sections if s not in q.cite)
     cite_ok = not q.cite or any(s in q.cite for s in reply.sections)
     words = len(reply.text.split())
     guide_text = "\n".join([s.text for s in corpus.sections] + [s.title for s in corpus.sections])
     asked = " ".join((q.question, *q.turns)).casefold()
+    asked_words = set(_WORD.findall(asked))
     missing = tuple(
         label
         for label in quoted_labels(reply.text)
-        if (bare := label.strip().rstrip(".,;:")) not in guide_text and bare.casefold() not in asked
+        if (bare := label.strip().rstrip(".,;:")) not in guide_text
+        and bare.casefold() not in asked
+        and not set(_WORD.findall(bare.casefold())) <= asked_words
     )
     return Checks(reply.kind == q.expect, cite_ok, words <= MAX_WORDS, words, missing, stray)
 
