@@ -11,6 +11,22 @@ RecipeParser comes in three forms:
 
 Extraction runs on Google's **Gemini** (`gemini-3.1-flash-lite` by default; set `GEMINI_MODEL` to try another). You need your own Gemini API key.
 
+### AI models
+
+Every default is in `recipeparser/config.py`, and each can be changed with the environment variable beside it.
+
+| What it does | Provider | Default model | Variable |
+|---|---|---|---|
+| Recipe extraction and refinement (EPUB, PDF, URL and photo imports), and classifying a recipe's ingredients for the shopping list | Google | `gemini-3.1-flash-lite` | `GEMINI_MODEL` |
+| Embeddings for search (`POST /embed` and the import's embedding step), 1536 dimensions | Google | `gemini-embedding-001` | `GEMINI_EMBEDDING_MODEL` |
+| A picture of a recipe's dish (`POST /recipes/{id}/image/generate`) | Google | `gemini-3.1-flash-image` (Nano Banana 2) | `GEMINI_IMAGE_MODEL` |
+| Whether an imported picture shows food | Google | the same as `GEMINI_MODEL` | `GEMINI_FOOD_CHECK_MODEL` |
+| A typed shopping item's aisle (`POST /shopping/aisles`, Google's Decisions API) | Google | `gemini-decision-1` | `GEMINI_DECISION_MODEL` |
+| Answers about the cook's recipes (`POST /search/ask`) | Anthropic | `claude-opus-5-5` | `AI_SEARCH_MODEL` |
+| Answers from Cayenne's help guide (`POST /assist/ask`) | Anthropic | `claude-haiku-5-5` | `HELP_MODEL` |
+
+The Google calls use `GOOGLE_API_KEY` and the Anthropic calls `ANTHROPIC_API_KEY`. Keep extraction off `gemini-3.5-flash-lite`: it returned no usable refinement in 42 of 42 runs.
+
 ---
 
 ## Cayenne, the recipe manager
@@ -269,6 +285,7 @@ stops advancing is a stuck worker. Cayenne's deploy requires `"auth_mode":"verif
 | `ANTHROPIC_API_KEY` | unset | The Anthropic key behind `POST /search/ask`. Without it (or without `AI_READER_DATABASE_URL`) the endpoint answers 503. |
 | `AI_READER_DATABASE_URL` | unset | A Supavisor pooler DSN that logs in as Cayenne's `ai_reader` role, with its password: where the search agent's SQL runs. |
 | `AI_SEARCH_MODEL` | `claude-opus-5-5` | The model behind `POST /search/ask`. |
+| `GEMINI_MODEL`, `GEMINI_EMBEDDING_MODEL`, `GEMINI_IMAGE_MODEL`, `GEMINI_FOOD_CHECK_MODEL`, `GEMINI_DECISION_MODEL` | see [AI models](#ai-models) | The Gemini models, one for each kind of call. |
 | `HELP_CORPUS_URL` | unset | Where Cayenne publishes its help guide as JSON. Without it, or until it serves a usable guide, `POST /assist/ask` answers 503. Also needs `ANTHROPIC_API_KEY`. |
 | `HELP_MODEL` | `claude-haiku-5-5` | The model behind `POST /assist/ask`. |
 | `HELP_EFFORT` | `low` | The effort sent with every Help question. |
