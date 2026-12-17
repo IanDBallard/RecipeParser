@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.66.0] — 2026-12-17
+
+A recipe's direction headings are marked as headings, so no step-level token lands in one (Cayenne F-1070).
+
+### ✨ Added
+- **`tokenized_directions` entries carry a required `kind`** (`"step"` or `"heading"`). This is a contract change: `TokenizedDirection` has no default for it, so a payload without `kind` is refused. REFINE marks a direction that is a section heading as `heading` and cleans its words; a heading is not a step.
+- **The count, temperature, pan and mention token passes skip a heading**, so no token is placed in one.
+- **Restoring an archive written before `kind` existed marks its bold lines as headings.**
+- **`scripts/backfill_direction_headings.py` marks stored rows.** It is reviewed (the cook-facing changes are listed before anything is written), guarded by each row's revision, and records what it changes so it can restore it.
+
+**Deploy notes:** nothing to set or migrate. Cayenne reads `kind` from F-1070 on. Merging deploys (container restart); the backfill is run by hand afterwards.
+
+---
+
 ## [9.65.0] — 2026-12-16
 
 Cayenne's Help can answer a cook's question about the app.
