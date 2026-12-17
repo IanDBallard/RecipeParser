@@ -167,6 +167,34 @@ def test_cancel_pending_deletes_the_temp_file(api_client, monkeypatch, tmp_path)
     assert next(op[1][0] for op in update.ops if op[0] == "update")["status"] == "cancelled"
 
 
+def test_cancel_pending_ingest_writes_stage_done(api_client, monkeypatch):
+    """A never-claimed row has no worker to finalize it, so the cancel's write is its last: stage DONE."""
+    api, client = api_client
+    fake = FakeSupabase([_row("pending")])
+    monkeypatch.setattr(api, "_get_supabase_service_client", lambda: fake)
+
+    assert client.post("/jobs/job-1/cancel").status_code == 200
+
+    (update,) = fake.updates()
+    payload = next(op[1][0] for op in update.ops if op[0] == "update")
+    assert {k: payload[k] for k in ("status", "stage")} == {"status": "cancelled", "stage": "DONE"}
+    assert "updated_at" in payload
+    assert ("eq", ("status", "pending"), {}) in update.ops
+
+
+def test_cancel_running_ingest_writes_no_stage(api_client, monkeypatch):
+    """A running row is finalized by its worker, which owns the stage."""
+    api, client = api_client
+    fake = FakeSupabase([_row("running")])
+    monkeypatch.setattr(api, "_get_supabase_service_client", lambda: fake)
+
+    assert client.post("/jobs/job-1/cancel").status_code == 200
+
+    (update,) = fake.updates()
+    payload = next(op[1][0] for op in update.ops if op[0] == "update")
+    assert "stage" not in payload
+
+
 def test_cancel_running_ingest_leaves_the_file_in_place(api_client, monkeypatch, tmp_path):
     """A running job may still be reading the upload."""
     api, client = api_client

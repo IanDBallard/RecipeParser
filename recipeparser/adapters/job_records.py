@@ -187,7 +187,7 @@ class JobRecords:
                 sb.table("ingestion_jobs").update({
                     "progress_pct": pct,
                     "updated_at": utc_timestamp(),
-                }).eq("id", job_id).execute()
+                }).eq("id", job_id).in_("status", ["pending", "running"]).execute()
             except Exception:  # noqa: BLE001  # fail-loud.bare-except-ok: a missed percentage is a bar that lags, logged (docstring)  # fail-loud.quota-cancel-ok: a database call raises neither
                 logger.exception("Job %s: failed to write progress %d%%.", job_id, pct)
 

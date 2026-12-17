@@ -72,6 +72,36 @@ def test_a_broken_progress_writer_does_not_kill_the_job(monkeypatch):
     write_progress(42)  # must not raise
 
 
+def test_progress_skips_a_finished_row(monkeypatch):
+    """A late percentage must never land on a row that has already finished."""
+    calls = []
+
+    class _Table:
+        def update(self, payload):
+            calls.append(("update", payload))
+            return self
+
+        def eq(self, *a):
+            calls.append(("eq", a))
+            return self
+
+        def in_(self, *a):
+            calls.append(("in_", a))
+            return self
+
+        def execute(self):
+            return None
+
+    client = MagicMock()
+    client.table.return_value = _Table()
+    monkeypatch.setattr(api, "_get_supabase_service_client", lambda: client)
+    monkeypatch.setattr(api, "_live_writes_blocked", lambda: False)
+
+    api._job_rows.progress_writer("job-1")(42)
+
+    assert ("in_", ("status", ["pending", "running"])) in calls
+
+
 def test_total_chunks_is_written_to_the_job_row(monkeypatch):
     """The row is inserted before the source is read, so the count arrives as
     an UPDATE once the reader has returned."""
