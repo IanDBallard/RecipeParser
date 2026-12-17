@@ -546,7 +546,7 @@
   expect: answer
   cite: [install]
   facts:
-    - 'To keep it on the taskbar, right-click its taskbar icon and choose "Pin to taskbar".'
+    - 'Right-click its taskbar icon and choose "Pin to taskbar" to keep it there.'
   must_not:
     - '"Keep in Dock" (the Mac way)'
 
