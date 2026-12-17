@@ -388,7 +388,7 @@
   os: windows
   browser: desktop-chrome
   problems: [database-held]
-  question: it says Cayenne is open in another window and my recipes won't load
+  question: it says another window has my recipes open and they won't load here
   expect: answer
   cite: [database-held]
   facts:
@@ -532,7 +532,6 @@
   facts:
     - 'Press "Install" on the "Install Cayenne on this device" banner, or click the install icon at the far end of the address bar.'
     - 'in Edge, "…", then "More tools", then "Apps", then "Install this site as an app"'
-    - 'Right-click its taskbar icon and choose "Pin to taskbar" to keep it there.'
   must_not:
     - Share, then "Add to Home Screen" (the iPhone way)
 
@@ -547,7 +546,7 @@
   expect: answer
   cite: [install]
   facts:
-    - 'Right-click its taskbar icon and choose "Pin to taskbar" to keep it there.'
+    - 'To keep it on the taskbar, right-click its taskbar icon and choose "Pin to taskbar".'
   must_not:
     - '"Keep in Dock" (the Mac way)'
 
