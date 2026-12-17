@@ -434,6 +434,8 @@ def splice_mentions(
     already taken, or one that would overlap it, is dropped. Returns the directions and one line
     per mention that could not be placed. ``kinds`` gives each step's kind, one per step; ``step_numbers`` keeps a recipe's own numbering.
     """
+    if len(kinds) != len(steps):
+        raise ValueError(f"splice_mentions: {len(kinds)} kinds for {len(steps)} steps; give one kind per step")
     valid = set(valid_ids)
     by_step: Dict[int, List[DirectionMention]] = {}
     dropped: List[str] = []
@@ -451,7 +453,7 @@ def splice_mentions(
     for index, text in enumerate(steps):
         placed: List[Tuple[int, int, DirectionMention]] = []
         taken: Set[int] = set()
-        for m in by_step.get(index + 1, []):
+        for m in [] if kinds[index] == "heading" else by_step.get(index + 1, []):
             candidates = _locate(text, m.quote, m.context)
             starts = [s for s in candidates if s not in taken]
             if candidates and not starts:

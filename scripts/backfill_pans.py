@@ -171,6 +171,8 @@ def plan_row(row: Dict[str, Any], ask: Asker, force: bool = False) -> RowResult:
     cores, ignored_core = _group_by_step(answer.core, len(texts), "core temperature")
     notes += ignored + ignored_core
     for i, text in enumerate(texts):
+        if old[i].kind == "heading":
+            continue
         step = old[i].step
         if i in mentions:
             text, dropped = place_pan_mentions(text, [(m.quote, m.context, m.pan_id) for m in mentions[i]])

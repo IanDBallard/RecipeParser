@@ -93,6 +93,9 @@ def plan_repair(row: Dict[str, Any]) -> RowResult:
         return result
     texts = []
     for d in old:
+        if d.kind == "heading":
+            texts.append(d.text)
+            continue
         text, changes = repair_tokens(d.text)
         texts.append(text)
         result.proposals += [(d.step, change, "", "repair") for change in changes]
@@ -131,10 +134,10 @@ def plan_row(row: Dict[str, Any], ask: Optional[Asker], force: bool = False) -> 
     if not force and any(is_temp_id(m.group(1)) for d in old for m in TOKEN_RE.finditer(d.text)):
         result.status = "already-tagged"
         return result
-    texts = [splice(d.text, find_temperatures(d.text)) for d in old]
+    texts = [d.text if d.kind == "heading" else splice(d.text, find_temperatures(d.text)) for d in old]
     for d, text in zip(old, texts):
         result.proposals += [(d.step, w, v, "rule") for w, v in _new_tokens(d.text, text)]
-    unsettled = [i for i, text in enumerate(texts) if needs_model(text)]
+    unsettled = [i for i, text in enumerate(texts) if old[i].kind == "step" and needs_model(text)]
     if unsettled and ask is not None:
         system = row.get("source_uom_system") or row.get("source_uom_system_detected")
         try:

@@ -32,6 +32,27 @@ def test_tags_the_clear_forms_without_asking():
     assert asked == []
 
 
+def _with_heading(steps, heading="Bake at 180°C"):
+    r = row([heading] + steps)
+    r["tokenized_directions"][0]["kind"] = "heading"
+    return r
+
+
+def test_a_heading_with_a_temperature_is_left_alone():
+    asked = []
+    result = bt.plan_row(_with_heading(["Bake at 180°C."]), lambda s, sys_: asked.append(s) or [])
+    assert result.directions[0].text == "Bake at 180°C" and result.directions[0].kind == "heading"
+    assert "{{temp:" in result.directions[1].text
+
+
+def test_repair_leaves_a_heading_alone():
+    r = row(["Bake at {{temp:180C|180}} degrees"])
+    r["tokenized_directions"][0]["kind"] = "heading"
+    result = bt.plan_repair(r)
+    assert result.directions[0].text == "Bake at {{temp:180C|180}} degrees"
+    assert result.directions[0].kind == "heading"
+
+
 def test_asks_the_model_only_for_the_steps_it_cannot_settle_and_names_the_system():
     calls = []
 

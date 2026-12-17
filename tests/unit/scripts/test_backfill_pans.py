@@ -71,6 +71,17 @@ def test_fresh_row_is_tagged():
     assert calls == [(["Grease a 20cm round tin.", "Bake until the middle reaches 93°C."], ["200g flour"], "UK")]
 
 
+def test_a_heading_with_a_tin_quote_is_left_alone():
+    r = row(["20cm round tin", "Grease a 20cm round tin."])
+    r["tokenized_directions"][0]["kind"] = "heading"
+    ans = answer(mentions=[PanMention(step=1, quote="20cm round tin", context="20cm round tin", pan_id="pan_01"),
+                           PanMention(step=2, quote="20cm round tin", context="Grease a 20cm round tin",
+                                      pan_id="pan_01")], core=[], bake_step=2)
+    result = bp.plan_row(r, asker(ans))
+    assert result.directions[0].text == "20cm round tin" and result.directions[0].kind == "heading"
+    assert result.directions[1].text == "Grease a {{pan_01|20cm round tin}}."
+
+
 def test_ingredients_fall_back_to_structured_fallback_strings():
     calls = []
     bp.plan_row(row(ingredient_lines=None, structured_ingredients=[{"fallback_string": "1 cup sugar"}]),

@@ -330,6 +330,8 @@ def _tag_measures(
     candidates: List[Tuple[int, int, int, str, str, float]] = []  # step, start, end, id, replacement, amount
     parts: Dict[str, float] = {}
     for index, d in enumerate(directions):
+        if d.kind == "heading":
+            continue
         text = d.text
         spans = _token_spans(text)
         for i, m in enumerate(TOKEN_RE.finditer(text)):
@@ -426,6 +428,9 @@ def tag_counts(
     } - _NOT_FOOD
     out: List[TokenizedDirection] = []
     for d in directions:
+        if d.kind == "heading":
+            out.append(d)
+            continue
         text, counted = _tag_ingredient_counts(d.text, by_id)
         text, yielded = _tag_yields(text, yields, counted_words)
         lines += [f"step {d.step}: {line}" for line in counted + yielded]

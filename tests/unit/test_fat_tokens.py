@@ -260,6 +260,24 @@ class TestTheFirstSample:
         assert dropped == []
         assert directions[0].text == "Stir the {{ing_01|pepper|all}}; they’ll smoke. Grind the {{ing_01|pepper|none}}."
 
+    def test_places_nothing_in_a_heading(self):
+        mentions = [DirectionMention(step=1, quote="flour", context="For the flour", ingredient_id="ing_02",
+                                     use="none"),
+                    DirectionMention(step=2, quote="flour", context="Add the flour", ingredient_id="ing_02",
+                                     use="none")]
+        directions, _ = splice_mentions(["For the flour", "Add the flour."], mentions, ["ing_02"],
+                                        ["heading", "step"])
+        assert directions[0].text == "For the flour" and directions[0].kind == "heading"
+        assert directions[1].text == "Add the {{ing_02|flour|none}}." and directions[1].kind == "step"
+
+    def test_requires_kinds(self):
+        with pytest.raises(TypeError):
+            splice_mentions(["Add the flour."], [], ["ing_02"])
+
+    def test_kinds_must_be_one_per_step(self):
+        with pytest.raises(ValueError, match="kinds"):
+            splice_mentions(["Mix.", "Bake."], [], [], ["step"])
+
     def test_keeps_the_recipes_own_step_numbers(self):
         directions, _ = splice_mentions(["Mix.", "Bake."], [], [], ["step", "step"], [3, 4])
         assert [d.step for d in directions] == [3, 4]

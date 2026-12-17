@@ -68,6 +68,16 @@ def test_a_count_is_tagged_only_when_it_is_the_recipes_yield():
     assert lines == []
 
 
+def test_tag_counts_skips_a_heading():
+    ingredients = [StructuredIngredient(id="ing_01", kind="ingredient", amount=2, unit=None, name="loaves",
+                                        fallback_string="2 loaves")]
+    directions = [TokenizedDirection(step=1, kind="heading", text="Shape 2 loaves"),
+                  TokenizedDirection(step=2, kind="step", text="Shape 2 loaves")]
+    out, _ = tag_counts(directions, ingredients, {2})
+    assert out[0] == directions[0] and out[0].text == "Shape 2 loaves"
+    assert out[1].text != "Shape 2 loaves" and "{{" in out[1].text
+
+
 def test_a_range_of_yields_is_two_tokens():
     out, _ = tag_counts(_directions(["Cut into 10-12 even rolls."]), [], {10, 12})
     assert out[0].text == "Cut into {{yield:10|10}}-{{yield:12|12}} even rolls."
