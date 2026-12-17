@@ -96,7 +96,7 @@ def plan_repair(row: Dict[str, Any]) -> RowResult:
         text, changes = repair_tokens(d.text)
         texts.append(text)
         result.proposals += [(d.step, change, "", "repair") for change in changes]
-    result.directions = [TokenizedDirection(step=d.step, text=t) for d, t in zip(old, texts)]
+    result.directions = [TokenizedDirection(step=d.step, kind=d.kind, text=t) for d, t in zip(old, texts)]
     if all(d.text == t for d, t in zip(old, texts)):
         result.status = "none-found"
     return result
@@ -150,7 +150,7 @@ def plan_row(row: Dict[str, Any], ask: Optional[Asker], force: bool = False) -> 
             texts[i], dropped = place_temperature_mentions(texts[i], mine)
             result.dropped += [f"step {old[i].step}: {line}" for line in dropped]
             result.proposals += [(old[i].step, w, v, "model") for w, v in _new_tokens(before, texts[i])]
-    result.directions = [TokenizedDirection(step=d.step, text=t) for d, t in zip(old, texts)]
+    result.directions = [TokenizedDirection(step=d.step, kind=d.kind, text=t) for d, t in zip(old, texts)]
     if all(d.text == t for d, t in zip(old, texts)):
         result.status = "none-found"
     return result

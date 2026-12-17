@@ -26,7 +26,7 @@ def row(steps=STEPS, **over):
         "ingredient_lines": ["200g flour"], "structured_ingredients": [],
         "source_uom_system": None, "source_uom_system_detected": "UK",
         "pans": [], "bake_type": None, "bake_step": None,
-        "tokenized_directions": [{"step": n, "text": t} for n, t in enumerate(steps, 1)],
+        "tokenized_directions": [{"step": n, "kind": "step", "text": t} for n, t in enumerate(steps, 1)],
     }
     base.update(over)
     return base
@@ -81,7 +81,7 @@ def test_ingredients_fall_back_to_structured_fallback_strings():
 @pytest.mark.parametrize("over", [
     {"bake_type": "sponge"},
     {"pans": [{"id": "pan_01", "raw": "x"}]},
-    {"tokenized_directions": [{"step": 1, "text": "Grease a {{pan_01|20cm round tin}}."}]},
+    {"tokenized_directions": [{"step": 1, "kind": "step", "text": "Grease a {{pan_01|20cm round tin}}."}]},
 ])
 def test_already_done_by_each_trigger_and_force_asks(over):
     assert bp.plan_row(row(**over), no_ask).status == "already-done"

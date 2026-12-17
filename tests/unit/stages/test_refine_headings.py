@@ -19,7 +19,7 @@ def _run(refinement):
 def _refinement(ingredients, steps=("Mix.",)):
     return CayenneRefinement(
         title="Shrimp", base_servings=2, structured_ingredients=ingredients,
-        tokenized_directions=[TokenizedDirection(step=n, text=t) for n, t in enumerate(steps, 1)],
+        tokenized_directions=[TokenizedDirection(step=n, kind="step", text=t) for n, t in enumerate(steps, 1)],
     )
 
 

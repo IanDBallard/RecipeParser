@@ -46,7 +46,7 @@ def _make_refinement(title: str = "Test Cake") -> CayenneRefinement:
         structured_ingredients=[ing],
         tokenized_directions=[
             TokenizedDirection(
-                step=1,
+                step=1, kind="step",
                 text="Mix {{ing_01|1.5 cups flour}} until smooth.",
             )
         ],
@@ -157,7 +157,7 @@ class TestRefine:
             structured_ingredients=[_make_ingredient("ing_01")],
             tokenized_directions=[
                 TokenizedDirection(
-                    step=1,
+                    step=1, kind="step",
                     text="Add {{ing_99|1 cup mystery}} and stir.",
                 )
             ],
@@ -187,7 +187,7 @@ class TestRefine:
             base_servings=2,
             structured_ingredients=[_make_ingredient("ing_01", "spaghetti")],
             tokenized_directions=[
-                TokenizedDirection(step=1, text="Cook {{ing_01|1.5 cups spaghetti}}.")
+                TokenizedDirection(step=1, kind="step", text="Cook {{ing_01|1.5 cups spaghetti}}.")
             ],
             grid_categories={"Cuisine": ["Italian"], "Protein": ["Pork"]},
         )
@@ -209,7 +209,7 @@ class TestRefine:
             base_servings=1,
             structured_ingredients=[_make_ingredient("ing_01")],
             tokenized_directions=[
-                TokenizedDirection(step=1, text="Cook {{ing_01|1.5 cups flour}}.")
+                TokenizedDirection(step=1, kind="step", text="Cook {{ing_01|1.5 cups flour}}.")
             ],
             grid_categories={},  # Gemini returned no categories
         )

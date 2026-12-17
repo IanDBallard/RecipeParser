@@ -14,6 +14,7 @@ from typing import Literal, Optional
 
 _EMPHASIS = "*_ \t"
 _BOLD = re.compile(r"^\*\*.+\*\*$")
+_BOLD_HEADING = re.compile(r"\*\*[^*]+\*\*:?")
 _FOR = re.compile(r"(?i)^for (the|a|an) \S")
 _SET_PHRASES = {"to serve", "to finish", "to garnish", "to grill", "garnish", "optional", "for serving"}
 
@@ -47,3 +48,8 @@ def heading_shape(text: str) -> Optional[Literal["heading", "unsure"]]:
     if len(words) <= 4 and words[0][0].isupper() and all(w[0].isupper() for w in words if w[0].isalpha()):
         return "unsure"
     return None
+
+
+def is_bold_heading(text: str) -> bool:
+    """Whether a direction line is one bold span and an optional colon: the shape REFINE marks as a heading."""
+    return _BOLD_HEADING.fullmatch(text.strip()) is not None

@@ -57,7 +57,7 @@ def _make_ingest_response(title: str = "Test Recipe") -> IngestResponse:
             )
         ],
         tokenized_directions=[
-            TokenizedDirection(step=1, text="Mix {{ing_01|1.5 cups flour}}.")
+            TokenizedDirection(step=1, kind="step", text="Mix {{ing_01|1.5 cups flour}}.")
         ],
         embedding=FAKE_EMBEDDING,
     )
@@ -77,7 +77,7 @@ def _make_refinement(title: str = "Test Recipe") -> CayenneRefinement:
             )
         ],
         tokenized_directions=[
-            TokenizedDirection(step=1, text="Mix {{ing_01|1.5 cups flour}}.")
+            TokenizedDirection(step=1, kind="step", text="Mix {{ing_01|1.5 cups flour}}.")
         ],
         grid_categories={"Cuisine": ["Italian"]},
     )

@@ -90,7 +90,7 @@ _INGEST_RESPONSE_PAYLOAD: Dict[str, Any] = {
         }
     ],
     "tokenized_directions": [
-        {"step": 1, "text": "Mix {{ing_01|1.5 cups flour}}."}
+        {"step": 1, "kind": "step", "text": "Mix {{ing_01|1.5 cups flour}}."}
     ],
     "embedding": [0.1] * 1536,
 }

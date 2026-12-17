@@ -30,7 +30,7 @@ def _refinement(indices):
         title="Cake",
         base_servings=4,
         structured_ingredients=[_ing(f"ing_{i:02d}", idx) for i, idx in enumerate(indices, 1)],
-        tokenized_directions=[TokenizedDirection(step=1, text="Mix.")],
+        tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Mix.")],
     )
 
 

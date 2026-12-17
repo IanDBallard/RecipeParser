@@ -45,7 +45,7 @@ def test_refine_recipe_for_cayenne_success():
             )
         ],
         tokenized_directions=[
-            TokenizedDirection(step=1, text="Use {{ing_01|flour}}."),
+            TokenizedDirection(step=1, kind="step", text="Use {{ing_01|flour}}."),
         ],
     )
 
@@ -132,7 +132,7 @@ def test_the_refinement_keeps_the_detection_and_carries_no_tags(monkeypatch):
     expected = CayenneRefinement(
         title="Cake", base_servings=4,
         structured_ingredients=[StructuredIngredient(id="ing_01", kind="ingredient", amount=1.0, unit="cup", name="milk", fallback_string="1 cup (250 ml) milk")],
-        tokenized_directions=[TokenizedDirection(step=1, text="Use {{ing_01|milk}}.")],
+        tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Use {{ing_01|milk}}.")],
         source_uom_system_detected="AU", source_uom_system_evidence="1 cup (250 ml)",
         grid_categories={"Cuisine": ["Italian"]},
     )
@@ -217,7 +217,7 @@ def _reply_with(yield_spec):
         "title": "Pie", "base_servings": 4,
         "structured_ingredients": [{"id": "ing_01", "kind": "ingredient", "amount": 1.0, "unit": "cup",
                                     "name": "flour", "fallback_string": "1 cup flour"}],
-        "tokenized_directions": [{"step": 1, "text": "Use {{ing_01|flour}}."}],
+        "tokenized_directions": [{"step": 1, "kind": "step", "text": "Use {{ing_01|flour}}."}],
         "yield_spec": yield_spec,
     })
 

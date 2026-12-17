@@ -109,6 +109,7 @@
           'title': 'Lamington Slice',
           'tokenized_directions': list([
             dict({
+              'kind': 'step',
               'step': 1,
               'text': 'Mix and bake at {{temp:180C,oven|180°C}} for 25 minutes.',
             }),
@@ -283,10 +284,12 @@
           'title': 'Counted Sizes',
           'tokenized_directions': list([
             dict({
+              'kind': 'step',
               'step': 1,
               'text': 'Simmer the {{ing_02|brisket|all}} and the {{ing_03|chicken breasts|all}} in the {{ing_01|cans tomatoes|all}} until tender.',
             }),
             dict({
+              'kind': 'step',
               'step': 2,
               'text': 'Rub the {{ing_06|butter|all}} into the {{ing_05|flour|all}}, bind with the {{ing_04|eggs|all}}, and poach spoonfuls on top.',
             }),
@@ -434,18 +437,22 @@
           'title': 'Buttermilk Scones',
           'tokenized_directions': list([
             dict({
+              'kind': 'step',
               'step': 1,
               'text': 'Heat the oven to {{temp:425F,oven|425F}}. Line a tray with parchment.',
             }),
             dict({
+              'kind': 'step',
               'step': 2,
               'text': 'Rub the {{ing_04|butter|all}} into the {{ing_01|plain flour|all}}, {{ing_02|baking powder|all}} and {{ing_03|salt|all}} until it looks like coarse crumbs.',
             }),
             dict({
+              'kind': 'step',
               'step': 3,
               'text': 'Stir in the {{ing_05|buttermilk|all}} until a shaggy dough forms. Do not overwork it.',
             }),
             dict({
+              'kind': 'step',
               'step': 4,
               'text': 'Pat out to 1 inch thick, cut rounds, and bake for 12 to 14 minutes.',
             }),
@@ -576,18 +583,22 @@
           'title': 'Brown Butter Shortbread',
           'tokenized_directions': list([
             dict({
+              'kind': 'step',
               'step': 1,
               'text': 'Brown the {{ing_01|butter|all}} in a pale pan until it smells of hazelnuts, then cool until thick.',
             }),
             dict({
+              'kind': 'step',
               'step': 2,
               'text': 'Beat in the {{ing_02|sugar|all}}, then the {{ing_03|flour|all}} and {{ing_04|salt|all}}, to a stiff paste.',
             }),
             dict({
+              'kind': 'step',
               'step': 3,
               'text': 'Press into a tin, dock all over, and bake at {{temp:325F,oven|325F}} for 40 minutes.',
             }),
             dict({
+              'kind': 'step',
               'step': 4,
               'text': 'Cut while warm and cool in the tin.',
             }),
@@ -980,14 +991,17 @@
           'title': 'Tartar Sauce',
           'tokenized_directions': list([
             dict({
+              'kind': 'step',
               'step': 1,
               'text': 'chop {{ing_09|anchovies|all}}, {{ing_10|onions|all}}, {{ing_11|tarragon|all}}, {{ing_12|pickled cucumbers|all}}, {{ing_13|parsley|all}}, {{ing_14|chervil|all}}, {{ing_15|hard-boiled eggs|all}}, {{ing_16|capers|all}}, {{ing_17|green peppers|all}}',
             }),
             dict({
+              'kind': 'step',
               'step': 2,
               'text': 'mix well {{ing_01|liquamen|all}}, {{ing_02|pepper|all}}, {{ing_03|cayenne|all}}, {{ing_04|eggs|all}}, {{ing_05|lemon|all}}, {{ing_06|olive oil|all}}, {{ing_07|vinegar|all}}, {{ing_08|white wine|all}}, {{ing_18|mustard|all}}',
             }),
             dict({
+              'kind': 'step',
               'step': 3,
               'text': 'serve',
             }),
@@ -1466,14 +1480,17 @@
           'title': 'Special Fruit Salad with Mayonnaise Mousseuse',
           'tokenized_directions': list([
             dict({
+              'kind': 'step',
               'step': 1,
               'text': 'chop',
             }),
             dict({
+              'kind': 'step',
               'step': 2,
               'text': 'mix',
             }),
             dict({
+              'kind': 'step',
               'step': 3,
               'text': 'whip well',
             }),
@@ -1703,26 +1720,32 @@
           'title': 'Fine Spiced Wine',
           'tokenized_directions': list([
             dict({
+              'kind': 'step',
               'step': 1,
               'text': 'Into a copper bowl put {{ing_01|6 sextarii|all}} of honey and {{ing_02|2 sextarii|all}} of wine; heat on a slow fire, constantly stirring the mixture with a whip.',
             }),
             dict({
+              'kind': 'step',
               'step': 2,
               'text': 'At the boiling point add a {{ing_03|dash|all}} of cold wine, retire from stove and skim.',
             }),
             dict({
+              'kind': 'step',
               'step': 3,
               'text': 'Repeat this twice or three times, let it rest till the next day, and skim again.',
             }),
             dict({
+              'kind': 'step',
               'step': 4,
               'text': 'Then add {{ing_04|4 ozs.|all}} of crushed pepper, {{ing_05|3 scruples|all}} of mastich, a {{ing_06|drachm|all}} each of nard or laurel leaves and {{ing_07|drachm|all}} of saffron, {{ing_08|5 drachms|all}} of roasted date stones crushed and previously soaked in wine to soften them.',
             }),
             dict({
+              'kind': 'step',
               'step': 5,
               'text': 'When this is properly done add {{ing_09|18 sextarii|all}} of light wine.',
             }),
             dict({
+              'kind': 'step',
               'step': 6,
               'text': 'To clarify it perfectly, add {{ing_10|crushed charcoal|all}} twice or as often as necessary which will draw the residue together and carefully strain or filter through the charcoal.',
             }),
@@ -1840,10 +1863,12 @@
           'title': 'Honey Refresher for Travelers',
           'tokenized_directions': list([
             dict({
+              'kind': 'step',
               'step': 1,
               'text': 'Flavor {{ing_01|honey|all}} with {{ing_02|ground pepper|all}} and skim.',
             }),
             dict({
+              'kind': 'step',
               'step': 2,
               'text': 'In the moment of serving put {{ing_01|honey|none}} in a cup, as much as is desired to obtain the right degree of sweetness, and mix {{ing_03|spiced wine|all}} not more than a needed quantity; also add some {{ing_04|wine|all}} to the spiced honey to facilitate its flow and the mixing.',
             }),
@@ -2015,10 +2040,12 @@
           'title': 'Roman Vermouth',
           'tokenized_directions': list([
             dict({
+              'kind': 'step',
               'step': 1,
               'text': 'Roman vermouth or, as a substitute, {{ing_01|wormwood|none}} from the Pontus cleaned and crushed, {{ing_02|1 Theban ounce|all}} of it, {{ing_03|6 scruples|all}} of mastich, {{ing_04|3|all}} each of nard leaves, {{ing_05|3 scruples|all}} of costmary and {{ing_06|3 scruples|all}} of saffron and {{ing_07|18 quarts|all}} of any kind of mild wine.',
             }),
             dict({
+              'kind': 'step',
               'step': 2,
               'text': 'Filter cold charcoal is not required because of the bitterness.',
             }),
@@ -2121,22 +2148,27 @@
           'title': 'Rose Wine',
           'tokenized_directions': list([
             dict({
+              'kind': 'step',
               'step': 1,
               'text': 'Make rose wine in this manner: {{ing_01|rose petals|all}}, the lower white part removed, sewed into a linen bag and immersed in {{ing_02|wine|all}} for seven days.',
             }),
             dict({
+              'kind': 'step',
               'step': 2,
               'text': 'Thereupon add a sack of new {{ing_01|petals|none}} which allow to draw for another seven days.',
             }),
             dict({
+              'kind': 'step',
               'step': 3,
               'text': 'Again remove the old {{ing_01|petals|none}} and replace them by fresh {{ing_01|ones|none}} for another week; then strain the {{ing_02|wine|none}} through the colander.',
             }),
             dict({
+              'kind': 'step',
               'step': 4,
               'text': 'Before serving, add {{ing_03|honey sweetening|all}} to taste.',
             }),
             dict({
+              'kind': 'step',
               'step': 5,
               'text': 'Take care that only the best {{ing_01|petals|none}} free from dew be used for soaking.',
             }),
@@ -2888,6 +2920,7 @@
           'title': 'Imperial Measures',
           'tokenized_directions': list([
             dict({
+              'kind': 'step',
               'step': 1,
               'text': 'Mix well and bake in a {{temp:180C,oven|moderate oven}} for an hour.',
             }),
@@ -3018,22 +3051,27 @@
           'title': 'Boiled Custard',
           'tokenized_directions': list([
             dict({
+              'kind': 'step',
               'step': 1,
               'text': 'Scald the {{ing_01|milk|all}}.',
             }),
             dict({
+              'kind': 'step',
               'step': 2,
               'text': 'Beat the {{ing_02|eggs|all}} and {{ing_03|sugar|all}} together.',
             }),
             dict({
+              'kind': 'step',
               'step': 3,
               'text': 'Pour the hot {{ing_01|milk|none}} over the {{ing_02|eggs|none}}, stirring.',
             }),
             dict({
+              'kind': 'step',
               'step': 4,
               'text': 'Cook over water until it coats a spoon.',
             }),
             dict({
+              'kind': 'step',
               'step': 5,
               'text': 'Cool, then stir in the {{ing_04|vanilla|all}}.',
             }),
@@ -3255,26 +3293,32 @@
           'title': 'Overnight Country Loaf',
           'tokenized_directions': list([
             dict({
+              'kind': 'step',
               'step': 1,
               'text': '**PHASE 1**',
             }),
             dict({
+              'kind': 'step',
               'step': 2,
               'text': 'Mix the {{ing_02|whole wheat flour|all}}, {{ing_03|water|all}}, and {{ing_04|ripe starter|all}} and leave at room temperature for 10 hours.',
             }),
             dict({
+              'kind': 'step',
               'step': 3,
               'text': '**PHASE 2**',
             }),
             dict({
+              'kind': 'step',
               'step': 4,
               'text': 'Mix the {{ing_06|bread flour|all}}, {{ing_07|whole wheat flour|all}} and {{ing_08|water|all}} and rest for 40 minutes.',
             }),
             dict({
+              'kind': 'step',
               'step': 5,
               'text': 'Add the {{ing_02|levain|none}} and {{ing_09|fine salt|all}}, then fold every 30 minutes for 3 hours.',
             }),
             dict({
+              'kind': 'step',
               'step': 6,
               'text': 'Shape, retard overnight, and bake at {{temp:475F,oven|475F}} in a covered pot for 20 minutes, then 20 uncovered.',
             }),
@@ -3432,14 +3476,17 @@
           'title': 'Sandwich Loaf',
           'tokenized_directions': list([
             dict({
+              'kind': 'step',
               'step': 1,
               'text': 'Mix everything to a smooth dough and knead for 8 minutes.',
             }),
             dict({
+              'kind': 'step',
               'step': 2,
               'text': 'Prove until doubled, shape into a pan loaf, and prove again.',
             }),
             dict({
+              'kind': 'step',
               'step': 3,
               'text': 'Bake at {{temp:400F,oven|400F}} for 35 minutes.',
             }),
@@ -3828,30 +3875,37 @@
           'title': 'Barley Broth, Pap, Porridge, Gruel',
           'tokenized_directions': list([
             dict({
+              'kind': 'step',
               'step': 1,
               'text': 'Place soaked and washed {{ing_01|barley|all}} on the fire to be cooked in a double boiler.',
             }),
             dict({
+              'kind': 'step',
               'step': 2,
               'text': 'When hot add {{ing_02|enough oil|all}}, {{ing_03|a bunch of dill|all}}, {{ing_04|dry onion|all}}, {{ing_05|satury|all}} and {{ing_06|colocasium|none}}.',
             }),
             dict({
+              'kind': 'step',
               'step': 3,
               'text': 'Cook together and for the better juice, add {{ing_07|green coriander|all}} and {{ing_08|a little salt|all}}; bring it to a boiling point.',
             }),
             dict({
+              'kind': 'step',
               'step': 4,
               'text': 'When done take out the bunch of {{ing_03|dill|none}} and transfer the {{ing_01|barley|none}} into another kettle to avoid sticking to the bottom and burning.',
             }),
             dict({
+              'kind': 'step',
               'step': 5,
               'text': 'Make it liquid by addition of {{ing_09|water, broth, or milk|all}} and strain into a pot, covering the tops of the {{ing_06|colocasia|none}}.',
             }),
             dict({
+              'kind': 'step',
               'step': 6,
               'text': 'Next crush {{ing_10|pepper|all}}, {{ing_11|lovage|all}}, {{ing_12|a little dry flea-bane|all}}, {{ing_13|cumin|all}} and {{ing_14|sylphium|all}}.',
             }),
             dict({
+              'kind': 'step',
               'step': 7,
               'text': 'Stir it well and add {{ing_15|vinegar|all}}, {{ing_16|reduced must|all}} and {{ing_17|broth|all}}; put it back into the pot, the remaining {{ing_06|colocasia|rest}} finish on a gentle fire.',
             }),
@@ -4243,26 +4297,32 @@
           'title': 'Another Tisana',
           'tokenized_directions': list([
             dict({
+              'kind': 'step',
               'step': 1,
               'text': 'Soak the {{ing_01|cereal|all}}.',
             }),
             dict({
+              'kind': 'step',
               'step': 2,
               'text': 'Crush and boil {{ing_02|chickpeas|all}}, {{ing_03|lentils|all}} and {{ing_04|peas|all}} with the {{ing_01|cereal|none}}; when well cooked, add {{ing_05|plenty of oil|all}}.',
             }),
             dict({
+              'kind': 'step',
               'step': 3,
               'text': 'Cut {{ing_06|green herbs|all}}, {{ing_07|leeks|all}}, {{ing_08|coriander|all}}, {{ing_09|dill|all}}, {{ing_10|fennel|all}}, {{ing_11|beets|all}}, {{ing_12|mallows|all}}, and {{ing_13|cabbage strunks|all}}, all soft and green and finely cut, and put in a pot.',
             }),
             dict({
+              'kind': 'step',
               'step': 4,
               'text': 'Cook the {{ing_13|cabbage|none}} separately.',
             }),
             dict({
+              'kind': 'step',
               'step': 5,
               'text': 'Crush {{ing_14|fennel seed|all}}, {{ing_15|origany|all}}, {{ing_16|sylphium|all}} and {{ing_17|lovage|all}}, and when crushed, add {{ing_18|broth to taste|all}}.',
             }),
             dict({
+              'kind': 'step',
               'step': 6,
               'text': 'Pour this over the porridge, stir it together and use some {{ing_19|finely chopped cabbage stems|all}} to sprinkle on top.',
             }),
@@ -4415,6 +4475,7 @@
           'title': 'Moveable Appetizers',
           'tokenized_directions': list([
             dict({
+              'kind': 'step',
               'step': 1,
               'text': 'The ingredients are stewed or prepared together.',
             }),
@@ -4495,6 +4556,7 @@
           'title': 'Fried Bulbs',
           'tokenized_directions': list([
             dict({
+              'kind': 'step',
               'step': 1,
               'text': 'Fried {{ing_01|bulbs|all}} are served with {{ing_02|wine sauce (Oenogarum)|all}}.',
             }),
@@ -4611,6 +4673,7 @@
           'title': 'Morels [1]',
           'tokenized_directions': list([
             dict({
+              'kind': 'step',
               'step': 1,
               'text': 'Cooked quickly in {{ing_02|garum|all}} and {{ing_03|pepper|all}}, taken out, allowed to drip; also {{ing_04|broth|all}} with crushed {{ing_03|pepper|none}} may be used to cook the {{ing_01|mushrooms|all}} in.',
             }),
@@ -4745,6 +4808,7 @@
           'title': 'For Morels',
           'tokenized_directions': list([
             dict({
+              'kind': 'step',
               'step': 1,
               'text': 'For {{ing_01|morels|all}} in fungis farneis {{ing_02|pepper|all}}, {{ing_03|reduced wine|all}}, {{ing_04|vinegar|all}} and {{ing_05|oil|all}}.',
             }),

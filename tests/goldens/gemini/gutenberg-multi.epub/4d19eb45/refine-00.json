@@ -12,5 +12,5 @@
     }
   },
   "prompt_sha256": "7af467355d53c7da119d5330a856164e0fefaeeaa5170375287fcc92be32811d",
-  "response_text": "{\n  \"title\": \"Meat pudding\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"meat\",\n      \"fallback_string\": \"meat\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Prepare {{ing_01|meat|all}} pudding.\"\n    }\n  ],\n  \"used_as_detected\": \"dish\"\n}"
+  "response_text": "{\n  \"title\": \"Meat pudding\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"meat\",\n      \"fallback_string\": \"meat\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"kind\": \"step\",\n      \"text\": \"Prepare {{ing_01|meat|all}} pudding.\"\n    }\n  ],\n  \"used_as_detected\": \"dish\"\n}"
 }

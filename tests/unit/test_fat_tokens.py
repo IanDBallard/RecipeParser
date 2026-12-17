@@ -36,7 +36,7 @@ GNOCCHI_STEPS = [
 
 
 def _d(*texts):
-    return [TokenizedDirection(step=i + 1, text=t) for i, t in enumerate(texts)]
+    return [TokenizedDirection(step=i + 1, kind="step", text=t) for i, t in enumerate(texts)]
 
 
 @pytest.mark.parametrize("raw, expected", [
@@ -115,7 +115,7 @@ class TestSpliceMentions:
             DirectionMention(step=2, quote="flour", context="add more flour until", ingredient_id="ing_02", use="none"),
             DirectionMention(step=3, quote="Salt", ingredient_id="ing_03", use="None"),
         ]
-        directions, dropped = splice_mentions(GNOCCHI_STEPS, mentions, ["ing_01", "ing_02", "ing_03"])
+        directions, dropped = splice_mentions(GNOCCHI_STEPS, mentions, ["ing_01", "ing_02", "ing_03"], ["step"] * len(GNOCCHI_STEPS))
         assert dropped == []
         assert [d.text for d in directions] == [
             "Drain the {{ing_01|ricotta|all}} overnight.",
@@ -131,7 +131,7 @@ class TestSpliceMentions:
             DirectionMention(step=1, quote="flour", context="Sift flour,", ingredient_id="ing_02", use="0.5 cup"),
             DirectionMention(step=1, quote="flour", context="rest of the flour.", ingredient_id="ing_02", use="rest"),
         ]
-        directions, _ = splice_mentions(["Sift flour, then add the rest of the flour."], mentions, ["ing_02"])
+        directions, _ = splice_mentions(["Sift flour, then add the rest of the flour."], mentions, ["ing_02"], ["step"])
         assert directions[0].text == "Sift {{ing_02|flour|0.5 cup}}, then add the rest of the {{ing_02|flour|rest}}."
 
     def test_without_context_places_only_an_unambiguous_quote(self):
@@ -140,13 +140,13 @@ class TestSpliceMentions:
             DirectionMention(step=1, quote="1/2 cup", ingredient_id="ing_02", use="0.5 cup"),
             DirectionMention(step=1, quote="flour", ingredient_id="ing_02", use="none"),
         ]
-        directions, dropped = splice_mentions(steps, mentions, ["ing_02"])
+        directions, dropped = splice_mentions(steps, mentions, ["ing_02"], ["step"] * len(steps))
         assert directions[0].text == "Add {{ing_02|1/2 cup|0.5 cup}} flour; add more flour until sticky."
         assert len(dropped) == 1
 
     def test_a_context_that_is_not_in_the_step_falls_back_to_the_quote(self):
         mentions = [DirectionMention(step=1, quote="flour", context="stir in flour", ingredient_id="ing_02", use="all")]
-        directions, _ = splice_mentions(["Add the flour."], mentions, ["ing_02"])
+        directions, _ = splice_mentions(["Add the flour."], mentions, ["ing_02"], ["step"])
         assert directions[0].text == "Add the {{ing_02|flour|all}}."
 
     def test_drops_what_it_cannot_place_and_keeps_the_text(self):
@@ -156,7 +156,7 @@ class TestSpliceMentions:
             DirectionMention(step=1, quote="fl|our", ingredient_id="ing_02", use="all"),
             DirectionMention(step=9, quote="flour", ingredient_id="ing_02", use="all"),
         ]
-        directions, dropped = splice_mentions(["Add the flour."], mentions, ["ing_02"])
+        directions, dropped = splice_mentions(["Add the flour."], mentions, ["ing_02"], ["step"])
         assert directions[0].text == "Add the flour."
         assert len(dropped) == 4
 
@@ -243,7 +243,7 @@ class TestTheFirstSample:
             DirectionMention(step=1, quote="flours", context="Put the flours, salt", ingredient_id="ing_01",
                              use="none"),
         ]
-        directions, dropped = splice_mentions([step], mentions, ["ing_01", "ing_02", "ing_05"])
+        directions, dropped = splice_mentions([step], mentions, ["ing_01", "ing_02", "ing_05"], ["step"])
         assert dropped == []
         assert directions[0].text == (
             "Put the {{ing_01|flours|none}}, salt into a bowl. Draw the {{ing_01|flour|none}} into the buttermilk. "
@@ -256,12 +256,12 @@ class TestTheFirstSample:
                                      use="none"),
                     DirectionMention(step=1, quote="pepper", context="the pepper; they'll smoke",
                                      ingredient_id="ing_01", use="all")]
-        directions, dropped = splice_mentions([step], mentions, ["ing_01"])
+        directions, dropped = splice_mentions([step], mentions, ["ing_01"], ["step"])
         assert dropped == []
         assert directions[0].text == "Stir the {{ing_01|pepper|all}}; they’ll smoke. Grind the {{ing_01|pepper|none}}."
 
     def test_keeps_the_recipes_own_step_numbers(self):
-        directions, _ = splice_mentions(["Mix.", "Bake."], [], [], [3, 4])
+        directions, _ = splice_mentions(["Mix.", "Bake."], [], [], ["step", "step"], [3, 4])
         assert [d.step for d in directions] == [3, 4]
 
 
@@ -376,9 +376,9 @@ def test_core_flag_parses_after_a_degree_reading_only():
 
 
 def test_is_tagged_ignores_pan_tokens():
-    steps = [TokenizedDirection(step=1, text="Grease {{pan_01|two tins}} and add {{ing_01|flour|all}}")]
+    steps = [TokenizedDirection(step=1, kind="step", text="Grease {{pan_01|two tins}} and add {{ing_01|flour|all}}")]
     assert is_tagged(steps)
-    only_pan = [TokenizedDirection(step=1, text="Grease {{pan_01|two tins}}")]
+    only_pan = [TokenizedDirection(step=1, kind="step", text="Grease {{pan_01|two tins}}")]
     assert not is_tagged(only_pan)
 
 

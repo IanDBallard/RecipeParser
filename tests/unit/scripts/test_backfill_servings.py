@@ -20,7 +20,7 @@ def row(**over):
     base = {
         "id": "r1", "title": "Cake", "body_rev": 2, "derived_rev": 2,
         "ingredient_lines": ["200g flour"],
-        "tokenized_directions": [{"step": 1, "text": "Mix."}, {"step": 2, "text": "Bake."}],
+        "tokenized_directions": [{"step": 1, "kind": "step", "text": "Mix."}, {"step": 2, "kind": "step", "text": "Bake."}],
         "servings_min": 1, "servings_max": 1, "servings_note": "cake",
         "base_servings": 1, "servings_source": None, "pans": [], "bake_type": None, "cook_servings": None,
     }
@@ -113,22 +113,22 @@ def test_cook_servings_rescale_from_one_without_an_old_base():
 def test_directions_are_the_raw_steps_when_present():
     seen = []
     r = bs.plan_row(row(direction_steps=["Divide between 2 tins.", "Bake."],
-                        tokenized_directions=[{"step": 1, "text": "ignored"}]),
+                        tokenized_directions=[{"step": 1, "kind": "step", "text": "ignored"}]),
                     lambda t, i, d: seen.append(d) or 12)
     assert r.source == "estimated" and seen == [["Divide between 2 tins.", "Bake."]]
 
 
 def test_directions_fall_back_to_the_tokenized_text_with_its_tokens_stripped():
     seen = []
-    tokenized = [{"step": 1, "text": "Divide between {{pan_01|2 tins}}."},
-                 {"step": 2, "text": "Stir in {{ing_01|0.5 cup|all}} milk."}]
+    tokenized = [{"step": 1, "kind": "step", "text": "Divide between {{pan_01|2 tins}}."},
+                 {"step": 2, "kind": "step", "text": "Stir in {{ing_01|0.5 cup|all}} milk."}]
     bs.plan_row(row(direction_steps=None, tokenized_directions=tokenized),
                 lambda t, i, d: seen.append(d) or 12)
     assert seen == [["Divide between 2 tins.", "Stir in 0.5 cup milk."]]
 
 
 def test_a_method_count_is_read_through_the_tokens():
-    tokenized = [{"step": 1, "text": "Cut {{pan_01|the slab}} into 16 squares."}]
+    tokenized = [{"step": 1, "kind": "step", "text": "Cut {{pan_01|the slab}} into 16 squares."}]
     r = bs.plan_row(row(servings_min=None, servings_max=None, servings_note=None,
                         direction_steps=[], tokenized_directions=tokenized), no_ask)
     assert (r.source, r.new_base) == ("counted", 16)

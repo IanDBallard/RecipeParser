@@ -23,8 +23,8 @@ def test_raw_lines_from_derived():
         StructuredIngredient(id="ing_02", kind="ingredient", name="egg", fallback_string="2 eggs"),
     ]
     tokenized = [
-        TokenizedDirection(step=1, text="Mix {{ing_01|flour}} and {{ing_02|eggs}}."),
-        TokenizedDirection(step=2, text="Bake."),
+        TokenizedDirection(step=1, kind="step", text="Mix {{ing_01|flour}} and {{ing_02|eggs}}."),
+        TokenizedDirection(step=2, kind="step", text="Bake."),
     ]
     lines, steps = raw_lines_from_derived(structured, tokenized)
     assert lines == ["1 1/2 cups flour", "2 eggs"]
@@ -88,7 +88,7 @@ def test_build_update_payload():
         title="Cake", base_servings=99,
         structured_ingredients=[StructuredIngredient(id="ing_01", kind="ingredient", name="flour",
                                                      fallback_string="1 cup flour", line_index=0)],
-        tokenized_directions=[TokenizedDirection(step=1, text="Mix {{ing_01|flour}}.")],
+        tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Mix {{ing_01|flour}}.")],
         grid_categories={"Cuisine": ["Italian"]},
         pans=[RecipePan(id="pan_01", raw="a 20 cm tin")],
         bake_type="sponge",
@@ -97,7 +97,7 @@ def test_build_update_payload():
     payload = build_update(ref, [0.1] * 3, read_rev=7)
     assert payload == {
         "structured_ingredients": dump_lines(ref.structured_ingredients),
-        "tokenized_directions": [{"step": 1, "text": "Mix {{ing_01|flour}}."}],
+        "tokenized_directions": [{"step": 1, "kind": "step", "text": "Mix {{ing_01|flour}}."}],
         "embedding": [0.1] * 3,
         "derived_rev": 7,
         "amount_overrides": {},
@@ -124,7 +124,7 @@ def test_build_update_writes_refines_used_as_answer():
         title="Bechamel", base_servings=4,
         structured_ingredients=[StructuredIngredient(id="ing_01", kind="ingredient", name="milk",
                                                      fallback_string="500 ml milk", line_index=0)],
-        tokenized_directions=[TokenizedDirection(step=1, text="Heat {{ing_01|the milk}}.")],
+        tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Heat {{ing_01|the milk}}.")],
         used_as_detected="component",
     )
     payload = build_update(ref, [0.1] * 3, read_rev=1)
@@ -216,7 +216,7 @@ def _two_tin_refinement():
         title="Cake", base_servings=4,
         structured_ingredients=[],
         tokenized_directions=[
-            TokenizedDirection(step=1, text="Divide between {{pan_01|two tins}} and {{pan_02|a tray}}."),
+            TokenizedDirection(step=1, kind="step", text="Divide between {{pan_01|two tins}} and {{pan_02|a tray}}."),
         ],
         pans=[RecipePan(id="pan_01", raw="two tins", count=2), RecipePan(id="pan_02", raw="a tray")],
         bake_type="sponge",
@@ -244,7 +244,7 @@ def test_build_update_writes_refines_tins_when_none_is_edited():
 def _one_tin_refinement(words):
     return CayenneRefinement(
         title="Cake", base_servings=4, structured_ingredients=[],
-        tokenized_directions=[TokenizedDirection(step=1, text="Bake in {{pan_01|%s}}." % words)],
+        tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Bake in {{pan_01|%s}}." % words)],
         pans=[RecipePan(id="pan_01", raw=words)],
     )
 
@@ -259,11 +259,11 @@ def test_a_renumbered_tin_token_unwraps_but_the_cooks_own_words_stay():
 
 def test_edited_tins_with_no_pan_tokens_leave_the_directions_unchanged():
     ref = _one_tin_refinement("a tin")
-    ref.tokenized_directions = [TokenizedDirection(step=1, text="Mix {{ing_01|flour}}. Bake.")]
+    ref.tokenized_directions = [TokenizedDirection(step=1, kind="step", text="Mix {{ing_01|flour}}. Bake.")]
     current = [{"id": "pan_01", "raw": "a tin", "edited": True}]
     payload = build_update(ref, [0.1], read_rev=1, current_pans=current)
     assert payload["pans"] == current
-    assert payload["tokenized_directions"] == [{"step": 1, "text": "Mix {{ing_01|flour}}. Bake."}]
+    assert payload["tokenized_directions"] == [{"step": 1, "kind": "step", "text": "Mix {{ing_01|flour}}. Bake."}]
 
 
 def test_a_non_dict_entry_in_current_pans_does_not_crash():
@@ -299,7 +299,7 @@ def test_build_update_wraps_the_counts_against_the_rows_own_yield():
         title="Brownies",
         base_servings=99,
         structured_ingredients=[StructuredIngredient(id="ing_01", kind="ingredient", amount=4, unit=None, name="eggs", fallback_string="4 eggs")],
-        tokenized_directions=[TokenizedDirection(step=1, text="Beat all four of the {{ing_01|eggs|none}}, then cut into 16 squares.")],
+        tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Beat all four of the {{ing_01|eggs|none}}, then cut into 16 squares.")],
     )
     payload = build_update(ref, [0.1] * 3, read_rev=1, yields={16})
     assert payload["tokenized_directions"][0]["text"] == "Beat all {{ing_01|four|4}} of the {{ing_01|eggs|none}}, then cut into {{yield:16|16}} squares."

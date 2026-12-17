@@ -27,7 +27,7 @@ def _ingredients(case):
 
 
 def _directions(texts):
-    return [TokenizedDirection(step=n + 1, text=t) for n, t in enumerate(texts)]
+    return [TokenizedDirection(step=n + 1, kind="step", text=t) for n, t in enumerate(texts)]
 
 
 def _yields(case):

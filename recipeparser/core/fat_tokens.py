@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Dict, List, NamedTuple, Optional, Sequence, Set, Tuple
+from typing import Dict, List, Literal, NamedTuple, Optional, Sequence, Set, Tuple
 
 from recipeparser.models import DirectionMention, StructuredIngredient, TokenizedDirection
 
@@ -383,7 +383,7 @@ def check_mentions(
             last = m.end
             cursor += 1
         pieces.append(d.text[last:])
-        out.append(TokenizedDirection(step=d.step, text="".join(pieces)))
+        out.append(TokenizedDirection(step=d.step, kind=d.kind, text="".join(pieces)))
     return out, changes
 
 
@@ -422,6 +422,7 @@ def splice_mentions(
     steps: Sequence[str],
     mentions: Sequence[DirectionMention],
     valid_ids: Sequence[str],
+    kinds: Sequence[Literal["step", "heading"]],
     step_numbers: Optional[Sequence[int]] = None,
 ) -> Tuple[List[TokenizedDirection], List[str]]:
     """
@@ -431,7 +432,7 @@ def splice_mentions(
     its context, else by an unambiguous quote — and the placements are then taken in text order,
     so a model that lists mentions out of order or twice loses nothing; a repeat of a placement
     already taken, or one that would overlap it, is dropped. Returns the directions and one line
-    per mention that could not be placed. ``step_numbers`` keeps a recipe's own numbering.
+    per mention that could not be placed. ``kinds`` gives each step's kind, one per step; ``step_numbers`` keeps a recipe's own numbering.
     """
     valid = set(valid_ids)
     by_step: Dict[int, List[DirectionMention]] = {}
@@ -477,7 +478,7 @@ def splice_mentions(
             cursor = end
         pieces.append(text[cursor:])
         number = step_numbers[index] if step_numbers is not None else index + 1
-        out.append(TokenizedDirection(step=number, text="".join(pieces)))
+        out.append(TokenizedDirection(step=number, kind=kinds[index], text="".join(pieces)))
     return out, dropped
 
 

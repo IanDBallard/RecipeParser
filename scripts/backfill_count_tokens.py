@@ -78,7 +78,7 @@ def plan_row(row: Dict[str, Any]) -> RowResult:
     if not raw_dirs:
         return RowResult(rid, title, "empty")
     try:
-        directions = [TokenizedDirection(step=int(d["step"]), text=str(d["text"])) for d in raw_dirs]
+        directions = [TokenizedDirection(step=int(d["step"]), kind=str(d["kind"]), text=str(d["text"])) for d in raw_dirs]
         ingredients = [StructuredIngredient(**i) for i in raw_ings]
     except Exception:  # noqa: BLE001  # fail-loud.bare-except-ok: a row the models refuse is reported, never written
         return RowResult(rid, title, "malformed")

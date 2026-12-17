@@ -16,7 +16,7 @@ def row(steps, **over):
     base = {
         "id": "r1", "title": "Roast", "body_rev": 2, "derived_rev": 2,
         "source_uom_system": None, "source_uom_system_detected": "UK",
-        "tokenized_directions": [{"step": n, "text": t} for n, t in enumerate(steps, 1)],
+        "tokenized_directions": [{"step": n, "kind": "step", "text": t} for n, t in enumerate(steps, 1)],
     }
     base.update(over)
     return base

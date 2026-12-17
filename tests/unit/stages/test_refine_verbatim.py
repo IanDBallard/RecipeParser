@@ -46,7 +46,7 @@ def _oil(**over) -> StructuredIngredient:
 def _refinement(*ingredients, detected=None, evidence=None) -> CayenneRefinement:
     return CayenneRefinement(
         title="Spaghetti Carbonara", base_servings=4, structured_ingredients=list(ingredients),
-        tokenized_directions=[TokenizedDirection(step=1, text="Cook the spaghetti.")],
+        tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Cook the spaghetti.")],
         source_uom_system_detected=detected, source_uom_system_evidence=evidence,
     )
 
@@ -501,8 +501,8 @@ class TestAnExtraAmount:
         cream = _line("ing_01", line, 60.0, "g", "coconut cream")
         refinement = _refinement(cream)
         refinement.tokenized_directions = [
-            TokenizedDirection(step=1, text="Stir in {{ing_01|60g|60 g}} coconut cream."),
-            TokenizedDirection(step=2, text="Whisk {{ing_01|100g|100 g}} coconut cream with the coriander."),
+            TokenizedDirection(step=1, kind="step", text="Stir in {{ing_01|60g|60 g}} coconut cream."),
+            TokenizedDirection(step=2, kind="step", text="Whisk {{ing_01|100g|100 g}} coconut cream with the coriander."),
         ]
         result, _ = _refine(refinement, raw=_raw(line))
         assert [d.text for d in result.tokenized_directions] == [d.text for d in refinement.tokenized_directions]

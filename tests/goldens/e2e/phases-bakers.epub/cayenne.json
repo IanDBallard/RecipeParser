@@ -227,26 +227,32 @@
         "title": "Overnight Country Loaf",
         "tokenized_directions": [
           {
+            "kind": "step",
             "step": 1,
             "text": "**PHASE 1**"
           },
           {
+            "kind": "step",
             "step": 2,
             "text": "Mix the {{ing_02|whole wheat flour|all}}, {{ing_03|water|all}}, and {{ing_04|ripe starter|all}} and leave at room temperature for 10 hours."
           },
           {
+            "kind": "step",
             "step": 3,
             "text": "**PHASE 2**"
           },
           {
+            "kind": "step",
             "step": 4,
             "text": "Mix the {{ing_06|bread flour|all}}, {{ing_07|whole wheat flour|all}} and {{ing_08|water|all}} and rest for 40 minutes."
           },
           {
+            "kind": "step",
             "step": 5,
             "text": "Add the {{ing_02|levain|none}} and {{ing_09|fine salt|all}}, then fold every 30 minutes for 3 hours."
           },
           {
+            "kind": "step",
             "step": 6,
             "text": "Shape, retard overnight, and bake at {{temp:475F,oven|475F}} in a covered pot for 20 minutes, then 20 uncovered."
           }
@@ -441,14 +447,17 @@
         "title": "Sandwich Loaf",
         "tokenized_directions": [
           {
+            "kind": "step",
             "step": 1,
             "text": "Mix everything to a smooth dough and knead for 8 minutes."
           },
           {
+            "kind": "step",
             "step": 2,
             "text": "Prove until doubled, shape into a pan loaf, and prove again."
           },
           {
+            "kind": "step",
             "step": 3,
             "text": "Bake at {{temp:400F,oven|400F}} for 35 minutes."
           }

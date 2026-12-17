@@ -13,7 +13,7 @@ RAW = RecipeExtraction(name="CHICKEN TIKKA MASALA", ingredients=[], directions=[
 def _refinement(title: str) -> CayenneRefinement:
     return CayenneRefinement(
         title=title, base_servings=4, structured_ingredients=[],
-        tokenized_directions=[TokenizedDirection(step=1, text="Cook.")],
+        tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Cook.")],
     )
 
 
@@ -32,7 +32,7 @@ def test_a_mixed_case_title_is_normalised_too():
 def test_a_paprika_restore_skips_refine_and_keeps_the_cooks_title():
     pr = CayenneRecipe(
         title="CHICKEN TIKKA MASALA", structured_ingredients=[],
-        tokenized_directions=[TokenizedDirection(step=1, text="Cook.")],
+        tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Cook.")],
     )
     assert _pre_parsed_to_refinement(pr).title == "CHICKEN TIKKA MASALA"
 
@@ -43,7 +43,7 @@ def test_a_restored_recipe_keeps_its_tins_and_bake():
     tin = RecipePan(id="pan_01", raw="20cm round tin", shape="round", family="round-cake")
     pr = CayenneRecipe(
         title="Cake", structured_ingredients=[],
-        tokenized_directions=[TokenizedDirection(step=1, text="Bake in a {{pan_01|20cm round tin}}.")],
+        tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Bake in a {{pan_01|20cm round tin}}.")],
         pans=[tin], bake_type="sponge", bake_step=0,
     )
     out = _pre_parsed_to_refinement(pr)
@@ -54,7 +54,7 @@ def test_a_restored_recipe_keeps_its_tins_and_bake():
 def test_a_restored_recipe_without_tins_has_none():
     pr = CayenneRecipe(
         title="Cake", structured_ingredients=[],
-        tokenized_directions=[TokenizedDirection(step=1, text="Cook.")],
+        tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Cook.")],
     )
     out = _pre_parsed_to_refinement(pr)
     assert out.pans == [] and out.bake_type is None and out.bake_step is None
@@ -62,7 +62,7 @@ def test_a_restored_recipe_without_tins_has_none():
 
 def _restored(spec):
     pr = CayenneRecipe(title="Pie", structured_ingredients=[],
-                       tokenized_directions=[TokenizedDirection(step=1, text="Bake.")], yield_spec=spec)
+                       tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Bake.")], yield_spec=spec)
     return _pre_parsed_to_refinement(pr)
 
 
@@ -90,6 +90,6 @@ def test_an_archive_yield_spec_that_is_not_an_object_costs_only_the_field(caplog
     with caplog.at_level(logging.WARNING):
         for junk in ("servings", ["servings"]):
             pr = CayenneRecipe(title="Pie", structured_ingredients=[],
-                               tokenized_directions=[TokenizedDirection(step=1, text="Bake.")], yield_spec=junk)
+                               tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Bake.")], yield_spec=junk)
             assert pr.yield_spec is None and pr.title == "Pie"
     assert any("yield_spec" in r.getMessage() for r in caplog.records)

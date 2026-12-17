@@ -140,22 +140,27 @@
         "title": "Boiled Custard",
         "tokenized_directions": [
           {
+            "kind": "step",
             "step": 1,
             "text": "Scald the {{ing_01|milk|all}}."
           },
           {
+            "kind": "step",
             "step": 2,
             "text": "Beat the {{ing_02|eggs|all}} and {{ing_03|sugar|all}} together."
           },
           {
+            "kind": "step",
             "step": 3,
             "text": "Pour the hot {{ing_01|milk|none}} over the {{ing_02|eggs|none}}, stirring."
           },
           {
+            "kind": "step",
             "step": 4,
             "text": "Cook over water until it coats a spoon."
           },
           {
+            "kind": "step",
             "step": 5,
             "text": "Cool, then stir in the {{ing_04|vanilla|all}}."
           }

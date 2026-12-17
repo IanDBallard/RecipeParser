@@ -69,7 +69,6 @@ HINT_KEYS = (
     "au-bar-25x8",
 )
 _ID = re.compile(r"pan_\d{2}")
-_HEADING = re.compile(r"\*\*[^*]+\*\*:?")
 _MM_MIN, _MM_MAX = 10.0, 1000.0
 _ML_MAX = 10000.0
 _CORE_MIN_C, _CORE_MAX_C = 30.0, 110.0
@@ -191,8 +190,8 @@ def check_core_flags(directions: Sequence[TokenizedDirection]) -> Tuple[List[Tok
 
 
 def heading_steps(directions: Sequence[TokenizedDirection]) -> Set[int]:
-    """0-based indexes of steps that are a phase heading: one bold span, optional colon (REFINE rule 3)."""
-    return {i for i, d in enumerate(directions) if _HEADING.fullmatch(d.text.strip())}
+    """0-based indexes of the entries REFINE marked as a section heading (``kind == "heading"``)."""
+    return {i for i, d in enumerate(directions) if d.kind == "heading"}
 
 
 def apply_pan_checks(refinement: CayenneRefinement, raw_directions: Sequence[str]) -> List[str]:

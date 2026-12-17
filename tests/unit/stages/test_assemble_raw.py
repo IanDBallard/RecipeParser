@@ -12,7 +12,7 @@ def _refinement():
             StructuredIngredient(id="ing_01", kind="ingredient", amount=1.5, unit="cups", name="flour",
                                  fallback_string="1 1/2 cups flour", line_index=0),
         ],
-        tokenized_directions=[TokenizedDirection(step=1, text="Mix {{ing_01|flour}}.")],
+        tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Mix {{ing_01|flour}}.")],
     )
 
 

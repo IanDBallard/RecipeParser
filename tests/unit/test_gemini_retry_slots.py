@@ -97,7 +97,7 @@ def test_extract_hands_its_limiter_to_the_gemini_retries(monkeypatch):
 
 def test_refine_hands_its_limiter_to_the_refinement_call():
     refinement = CayenneRefinement(title="T", base_servings=1, structured_ingredients=[],
-                                   tokenized_directions=[TokenizedDirection(step=1, text="Mix.")])
+                                   tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Mix.")])
     limiter = MagicMock()
     raw = RecipeExtraction(name="T", ingredients=[], directions=["Mix."])
     with patch("recipeparser.core.stages.refine.refine_recipe_for_cayenne", return_value=refinement) as fn:
@@ -108,7 +108,7 @@ def test_refine_hands_its_limiter_to_the_refinement_call():
 def test_the_refinement_backoff_retry_takes_a_slot(monkeypatch):
     _no_sleep(monkeypatch)
     body = '{"title": "T", "base_servings": 1, "structured_ingredients": [], ' \
-           '"tokenized_directions": [{"step": 1, "text": "Mix."}]}'
+           '"tokenized_directions": [{"step": 1, "kind": "step", "text": "Mix."}]}'
     calls = _Log(_rate_limited(), _reply(body))
     raw = RecipeExtraction(name="T", ingredients=[], directions=["Mix."])
     assert gemini.refine_recipe_for_cayenne(raw, calls.client, limiter=calls.limiter) is not None

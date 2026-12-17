@@ -12,7 +12,7 @@ def _refined() -> CayenneRefinement:
         structured_ingredients=[
             StructuredIngredient(id="ing_01", kind="ingredient", name="flour", fallback_string="1 cup flour", line_index=0)
         ],
-        tokenized_directions=[TokenizedDirection(step=1, text="Mix {{ing_01|flour}}.")],
+        tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Mix {{ing_01|flour}}.")],
     )
 
 
@@ -235,8 +235,8 @@ def test_assemble_wraps_the_counts_the_method_writes():
             StructuredIngredient(id="ing_01", kind="ingredient", amount=4, unit="large", name="eggs", fallback_string="4 large eggs", line_index=0)
         ],
         tokenized_directions=[
-            TokenizedDirection(step=1, text="Stir in all four of the {{ing_01|eggs|none}}."),
-            TokenizedDirection(step=2, text="Cut into 16 squares."),
+            TokenizedDirection(step=1, kind="step", text="Stir in all four of the {{ing_01|eggs|none}}."),
+            TokenizedDirection(step=2, kind="step", text="Cut into 16 squares."),
         ],
     )
     r = assemble(recipe=recipe, embedding=[0.0] * 1536, source_url=None, image_url=None, grid_categories={},

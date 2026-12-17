@@ -65,17 +65,17 @@ def test_the_prompts_are_byte_identical_to_the_ones_scored(host: Any, measures: 
 # ---------------------------------------------------------------------------
 
 
-def test_refines_schema_is_byte_identical_to_the_one_before_the_lines_held_facts() -> None:
-    # Measure facts step 5's, without the old pair. The snapshot compares values, and the order of the keys is
-    # sent too.
+def test_refines_schema_is_the_one_scored_plus_a_required_kind_on_each_direction() -> None:
+    # Measure facts step 5's, without the old pair, and with `kind` required on each tokenized direction
+    # (direction headings D1). The snapshot compares values, and the order of the keys is sent too.
     assert _sha(json.dumps(gemini.refine_json_schema())) == (
-        "16fcca0e526f8cb30b4374a887fa2fd23a8d31c9cec653734633a9765e9a3836"
+        "ef35ad5f94a498ece3950f79169e8e82e7db3ae5f39db5d4d3061c91c469cdcc"
     )
 
 
-def test_the_facts_asks_schema_is_byte_identical_to_the_one_scored() -> None:
+def test_the_facts_asks_schema_is_the_one_scored_plus_kind_on_each_direction() -> None:
     assert _sha(json.dumps(gemini.refine_measures_schema())) == (
-        "417b29819e09ffef63758cb1215f02bc27ed75d0e68be37a97bfd567808daf02"
+        "c5b2450c0f8248e313c4681cd30264be0bf0f499d84b318a50679f28220e5c99"
     )
 
 

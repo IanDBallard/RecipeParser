@@ -60,7 +60,7 @@ def _new(line: str, amount: Any = None, unit: Any = None, pair: Any = (None, Non
 def _read(tmp_path: Path, lines: Any, embedding: Optional[List[float]] = VECTOR) -> Chunk:
     meta = {
         "title": "Pie", "base_servings": 4, "categories": [], "grid_categories": {},
-        "structured_ingredients": lines, "tokenized_directions": [{"step": 1, "text": "Mix."}],
+        "structured_ingredients": lines, "tokenized_directions": [{"step": 1, "kind": "step", "text": "Mix."}],
     }
     if embedding is not None:
         meta["embedding"] = embedding
@@ -366,7 +366,7 @@ def test_lines_that_fail_today_fail_the_same(tmp_path: Path, lines: Any, caplog:
 
     with pytest.raises(ValidationError) as today:
         CayenneRecipe(title="Pie", base_servings=4, structured_ingredients=lines,
-                      tokenized_directions=[{"step": 1, "text": "Mix."}])
+                      tokenized_directions=[{"step": 1, "kind": "step", "text": "Mix."}])
     chunk = _read(tmp_path, lines)
     assert chunk.pre_parsed is None
     assert chunk.skip_reason == "Pie: the Cayenne data in this entry could not be read"

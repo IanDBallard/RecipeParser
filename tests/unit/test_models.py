@@ -253,3 +253,16 @@ def test_refinement_base_servings_says_stated_or_estimated():
         "number; otherwise your best estimate for a home cook from the whole recipe. Never the "
         "number of cakes, loaves, tins, pans or jars it makes."
     )
+
+
+def test_tokenized_direction_requires_kind():
+    import pytest
+    from pydantic import ValidationError
+
+    from recipeparser.models import TokenizedDirection
+
+    with pytest.raises(ValidationError):
+        TokenizedDirection(step=1, text="Mix.")
+    with pytest.raises(ValidationError):
+        TokenizedDirection(step=1, kind="note", text="Mix.")
+    assert TokenizedDirection(step=1, kind="heading", text="For the sauce").kind == "heading"

@@ -1037,6 +1037,15 @@
       }),
       'TokenizedDirection': dict({
         'properties': dict({
+          'kind': dict({
+            'description': "step, or heading for a section heading whose text is the heading's words.",
+            'enum': list([
+              'step',
+              'heading',
+            ]),
+            'title': 'Kind',
+            'type': 'string',
+          }),
           'step': dict({
             'description': '1-based step number.',
             'title': 'Step',
@@ -1051,6 +1060,7 @@
         'required': list([
           'step',
           'text',
+          'kind',
         ]),
         'title': 'TokenizedDirection',
         'type': 'object',

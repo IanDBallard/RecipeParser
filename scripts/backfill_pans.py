@@ -179,7 +179,7 @@ def plan_row(row: Dict[str, Any], ask: Asker, force: bool = False) -> RowResult:
             text, core_notes = mark_core(text, [c.quote for c in cores[i]])
             notes += [f"step {step}: {line}" for line in core_notes]
         texts[i] = text
-    directions = [TokenizedDirection(step=d.step, text=t) for d, t in zip(old, texts)]
+    directions = [TokenizedDirection(step=d.step, kind=d.kind, text=t) for d, t in zip(old, texts)]
     directions, w = check_pan_tokens(directions, ids, "\n".join(plain))
     notes += w
     bake_type, bake_step = check_bake(answer.bake_type, answer.bake_step, directions, heading_steps(directions),
