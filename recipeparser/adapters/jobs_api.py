@@ -324,9 +324,10 @@ def build_router(
             if sb is not None:
                 cancelled = {"status": "cancelled", "updated_at": utc_timestamp()}
                 if current == "pending" and row.get("kind") == "ingest":
-                    won_pending = sb.table("ingestion_jobs").update(cancelled).eq("id", job_id).eq(
-                        "user_id", sub,
-                    ).eq("status", "pending").execute().data or []
+                    # Never claimed, so no worker will finalize it: this is its last write (Cayenne F-1064).
+                    won_pending = sb.table("ingestion_jobs").update({**cancelled, "stage": "DONE"}).eq(
+                        "id", job_id,
+                    ).eq("user_id", sub).eq("status", "pending").execute().data or []
                 if not won_pending:
                     sb.table("ingestion_jobs").update(cancelled).eq("id", job_id).eq("user_id", sub).in_(
                         "status", ["pending", "running"],

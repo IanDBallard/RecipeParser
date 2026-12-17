@@ -68,7 +68,9 @@ def touch_live_jobs(sb: Any, job_ids: List[str], now: datetime.datetime) -> None
     """Heartbeat: mark every job this process is running as alive. Changes nothing else."""
     if not job_ids:
         return
-    sb.table("ingestion_jobs").update({"updated_at": _stamp(now)}).in_("id", job_ids).execute()
+    sb.table("ingestion_jobs").update({"updated_at": _stamp(now)}).in_("id", job_ids).in_(
+        "status", ["pending", "running"],
+    ).execute()
 
 
 def cancelled_elsewhere(sb: Any, job_ids: List[str]) -> List[str]:

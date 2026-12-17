@@ -91,6 +91,16 @@ def test_the_heartbeat_touches_exactly_the_live_jobs():
     assert ("in_", ("id", ["a", "b"]), {}) in q.ops
 
 
+def test_the_heartbeat_touches_only_unfinished_rows():
+    from recipeparser.adapters.ingest_liveness import touch_live_jobs
+
+    fake = FakeSupabase()
+    touch_live_jobs(fake, ["a"], NOW)
+
+    (q,) = fake.queries
+    assert ("in_", ("status", ["pending", "running"]), {}) in q.ops
+
+
 def test_no_live_jobs_means_no_heartbeat_query():
     from recipeparser.adapters.ingest_liveness import touch_live_jobs
 
