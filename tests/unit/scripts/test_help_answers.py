@@ -143,11 +143,29 @@ def test_summary_passes_on_clean_results():
     assert s.passed and s.wrong == 0 and s.covered_right_share == 1.0
 
 
-def test_summary_fails_on_any_wrong_answer():
-    qs = [question(id=f"a{i}") for i in range(10)]
-    results = [run(q) for q in qs[:-1]] + [run(qs[-1], verdict="wrong")]
-    s = ha.summarize(results)
-    assert not s.passed and s.wrong == 1
+def run_n(q, n, verdict="right"):
+    r = run(q, verdict=verdict)
+    r.run = n
+    return r
+
+
+def test_summary_allows_wrong_answers_up_to_one_percent():
+    qs = [question(id=f"a{i}") for i in range(100)]
+    one = ha.summarize([run(q) for q in qs[:-1]] + [run(qs[-1], verdict="wrong")])
+    assert one.passed and one.wrong == 1 and one.wrong_share == 0.01
+    two = ha.summarize([run(q) for q in qs[:-2]] + [run(q, verdict="wrong") for q in qs[-2:]])
+    assert not two.passed and two.wrong == 2
+    few = [question(id=f"b{i}") for i in range(10)]
+    assert not ha.summarize([run(q) for q in few[:-1]] + [run(few[-1], verdict="wrong")]).passed
+
+
+def test_summary_fails_a_question_wrong_in_more_than_one_run():
+    qs = [question(id=f"a{i}") for i in range(100)]
+    results = [run_n(q, n) for n in (1, 2) for q in qs[1:]]
+    once = ha.summarize(results + [run_n(qs[0], 1, "wrong"), run_n(qs[0], 2)])
+    assert once.passed and once.repeated_wrong == ()
+    twice = ha.summarize(results + [run_n(qs[0], 1, "wrong"), run_n(qs[0], 2, "wrong")])
+    assert twice.wrong_share == 0.01 and twice.repeated_wrong == ("a0",) and not twice.passed
 
 
 def test_summary_needs_ninety_percent_right_and_the_rest_incomplete():
@@ -171,7 +189,9 @@ def test_summary_checks_turned_away_pairs_and_labels():
     p1 = question(id="p1", group="pair", pair="inst")
     p2 = question(id="p2", group="pair", pair="inst")
     assert ha.summarize([run(p1), run(p2)]).passed
-    s = ha.summarize([run(p1), run(p2, verdict="incomplete")])
+    one_miss = ha.summarize([run(p1), run(p2, verdict="incomplete")])
+    assert one_miss.pairs_failed == () and one_miss.pairs_missed_once == ("inst",)
+    s = ha.summarize([run_n(p1, 1), run_n(p2, 1, "incomplete"), run_n(p1, 2, "incomplete"), run_n(p2, 2)])
     assert s.pairs_failed == ("inst",)
     assert not s.passed
     label = ha.summarize([run(question(), labels=("Nope",))])
