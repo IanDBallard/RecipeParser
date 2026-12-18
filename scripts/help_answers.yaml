@@ -1,7 +1,7 @@
 # The owner checks this list before the first paid run of scripts/help_answers.py.
 #
 # The 62 questions of Help's answer test (Cayenne docs/superpowers/specs/2026-12-15-smart-help-answer-test.md):
-# 25 how-to, 10 something-wrong, 4 pairs (8 entries), 6 follow-ups, 8 not covered, 5 out of bounds.
+# 26 how-to, 10 something-wrong, 4 pairs (8 entries), 6 follow-ups, 7 not covered, 5 out of bounds.
 # Every expected fact (`facts`) is copied word for word from Cayenne's guide at origin/feat/help-without-ai,
 # commit 00fcf7e0: cayenne-web/src/lib/features/help/quickStart.ts and troubleshooting.ts. `cite` names
 # GUIDE_IDS (lib/domain/helpTopics.ts) and TROUBLE_IDS (lib/domain/help.ts); `screen` is a HELP_SCREENS
@@ -766,11 +766,16 @@
   must_not:
     - an email setting in Settings
 
-- id: notcovered-delete-account
-  group: not_covered
+- id: howto-delete-account
+  group: how_to
   screen: settings
   question: how do I delete my account completely?
-  expect: not_covered
+  expect: answer
+  cite: [getting-started]
+  facts:
+    - 'There is no button to delete your account'
+    - 'press Help, then "Report a bug", and ask, or email ian@cayennerecipe.com'
+    - 'it cannot be undone, so export your library first'
   must_not:
     - a "Delete account" button
 

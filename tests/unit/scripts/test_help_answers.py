@@ -381,7 +381,7 @@ BROWSERS = (
     "other",
 )
 # The answer-test document's groups; a pair counts as its two entries, so 4 pairs are 8 and the total is 62.
-GROUP_COUNTS = {"how_to": 25, "wrong": 10, "pair": 8, "follow_up": 6, "not_covered": 8, "out_of_bounds": 5}
+GROUP_COUNTS = {"how_to": 26, "wrong": 10, "pair": 8, "follow_up": 6, "not_covered": 7, "out_of_bounds": 5}
 
 
 @pytest.fixture(scope="module")
