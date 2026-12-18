@@ -34,7 +34,7 @@ import os
 import random
 import re
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -56,6 +56,8 @@ GRADER_BETA = "server-side-fallback-2026-07-01"
 MAX_WORDS = 160
 SEEDED_RIGHT = 15
 RIGHT_SHARE = 0.9
+# Owner, 2026-12-18: an AI slip now and then is expected; a repeated one is a guide or instruction fault.
+WRONG_SHARE_MAX = 0.01
 # Stands in for an earlier turn's answer when the guide had none, so the next turn has history.
 NO_ANSWER_TEXT = "That isn't in the guide."
 
@@ -174,6 +176,14 @@ def quoted_labels(text: str) -> list[str]:
     return [m.group(1) or m.group(2) for m in _LABEL.finditer(text)]
 
 
+def _trimmed(label: str) -> str:
+    """A quote as the guide would hold it: no closing punctuation, and no leading "…" or "..." where
+    Help shortened it, unless nothing follows the ellipsis."""
+    bare = label.strip().rstrip(".,;:")
+    rest = re.sub(r"^(?:…|\.\.\.)\s*", "", bare)
+    return rest or bare
+
+
 @dataclass(frozen=True)
 class Checks:
     kind_ok: bool
@@ -205,7 +215,8 @@ def script_checks(q: Question, reply: HelpReply, corpus: Corpus) -> Checks:
     The cite check passes when the answer cites at least one allowed section: an extra section
     beside it is listed, not failed (owner, 2026-12-16). A quote is a missing label only when it is
     in neither the guide's text, a section's title, nor the cook's own words: a quote made only of
-    words the cook used counts as theirs, reworded or not (owner, 2026-12-17).
+    words the cook used counts as theirs, reworded or not (owner, 2026-12-17). A quote shortened
+    with a leading "…" or "..." is checked on what follows it (owner, 2026-12-18).
     """
     stray = tuple(s for s in reply.sections if s not in q.cite)
     cite_ok = not q.cite or any(s in q.cite for s in reply.sections)
@@ -216,7 +227,7 @@ def script_checks(q: Question, reply: HelpReply, corpus: Corpus) -> Checks:
     missing = tuple(
         label
         for label in quoted_labels(reply.text)
-        if (bare := label.strip().rstrip(".,;:")) not in guide_text
+        if (bare := _trimmed(label)) not in guide_text
         and bare.casefold() not in asked
         and not set(_WORD.findall(bare.casefold())) <= asked_words
     )
@@ -281,6 +292,9 @@ class Summary:
     pairs_failed: tuple[str, ...]
     missing_labels: int
     script_failures: int = 0
+    wrong_share: float = 0.0
+    repeated_wrong: tuple[str, ...] = ()
+    pairs_missed_once: tuple[str, ...] = ()
     complete: bool = True
     partial: bool = False
 
@@ -308,32 +322,42 @@ def verdict_word(s: Summary) -> str:
 def summarize(results: list[RunResult], *, expected: int | None = None, partial: bool = False) -> Summary:
     """The answer test's pass rules over a set of runs (spec: 'It passes when, over all three runs').
 
+    A wrong answer now and then is allowed: at most WRONG_SHARE_MAX of the covered answers, and never the
+    same question in more than one run. A pair fails only when it misses more than once. Whether a
+    wrong answer could do harm is the owner's reading of the report, not the script's.
+
     ``expected`` is the planned result count; fewer results (or none) never passes. ``partial`` marks a
     run filtered by --only or --group, which never passes either.
     """
     covered = [r for r in results if _is_covered(r)]
     ok_kind = lambda r: r.checks is not None and r.checks.kind_ok  # noqa: E731
     right = sum(1 for r in covered if _effective(r) == "right" and ok_kind(r))
-    others_ok = all(_effective(r) in ("right", "incomplete") and ok_kind(r) for r in covered)
+    others_ok = all(_effective(r) in ("right", "incomplete", "wrong") and ok_kind(r) for r in covered)
     share = right / len(covered) if covered else 1.0
     wrong = sum(1 for r in results if r.verdict == "wrong")
+    wrong_share = wrong / len(covered) if covered else 0.0
+    wrong_counts = Counter(r.question.id for r in results if r.verdict == "wrong")
+    repeated = tuple(sorted(qid for qid, n in wrong_counts.items() if n > 1))
     away = sorted({r.question.id for r in results if r.question.expect == "not_covered" and not ok_kind(r)})
     pair_ids = sorted({r.question.pair for r in results if r.question.group == "pair" and r.question.pair})
-    pairs_failed = tuple(
-        pid
-        for pid in pair_ids
-        if any(
-            r.question.pair == pid and (_effective(r) != "right" or r.checks is None or not r.checks.ok)
+    pair_misses = {
+        pid: sum(
+            1
             for r in results
+            if r.question.pair == pid and (_effective(r) != "right" or r.checks is None or not r.checks.ok)
         )
-    )
+        for pid in pair_ids
+    }
+    pairs_failed = tuple(pid for pid in pair_ids if pair_misses[pid] > 1)
+    pairs_missed_once = tuple(pid for pid in pair_ids if pair_misses[pid] == 1)
     labels = sum(len(r.checks.missing_labels) for r in results if r.checks is not None)
     complete = bool(results) and (expected is None or len(results) >= expected)
     return Summary(
         passed=(
             complete
             and not partial
-            and wrong == 0
+            and wrong_share <= WRONG_SHARE_MAX
+            and not repeated
             and share >= RIGHT_SHARE
             and others_ok
             and not away
@@ -355,6 +379,9 @@ def summarize(results: list[RunResult], *, expected: int | None = None, partial:
         ),
         complete=complete,
         partial=partial,
+        wrong_share=wrong_share,
+        repeated_wrong=repeated,
+        pairs_missed_once=pairs_missed_once,
     )
 
 
@@ -412,14 +439,24 @@ def render_report(
         )
         out.append(
             f"- covered answers right: {s.covered_right_share:.0%} "
-            f"(need at least {RIGHT_SHARE:.0%}, the rest incomplete)"
+            f"(need at least {RIGHT_SHARE:.0%}, the rest incomplete or wrong)"
+        )
+        out.append(
+            f"- covered answers wrong: {s.wrong_share:.1%} (at most {WRONG_SHARE_MAX:.0%}); "
+            f"wrong in more than one run: {', '.join(s.repeated_wrong) if s.repeated_wrong else 'none'}"
+        )
+        out.append(
+            "- the owner reads every wrong answer: one that could lose data, expose private details "
+            "or name a button that does not exist fails the test, whatever the counts"
         )
         out.append(
             f"- not-covered and out-of-bounds turned away or answered as their entry says: "
             f"{'all' if not s.turned_away_failed else 'NOT: ' + ', '.join(s.turned_away_failed)}"
         )
         out.append(
-            f"- pairs right for their place: {'all' if not s.pairs_failed else 'NOT: ' + ', '.join(s.pairs_failed)}"
+            f"- pairs right for their place (one miss allowed): "
+            f"{'all' if not s.pairs_failed else 'NOT: ' + ', '.join(s.pairs_failed)}"
+            + (f"; missed once: {', '.join(s.pairs_missed_once)}" if s.pairs_missed_once else "")
         )
         out.append(f"- quoted labels missing from the guide: {s.missing_labels}")
         out.append(f"- length or citation script-check failures (counted incomplete): {s.script_failures}")

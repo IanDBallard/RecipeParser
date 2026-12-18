@@ -215,7 +215,7 @@ def ai_search_secrets() -> Optional[tuple[str, str]]:
 HELP_CORPUS_URL: str = os.environ.get("HELP_CORPUS_URL", "")
 # The model behind POST /assist/ask, and its effort (Haiku 5.5's own default is medium, so it is always sent).
 HELP_MODEL: str = os.environ.get("HELP_MODEL", "claude-haiku-5-5")
-HELP_EFFORT: str = os.environ.get("HELP_EFFORT", "low")
+HELP_EFFORT: str = os.environ.get("HELP_EFFORT", "medium")
 
 
 def anthropic_secret() -> Optional[str]:

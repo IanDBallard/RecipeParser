@@ -837,7 +837,7 @@ Spec: Cayenne's Library AI search design (§7) and its Stage 3 plan. A cook's de
 
 ## 16. Help (`POST /assist/ask`)
 
-A cook's question about the Cayenne app is answered by Claude Haiku 5.5 (`HELP_MODEL`, effort `HELP_EFFORT`, default `low`) from a guide file Cayenne publishes. It is one JSON reply with no stream and no tools, and the device holds the conversation (0–5 earlier turns sent as `history`).
+A cook's question about the Cayenne app is answered by Claude Haiku 5.5 (`HELP_MODEL`, effort `HELP_EFFORT`, default `medium`) from a guide file Cayenne publishes. It is one JSON reply with no stream and no tools, and the device holds the conversation (0–5 earlier turns sent as `history`).
 
 **The guide.** `help_corpus.py`'s `HelpCorpus` fetches `HELP_CORPUS_URL` at the first question and at most every 300 s after (3 s timeout; no new attempt for 30 s after a failure). The JSON is `{version, sections: [{id, kind: guide|trouble, title, text}], screens, os, browsers}`. A failed refresh serves the held copy until it is 24 hours old, then the endpoint answers 503. The request's `screen`, `problems`, `os` and `browser` are kept only if the guide lists them; a dropped value is logged by field name, never by value.
 

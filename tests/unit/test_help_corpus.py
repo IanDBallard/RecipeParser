@@ -68,7 +68,7 @@ def test_fixture_shape() -> None:
 
 def test_config_defaults(monkeypatch) -> None:
     assert config.HELP_MODEL == "claude-haiku-5-5"
-    assert config.HELP_EFFORT == "low"
+    assert config.HELP_EFFORT == "medium"
     monkeypatch.setenv("ANTHROPIC_API_KEY", "  k  ")
     assert config.anthropic_secret() == "k"
     monkeypatch.setenv("ANTHROPIC_API_KEY", " ")
