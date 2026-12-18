@@ -5,6 +5,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.66.1] — 2026-12-18
+
+Help turns away a question its guide doesn't answer, and answers at medium effort.
+
+### ⚠️ Changed
+- **Help replies `NOT_COVERED` when the guide doesn't answer the question asked, instead of offering related facts.** Before, a question such as how many calories a recipe has drew nearby guide text under "The guide doesn't say…".
+- **`HELP_EFFORT` defaults to `medium`** (was `low`): the lowest effort that passes the answer test.
+- **`scripts/help_answers.py` passes with an occasional wrong answer** (owner, 2026-12-18): at each effort, at most 1% of the covered answers wrong, no question wrong in more than one run, and a pair missing at most once. The owner still reads every wrong answer for harm. Its label check reads a quote Help shortened with a leading "…" on what follows.
+
+**Deploy notes:** nothing to set. An environment that sets `HELP_EFFORT` keeps its own value.
+
+---
+
 ## [9.66.0] — 2026-12-17
 
 A recipe's direction headings are marked as headings, so no step-level token lands in one (Cayenne F-1070).
