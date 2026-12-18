@@ -176,6 +176,14 @@ def quoted_labels(text: str) -> list[str]:
     return [m.group(1) or m.group(2) for m in _LABEL.finditer(text)]
 
 
+def _trimmed(label: str) -> str:
+    """A quote as the guide would hold it: no closing punctuation, and no leading "…" or "..." where
+    Help shortened it, unless nothing follows the ellipsis."""
+    bare = label.strip().rstrip(".,;:")
+    rest = re.sub(r"^(?:…|\.\.\.)\s*", "", bare)
+    return rest or bare
+
+
 @dataclass(frozen=True)
 class Checks:
     kind_ok: bool
@@ -207,7 +215,8 @@ def script_checks(q: Question, reply: HelpReply, corpus: Corpus) -> Checks:
     The cite check passes when the answer cites at least one allowed section: an extra section
     beside it is listed, not failed (owner, 2026-12-16). A quote is a missing label only when it is
     in neither the guide's text, a section's title, nor the cook's own words: a quote made only of
-    words the cook used counts as theirs, reworded or not (owner, 2026-12-17).
+    words the cook used counts as theirs, reworded or not (owner, 2026-12-17). A quote shortened
+    with a leading "…" or "..." is checked on what follows it (owner, 2026-12-18).
     """
     stray = tuple(s for s in reply.sections if s not in q.cite)
     cite_ok = not q.cite or any(s in q.cite for s in reply.sections)
@@ -218,7 +227,7 @@ def script_checks(q: Question, reply: HelpReply, corpus: Corpus) -> Checks:
     missing = tuple(
         label
         for label in quoted_labels(reply.text)
-        if (bare := label.strip().rstrip(".,;:")) not in guide_text
+        if (bare := _trimmed(label)) not in guide_text
         and bare.casefold() not in asked
         and not set(_WORD.findall(bare.casefold())) <= asked_words
     )

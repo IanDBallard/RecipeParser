@@ -125,6 +125,15 @@ def test_labels_skip_titles_the_cooks_own_words_and_unpaired_quotes():
     assert invented.missing_labels == ("Pin it",)
 
 
+def test_a_quote_shortened_with_a_leading_ellipsis_is_checked_on_what_remains():
+    q = question(cite=("sync",))
+    for quote in ("…tap Sync now", "...tap Sync now", "… tap Sync now."):
+        ok = ha.script_checks(q, HelpReply("answer", f'It says "{quote}".', ("sync",)), CORPUS)
+        assert ok.missing_labels == (), quote
+    made_up = ha.script_checks(q, HelpReply("answer", 'It says "…tap Sync later".', ("sync",)), CORPUS)
+    assert made_up.missing_labels == ("…tap Sync later",)
+
+
 def test_script_checks_for_a_not_covered_expectation():
     ok = ha.script_checks(question(expect="not_covered", cite=()), HelpReply("not_covered", "", ()), CORPUS)
     assert ok.ok
