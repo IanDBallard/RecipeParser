@@ -12,7 +12,6 @@ from typing import Optional, Sequence, Tuple
 
 from recipeparser.core.citation import Citation, classify_source, web_citation
 
-
 UNTITLED = "Untitled recipe"
 
 
