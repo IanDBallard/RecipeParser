@@ -49,3 +49,11 @@ def test_alt_logo_dropped_in_extra():
 def test_limit():
     meta = PageMeta(None, None, tuple(f"https://x.test/p{i}.jpg" for i in range(5)))
     assert page_pictures(meta, "", limit=2) == ["https://x.test/p0.jpg", "https://x.test/p1.jpg"]
+
+
+def test_fold_keeps_the_original_over_its_thumbnails():
+    for urls in (
+        ("https://x.test/a.jpg", "https://x.test/a-300x200.jpg"),
+        ("https://x.test/a-300x200.jpg", "https://x.test/a.jpg"),
+    ):
+        assert page_pictures(PageMeta(None, None, urls), "", limit=8) == ["https://x.test/a.jpg"]

@@ -202,7 +202,7 @@ def _picture_fold(url: str) -> Tuple[str, Tuple[int, int]]:
     """The key one picture's sizes share, and this address's rank among them.
 
     The key is the address with a trailing ``-WxH`` and then ``-scaled`` removed before the extension.
-    The rank orders what is offered: ``-scaled`` over any ``-WxH`` (the larger area first) over the bare address.
+    The rank orders what is offered: ``-scaled`` (WordPress's full-size copy) over the bare address (the original) over any ``-WxH`` (the larger area first).
     """
     m = _PICTURE_SIZE.match(url)
     if m is None:  # the pattern matches any string; fail loud if that ever stops being true
@@ -211,8 +211,8 @@ def _picture_fold(url: str) -> Tuple[str, Tuple[int, int]]:
     if m["scaled"] and not m["size"]:
         return key, (2, 0)
     if m["size"]:
-        return key, (1, int(m["w"]) * int(m["h"]))
-    return key, (0, 0)
+        return key, (0, int(m["w"]) * int(m["h"]))
+    return key, (1, 0)
 
 
 def page_pictures(
@@ -227,8 +227,8 @@ def page_pictures(
     The page's own og/twitter image first, then the pictures its JSON-LD Recipe declares, then the
     markdown's (its meta-line hero, then its images with their alt text), then ``extra`` as
     ``(url, alt)`` pairs. Badges and logos, by address or alt, are dropped. Sizes of one picture are
-    folded into one: the largest offered (``-scaled``, else the largest ``-WxH``, else the bare
-    address), at the position where the picture first appeared. At most ``limit``.
+    folded into one: the largest offered (``-scaled``, else the bare address, else the largest ``-WxH``),
+    at the position where the picture first appeared. At most ``limit``.
     """
     found: List[str] = []
     ranks: dict[str, Tuple[int, int]] = {}
