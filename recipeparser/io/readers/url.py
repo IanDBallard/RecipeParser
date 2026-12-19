@@ -124,7 +124,19 @@ def is_cloudflare_challenge(headers: Any) -> bool:
 
 
 def _is_private_address(addr: "ipaddress.IPv4Address | ipaddress.IPv6Address") -> bool:
-    return addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_reserved or addr.is_multicast
+    """True for any address that is not a public unicast one.
+
+    ``is_global`` catches what ``is_private`` does not: the shared address space 100.64.0.0/10
+    (CGNAT, and the tailnet the page proxy sits on) is neither private nor global (Cayenne F-1080).
+    """
+    return (
+        not addr.is_global
+        or addr.is_private
+        or addr.is_loopback
+        or addr.is_link_local
+        or addr.is_reserved
+        or addr.is_multicast
+    )
 
 
 def is_unsafe_fetch_target(url: str) -> bool:

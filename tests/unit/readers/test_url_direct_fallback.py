@@ -469,3 +469,38 @@ def test_fetch_page_html_raises_for_a_refusal_and_an_error_status(public_dns: An
     with patch("recipeparser.io.readers.url.requests.get", side_effect=[_page("x", status=500)]):
         with pytest.raises(UrlFetchError):
             fetch_page_html(SOURCE, 3.0)
+
+
+# ── shared address space (100.64/10: CGNAT, the tailnet) is not public (Cayenne F-1080) ────────
+
+
+@pytest.mark.parametrize("address", ["100.70.123.60", "100.99.180.2", "100.100.100.100"])
+def test_a_tailnet_address_is_not_public(address: str) -> None:
+    from recipeparser.io.readers.url import is_unsafe_fetch_target
+
+    assert is_unsafe_fetch_target(f"http://{address}/") is True
+    answer = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (address, 0))]
+    with patch("recipeparser.io.readers.url.socket.getaddrinfo", return_value=answer):
+        assert _resolves_to_public("pi.example") is False
+
+
+def test_a_name_that_resolves_to_the_tailnet_is_refused_before_any_get(monkeypatch: Any) -> None:
+    from recipeparser.io.readers.url import page_get
+
+    monkeypatch.delenv("PAGE_FETCH_PROXY", raising=False)
+    answer = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("100.70.123.60", 0))]
+    with patch("recipeparser.io.readers.url.socket.getaddrinfo", return_value=answer), \
+         patch("recipeparser.io.readers.url.requests.get") as get:
+        with pytest.raises(UrlFetchError) as excinfo:
+            page_get("https://pi.example/a.jpg", timeout=5)
+    assert str(excinfo.value) == "is not a public web address."
+    get.assert_not_called()
+
+
+def test_a_public_address_is_still_public() -> None:
+    from recipeparser.io.readers.url import is_unsafe_fetch_target
+
+    assert is_unsafe_fetch_target("http://93.184.215.14/") is False
+    answer = [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.215.14", 0))]
+    with patch("recipeparser.io.readers.url.socket.getaddrinfo", return_value=answer):
+        assert _resolves_to_public("example.com") is True
