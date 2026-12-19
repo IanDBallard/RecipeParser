@@ -86,6 +86,13 @@ NOT_APPLICABLE = {
     "copy-me-that.zip": (
         "a Copy Me That entry has no recorded model replies yet; its reader golden pins the pictures"
     ),
+    "crouton.zip": (
+        "a Crouton entry has no recorded model replies yet; its reader golden pins the picture"
+    ),
+    "crouton.crumb": (
+        "a single Crouton recipe has no recorded model replies yet; "
+        "test_the_crouton_fixture_carries_a_picture_and_a_heading pins its picture"
+    ),
     "saved-page.html": "the URL path picks its image in the API adapter; see test_url_hero_image_golden",
 }
 

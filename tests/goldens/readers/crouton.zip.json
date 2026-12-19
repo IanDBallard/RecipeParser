@@ -1,0 +1,170 @@
+{
+  "chunks": [
+    {
+      "citation": {
+        "author": null,
+        "key": "example.com",
+        "kind": "web",
+        "title": "example.com"
+      },
+      "image_bytes_len": 110,
+      "image_bytes_sha256": "7537c0c21c7ca0298fc6c2d9f2a930aa09b9c778f55b98cd5f7e72b80220c545",
+      "image_content_type": "image/png",
+      "image_url": null,
+      "input_type": "CROUTON",
+      "label": "Harvest Barley Stew",
+      "meta": {
+        "cook_time": "2 hr 30 min",
+        "description": null,
+        "difficulty": null,
+        "notes": "Tastes better the next day. Freezes well for a month.",
+        "nutritional_info": "Calories: 410\nProtein: 18g\nFibre: 11g",
+        "prep_time": "1 hr 15 min",
+        "rating": null,
+        "source": null,
+        "total_time": null
+      },
+      "pre_parsed_embedding_len": null,
+      "pre_parsed_title": null,
+      "skip_reason": null,
+      "source_url": "https://example.com/harvest-barley-stew",
+      "text": "Harvest Barley Stew\n\nServings: 6\n\nIngredients:\nFor the stew\n1.5 cup pearl barley\n3 carrots\n0.5 tsp smoked paprika\n2 tbsp olive oil\n750 ml vegetable stock\n1.2 l water\n2.5 dl cream\n200 g red lentils\n1.5 kg potatoes\n4 oz cheddar\n1.333 lb lamb shoulder\npinch sea salt\n1 can chopped tomatoes\n0.5 bottle red wine\n1 bunch parsley\n1 packet dried mushrooms\n\nDirections:\nPreparing the base\n\nSoak the barley while you dice the carrots and potatoes.\n\nSimmering\n\nBrown the lamb in the oil, add everything else and simmer until the barley is tender."
+    },
+    {
+      "citation": {
+        "author": null,
+        "key": "grans recipe card kept in the biscuit tin",
+        "kind": "person",
+        "title": "Gran's recipe card, kept in the biscuit tin"
+      },
+      "image_bytes_len": 0,
+      "image_bytes_sha256": null,
+      "image_content_type": "image/jpeg",
+      "image_url": null,
+      "input_type": "CROUTON",
+      "label": "Gran's Shortbread",
+      "meta": {
+        "cook_time": null,
+        "description": null,
+        "difficulty": null,
+        "notes": null,
+        "nutritional_info": null,
+        "prep_time": null,
+        "rating": null,
+        "source": "Gran's recipe card, kept in the biscuit tin",
+        "total_time": null
+      },
+      "pre_parsed_embedding_len": null,
+      "pre_parsed_title": null,
+      "skip_reason": null,
+      "source_url": null,
+      "text": "Gran's Shortbread\n\nServings: 12\n\nIngredients:\n250 g butter\n100 g caster sugar\n350 g plain flour\n\nDirections:\nRub the butter into the flour and sugar, press into a tin and bake slowly."
+    },
+    {
+      "citation": {
+        "author": null,
+        "key": null,
+        "kind": "unknown",
+        "title": null
+      },
+      "image_bytes_len": 0,
+      "image_bytes_sha256": null,
+      "image_content_type": "image/jpeg",
+      "image_url": null,
+      "input_type": "CROUTON",
+      "label": "Pan Scribble",
+      "meta": {
+        "cook_time": null,
+        "description": null,
+        "difficulty": null,
+        "notes": "Fry sliced onions until dark, add mustard and a splash of vinegar, pour over sausages.",
+        "nutritional_info": null,
+        "prep_time": null,
+        "rating": null,
+        "source": null,
+        "total_time": null
+      },
+      "pre_parsed_embedding_len": null,
+      "pre_parsed_title": null,
+      "skip_reason": null,
+      "source_url": null,
+      "text": "Pan Scribble\n\nIngredients:\n\n\nDirections:\nFry sliced onions until dark, add mustard and a splash of vinegar, pour over sausages."
+    },
+    {
+      "citation": null,
+      "image_bytes_len": 0,
+      "image_bytes_sha256": null,
+      "image_content_type": "image/jpeg",
+      "image_url": null,
+      "input_type": "CROUTON",
+      "label": "Nothing Yet",
+      "meta": null,
+      "pre_parsed_embedding_len": null,
+      "pre_parsed_title": null,
+      "skip_reason": "Nothing Yet: has no recipe text",
+      "source_url": null,
+      "text": ""
+    },
+    {
+      "citation": {
+        "author": null,
+        "key": null,
+        "kind": "unknown",
+        "title": null
+      },
+      "image_bytes_len": 0,
+      "image_bytes_sha256": null,
+      "image_content_type": "image/jpeg",
+      "image_url": null,
+      "input_type": "CROUTON",
+      "label": "Untitled recipe",
+      "meta": {
+        "cook_time": null,
+        "description": null,
+        "difficulty": null,
+        "notes": null,
+        "nutritional_info": null,
+        "prep_time": null,
+        "rating": null,
+        "source": null,
+        "total_time": null
+      },
+      "pre_parsed_embedding_len": null,
+      "pre_parsed_title": null,
+      "skip_reason": null,
+      "source_url": null,
+      "text": "\n\nIngredients:\n200 g rice\n400 ml water\n\nDirections:\nSimmer, covered, for twelve minutes."
+    },
+    {
+      "citation": {
+        "author": null,
+        "key": null,
+        "kind": "unknown",
+        "title": null
+      },
+      "image_bytes_len": 0,
+      "image_bytes_sha256": null,
+      "image_content_type": "image/jpeg",
+      "image_url": null,
+      "input_type": "CROUTON",
+      "label": "Lentil Dal",
+      "meta": {
+        "cook_time": null,
+        "description": null,
+        "difficulty": null,
+        "notes": null,
+        "nutritional_info": null,
+        "prep_time": null,
+        "rating": null,
+        "source": null,
+        "total_time": null
+      },
+      "pre_parsed_embedding_len": null,
+      "pre_parsed_title": null,
+      "skip_reason": null,
+      "source_url": null,
+      "text": "Lentil Dal\n\nServings: 4\n\nIngredients:\n1 cup red lentils\n0.25 tsp turmeric\n\nDirections:\nSimmer the lentils with the turmeric until soft."
+    }
+  ],
+  "qualifying_images": []
+}
