@@ -23,7 +23,8 @@ from recipeparser.io.readers.mela import MelaReader
 from recipeparser.io.readers.paprika import PaprikaReader
 from recipeparser.io.readers.pdf import PdfReader
 from recipeparser.io.readers.plan_to_eat import PlanToEatReader
-from recipeparser.io.readers.recipe_keeper import RecipeKeeperReader, find_export_root
+from recipeparser.io.readers._html_library import find_export_root, html_member
+from recipeparser.io.readers.recipe_keeper import RecipeKeeperReader
 
 ZIP_EXTENSION = ".zip"
 # How far into recipes.html the Recipe Keeper marker must appear (Recipe Keeper import design 5.2).
@@ -105,7 +106,7 @@ def _is_recipe_keeper(zf: zipfile.ZipFile) -> bool:
     root = find_export_root(names)
     if root is None:
         return False
-    html = next(n for n in names if n.startswith(root) and n[len(root):].lower() == recipe_keeper.HTML_NAME)
+    html = html_member(names, root)
     with zf.open(html) as fh:
         return recipe_keeper.DETAILS_CLASS.encode() in fh.read(_ZIP_SNIFF_BYTES)
 

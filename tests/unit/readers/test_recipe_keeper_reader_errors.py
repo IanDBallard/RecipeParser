@@ -7,8 +7,9 @@ import pytest
 from lxml import etree
 
 from recipeparser.exceptions import RecipeKeeperExtractionError
-from recipeparser.io.readers import recipe_keeper
-from recipeparser.io.readers.recipe_keeper import RecipeKeeperReader, find_export_root
+from recipeparser.io.readers import _html_library, recipe_keeper
+from recipeparser.io.readers._html_library import find_export_root
+from recipeparser.io.readers.recipe_keeper import RecipeKeeperReader
 from tests.unit.readers.recipe_keeper_builder import TINY_JPEG, make_export, recipe
 
 
@@ -56,7 +57,7 @@ def test_a_large_library_is_read_one_recipe_at_a_time(tmp_path, monkeypatch):  #
                 kept.append(sum(1 for _ in el.itersiblings(preceding=True)))
             yield event, el
 
-    monkeypatch.setattr(recipe_keeper.etree, "iterparse", counting)
+    monkeypatch.setattr(_html_library.etree, "iterparse", counting)
     chunks = _read(make_export(tmp_path, [recipe(name=f"R{i}") for i in range(3000)]))
     assert len(chunks) == 3000
     assert max(kept) == 0
