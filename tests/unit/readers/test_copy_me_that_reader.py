@@ -79,9 +79,28 @@ def test_photo_is_read_and_typed(tmp_path):
     assert chunk.image_bytes == TINY_JPEG and chunk.image_content_type == "image/jpeg"
 
 
-def test_a_photo_missing_from_the_archive_logs_and_imports(tmp_path):
-    chunk = _one(tmp_path, photo="images/missing.jpg")
+def test_a_photo_missing_from_the_archive_logs_and_imports(tmp_path, caplog):
+    with caplog.at_level("WARNING"):
+        chunk = _one(tmp_path, photo="images/missing.jpg")
     assert chunk.image_bytes is None and chunk.skip_reason is None
+    assert any(
+        "CopyMeThatReader" in r.getMessage() and "images/missing.jpg" in r.getMessage() and "Pie" in r.getMessage()
+        for r in caplog.records
+    )
+
+
+def test_a_photo_src_with_leading_whitespace_still_resolves(tmp_path):
+    path = _export(tmp_path, [Recipe(**_MAIN, photo=" images/a.jpg")], {"images/a.jpg": TINY_JPEG})
+    assert CopyMeThatReader().read(path)[0].image_bytes == TINY_JPEG
+
+
+def test_a_steps_list_written_as_ul_imports_its_steps(tmp_path):
+    html = _raw(
+        '<h2 id="name">T</h2><ul id="recipeIngredients"><li>1 egg</li></ul>'
+        '<ul id="recipeInstructions"><li>Mix.</li><li>Bake.</li></ul>'
+    )
+    chunk = CopyMeThatReader().read(_zip(tmp_path, html))[0]
+    assert "Mix." in chunk.text and "Bake." in chunk.text
 
 
 @pytest.mark.parametrize("src", ["../x.jpg", "/x.jpg", "C:\\x.jpg", "https://e.com/x.jpg"])

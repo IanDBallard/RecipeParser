@@ -26,12 +26,12 @@ from recipeparser.exceptions import RecipeKeeperExtractionError
 from recipeparser.io.readers import RecipeReader
 from recipeparser.io.readers._html_library import (
     CappedUtf8,
-    archive_member,
     element_text,
     find_export_root,
     first,
     html_member,
     iter_blocks,
+    photo_member,
     read_photo,
 )
 from recipeparser.io.readers._pictures import (
@@ -218,9 +218,12 @@ class RecipeKeeperReader(RecipeReader):
                 for el in iter_blocks(capped, DETAILS_CLASS):
                     entry = _entry(el)
                     photo_src = first(el, './/img[contains(concat(" ", @class, " "), " recipe-photo ")]/@src')
-                    member = archive_member(root, str(photo_src) if photo_src is not None else None, members)
+                    label = entry.title or UNTITLED
+                    member = photo_member(
+                        root, str(photo_src) if photo_src is not None else None, members, label, "RecipeKeeperReader",
+                    )
                     entry.photo = read_photo(
-                        zf, member, entry.title or UNTITLED, budget, MAX_PICTURE_BYTES, "RecipeKeeperReader",
+                        zf, member, label, budget, MAX_PICTURE_BYTES, "RecipeKeeperReader",
                     )
                     if entry.photo:
                         entry.photo_type = picture_type(entry.photo)

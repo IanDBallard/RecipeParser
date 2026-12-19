@@ -196,6 +196,7 @@ KINDS: tuple[ImportKind, ...] = (
     ),
 )
 
+
 def _join_or(names: Sequence[str]) -> str:
     """``A``, ``A or B`` or ``A, B or C``."""
     if len(names) < 2:

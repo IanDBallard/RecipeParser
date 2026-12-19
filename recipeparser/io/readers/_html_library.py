@@ -15,6 +15,7 @@ import zipfile
 import zlib
 from pathlib import PurePosixPath
 from typing import IO, Callable, Iterable, Iterator, List, Optional, Sequence
+from urllib.parse import unquote
 
 from lxml import etree
 
@@ -105,14 +106,40 @@ def first(el, xpath: str):
     return found[0] if found else None
 
 
-def archive_member(root: str, src: Optional[str], names: set) -> Optional[str]:
-    """The archive member a photo ``src`` names, only when it is an exact member inside the export."""
+def _is_inside(src: str) -> bool:
+    """True when ``src`` names a path inside the export: no backslash, drive colon, leading slash or ``..``."""
     if not src or "\\" in src or ":" in src or src.startswith("/"):
-        return None
-    if ".." in PurePosixPath(src).parts:
+        return False
+    return ".." not in PurePosixPath(src).parts
+
+
+def archive_member(root: str, src: Optional[str], names: set) -> Optional[str]:
+    """The archive member a photo ``src`` names, only when it is a member inside the export.
+
+    The exact name is tried first. Failing that, the name is tried once more percent-decoded and with
+    a leading ``./`` removed; the safety refusals apply to the decoded name too.
+    """
+    if not src or not _is_inside(src):
         return None
     member = root + src
+    if member in names:
+        return member
+    decoded = unquote(src)
+    if decoded.startswith("./"):
+        decoded = decoded[2:]
+    if decoded == src or not _is_inside(decoded):
+        return None
+    member = root + decoded
     return member if member in names else None
+
+
+def photo_member(root: str, src: Optional[str], names: set, label: str, reader: str) -> Optional[str]:
+    """``archive_member`` for a recipe's photo; a non-empty ``src`` that finds no member is logged."""
+    src = (src or "").strip()
+    member = archive_member(root, src, names)
+    if src and member is None:
+        log.warning("%s: photo %r of %r is not in the archive — continuing without it.", reader, src, label)
+    return member
 
 
 def read_photo(

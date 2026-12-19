@@ -26,13 +26,13 @@ from recipeparser.exceptions import CopyMeThatExtractionError
 from recipeparser.io.readers import RecipeReader
 from recipeparser.io.readers._html_library import (
     CappedUtf8,
-    archive_member,
     classes,
     element_text,
     find_export_root,
     first,
     html_member,
     iter_blocks,
+    photo_member,
     read_photo,
 )
 from recipeparser.io.readers._pictures import (
@@ -128,8 +128,8 @@ def _entry(el) -> _Entry:
     href = str(href).strip() if href is not None else ""
     return _Entry(
         title=_by_id(el, "name"),
-        ingredients=_lines(first(el, './/ul[@id="recipeIngredients"]'), _SPACER),
-        steps=_lines(first(el, './/ol[@id="recipeInstructions"]')),
+        ingredients=_lines(first(el, './/*[@id="recipeIngredients"]'), _SPACER),
+        steps=_lines(first(el, './/*[@id="recipeInstructions"]')),
         notes=[t for t in (element_text(li) for li in el.xpath(f".//li[{_has_class('recipeNote')}]")) if t],
         servings=_by_id(el, "recipeYield"),
         prep_time=iso_duration_words(element_text(first(el, './/span[@meta="prepTime"]'))),
@@ -195,9 +195,12 @@ class CopyMeThatReader(RecipeReader):
                 for el in iter_blocks(capped, BLOCK_CLASS):
                     entry = _entry(el)
                     photo_src = first(el, f".//img[{_has_class('recipeImage')}]/@src")
-                    member = archive_member(root, str(photo_src) if photo_src is not None else None, members)
+                    label = entry.title or UNTITLED
+                    member = photo_member(
+                        root, str(photo_src) if photo_src is not None else None, members, label, "CopyMeThatReader",
+                    )
                     entry.photo = read_photo(
-                        zf, member, entry.title or UNTITLED, budget, MAX_PICTURE_BYTES, "CopyMeThatReader",
+                        zf, member, label, budget, MAX_PICTURE_BYTES, "CopyMeThatReader",
                     )
                     if entry.photo:
                         entry.photo_type = picture_type(entry.photo)

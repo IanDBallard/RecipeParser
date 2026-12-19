@@ -60,7 +60,7 @@ def test_capped_turns_invalid_utf8_into_a_replacement_character():
     assert out == "\ufffd".encode("utf-8")
 
 
-def test_iter_blocks_yields_top_level_matches_only():
+def test_iter_blocks_matches_a_class_token_not_a_substring():
     html = b'<div class="a recipe"><div class="recipe-x">n</div></div><div class="recipe">2</div>'
     blocks = list(iter_blocks(io.BytesIO(html), "recipe"))
     assert len(blocks) == 2
@@ -69,6 +69,21 @@ def test_iter_blocks_yields_top_level_matches_only():
 def test_archive_member_refuses_a_path_escape():
     assert archive_member("", "../x.jpg", {"x.jpg"}) is None
     assert archive_member("R/", "a.jpg", {"R/a.jpg"}) == "R/a.jpg"
+
+
+def test_archive_member_is_tolerant_of_encoding_and_dot_slash():
+    names = {"images/My Pie.jpg", "images/a.jpg"}
+    assert archive_member("", "images/My%20Pie.jpg", names) == "images/My Pie.jpg"
+    assert archive_member("", "./images/a.jpg", names) == "images/a.jpg"
+    assert archive_member("", "images/a.jpg", names) == "images/a.jpg"
+
+
+def test_archive_member_refuses_an_encoded_escape():
+    names = {"x.jpg", "images/x.jpg"}
+    assert archive_member("", "images/..%2F..%2Fx.jpg", names) is None
+    assert archive_member("", "%2E%2E/x.jpg", names) is None
+    assert archive_member("", "%2Fx.jpg", names) is None
+    assert archive_member("", "images%5Cx.jpg", names) is None
 
 
 def test_read_photo_over_the_cap_is_none_not_an_error(tmp_path):

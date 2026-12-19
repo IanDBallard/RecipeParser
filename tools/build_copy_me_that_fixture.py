@@ -2,7 +2,8 @@
 
 Written from the Copy Me That import design (Cayenne docs/superpowers/specs/2026-12-19-copy-me-that-import-design.md
 §4) alone. Every recipe is invented here and every link goes to example.com. The zip is
-byte-deterministic: a fixed member order and a fixed timestamp, so a rebuild gives the same bytes.
+deterministic on one platform: a fixed member order and a fixed timestamp, so a rebuild there gives
+the same bytes. Across platforms `create_system`, zlib and Pillow versions can change the bytes.
 
     python tools/build_copy_me_that_fixture.py
 """
