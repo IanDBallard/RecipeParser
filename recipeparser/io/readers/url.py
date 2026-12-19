@@ -70,8 +70,8 @@ _MAX_REDIRECTS = 5
 _REFUSING_STATUSES = frozenset({401, 402, 403, 451})
 PASTE_INSTEAD = "Open it in your browser, copy the recipe and paste its text in place of the link."
 _MAX_HTML_CHARS = 3_000_000
-# The most of a page's body fetch_page_html reads; past it page_get raises "is larger than 10 MB.".
-_MAX_PAGE_BYTES = 10_000_000
+# The most of a page's body fetch_page_html and fetch_page_meta read; past it page_get raises "is larger than 10 MB.".
+MAX_PAGE_BYTES = 10_000_000
 # A page read shorter than this is doubted: Jina answered 376 characters for a recipe page that
 # gave 7,729 moments later (umamigirl.com, 2026-11-29; Cayenne F-914). A real recipe this short
 # costs one more read, and its text stands.
@@ -953,7 +953,7 @@ def fetch_page_html(source: str, timeout: float, *, total: Optional[float] = Non
     """
     from recipeparser.exceptions import SiteRefusedError, UrlFetchError
 
-    response = page_get(source, timeout=timeout, max_bytes=_MAX_PAGE_BYTES, total=total)
+    response = page_get(source, timeout=timeout, max_bytes=MAX_PAGE_BYTES, total=total)
     url = response.url
     if is_cloudflare_challenge(response.headers):
         raise SiteRefusedError(

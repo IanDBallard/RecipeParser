@@ -27,6 +27,7 @@ from recipeparser.core.picture_check import (
 from recipeparser.exceptions import UrlFetchError
 from recipeparser.io.readers import _pictures
 from recipeparser.io.readers.url import (
+    MAX_PAGE_BYTES,
     PageMeta,
     looks_like_badge,
     page_get,
@@ -287,7 +288,7 @@ async def fetch_page_meta(url: str) -> PageMeta:
 
 
 def _get_page_meta_sync(url: str) -> PageMeta:
-    resp = page_get(url, timeout=15)
+    resp = page_get(url, timeout=15, max_bytes=MAX_PAGE_BYTES)
     resp.raise_for_status()
     ctype = resp.headers.get("content-type", "")
     if ctype and "html" not in ctype.lower():

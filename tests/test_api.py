@@ -1025,6 +1025,12 @@ class TestFetchPageMeta:
         self._run("https://example.com/recipe", self._get(calls, self._Resp(self._HERO)))
         assert calls[0][2] == PAGE_HEADERS
 
+    def test_the_get_is_capped_as_the_page_read_is(self) -> None:
+        get = MagicMock(return_value=self._Resp(self._HERO))
+        with patch("recipeparser.adapters.page_fetch.page_get", get):
+            asyncio.run(fetch_page_meta("https://example.com/recipe"))
+        assert get.call_args.kwargs["max_bytes"] == 10_000_000
+
     def test_a_non_html_content_type_is_no_meta(self) -> None:
         result = self._run("https://example.com/photo.jpg", self._get([], self._Resp("binary", "image/jpeg")))
         assert result == PageMeta(None, None)
