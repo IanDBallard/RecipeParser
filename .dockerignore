@@ -35,6 +35,10 @@ Thumbs.db
 .githooks/
 .github/
 
+# Not needed at runtime. scripts/ and tests/ stay in the image: backfills and probes run as
+# `docker exec ... python scripts/<name>.py`, and several read tests/fixtures or tests/goldens.
+tools/
+
 # Docs & scripts (not needed at runtime)
 docs/
 *.md

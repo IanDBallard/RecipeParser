@@ -242,7 +242,7 @@ branch is `master`.
   runs uvicorn on `recipeparser.adapters.api` and binds port 8000 by default. Match its
   processes on a command line containing `start_server.py` or `recipeparser.adapters.api`
   together with the worktree path. The readiness endpoint is `GET http://127.0.0.1:<port>/health`.
-  `kill_server.py <pid>` stops one on Windows.
+  `Stop-Process -Id <pid>` stops one on Windows.
 - **Post-merge CI and deploy verification:** a push to `master` runs two workflows:
   - `Build Windows Installer` runs the unit tests on Python 3.11 and 3.12. It builds and
     publishes the installer only for a `v*` tag.

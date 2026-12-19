@@ -817,8 +817,6 @@ Spec: Cayenne's `docs/superpowers/specs/2026-09-30-recipe-sharing-design.md`. Pl
 
 The job's `stage` stays `IDLE` until it ends: the stage check has no copying value, and the client follows the share's items, not the job.
 
-`cleanup_jobs.py` marks every `pending` or `running` job `error` whatever its `kind`. Run by hand, it would leave any share being accepted in `accepting` for good, so do not run it while a `share_accept` job is open.
-
 ---
 
 ## 15. AI Search (`POST /search/ask`)

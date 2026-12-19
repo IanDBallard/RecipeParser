@@ -5,6 +5,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.66.2] — 2026-12-18
+
+The repository root loses scripts that were dead or unsafe to run, and the API image loses `tools/`.
+
+### 🗑️ Removed
+- **`test_ingest.py`.** It called `/ingest/url`, which no longer exists, and carried a signed-in user's access token (expired 2026-03-18) that every API image copied in.
+- **`cleanup_jobs.py` and its test.** It marked every `pending` or `running` job `error` whatever its `kind`, which would leave a share being accepted in `accepting` for good. The liveness reaper ends a stale ingest; a stale worker job comes back with its lease.
+- **`kill_server.py`.** With no argument it killed a fixed process ID. `Stop-Process -Id <pid>` does the job.
+- **`baseline_mypy.txt`, `baseline_ruff.txt`, `baseline_violations.txt`.** Snapshots nothing read; CI's ruff job and the ACF ratchets replaced them.
+
+### 🔧 Changed
+- **The API image leaves out `tools/`.** `scripts/` and `tests/` stay, because backfills and probes run inside the container and some read `tests/fixtures` or `tests/goldens`; `.dockerignore` now says so.
+
+**Deploy notes:** nothing to set.
+
+---
+
 ## [9.66.1] — 2026-12-18
 
 Help turns away a question its guide doesn't answer, and answers at medium effort.
