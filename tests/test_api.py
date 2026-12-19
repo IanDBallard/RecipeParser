@@ -961,10 +961,22 @@ class TestFetchPageMeta:
     """
 
     class _Resp:
-        def __init__(self, text: str = "", content_type: Optional[str] = "text/html", status: int = 200) -> None:
+        def __init__(
+            self,
+            text: str = "",
+            content_type: Optional[str] = "text/html",
+            status: int = 200,
+            location: Optional[str] = None,
+        ) -> None:
             self.text = text
+            self.content = text.encode()
             self.headers = {} if content_type is None else {"content-type": content_type}
+            if location is not None:
+                self.headers["location"] = location
             self.status_code = status
+
+        def close(self) -> None:
+            pass
 
         def raise_for_status(self) -> None:
             if self.status_code >= 400:
@@ -987,7 +999,9 @@ class TestFetchPageMeta:
     _HERO = '<meta property="og:image" content="https://static01.nyt.com/hero.jpg">'
 
     def _run(self, url: str, get: Any) -> PageMeta:
-        with patch("recipeparser.adapters.page_fetch.requests.get", get):
+        with patch("recipeparser.io.readers.url.requests.get", get), patch(
+            "recipeparser.io.readers.url._resolves_to_public", return_value=True
+        ):
             return asyncio.run(fetch_page_meta(url))
 
     def test_an_html_response_is_parsed(self) -> None:
@@ -1050,6 +1064,13 @@ class TestFetchPageMeta:
         result = self._run(url, self._get(calls, error=AssertionError("must not be reached")))
         assert result == PageMeta(None, None)
         assert calls == []
+
+    def test_fetch_page_meta_checks_redirect_hops(self) -> None:
+        calls: list = []
+        hop = self._Resp("", status=302, location="http://127.0.0.1/admin")
+        result = self._run("https://example.com/recipe", self._get(calls, hop))
+        assert result == PageMeta(None, None)
+        assert [c[0] for c in calls] == ["https://example.com/recipe"]
 
     def test_a_public_url_is_still_fetched(self) -> None:
         calls: list = []
@@ -1677,7 +1698,9 @@ class TestUnreadableInputMessages:
 
         jina = MagicMock(status_code=451, text="blocked")
         jina.raise_for_status.side_effect = requests.HTTPError("451", response=jina)
-        site = MagicMock(status_code=402, text="Payment Required", headers={"content-type": "text/html"})
+        site = MagicMock(
+            status_code=402, text="Payment Required", headers={"content-type": "text/html"}, url="https://example.com/soup"
+        )
 
         with stack, \
              patch(_JINA_GET, side_effect=[jina, site]), \

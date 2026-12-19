@@ -44,7 +44,7 @@ def _page(
     headers: Dict[str, str] = {"content-type": content_type}
     if location is not None:
         headers["location"] = location
-    return MagicMock(status_code=status, text=html, headers=headers)
+    return MagicMock(status_code=status, text=html, headers=headers, url=SOURCE)
 
 
 def _html_with_json_ld(data: Any, body: str = "<p>Some article text.</p>") -> str:
@@ -172,12 +172,12 @@ def test_a_site_that_refuses_the_direct_fetch_is_named_with_what_to_do(public_dn
 
 def test_a_refusal_carries_the_host_that_refused(public_dns: Any) -> None:
     """Cayenne F-480: the client names the site from a typed reason, never by parsing the sentence."""
-    with patch(
-        "recipeparser.io.readers.url.requests.get",
-        side_effect=[_jina_refusal(451), _page("Forbidden", status=403, content_type="text/html")],
-    ):
+    cookies = "https://www.allrecipes.com/recipe/10813/best-chocolate-chip-cookies/"
+    refusal = _page("Forbidden", status=403, content_type="text/html")
+    refusal.url = cookies
+    with patch("recipeparser.io.readers.url.requests.get", side_effect=[_jina_refusal(451), refusal]):
         with pytest.raises(SiteRefusedError) as excinfo:
-            UrlReader().read("https://www.allrecipes.com/recipe/10813/best-chocolate-chip-cookies/")
+            UrlReader().read(cookies)
     assert excinfo.value.host == "allrecipes.com"
 
 

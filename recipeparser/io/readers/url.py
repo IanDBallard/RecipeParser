@@ -699,39 +699,39 @@ def resolve_share_link(url: str, timeout: float = _REQUEST_TIMEOUT) -> str:
     return url
 
 
-def fetch_page_html(source: str, timeout: float) -> str:
-    """The page's HTML, fetched directly with a browser user-agent, or the error saying why not.
+def page_get(url: str, *, timeout: float, max_bytes: Optional[int] = None) -> requests.Response:
+    """One guarded GET of a page, with its body read; the one place a page is fetched (Cayenne F-1080).
 
-    The URL reader's direct fetch, shared with the recipe check of the look and the find (Cayenne F-866).
-    ``timeout`` bounds the connect and each read. With ``PAGE_FETCH_PROXY`` set the fetch goes
+    ``timeout`` bounds the connect and each read. With ``PAGE_FETCH_PROXY`` set the GET goes
     through that proxy; a proxy that cannot be reached (or cannot open the tunnel) is skipped and
     the page is fetched without it, so the proxy being down is never worse than no proxy.
 
-    Raises ``UrlFetchError`` (an unsafe address, a network failure or timeout, too many redirects,
-    an error status, not a web page) or ``SiteRefusedError`` (a refusing status or a bot-protection
-    challenge).
+    Redirects are followed by hand, at most ``_MAX_REDIRECTS``, so every hop passes the private-address
+    checks the first does. The body is streamed; with ``max_bytes`` a body past it is refused. The
+    response is returned whatever its status, its content read and its connection closed: checking
+    the status, the content type and the body is the caller's job.
+
+    Raises ``UrlFetchError`` (not a public web address, a timeout, a network failure, a body past
+    ``max_bytes``, too many redirects).
     """
     proxy = page_fetch_proxy()
     if proxy:
         try:
-            return _fetch_page_html(source, proxy, timeout)
+            return _page_get(url, proxy, timeout, max_bytes)
         except (requests.exceptions.ProxyError, requests.exceptions.ConnectTimeout) as exc:
-            log.warning("UrlReader: page proxy %s failed (%r) — fetching %s without it.", proxy, exc, source)
-    return _fetch_page_html(source, None, timeout)
+            log.warning("UrlReader: page proxy %s failed (%r) — fetching %s without it.", proxy, exc, url)
+    return _page_get(url, None, timeout, max_bytes)
 
 
-def _fetch_page_html(source: str, proxy: Optional[str], timeout_s: float) -> str:
-    """``fetch_page_html``'s fetch, through ``proxy`` when one is given.
+def _page_get(url: str, proxy: Optional[str], timeout_s: float, max_bytes: Optional[int]) -> requests.Response:
+    """``page_get``'s hop loop, through ``proxy`` when one is given.
 
-    Redirects are followed by hand, at most ``_MAX_REDIRECTS``, so every hop
-    passes the same private-address checks as the first. With a proxy, a
-    ProxyError or a connect timeout propagates for the caller to retry without it.
+    With a proxy, a ProxyError or a connect timeout propagates for ``page_get`` to retry without it.
     """
-    from recipeparser.exceptions import SiteRefusedError, UrlFetchError
+    from recipeparser.exceptions import UrlFetchError
 
     proxies = {"http": proxy, "https": proxy} if proxy else None
     timeout: Any = (min(_PROXY_CONNECT_TIMEOUT, timeout_s), timeout_s) if proxy else timeout_s
-    url = source
     for _ in range(_MAX_REDIRECTS + 1):
         try:
             unsafe = is_unsafe_fetch_target(url)
@@ -739,10 +739,17 @@ def _fetch_page_html(source: str, proxy: Optional[str], timeout_s: float) -> str
             unsafe = True
         if unsafe or not _resolves_to_public(urlparse(url).hostname or ""):
             raise UrlFetchError("is not a public web address.")
+        response = None
         try:
             response = requests.get(
-                url, headers=_PAGE_HEADERS, timeout=timeout, allow_redirects=False, proxies=proxies
+                url, headers=_PAGE_HEADERS, timeout=timeout, allow_redirects=False, proxies=proxies, stream=True
             )
+            location = response.headers.get("location") if response.status_code in (301, 302, 303, 307, 308) else None
+            if location:
+                url = urljoin(url, location)
+                continue
+            _read_body(response, max_bytes)
+            return response
         except (requests.exceptions.ProxyError, requests.exceptions.ConnectTimeout) as exc:
             if proxy:
                 raise
@@ -753,13 +760,42 @@ def _fetch_page_html(source: str, proxy: Optional[str], timeout_s: float) -> str
             raise UrlFetchError("did not respond in time.") from exc
         except requests.RequestException as exc:
             raise UrlFetchError(f"could not be fetched: {exc}") from exc
-        location = response.headers.get("location") if response.status_code in (301, 302, 303, 307, 308) else None
-        if not location:
-            break
-        url = urljoin(url, location)
-    else:
-        raise UrlFetchError("redirected too many times.")
+        finally:
+            if response is not None:
+                response.close()
+    raise UrlFetchError("redirected too many times.")
 
+
+def _read_body(response: requests.Response, max_bytes: Optional[int]) -> None:
+    """Read the streamed body into ``response`` (``.content``, ``.text``); refuse one past ``max_bytes``."""
+    from recipeparser.exceptions import UrlFetchError
+
+    if max_bytes is None:
+        response.content  # noqa: B018 - reading it caches the body on the response
+        return
+    body = bytearray()
+    for chunk in response.iter_content(chunk_size=65536):
+        body.extend(chunk)
+        if len(body) > max_bytes:
+            raise UrlFetchError(f"is larger than {max_bytes // (1024 * 1024)} MB.")
+    response._content = bytes(body)  # the stream is spent; what was read is the content
+    response._content_consumed = True
+
+
+def fetch_page_html(source: str, timeout: float) -> str:
+    """The page's HTML, fetched directly with a browser user-agent, or the error saying why not.
+
+    The URL reader's direct fetch, shared with the recipe check of the look and the find (Cayenne F-866),
+    built on ``page_get``.
+
+    Raises ``UrlFetchError`` (an unsafe address, a network failure or timeout, too many redirects,
+    an error status, not a web page) or ``SiteRefusedError`` (a refusing status or a bot-protection
+    challenge).
+    """
+    from recipeparser.exceptions import SiteRefusedError, UrlFetchError
+
+    response = page_get(source, timeout=timeout)
+    url = response.url
     if is_cloudflare_challenge(response.headers):
         raise SiteRefusedError(
             f"is blocked by the site's bot-protection challenge page. {PASTE_INSTEAD}", host=host_of(url)

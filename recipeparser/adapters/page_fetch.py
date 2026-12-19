@@ -16,16 +16,13 @@ import re
 from typing import List, Optional, Tuple
 
 import httpx
-import requests
 
 from recipeparser.core.models import SourceMeta
 from recipeparser.core.picture_check import MAX_PICTURE_CANDIDATES, AskFood, check_picture
 from recipeparser.io.readers.url import (
-    PAGE_HEADERS,
     PageMeta,
-    is_unsafe_fetch_target,
     looks_like_badge,
-    page_fetch_proxy,
+    page_get,
     page_meta_from_html,
 )
 from recipeparser.io.writers.image_store import SupabaseImageStore
@@ -168,11 +165,10 @@ async def fetch_page_meta(url: str) -> PageMeta:
     One GET of the page itself, with a browser user-agent (a bare client is
     served a consent wall or a 403 by the sites that matter), read before the
     scraper's markdown is consulted. Any failure — unreachable, not HTML, a
-    timeout — is a page without meta, never a failed job. A non-http(s)
-    scheme, an empty host, or a host that is plainly local or private
-    (``is_unsafe_fetch_target``) is refused before the GET, with no DNS
-    resolution performed. With ``PAGE_FETCH_PROXY`` set the GET goes through that
-    proxy, and is made without it when the proxy cannot be reached.
+    timeout — is a page without meta, never a failed job. The GET is
+    ``page_get``'s: an address that is not public is refused on every redirect hop, and with
+    ``PAGE_FETCH_PROXY`` set it goes through that proxy and is made without it when the proxy
+    cannot be reached.
 
     The GET is made with ``requests``, the client UrlReader's page fetch uses, and with its headers
     (Cayenne Fix Roadmap F-687). Through the page proxy, Dotdash Meredith's sites answered this GET
@@ -180,31 +176,16 @@ async def fetch_page_meta(url: str) -> PageMeta:
     import read the page, found no picture to try, and stored the recipe without one.
     """
     try:
-        # Inside the try: urlparse raises on a malformed address ("http://[::1"), and a malformed
-        # address is a page without meta, not a failed job.
-        if is_unsafe_fetch_target(url):
-            return PageMeta(None, None)
-        proxy = page_fetch_proxy()
-        if proxy:
-            # Through the page proxy, as UrlReader's direct fetch goes; a proxy that fails is skipped.
-            try:
-                return await _get_page_meta(url, proxy)
-            except (requests.exceptions.ProxyError, requests.exceptions.ConnectTimeout) as exc:
-                logger.warning("Page proxy %s failed for %s (%r) — fetching its meta without it.", proxy, url, exc)
-        return await _get_page_meta(url, None)
+        # Inside the try: a malformed address ("http://[::1") raises in page_get's checks, and a
+        # malformed or unsafe address is a page without meta, not a failed job.
+        return await asyncio.to_thread(_get_page_meta_sync, url)
     except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: a page without meta, never a failed job, logged  # fail-loud.quota-cancel-ok: an HTTP GET raises neither
         logger.info("Page meta unavailable for %s (%s) — falling back to the scraper's markdown.", url, exc)
         return PageMeta(None, None)
 
 
-async def _get_page_meta(url: str, proxy: Optional[str]) -> PageMeta:
-    """fetch_page_meta's GET, through ``proxy`` when one is given; raises on any failure."""
-    return await asyncio.to_thread(_get_page_meta_sync, url, proxy)
-
-
-def _get_page_meta_sync(url: str, proxy: Optional[str]) -> PageMeta:
-    proxies = {"http": proxy, "https": proxy} if proxy else None
-    resp = requests.get(url, headers=PAGE_HEADERS, timeout=15, proxies=proxies, allow_redirects=True)
+def _get_page_meta_sync(url: str) -> PageMeta:
+    resp = page_get(url, timeout=15)
     resp.raise_for_status()
     ctype = resp.headers.get("content-type", "")
     if ctype and "html" not in ctype.lower():

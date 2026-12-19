@@ -26,7 +26,7 @@ def _jina(text: str) -> MagicMock:
 
 
 def _page(html: str, status: int = 200) -> MagicMock:
-    return MagicMock(status_code=status, text=html, headers={"content-type": "text/html"})
+    return MagicMock(status_code=status, text=html, headers={"content-type": "text/html"}, url=SOURCE)
 
 
 @pytest.fixture
