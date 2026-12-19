@@ -43,8 +43,8 @@ from recipeparser.exceptions import ImageStoreError, UrlFetchError
 from recipeparser.io import formats
 from recipeparser.io.readers.url import (
     fetch_page_html,
-    page_img_sources,
     is_absolute_http,
+    page_img_sources,
     page_meta_from_html,
 )
 from recipeparser.io.writers.image_store import SupabaseImageStore
