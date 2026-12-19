@@ -249,6 +249,18 @@ def _is_recipe_node(node: Dict[str, Any]) -> bool:
     return any(isinstance(k, str) and k.split("/")[-1].lower() == "recipe" for k in kinds)
 
 
+def json_ld_recipes(data: Any) -> Iterator[Dict[str, Any]]:
+    """Every schema.org Recipe node in a parsed JSON-LD document, in document order.
+
+    A node reachable twice (a WebPage's ``mainEntity`` that is also in ``@graph``) is yielded once.
+    """
+    seen: set[int] = set()
+    for node in _iter_json_ld_nodes(data):
+        if id(node) not in seen and _is_recipe_node(node):
+            seen.add(id(node))
+            yield node
+
+
 def _json_ld_recipes(html: str) -> Iterator[Dict[str, Any]]:
     """Every schema.org Recipe a page declares in its JSON-LD scripts, in order.
 
@@ -262,9 +274,7 @@ def _json_ld_recipes(html: str) -> Iterator[Dict[str, Any]]:
             data = json.loads(raw, strict=False)
         except ValueError:
             continue
-        for node in _iter_json_ld_nodes(data):
-            if _is_recipe_node(node):
-                yield node
+        yield from json_ld_recipes(data)
 
 
 def find_json_ld_recipe(html: str) -> Optional[Dict[str, Any]]:
@@ -316,16 +326,20 @@ def _instruction_lines(value: Any) -> List[str]:
     return []
 
 
+def is_whole_recipe(recipe: Dict[str, Any]) -> bool:
+    """Whether a schema.org Recipe node carries at least one ingredient and one instruction line."""
+    return bool(
+        _strings(recipe.get("recipeIngredient") or recipe.get("ingredients"))
+        and _instruction_lines(recipe.get("recipeInstructions"))
+    )
+
+
 def declares_whole_recipe(html: str) -> bool:
     """Whether any schema.org Recipe the page declares carries both an ingredient and a step.
 
     A site's collection page may declare a Recipe too: BBC Good Food's "Leftover rice recipes" names
     itself as its one ingredient and gives no steps (2026-12-14)."""
-    return any(
-        _strings(recipe.get("recipeIngredient") or recipe.get("ingredients"))
-        and _instruction_lines(recipe.get("recipeInstructions"))
-        for recipe in _json_ld_recipes(html)
-    )
+    return any(is_whole_recipe(recipe) for recipe in _json_ld_recipes(html))
 
 
 def recipe_json_ld_to_text(recipe: Dict[str, Any]) -> str:
