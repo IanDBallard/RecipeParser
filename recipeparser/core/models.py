@@ -48,13 +48,21 @@ class InputType(Enum):
     RECIPE_KEEPER = "RECIPE_KEEPER"
     """One recipe from a Recipe Keeper export (.zip) — requires full pipeline."""
 
+    PLAN_TO_EAT = "PLAN_TO_EAT"
+    """One recipe from a Plan to Eat export (.csv) — requires full pipeline."""
+
     @property
     def plain_text(self) -> bool:
         """True when the chunk is plain typed text, so the extractor reads it in plain-text mode.
 
         A new format's spec decides whether its type is plain text (§5.2).
         """
-        return self in (InputType.PAPRIKA_LEGACY, InputType.MELA, InputType.RECIPE_KEEPER)
+        return self in (
+            InputType.PAPRIKA_LEGACY,
+            InputType.MELA,
+            InputType.RECIPE_KEEPER,
+            InputType.PLAN_TO_EAT,
+        )
 
 
 @dataclass

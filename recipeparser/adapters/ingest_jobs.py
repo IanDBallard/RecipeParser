@@ -360,6 +360,7 @@ class IngestJobs:
                 #   PAPRIKA_LEGACY      → full pipeline (EXTRACT→…→ASSEMBLE)
                 #   MELA                → full pipeline (EXTRACT→…→ASSEMBLE)
                 #   RECIPE_KEEPER       → full pipeline (EXTRACT→…→ASSEMBLE)
+                #   PLAN_TO_EAT         → full pipeline (EXTRACT→…→ASSEMBLE)
                 #   PAPRIKA_CAYENNE + embedding  → ASSEMBLE only ($0)
                 #   PAPRIKA_CAYENNE no embedding → EMBED + ASSEMBLE (1 call)
                 reader = formats.reader_for(reader_tag, client)
