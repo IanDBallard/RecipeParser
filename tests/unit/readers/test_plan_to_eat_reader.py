@@ -118,3 +118,29 @@ def test_crlf_inside_a_quoted_cell_splits_cleanly(tmp_path):
     (chunk,) = _read(_write(tmp_path, [], raw=raw))
     assert "Directions:\nSlice.\nToast.\nButter." in chunk.text
     assert "\r" not in chunk.text
+
+
+def test_an_open_quote_fails_the_read(tmp_path):
+    path = _write(tmp_path, None, raw=b'Title,Ingredients,Directions\r\nA,eggs,"Beat.\r\nB,flour,Mix\r\n')
+    with pytest.raises(PlanToEatExtractionError, match=r"^could not be read as a CSV file\.$"):
+        _read(path)
+
+
+def test_nutrition_lines_use_fixed_names(tmp_path):
+    path = _write(tmp_path, [["title", "ingredients", "SATURATED  FAT", "calories"], ["Tea", "water", "3 g", "5"]])
+    (chunk,) = _read(path)
+    assert chunk.meta.nutritional_info == "Calories: 5\nSaturated Fat: 3 g"
+
+
+def test_only_ascii_digits_are_minutes(tmp_path):
+    path = _write(tmp_path, [["Title", "Ingredients", "Prep Time"], ["Tea", "water", "\u00b2"]])
+    (chunk,) = _read(path)
+    assert chunk.meta.prep_time == "\u00b2"
+
+
+def test_an_http_photo_link_is_dropped(tmp_path):
+    path = _write(tmp_path, [["Title", "Ingredients", "Photo Url", "Url"],
+                             ["Tea", "water", "http://example.com/tea.jpg", "http://example.com/tea"]])
+    (chunk,) = _read(path)
+    assert chunk.image_url is None
+    assert chunk.source_url == "http://example.com/tea"

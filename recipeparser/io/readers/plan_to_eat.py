@@ -35,9 +35,12 @@ _NO_RECIPES = "contains no recipes."
 _FIELD_LIMIT = 1_000_000
 _LIMIT_LOCK = threading.Lock()
 
-#: The nutrition columns, in the order their lines are written (design §5.1).
+#: The nutrition columns (matched key, the name its line is written with), in the order their lines are
+#: written (design §5.1).
 _NUTRITION = (
-    "calories", "fat", "saturated fat", "cholesterol", "sodium", "sugar", "carbohydrate", "fiber", "protein",
+    ("calories", "Calories"), ("fat", "Fat"), ("saturated fat", "Saturated Fat"), ("cholesterol", "Cholesterol"),
+    ("sodium", "Sodium"), ("sugar", "Sugar"), ("carbohydrate", "Carbohydrate"), ("fiber", "Fiber"),
+    ("protein", "Protein"),
 )
 
 
@@ -53,7 +56,8 @@ def _rows(source: str) -> List[List[str]]:
         old_limit = csv.field_size_limit(_FIELD_LIMIT)
         try:
             with open(source, encoding="utf-8-sig", errors="replace", newline="") as fh:
-                return list(csv.reader(fh))
+                # strict: a quote left open fails the read rather than swallowing the rows after it.
+                return list(csv.reader(fh, strict=True))
         except csv.Error as exc:
             raise PlanToEatExtractionError(_NOT_A_CSV) from exc
         finally:
@@ -67,14 +71,19 @@ def _lines(cell: str) -> str:
 
 def _minutes_as_words(cell: str) -> str:
     """A bare whole number is minutes, written as words ("75" -> "1 hr 15 min", "0" -> ""); other text stays."""
-    return iso_duration_words(f"PT{cell}M") if cell.isdigit() else cell
+    return iso_duration_words(f"PT{cell}M") if cell.isascii() and cell.isdigit() else cell
 
 
 def _web_link(cell: str) -> Optional[str]:
     return cell if cell.lower().startswith(("http://", "https://")) else None
 
 
-def _chunk(cells: Dict[str, str], headers: Dict[str, str]) -> Chunk:
+def _picture_link(cell: str) -> Optional[str]:
+    """Only an https photo link: Cayenne's pages load no http picture (design §5.1)."""
+    return cell if cell.lower().startswith("https://") else None
+
+
+def _chunk(cells: Dict[str, str]) -> Chunk:
     """One recipe row as a full-pipeline chunk (design §5.1 mapping table)."""
     title = cells["title"]
     label = title or _UNTITLED
@@ -84,7 +93,7 @@ def _chunk(cells: Dict[str, str], headers: Dict[str, str]) -> Chunk:
         return Chunk(text="", input_type=InputType.PLAN_TO_EAT, skip_reason=f"{label}: has no recipe text", label=label)
     source = cells["source"]
     source_url = _web_link(cells["url"])
-    nutrition = "\n".join(f"{headers[key]}: {cells[key]}" for key in _NUTRITION if cells[key])
+    nutrition = "\n".join(f"{name}: {cells[key]}" for key, name in _NUTRITION if cells[key])
     return Chunk(
         text=recipe_text(
             label,
@@ -94,7 +103,7 @@ def _chunk(cells: Dict[str, str], headers: Dict[str, str]) -> Chunk:
         ),
         input_type=InputType.PLAN_TO_EAT,
         source_url=source_url,
-        image_url=_web_link(cells["photo url"]),
+        image_url=_picture_link(cells["photo url"]),
         citation=source_citation(source, source_url),
         label=label,
         meta=SourceMeta(
@@ -112,7 +121,7 @@ def _chunk(cells: Dict[str, str], headers: Dict[str, str]) -> Chunk:
 _MAPPED = (
     "title", "description", "source", "url", "prep time", "cook time", "total time", "servings", "yield",
     "ingredients", "directions", "rating", "photo url",
-) + _NUTRITION
+) + tuple(key for key, _name in _NUTRITION)
 
 
 class PlanToEatReader(RecipeReader):
@@ -122,14 +131,10 @@ class PlanToEatReader(RecipeReader):
         rows = _rows(source)
         if not rows:
             raise PlanToEatExtractionError(_NOT_AN_EXPORT)
-        # The first column with a name wins; the header's own trimmed text names a nutrition line.
+        # The first column with a name wins.
         index: Dict[str, int] = {}
-        headers: Dict[str, str] = {}
         for position, header in enumerate(rows[0]):
-            key = _normal(header)
-            if key not in index:
-                index[key] = position
-                headers[key] = header.strip()
+            index.setdefault(_normal(header), position)
         if "title" not in index or not ("ingredients" in index or "directions" in index):
             raise PlanToEatExtractionError(_NOT_AN_EXPORT)
 
@@ -141,7 +146,7 @@ class PlanToEatReader(RecipeReader):
                 key: (row[index[key]].strip() if key in index and index[key] < len(row) else "")
                 for key in _MAPPED
             }
-            chunks.append(_chunk(cells, headers))
+            chunks.append(_chunk(cells))
 
         if not any(chunk.skip_reason is None for chunk in chunks):
             raise PlanToEatExtractionError(_NO_RECIPES)
