@@ -232,6 +232,37 @@ def test_search_retry_after_header() -> None:
     assert gate.limits.search_retry_after("nobody") == 0
 
 
+def test_spend_raises_worded_429_with_retry_after() -> None:
+    gate = _search_gate(_Clock())
+    for _ in range(30):
+        gate.spend("page_pictures", "u1")
+    with pytest.raises(HTTPException) as e:
+        gate.spend("page_pictures", "u1")
+    assert e.value.status_code == 429
+    assert e.value.detail == "You can look at the page's pictures again in 60 minutes."
+    assert e.value.headers["Retry-After"] == "3600"
+    gate.spend("page_pictures", "u2")  # another user is unaffected
+    gate.spend("page_picture", "u1")  # the other kind keeps its own windows
+
+
+def test_spend_spends_a_slot_for_an_exempt_cook() -> None:
+    gate = _search_gate(_Clock(), exempt=True)
+    for _ in range(30):
+        gate.spend("page_pictures", "u1")
+    with pytest.raises(HTTPException) as e:
+        gate.spend("page_pictures", "u1")
+    assert e.value.status_code == 429
+
+
+def test_check_still_skips_exempt_cooks() -> None:
+    gate = _search_gate(_Clock(), paused=True, exempt=True)
+    for _ in range(31):
+        gate.check("u1", limit="page_pictures")
+    # the exempt check spent no slot, so a spend still finds all 30 free
+    for _ in range(30):
+        gate.spend("page_pictures", "u1")
+
+
 def test_search_when_wording() -> None:
     assert ai_gate.search_when(45) == "a minute"
     assert ai_gate.search_when(1200) == "20 minutes"

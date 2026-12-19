@@ -44,7 +44,17 @@ def test_refusal_spends_nothing() -> None:
 
 
 def test_the_table_holds_the_three_windows() -> None:
-    assert WINDOWS == {"search": (10, 30), "find": (30, 100), "help": (20, 60)}
+    assert {k: WINDOWS[k] for k in ("search", "find", "help")} == {
+        "search": (10, 30),
+        "find": (30, 100),
+        "help": (20, 60),
+    }
+
+
+def test_page_kinds_have_their_windows() -> None:
+    assert WINDOWS["page_pictures"] == (30, 100)
+    assert WINDOWS["page_picture"] == (60, 200)
+    assert set(WINDOWS) == {"search", "find", "help", "page_pictures", "page_picture"}
 
 
 def test_help_allows_twenty_an_hour_then_waits() -> None:

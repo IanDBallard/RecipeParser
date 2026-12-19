@@ -32,10 +32,16 @@ def _window_wait(hour: Deque[float], day: Deque[float], per_hour: int, per_day: 
     return wait
 
 
-LimitKind = Literal["search", "find", "help"]
+LimitKind = Literal["search", "find", "help", "page_pictures", "page_picture"]
 
-# Per hour, per day. One row per kind of AI work; each kind keeps its own windows.
-WINDOWS: Dict[LimitKind, Tuple[int, int]] = {"search": (10, 30), "find": (30, 100), "help": (20, 60)}
+# Per hour, per day. One row per kind of work; each kind keeps its own windows.
+WINDOWS: Dict[LimitKind, Tuple[int, int]] = {
+    "search": (10, 30),
+    "find": (30, 100),
+    "help": (20, 60),
+    "page_pictures": (30, 100),
+    "page_picture": (60, 200),
+}
 
 
 class RateLimiter:
