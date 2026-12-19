@@ -196,9 +196,9 @@ _PAGE_PICTURE_LIMIT = 8
 # by PREVIEW_DEADLINE_S, 70 s in all with room for the ownership read and the reply. A candidate not
 # done at the deadline is missed. Each fetch is given what is left of its deadline as page_get's
 # wall-clock budget, and page_get shuts its sockets then, so a fetch's thread ends at the deadline,
-# headers and body alike. Not bounded by it: a name lookup in progress, a TCP connect not yet made
-# (its connect timeout bounds it), and a picture already downloaded, which still waits its turn to
-# decode (one at a time) and is decoded.
+# headers and body alike. Past it only by a name lookup or TCP connect in progress at the deadline,
+# each capped by the connect timeout. Not bounded by it: a picture already downloaded, which still
+# waits its turn to decode (one at a time) and is decoded.
 PAGE_READ_DEADLINE_S = 20
 PREVIEW_DEADLINE_S = 50
 _PREVIEW_FETCH_TIMEOUT_S = 10

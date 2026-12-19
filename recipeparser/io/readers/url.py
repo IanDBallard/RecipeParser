@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import functools
 import html as html_mod
+import http.cookiejar
 import io
 import ipaddress
 import json
@@ -813,9 +814,11 @@ def page_get(
     read timeouts when None): the proxied attempt, the direct fallback, every redirect hop, the
     headers and the body. It is checked before each hop and between reads of the body, and at the
     deadline a watchdog shuts every socket the call has opened, so a reply sent a byte at a time,
-    headers or body, ends the call then with "did not respond in time.". Two waits it cannot cut
-    short: a name lookup (``getaddrinfo`` cannot be interrupted) and a TCP connect not yet made, which
-    its own connect timeout bounds. With ``PAGE_FETCH_PROXY`` set the GET goes through that proxy; a
+    headers or body, ends the call then with "did not respond in time."; a connection that finishes
+    connecting after the deadline is shut as it does. The only wait it cannot cut short is a name
+    lookup or a TCP connect already in progress at the deadline (``getaddrinfo`` cannot be interrupted,
+    and a socket being connected has nothing yet to shut); the connect timeout caps each, and the call
+    ends as soon as it does. With ``PAGE_FETCH_PROXY`` set the GET goes through that proxy; a
     proxy that cannot be reached (or cannot open the tunnel) is skipped and the page is fetched
     without it, so the proxy being down is never worse than no proxy.
 
@@ -830,6 +833,9 @@ def page_get(
     watch = Watchdog(3 * timeout if total is None else total)
     try:
         with requests.Session() as session:
+            # No cookie is kept or sent: a cookie one hop sets is not sent to the next, nor to the
+            # direct fallback, as when every hop was its own requests.get.
+            session.cookies.set_policy(http.cookiejar.DefaultCookiePolicy(allowed_domains=[]))
             adapter = WatchedAdapter(watch)
             session.mount("http://", adapter)
             session.mount("https://", adapter)

@@ -315,3 +315,131 @@ def test_a_fetch_leaves_no_thread_behind() -> None:
         server.shutdown()
         server.server_close()
     assert after == before == set()
+
+
+# ── a connect that ends after the deadline is shut then too (round 2) ──────────────────────
+
+
+def _serve_each(handler: Any) -> int:
+    """A local server that runs ``handler(conn)`` for every connection; its port."""
+    import socket
+    import threading
+
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(5)
+
+    def loop() -> None:
+        while True:
+            try:
+                conn, _ = server.accept()
+            except OSError:
+                return
+            threading.Thread(target=handler, args=(conn,), daemon=True).start()
+
+    threading.Thread(target=loop, daemon=True).start()
+    return int(server.getsockname()[1])
+
+
+def _drip_headers(conn: Any) -> None:
+    import time
+
+    conn.recv(4096)
+    try:
+        conn.sendall(b"HTTP/1.1 200 OK\r\n")
+        for byte in b"X-Slow: " + b"a" * 80 + b"\r\nContent-Length: 1\r\n\r\nx":
+            conn.sendall(bytes([byte]))
+            time.sleep(0.5)
+    except OSError:
+        return
+
+
+def test_a_connect_that_ends_after_the_deadline_is_given_up() -> None:
+    """Hop 1 answers its redirect just before the deadline; hop 2's connect ends just after it."""
+    import time
+
+    import urllib3.connection
+
+    drip = _serve_each(_drip_headers)
+
+    def redirect(conn: Any) -> None:
+        conn.recv(4096)
+        message = f"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{drip}/p\r\nContent-Length: 0\r\n\r\n".encode()
+        for byte in message:
+            conn.sendall(bytes([byte]))
+            time.sleep(1.6 / len(message))
+        time.sleep(30)
+
+    first = _serve_each(redirect)
+    real = urllib3.connection.connection.create_connection
+
+    def slow_to_drip(address: Any, *args: Any, **kwargs: Any) -> Any:
+        if address[1] == drip:
+            time.sleep(0.6)
+        return real(address, *args, **kwargs)
+
+    started = time.monotonic()
+    with patch("recipeparser.io.readers.url.is_unsafe_fetch_target", return_value=False), \
+         patch("urllib3.connection.connection.create_connection", slow_to_drip):
+        with pytest.raises(UrlFetchError) as excinfo:
+            page_get(f"http://127.0.0.1:{first}/r", timeout=1, total=2)
+    assert str(excinfo.value) == "did not respond in time."
+    assert time.monotonic() - started < 3.5
+
+
+def test_a_slow_name_lookup_in_the_connect_is_given_up_when_it_ends() -> None:
+    import time
+
+    import urllib3.connection
+
+    drip = _serve_each(_drip_headers)
+    real = urllib3.connection.connection.create_connection
+
+    def slow_lookup(*args: Any, **kwargs: Any) -> Any:
+        time.sleep(2.5)
+        return real(*args, **kwargs)
+
+    started = time.monotonic()
+    with patch("recipeparser.io.readers.url.is_unsafe_fetch_target", return_value=False), \
+         patch("urllib3.connection.connection.create_connection", slow_lookup):
+        with pytest.raises(UrlFetchError) as excinfo:
+            page_get(f"http://127.0.0.1:{drip}/p", timeout=1, total=2)
+    assert str(excinfo.value) == "did not respond in time."
+    assert time.monotonic() - started < 3.5
+
+
+def test_a_cookie_set_on_one_hop_is_not_sent_on_the_next() -> None:
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    seen: List[Any] = []
+
+    class _Consent(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *args: Any) -> None:
+            return None
+
+        def do_GET(self) -> None:
+            seen.append((self.path, self.headers.get("Cookie")))
+            if self.path == "/a":
+                self.send_response(302)
+                self.send_header("Location", "/b")
+                self.send_header("Set-Cookie", "consent=yes; Path=/")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"ok")
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Consent)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with patch("recipeparser.io.readers.url.is_unsafe_fetch_target", return_value=False):
+            page_get(f"http://127.0.0.1:{server.server_address[1]}/a", timeout=5)
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert seen == [("/a", None), ("/b", None)]

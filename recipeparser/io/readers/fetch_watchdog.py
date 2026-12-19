@@ -76,30 +76,56 @@ def _shut(connection: Any) -> None:
         log.debug("page_get: a socket was already closed at the deadline (%r).", exc)
 
 
-class _WatchedHTTPPool(urllib3.HTTPConnectionPool):
-    """An http pool that hands each connection it makes to ``watch``."""
+class _WatchedHTTPConnection(urllib3.connection.HTTPConnection):
+    """An http connection handed to ``watch`` when made, and checked against it once connected."""
 
     def __init__(self, *args: Any, watch: Watchdog, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self._watch = watch
+        watch.watch(self)
 
-    def _new_conn(self) -> Any:
-        connection = super()._new_conn()
-        self._watch.watch(connection)
-        return connection
+    def connect(self) -> None:
+        super().connect()
+        _after_connect(self, self._watch)
+
+
+class _WatchedHTTPSConnection(urllib3.connection.HTTPSConnection):
+    """An https connection handed to ``watch`` when made, and checked against it once connected:
+    after the TCP connect, the proxy's tunnel and the TLS handshake, which ``connect`` does in turn."""
+
+    def __init__(self, *args: Any, watch: Watchdog, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._watch = watch
+        watch.watch(self)
+
+    def connect(self) -> None:
+        super().connect()
+        _after_connect(self, self._watch)
+
+
+def _after_connect(connection: Any, watch: Watchdog) -> None:
+    """Shut a connection that finished connecting after the deadline, which the watchdog, firing while
+    it had no socket, could not shut; raise a connect timeout, which ``page_get`` names "did not respond
+    in time."."""
+    if watch.spent():
+        _shut(connection)
+        raise urllib3.exceptions.ConnectTimeoutError(connection, "page_get's budget was spent while connecting")
+
+
+class _WatchedHTTPPool(urllib3.HTTPConnectionPool):
+    """An http pool whose connections are watched."""
+
+    def __init__(self, *args: Any, watch: Watchdog, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.ConnectionCls = functools.partial(_WatchedHTTPConnection, watch=watch)
 
 
 class _WatchedHTTPSPool(urllib3.HTTPSConnectionPool):
-    """An https pool that hands each connection it makes to ``watch``."""
+    """An https pool whose connections are watched."""
 
     def __init__(self, *args: Any, watch: Watchdog, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
-        self._watch = watch
-
-    def _new_conn(self) -> Any:
-        connection = super()._new_conn()
-        self._watch.watch(connection)
-        return connection
+        self.ConnectionCls = functools.partial(_WatchedHTTPSConnection, watch=watch)
 
 
 class WatchedAdapter(HTTPAdapter):
