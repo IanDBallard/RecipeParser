@@ -101,6 +101,7 @@ def test_bad_zips_get_the_zip_sentence(tmp_path):
         with pytest.raises(UnsupportedUploadError, match="Recipe Keeper export"):
             formats.identify_zip(str(path))
 
+
 def test_plan_to_eat_is_recognised_by_its_csv_extension():
     kind = formats.recognise("MyRecipes.csv", "text/csv")
     assert kind.id == "plan_to_eat"

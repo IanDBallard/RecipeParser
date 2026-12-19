@@ -647,6 +647,7 @@ class TestPostJobsFile:
         assert resp.status_code == 413
         assert resp.json()["detail"] == too_large_sentence(46, 16)
         mock_reader_cls.return_value.read.assert_not_called()
+
     def test_a_recipe_keeper_export_is_not_deferred_past_the_ai_gate(self) -> None:
         """Every Recipe Keeper recipe needs AI, so the import check runs at upload."""
         from recipeparser.io import formats
