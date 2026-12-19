@@ -15,7 +15,7 @@ _SHELL = shutil.which("pwsh") or shutil.which("powershell")
 pytestmark = pytest.mark.skipif(_SHELL is None, reason="PowerShell is not installed")
 
 
-def _run(*args: str, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+def _run(*args: str, env: dict[str, str] | None = None, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
     assert _SHELL is not None
     return subprocess.run(
         [_SHELL, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(_SCRIPT), *args],
@@ -23,6 +23,7 @@ def _run(*args: str, env: dict[str, str] | None = None) -> subprocess.CompletedP
         text=True,
         timeout=120,
         env=env,
+        cwd=cwd,
     )
 
 
@@ -75,7 +76,23 @@ def test_package_outside_the_worktree_exits_2_before_any_call(tmp_path: Path) ->
     outside.mkdir(parents=True)
     (outside / "__init__.py").write_text("", encoding="utf-8")
     env = {**os.environ, "PYTHONPATH": str(outside.parent)}
-    result = _run("-SkipFetch", "-Worktree", str(worktree), "-Python", sys.executable, env=env)
+    # Started from a folder holding a real recipeparser (this repository), to show the script
+    # reads the worktree's folder and not the one it was started from.
+    repo = Path(__file__).resolve().parents[3]
+    result = _run("-SkipFetch", "-Worktree", str(worktree), "-Python", sys.executable, env=env, cwd=repo)
     assert result.returncode == 2, result.stdout + result.stderr
     assert "recipeparser:" in result.stdout
     assert "not inside the worktree" in result.stderr
+    assert str(outside / "__init__.py").casefold() in result.stdout.casefold()
+
+
+def test_package_inside_the_worktree_passes_the_import_check(tmp_path: Path) -> None:
+    # Started from this repository, whose own recipeparser must not win over the worktree's.
+    worktree = tmp_path / "worktree"
+    (worktree / "recipeparser").mkdir(parents=True)
+    (worktree / "recipeparser" / "__init__.py").write_text("", encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
+    repo = Path(__file__).resolve().parents[3]
+    result = _run("-SkipFetch", "-Worktree", str(worktree), "-Python", sys.executable, env=env, cwd=repo)
+    assert "not inside the worktree" not in result.stderr, result.stdout + result.stderr
+    assert str(worktree / "recipeparser" / "__init__.py").casefold() in result.stdout.casefold()

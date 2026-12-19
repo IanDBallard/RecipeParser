@@ -19,6 +19,10 @@ Skip every step but reading the verdict from this report.
 
 .PARAMETER DryRun
 Run every step but withhold --yes, so help_answers.py prints its plan and makes no call to the API.
+It always ends with exit 2, since help_answers.py exits 2 without --yes.
+
+.PARAMETER SkipFetch
+Leave the worktree where it is (for tests): the run is then not of origin/master.
 #>
 param(
     [string]$ReportOnly,
@@ -63,15 +67,24 @@ if (-not $SkipFetch) {
     git -C $repoRoot fetch origin --quiet
     if ($LASTEXITCODE -ne 0) { Stop-Run 'git fetch failed' }
     if (Test-Path -LiteralPath (Join-Path $Worktree '.git')) {
-        git -C $Worktree checkout --quiet --detach origin/master
+        # Discard any edit or stray file, so nothing but origin/master is imported.
+        git -C $Worktree checkout --quiet --force --detach origin/master
+        if ($LASTEXITCODE -eq 0) { git -C $Worktree clean --quiet -fdx }
     } else {
         git -C $repoRoot worktree add --quiet --detach $Worktree origin/master
     }
     if ($LASTEXITCODE -ne 0) { Stop-Run "cannot move $Worktree to origin/master" }
-    Write-Output "commit: $(git -C $Worktree rev-parse --short HEAD)"
+    $head = git -C $Worktree rev-parse HEAD
+    $master = git -C $repoRoot rev-parse origin/master
+    $dirty = git -C $Worktree status --porcelain --untracked-files=all
+    if ($head -ne $master -or $dirty) { Stop-Run "$Worktree is not a clean origin/master" }
+    Write-Output "commit: $($head.Substring(0, 7))"
 }
 
 # Help's code must come from the worktree, not from the venv's editable install of the main checkout.
+# Python puts the current folder first on sys.path, so work from the worktree.
+if (-not (Test-Path -LiteralPath $Worktree -PathType Container)) { Stop-Run "no worktree at $Worktree" }
+Set-Location -LiteralPath $Worktree
 $env:PYTHONPATH = if ($env:PYTHONPATH) { $Worktree + [System.IO.Path]::PathSeparator + $env:PYTHONPATH } else { $Worktree }
 $imported = & $Python -c 'import recipeparser, os; print(os.path.realpath(recipeparser.__file__))' 2>$null
 if ($LASTEXITCODE -ne 0 -or -not $imported) { Stop-Run 'cannot import recipeparser' }
