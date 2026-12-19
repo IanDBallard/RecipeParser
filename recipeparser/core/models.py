@@ -51,6 +51,9 @@ class InputType(Enum):
     PLAN_TO_EAT = "PLAN_TO_EAT"
     """One recipe from a Plan to Eat export (.csv) — requires full pipeline."""
 
+    JSON_LD = "JSON_LD"
+    """One schema.org Recipe from a JSON-LD file (.json or .jsonld) — requires full pipeline."""
+
     @property
     def plain_text(self) -> bool:
         """True when the chunk is plain typed text, so the extractor reads it in plain-text mode.
@@ -62,6 +65,7 @@ class InputType(Enum):
             InputType.MELA,
             InputType.RECIPE_KEEPER,
             InputType.PLAN_TO_EAT,
+            InputType.JSON_LD,
         )
 
 

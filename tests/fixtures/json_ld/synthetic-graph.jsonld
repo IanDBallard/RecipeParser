@@ -1,0 +1,13 @@
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {"@type": "WebPage", "name": "A page", "mainEntity": {"@id": "#recipe"}},
+    {
+      "@type": "Recipe",
+      "@id": "#recipe",
+      "name": "Graph Toast",
+      "recipeIngredient": ["2 slices bread"],
+      "recipeInstructions": "Toast the bread."
+    }
+  ]
+}

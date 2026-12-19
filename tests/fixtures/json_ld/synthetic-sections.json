@@ -1,0 +1,23 @@
+{
+  "@context": "https://schema.org",
+  "@type": "Recipe",
+  "name": "Sectioned Cake",
+  "recipeIngredient": ["2 cups flour", "1 cup sugar", "1 cup cream"],
+  "recipeInstructions": [
+    {
+      "@type": "HowToSection",
+      "name": "Cake",
+      "itemListElement": [
+        {"@type": "HowToStep", "text": "Mix the flour and sugar."},
+        {"@type": "HowToStep", "text": "Bake."}
+      ]
+    },
+    {
+      "@type": "HowToSection",
+      "name": "Icing",
+      "itemListElement": [
+        {"@type": "HowToStep", "text": "Whip the cream."}
+      ]
+    }
+  ]
+}
