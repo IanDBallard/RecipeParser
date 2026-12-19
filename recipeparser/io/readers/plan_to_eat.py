@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import csv
 import logging
+import threading
 from pathlib import PurePath
 from typing import Dict, List, Optional
 
@@ -32,6 +33,7 @@ _NO_RECIPES = "contains no recipes."
 
 #: Long enough for a Directions cell of a book's worth of steps; csv's own default is 131,072.
 _FIELD_LIMIT = 1_000_000
+_LIMIT_LOCK = threading.Lock()
 
 #: The nutrition columns, in the order their lines are written (design §5.1).
 _NUTRITION = (
@@ -45,14 +47,17 @@ def _normal(header: str) -> str:
 
 def _rows(source: str) -> List[List[str]]:
     """Every row of the file, with csv's field limit raised for the read only."""
-    old_limit = csv.field_size_limit(_FIELD_LIMIT)
-    try:
-        with open(source, encoding="utf-8-sig", errors="replace", newline="") as fh:
-            return list(csv.reader(fh))
-    except csv.Error as exc:
-        raise PlanToEatExtractionError(_NOT_A_CSV) from exc
-    finally:
-        csv.field_size_limit(old_limit)
+    # csv.field_size_limit is process-global and the API reads in worker threads: the lock keeps one
+    # read from restoring a stale limit under another.
+    with _LIMIT_LOCK:
+        old_limit = csv.field_size_limit(_FIELD_LIMIT)
+        try:
+            with open(source, encoding="utf-8-sig", errors="replace", newline="") as fh:
+                return list(csv.reader(fh))
+        except csv.Error as exc:
+            raise PlanToEatExtractionError(_NOT_A_CSV) from exc
+        finally:
+            csv.field_size_limit(old_limit)
 
 
 def _lines(cell: str) -> str:

@@ -111,3 +111,10 @@ def test_undecodable_byte_is_replaced(tmp_path):
     raw = b"Title,Ingredients\r\nCaf\x96 au lait,milk\r\n"
     (chunk,) = _read(_write(tmp_path, [], raw=raw))
     assert "�" in chunk.label
+
+
+def test_crlf_inside_a_quoted_cell_splits_cleanly(tmp_path):
+    raw = b'Title,Ingredients,Directions\r\nToast,bread,"Slice.\r\nToast.\r\nButter."\r\n'
+    (chunk,) = _read(_write(tmp_path, [], raw=raw))
+    assert "Directions:\nSlice.\nToast.\nButter." in chunk.text
+    assert "\r" not in chunk.text
