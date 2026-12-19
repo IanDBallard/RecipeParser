@@ -25,7 +25,13 @@ from recipeparser.core.models import Chunk, InputType, SourceMeta
 from recipeparser.exceptions import CroutonExtractionError
 from recipeparser.io.readers import RecipeReader
 from recipeparser.io.readers._pictures import PictureBudget, decode_picture
-from recipeparser.io.readers._recipe_text import recipe_text, source_citation
+from recipeparser.io.readers._recipe_text import (
+    UNTITLED,
+    entry_directions,
+    is_web_link,
+    recipe_text,
+    source_citation,
+)
 
 log = logging.getLogger(__name__)
 
@@ -148,14 +154,13 @@ def _entry_chunk(name: str, entry: dict, budget: PictureBudget) -> Chunk:
     ingredients = "\n".join(line for line in (ingredient_line(i) for i in _ordered(entry.get("ingredients"))) if line)
     steps = "\n\n".join(text for text in (_text(s.get("step")) for s in _ordered(entry.get("steps"))) if text)
     notes = _text(entry.get("notes"))
-    if not (ingredients or steps or notes):
+    directions = entry_directions(ingredients, steps, notes)
+    if directions is None:
         return _skipped(name, "has no recipe text")  # a title alone is not a recipe
-    # Notes-only entries (the whole recipe typed into Notes) go to the AI as the directions.
-    directions = steps if (ingredients or steps) else notes
 
-    label = title or "Untitled recipe"
+    label = title or UNTITLED
     link = _text(entry.get("webLink"))
-    is_web = link.lower().startswith(("http://", "https://"))
+    is_web = is_web_link(link)
     source_url = link if is_web else None
     source = None if is_web else (link or None)
     picture, picture_type = decode_picture(entry.get("images"), label, budget, "CroutonReader")
