@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import json
 import os
 import re
 import uuid
@@ -2129,3 +2130,50 @@ class TestPagePictures:
         body = resp.json()
         assert body["missed"] == 0
         assert all(len(p["token"]) <= 4096 for p in body["pictures"])
+
+    # --- Fix round 2 -------------------------------------------------------
+
+    def test_get_skips_an_address_whose_escaped_length_is_over_2048(self, client: TestClient) -> None:
+        wide = "https://site.test/" + "é" * 400 + ".jpg"  # 422 characters, 2422 once JSON-escaped
+        assert len(wide) <= 2048 < len(json.dumps(wide))
+        html = f'<img src="{wide}"><img src="/ok.jpg">'
+
+        async def fetch(url: str, *, timeout: float) -> tuple[bytes, str]:
+            return _picture(40, 30), "image/png"
+
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value=html), \
+             patch(_FETCH_PICTURE, side_effect=fetch) as fetched:
+            resp = self._get(client)
+        assert resp.status_code == 200
+        assert [c.args[0] for c in fetched.call_args_list] == ["https://site.test/ok.jpg"]
+
+    def test_get_an_over_long_address_does_not_use_one_of_the_eight(self, client: TestClient) -> None:
+        html = (
+            '<html><head><meta property="og:image" content="https://site.test/' + "a" * 2100 + '.jpg"></head>'
+            "<body>" + "".join(f'<img src="/p{i}.jpg">' for i in range(8)) + "</body></html>"
+        )
+
+        async def fetch(url: str, *, timeout: float) -> tuple[bytes, str]:
+            return _picture(40, 30), "image/png"
+
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value=html), \
+             patch(_FETCH_PICTURE, side_effect=fetch):
+            resp = self._get(client)
+        assert resp.status_code == 200
+        assert len(resp.json()["pictures"]) == 8
+
+    def test_post_502_at_the_pick_deadline(self, client: TestClient, monkeypatch: Any) -> None:
+        monkeypatch.setattr(_images_api, "PICK_DEADLINE_S", 0.2)
+        token = sign(token_key(), recipe_id=_RECIPE_ID, user_id=_COOK, url="https://site.test/a.jpg", now=_time.time())
+
+        async def slow(url: str, *, timeout: float) -> tuple[bytes, str]:
+            await asyncio.sleep(30)
+            return _picture(40, 30), "image/png"
+
+        started = _time.monotonic()
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_FETCH_PICTURE, side_effect=slow):
+            resp = self._post(client, token)
+        assert _time.monotonic() - started < 5
+        assert (resp.status_code, resp.json()["detail"]) == (
+            502, "Couldn't get that picture from the page. Try another one.",
+        )

@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import dataclasses
+import json
 import logging
 import threading
 import time
@@ -197,7 +199,10 @@ PAGE_READ_DEADLINE_S = 20
 PREVIEW_DEADLINE_S = 50
 _PREVIEW_FETCH_TIMEOUT_S = 10
 _PREVIEW_CONCURRENCY = 4
-# An address past this is not offered, so its token stays under page_picture_token's 4096 characters.
+# The POST's fetch and decode answer by PICK_DEADLINE_S, under the client's 90 s.
+PICK_DEADLINE_S = 60
+# An address whose JSON form (as the token carries it, non-ASCII escaped) is past this is not
+# offered, so its token stays under page_picture_token's 4096 characters.
 _MAX_OFFERED_ADDRESS_CHARS = 2048
 _PREVIEW_EDGE = 320
 _PREVIEW_QUALITY = 80
@@ -226,10 +231,30 @@ def _page_picture_key() -> bytes:
 
 
 async def _bounded(url: str, edge: int, quality: int, *, timeout: float = 30) -> bytes:
-    """The picture at ``url`` as a JPEG within ``edge``; PictureFetchError or PictureDecodeError when it cannot be had."""
+    """The picture at ``url`` as a JPEG within ``edge``; PictureFetchError or PictureDecodeError
+    when it cannot be had.
+    """
     data, _content_type = await fetch_picture(url, timeout=timeout)
     jpeg, _width, _height = await asyncio.to_thread(bounded_jpeg, data, edge=edge, quality=quality)
     return jpeg
+
+
+def _offerable(url: str) -> bool:
+    """True when ``url``'s token-bound length (its JSON form, non-ASCII escaped) is within the cap."""
+    return len(json.dumps(url)) <= _MAX_OFFERED_ADDRESS_CHARS
+
+
+def _page_candidates(html: str, source_url: str) -> List[str]:
+    """The page's pictures to offer, in order. An over-long address is dropped before the limit of 8,
+    so it does not use one of them; ``page_pictures`` keeps its own contract."""
+    meta = page_meta_from_html(html)
+    meta = dataclasses.replace(
+        meta,
+        image_url=meta.image_url if meta.image_url is not None and _offerable(meta.image_url) else None,
+        images=tuple(url for url in meta.images if _offerable(url)),
+    )
+    extra = [(url, alt) for url, alt in page_img_sources(html, source_url) if _offerable(url)]
+    return page_pictures(meta, "", extra, limit=_PAGE_PICTURE_LIMIT)
 
 
 async def _previews(recipe_id: str, candidates: List[str]) -> Tuple[List[Tuple[str, bytes]], int]:
@@ -489,12 +514,7 @@ def build_router(
             except (UrlFetchError, asyncio.TimeoutError) as exc:  # SiteRefusedError is a UrlFetchError
                 logger.info("Recipe %s: its page %s could not be read: %r", recipe_id, source_url, exc)
                 raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=_PAGE_UNREADABLE) from exc
-            candidates = [
-                url for url in page_pictures(
-                    page_meta_from_html(html), "", page_img_sources(html, source_url), limit=_PAGE_PICTURE_LIMIT,
-                )
-                if len(url) <= _MAX_OFFERED_ADDRESS_CHARS
-            ]
+            candidates = _page_candidates(html, source_url)
             previews, missed = await _previews(recipe_id, candidates)
             now = time.time()
             pictures = [
@@ -526,7 +546,7 @@ def build_router(
         """The picked page picture, as JPEG bytes within 1600 pixels. Nothing is stored; the page is not read again.
 
         503 no token key; 404 not the caller's recipe; 429 the rate window spent; 422 a token that
-        fails, has expired, or names another recipe or cook; 502 the picture could not be had.
+        fails, has expired, or names another recipe or cook; 502 the picture could not be had by PICK_DEADLINE_S.
         """
         key = _page_picture_key()
         user_id: str = user.get("sub", "")
@@ -538,9 +558,12 @@ def build_router(
             logger.info("Recipe %s: a page-picture token was refused: %s.", recipe_id, exc)
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=_NOT_ON_OFFER) from exc
         try:
-            jpeg = await _bounded(url, _PICK_EDGE, JPEG_QUALITY)
+            jpeg = await asyncio.wait_for(_bounded(url, _PICK_EDGE, JPEG_QUALITY), PICK_DEADLINE_S)
         except (PictureFetchError, PictureDecodeError) as exc:
             logger.info("Recipe %s: picked page picture %s %s.", recipe_id, url, _miss_reason(exc))
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=_PICK_FAILED) from exc
+        except asyncio.TimeoutError as exc:
+            logger.info("Recipe %s: picked page picture %s was not ready by the deadline.", recipe_id, url)
             raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=_PICK_FAILED) from exc
         return Response(content=jpeg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
