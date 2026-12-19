@@ -16,6 +16,7 @@ import json
 import logging
 import math
 import zipfile
+import zlib
 from pathlib import Path
 from typing import Iterator, List, Optional, Tuple
 
@@ -113,8 +114,7 @@ def ingredient_line(entry: object) -> str:
     if unit_type == "SECTION":
         return name
     amount = _amount_text(quantity.get("amount"))
-    # A unit word with no amount reads as a fragment, so both are left out together.
-    unit = _UNIT_WORDS.get(unit_type, unit_type.lower()) if amount else ""
+    unit = _UNIT_WORDS.get(unit_type, unit_type.lower())
     return " ".join(part for part in (amount, unit, name) if part)
 
 
@@ -130,6 +130,11 @@ def _ordered(items: object) -> List[dict]:
         return (0, float(order))
 
     return sorted((item for item in items if isinstance(item, dict)), key=key)  # sorted() is stable
+
+
+def single_too_large() -> str:
+    """The refusal's reason for a single ``.crumb`` over the ceiling, built from the ceiling itself."""
+    return f"larger than {_MAX_SINGLE_BYTES // 1_000_000} MB"
 
 
 def _skipped(name: str, reason: str) -> Chunk:
@@ -195,8 +200,7 @@ class CroutonReader(RecipeReader):
             if entry is None:
                 reason = _TOO_LARGE if data is None else _UNREADABLE
                 if single:
-                    too_large = f"larger than {_MAX_SINGLE_BYTES // 1_000_000} MB"
-                    detail = too_large if data is None else "not readable JSON"
+                    detail = single_too_large() if data is None else "not readable JSON"
                     raise CroutonExtractionError(f"is not a {ENTRY_LABEL}: {detail}.")
                 log.warning("CroutonReader: skipping %r — %s.", name, reason)
                 chunks.append(_skipped(name, reason))
@@ -231,7 +235,10 @@ class CroutonReader(RecipeReader):
                 try:
                     with zf.open(info) as fh:
                         data = fh.read(_MAX_ENTRY_BYTES + 1)
-                except Exception as exc:  # corrupt (zlib.error), encrypted (RuntimeError), unsupported, truncated
+                # corrupt, encrypted, unsupported or truncated members
+                except (
+                    zipfile.BadZipFile, zlib.error, RuntimeError, NotImplementedError, EOFError, OSError,
+                ) as exc:
                     log.warning("CroutonReader: could not open member %r: %s", member, exc)
                     yield name, b""  # empty bytes fail to parse and become "could not be read"
                     continue

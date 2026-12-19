@@ -30,7 +30,8 @@ def _read_one(tmp_path, **fields):
         (_line("For the sauce", None, "SECTION"), "For the sauce"),
         (_line("thyme", 2, "SPRIG"), "2 sprig thyme"),
         ({"ingredient": {"name": "salt"}}, "salt"),
-        (_line("salt", 0, "TEASPOON"), "salt"),
+        (_line("salt", 0, "TEASPOON"), "tsp salt"),
+        (_line("thyme", None, "SPRIG"), "sprig thyme"),
         (_line("salt", -1, "ITEM"), "salt"),
         (_line("water", 5, "MILLS"), "5 ml water"),
         (_line("water", 5, "LITRES"), "5 l water"),
@@ -53,7 +54,7 @@ def test_ingredient_lines(entry, expected):
 @pytest.mark.parametrize("amount", ["2", None, True])
 def test_odd_amounts(amount):
     assert ingredient_line(_line("salt", amount, "ITEM")) == "salt"
-    assert ingredient_line(_line("salt", amount, "TEASPOON")) == "salt"
+    assert ingredient_line(_line("salt", amount, "TEASPOON")) == "tsp salt"
 
 
 def test_full_mapping(tmp_path):

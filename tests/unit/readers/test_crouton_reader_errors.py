@@ -1,6 +1,9 @@
 """CroutonReader refusals and skipped entries (Crouton import spec §5.2)."""
 from __future__ import annotations
 
+import json
+import zipfile
+
 import pytest
 
 import recipeparser.io.readers.crouton as crouton
@@ -25,11 +28,16 @@ def test_a_crumb_that_is_not_an_object_is_refused(tmp_path):
         CroutonReader().read(path)
 
 
-def test_a_crumb_over_the_ceiling_is_refused(tmp_path):
+def test_a_crumb_over_the_ceiling_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(crouton, "_MAX_SINGLE_BYTES", 2_000_000)
     path = tmp_path / "Pie.crumb"
-    path.write_bytes(b" " * (crouton._MAX_SINGLE_BYTES + 1))
-    with pytest.raises(CroutonExtractionError, match=r"^is not a Crouton recipe: larger than 100 MB\.$"):
+    path.write_bytes(b" " * 2_000_001)
+    with pytest.raises(CroutonExtractionError, match=r"^is not a Crouton recipe: larger than 2 MB\.$"):
         CroutonReader().read(str(path))
+
+
+def test_the_real_ceiling_reads_100_mb():
+    assert crouton.single_too_large() == "larger than 100 MB"
 
 
 def test_a_zip_that_will_not_open_is_refused(tmp_path):
@@ -86,3 +94,18 @@ def test_a_picture_that_is_not_base64_is_dropped_and_the_recipe_kept(tmp_path):
     chunk = CroutonReader().read(path)[0]
     assert chunk.skip_reason is None
     assert chunk.image_bytes is None
+
+
+def test_a_corrupt_zip_member_is_named_and_the_rest_imported(tmp_path):
+    path = tmp_path / "Export.zip"
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("Good.crumb", json.dumps(crumb(name="Good")))
+        zf.writestr("Bad.crumb", json.dumps(crumb(notes="y" * 400)))
+    raw = bytearray(path.read_bytes())
+    start = raw.index(b"Bad.crumb") + len(b"Bad.crumb")  # the deflated bytes follow the local header's name
+    for i in range(start, start + 12):
+        raw[i] ^= 0xFF
+    path.write_bytes(bytes(raw))
+    chunks = CroutonReader().read(str(path))
+    assert [c.label for c in chunks if c.skip_reason is None] == ["Good"]
+    assert _skips(str(path)) == ["Bad: could not be read"]
