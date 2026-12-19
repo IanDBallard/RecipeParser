@@ -292,9 +292,11 @@ PDF_OCR_MAX_PAGES: int = 40
 # the upload with the same sentence; change one, change both. A hundred megabytes (was fifty,
 # raised 2026-11-16 by the owner after a cookbook EPUB over 50 MB was refused, bug report
 # 63285b5d): a phone photo is 3–8, a multi-page scan 10–20, and an illustrated cookbook EPUB
-# runs past 50. The OCR cap above already bounds what a scan can cost. A .paprikarecipes export
-# is exempt: it is a whole library with its photos (a 250 MB one is real), and its reader bounds
-# each entry instead (io/readers/paprika.py, _MAX_ENTRY_BYTES).
+# runs past 50. The OCR cap above already bounds what a scan can cost. A library export is
+# exempt: a .paprikarecipes file, a .melarecipes file and a Recipe Keeper .zip are each a whole
+# library with its photos (a 250 MB one is real), and its reader bounds each entry instead
+# (io/readers/paprika.py, _MAX_ENTRY_BYTES). Which kinds are libraries is `library` on each
+# ImportKind in io/formats.py; one shared .melarecipe is a single item and keeps the ceiling.
 MAX_UPLOAD_BYTES: int = 100_000_000
 
 # The largest picture POST /recipes/{id}/image takes. It stays at fifty megabytes: that endpoint

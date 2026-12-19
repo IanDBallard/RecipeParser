@@ -20,15 +20,11 @@ from google.genai import errors as genai_errors
 from pydantic import BaseModel, Field
 
 from recipeparser import usage
-from recipeparser.adapters.upload_rules import (
-    HEIC_CONTENT_TYPES,
-    HEIC_EXTENSIONS,
-    HEIC_SENTENCE,
-    too_large_sentence,
-)
+from recipeparser.adapters.upload_rules import too_large_sentence
 from recipeparser.config import MAX_PICTURE_BYTES
 from recipeparser.core.picture_gen import NoPictureError, build_picture_prompt, generate_picture, to_jpeg
 from recipeparser.exceptions import ImageStoreError
+from recipeparser.io import formats
 from recipeparser.io.writers.image_store import SupabaseImageStore
 
 logger = logging.getLogger(__name__)
@@ -41,7 +37,7 @@ class RecipeImageResponse(BaseModel):
 
 # A picture chosen in the editor is never read by the extractor: it is stored
 # and handed back to the browser, which is why this list is wider than
-# `upload_rules.select_reader`'s. WebP and GIF are refused there because PyMuPDF cannot open
+# `formats.recognise`'s. WebP and GIF are refused there because PyMuPDF cannot open
 # them for OCR; nothing opens this one, so every format a browser renders is
 # welcome. HEIC is not one of them — no browser decodes it — so the OCR path's
 # sentence is reused verbatim rather than letting a cook store a picture that
@@ -65,19 +61,20 @@ _PICTURE_CONTENT_TYPES = {
 def _select_picture_type(filename: str, content_type: str) -> str:
     """Return the content type to store a cook's picture under.
 
-    The extension decides when there is one, for `upload_rules.select_reader`'s reason: a
+    The extension decides when there is one, for `formats.recognise`'s reason: a
     browser's content type is a guess and a plainly named file is not. Raises
     ValueError whose message is the 422 ``detail`` the client shows verbatim.
     """
+    heic = formats.refusal("heic")
     ext = Path(filename).suffix.lower()
     if ext:
-        if ext in HEIC_EXTENSIONS:
-            raise ValueError(HEIC_SENTENCE)
+        if ext in heic.extensions:
+            raise ValueError(heic.by_extension)
         if ext in _PICTURE_TYPE_BY_EXTENSION:
             return _PICTURE_TYPE_BY_EXTENSION[ext]
         raise ValueError(f"Cayenne can't use {ext} files as a picture.")
-    if content_type in HEIC_CONTENT_TYPES:
-        raise ValueError(HEIC_SENTENCE)
+    if content_type in heic.content_types:
+        raise ValueError(heic.by_content_type)
     if content_type in _PICTURE_CONTENT_TYPES:
         return _PICTURE_CONTENT_TYPES[content_type]
     raise ValueError("Cayenne can't use this file as a picture.")

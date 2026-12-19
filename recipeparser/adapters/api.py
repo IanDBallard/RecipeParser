@@ -71,6 +71,7 @@ from recipeparser.config import (
 )
 from recipeparser.config import live_writes_blocked as _live_writes_blocked
 from recipeparser.core.picture_check import AskFood
+from recipeparser.io import formats
 from recipeparser.io.writers.image_store import SupabaseImageStore
 from recipeparser.logging_setup import configure_logging
 
@@ -358,14 +359,6 @@ def _require_ai_import(user: dict[str, Any] = Depends(verify_supabase_jwt)) -> N
     _ai_gate.check(user.get("sub", ""), imports=True)
 
 
-_DEFERRED_GATE_SUFFIX = ".paprikarecipes"
-
-
-def _defers_ai_gate(filename: Optional[str]) -> bool:
-    """A Paprika export is gated after it is read, and only if some recipe in it needs AI (owner ruling)."""
-    return (filename or "").lower().endswith(_DEFERRED_GATE_SUFFIX)
-
-
 def _require_ai_import_upload(
     user: dict[str, Any] = Depends(verify_supabase_jwt),
     file: UploadFile = File(...),
@@ -375,7 +368,7 @@ def _require_ai_import_upload(
     Returns True when the check was deferred to the job (``IngestJobs.run`` makes it after the read),
     because a Cayenne restore never counts against the cap, and one with stored embeddings makes no AI call at all.
     """
-    if _defers_ai_gate(file.filename):
+    if formats.gate_after_read(file.filename):
         return True
     _ai_gate.check(user.get("sub", ""), imports=True)
     return False

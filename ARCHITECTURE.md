@@ -491,23 +491,24 @@ def _detect_format(entry: dict) -> str:
 
 ### Reader Selection (Adapter Logic)
 
-```python
-# adapters/cli.py (example)
-def select_reader(source: str) -> SourceReader:
-    if source.startswith("http"):
-        return UrlReader()
-    path = Path(source)
-    match path.suffix.lower():
-        case ".epub":   return EpubReader()
-        case ".pdf":    return PdfReader()
-        case ".paprikarecipes": return PaprikaReader()
-        case ".melarecipes" | ".melarecipe": return MelaReader()
-        # The API's select_reader returns 'zip'; identify_zip looks inside the saved upload
-        # and accepts only a Recipe Keeper export (adapters/upload_rules.py).
-        case ".zip":    return RecipeKeeperReader()
-        case ".txt":    return TextReader()
-        case _: raise RecipeParserError(f"Unsupported source type: {path.suffix}")
-```
+`io/formats.py` is the one registry of what an import accepts. Each `ImportKind` names its
+extensions, content types, stored reader tag, reader maker, whether it is a library (exempt from
+`MAX_UPLOAD_BYTES`) and whether the AI check waits until after the read; each `Refusal` holds the
+sentence for a type that is not read. Three functions decide:
+
+- `formats.recognise(filename, content_type)` returns the `ImportKind` for an upload. A recognised
+  extension decides on its own, whatever the content type says; the content type is consulted only
+  when there is no extension. A `.zip` returns `LOOK_INSIDE`, because only its contents say what it
+  is. Anything else raises `UnsupportedUploadError`, whose message is the 422 `detail`.
+- `formats.identify_zip(path)` looks inside a saved `.zip` and returns the kind whose marker it
+  holds (today only a Recipe Keeper export), or raises `UnsupportedUploadError`.
+- `formats.reader_for(tag, client)` builds the reader for a stored tag when the job runs
+  (`adapters/ingest_jobs.py`, `_read_file`); a tag no kind names raises `UnknownReaderError`
+  rather than falling through to a default reader.
+
+`POST /jobs/file` (`adapters/ingest_api.py`) calls `recognise` and `identify_zip`; the AI-check
+deferral (`adapters/api.py`) calls `formats.gate_after_read`; the picture endpoint reads its HEIC
+sentence from `formats.refusal("heic")`. The CLI and GUI still choose by path suffix themselves.
 
 ## 8. Category Sources
 

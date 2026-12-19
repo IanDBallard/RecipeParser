@@ -27,23 +27,16 @@ from recipeparser.adapters.idempotency import IdempotencyCache
 from recipeparser.adapters.ingest_jobs import IngestJobs
 from recipeparser.adapters.job_records import JobRecords
 from recipeparser.adapters.jobs_api import AsyncJobResponse
-from recipeparser.adapters.upload_rules import identify_zip, select_reader, too_large_sentence
+from recipeparser.adapters.upload_rules import too_large_sentence
 from recipeparser.config import MAX_UPLOAD_BYTES
 from recipeparser.core.picture_check import AskFood
+from recipeparser.exceptions import UnsupportedUploadError
+from recipeparser.io import formats
 
 logger = logging.getLogger(__name__)
 
 # An upload is copied to its temporary file this many bytes at a time.
 COPY_CHUNK_BYTES = 1024 * 1024
-
-# When a photo arrives with no extension, the temp file the reader opens needs
-# one PyMuPDF recognises; the content type is the only clue left.
-IMAGE_SUFFIX_BY_TYPE = {
-    "image/jpeg": ".jpg",
-    "image/jpg": ".jpg",
-    "image/png": ".png",
-}
-
 
 _SOURCE_URL_MAX = 2000
 
@@ -153,16 +146,16 @@ def build_router(
         """Fire-and-forget file upload ingestion job.
 
         Accepts PDF, EPUB, .paprikarecipes, .melarecipes / .melarecipe, .zip (Recipe Keeper) or a photo
-        (JPEG or PNG).  Routes to the correct reader via ``select_reader()``; a .zip is identified by
-        what is inside it (``identify_zip()``) once it is saved.  Returns 202 +
+        (JPEG or PNG).  Routes to the correct reader via ``formats.recognise()``; a .zip is identified by
+        what is inside it (``formats.identify_zip()``) once it is saved.  Returns 202 +
         ``{ job_id }`` immediately.
         """
         filename = file.filename or ""
         content_type = file.content_type or ""
 
         try:
-            reader_tag = select_reader(filename, content_type)
-        except ValueError as exc:
+            kind = formats.recognise(filename, content_type)
+        except UnsupportedUploadError as exc:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=str(exc),
@@ -174,17 +167,17 @@ def build_router(
                 return AsyncJobResponse(**slot.replay)
             # The upload goes to a temporary file in 1 MB pieces (readers take a path), so a large
             # Paprika library is never held in memory. Starlette has already spooled the body to disk.
-            suffix = Path(filename).suffix or IMAGE_SUFFIX_BY_TYPE.get(content_type, ".bin")
+            suffix = Path(filename).suffix or dict(kind.upload_suffix).get(content_type, ".bin")
             with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
                 await asyncio.to_thread(shutil.copyfileobj, file.file, tmp, COPY_CHUNK_BYTES)
                 tmp_path = tmp.name
                 size = tmp.tell()
 
-            if reader_tag == "zip":
+            if kind is formats.LOOK_INSIDE:
                 # Before the ceiling: a .zip that is not an export is a 422 at any size.
                 try:
-                    reader_tag = await asyncio.to_thread(identify_zip, tmp_path)
-                except ValueError as exc:
+                    kind = await asyncio.to_thread(formats.identify_zip, tmp_path)
+                except UnsupportedUploadError as exc:
                     os.unlink(tmp_path)
                     raise HTTPException(
                         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -196,11 +189,7 @@ def build_router(
             # single item, and its reader takes one entry at a time, bounding each. One shared Mela
             # recipe (.melarecipe) is a single item and keeps the ceiling (owner ruling 2026-11-18).
             # A Recipe Keeper export is a whole library too (Recipe Keeper import design 5.2).
-            library = (
-                reader_tag in ("paprika", "recipe_keeper")
-                or (reader_tag == "mela" and suffix.lower() == ".melarecipes")
-            )
-            if not library and size > MAX_UPLOAD_BYTES:
+            if not kind.library and size > MAX_UPLOAD_BYTES:
                 os.unlink(tmp_path)
                 raise HTTPException(
                     status_code=status.HTTP_413_CONTENT_TOO_LARGE,
@@ -208,7 +197,7 @@ def build_router(
                 )
             job_id = str(uuid.uuid4())
 
-            params = {"path": Path(tmp_path).as_posix(), "filename": filename, "reader": reader_tag}
+            params = {"path": Path(tmp_path).as_posix(), "filename": filename, "reader": kind.reader}
             if gate_after_read:
                 # The endpoint deferred the AI gate to the job: the dispatcher runs it after the read.
                 params["gate_after_read"] = True
