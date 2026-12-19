@@ -8,6 +8,7 @@ and content types it covers. Nothing else restates them; §5.8's checklist is ho
 from __future__ import annotations
 
 import json
+import re
 import sys
 import zipfile
 from dataclasses import dataclass
@@ -23,12 +24,10 @@ from recipeparser.io.readers.mela import MelaReader
 from recipeparser.io.readers.paprika import PaprikaReader
 from recipeparser.io.readers.pdf import PdfReader
 from recipeparser.io.readers.plan_to_eat import PlanToEatReader
-from recipeparser.io.readers._html_library import find_export_root, html_member
+from recipeparser.io.readers._html_library import export_head
 from recipeparser.io.readers.recipe_keeper import RecipeKeeperReader
 
 ZIP_EXTENSION = ".zip"
-# How far into recipes.html the Recipe Keeper marker must appear (Recipe Keeper import design 5.2).
-_ZIP_SNIFF_BYTES = 65_536
 
 
 class _LookInside:
@@ -99,16 +98,19 @@ def _make_json_ld(client: Any) -> RecipeReader:
     return JsonLdReader()
 
 
+# The ``recipe-details`` class every Recipe Keeper recipe carries, found as a class attribute's token.
+_RECIPE_KEEPER_HEAD = re.compile(
+    rb"""(?<![\w-])(?i:class)\s*=\s*["']?(?:[^"'>]*\s)?"""
+    + re.escape(recipe_keeper.DETAILS_CLASS.encode())
+    + rb"""(?=["'\s>])"""
+)
+
+
 def _is_recipe_keeper(zf: zipfile.ZipFile) -> bool:
     """A Recipe Keeper export has ``recipes.html`` at its root, or in one top-level folder, and that
-    file's first 64 KB names the ``recipe-details`` class every recipe carries."""
-    names = zf.namelist()
-    root = find_export_root(names)
-    if root is None:
-        return False
-    html = html_member(names, root)
-    with zf.open(html) as fh:
-        return recipe_keeper.DETAILS_CLASS.encode() in fh.read(_ZIP_SNIFF_BYTES)
+    file's first 64 KB holds a ``class`` attribute naming the ``recipe-details`` class every recipe carries."""
+    head = export_head(zf)
+    return head is not None and bool(_RECIPE_KEEPER_HEAD.search(head))
 
 
 KINDS: tuple[ImportKind, ...] = (
