@@ -597,7 +597,7 @@ class RecipePipeline:
             return ChunkResult([result], [])
 
         # ── Full pipeline: EXTRACT → REFINE → CATEGORIZE → EMBED → ASSEMBLE ──
-        plain_text = chunk.input_type in (InputType.PAPRIKA_LEGACY, InputType.MELA, InputType.RECIPE_KEEPER)
+        plain_text = chunk.input_type.plain_text
 
         # EXTRACT
         self._enter_stage("EXTRACTING")
