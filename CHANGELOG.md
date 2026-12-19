@@ -5,6 +5,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.67.1] — 2026-12-20
+
+RecipeParser reads a Crouton export and a shared Crouton recipe.
+
+### ✨ Added
+- **Crouton import** (`.crumb` and the zip export) by `CroutonReader` (`recipeparser/io/readers/crouton.py`): one chunk per recipe through the full pipeline. A `.crumb` is one shared recipe and keeps the upload ceiling; the `.zip` export is a library, exempt from it, and each entry is bounded at 50 MB. The format was learned second-hand, from synthetic fixtures and no real export, so the owner checks one real `.zip` and one shared `.crumb` before merging.
+
+### 🔧 Changed
+- **The zip sentence** now names three exports: "Cayenne can read a .zip only when it is a Recipe Keeper, Copy Me That or Crouton export."
+- **Mela and Crouton share one picture decoder**, `_pictures.decode_picture`, with no copy left in `mela.py`.
+
+**Deploy notes:** nothing to deploy beyond the usual release. Before merging, check one real Crouton `.zip` and one shared `.crumb`.
+
+---
+
 ## [9.67.0] — 2026-12-19
 
 A cook can choose one of the recipe page's own pictures for a recipe (Cayenne F-1080), and every picture is decoded through one bounded path.

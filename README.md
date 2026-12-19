@@ -35,7 +35,7 @@ The Google calls use `GOOGLE_API_KEY` and the Anthropic calls `ANTHROPIC_API_KEY
 
 - **Ask your library in plain words.** "Which of my soups freeze well?" is answered from your own recipes.
 - **Hybrid RAG search.** Cayenne retrieves recipes by meaning (vector embeddings), by keyword, and by structured queries over your categories and recipe details. An AI agent then answers from the recipes it found.
-- **Many import sources.** Most recipe websites, pasted text, photos, PDF and EPUB cookbooks, and Paprika, Mela, Recipe Keeper and Copy Me That libraries.
+- **Many import sources.** Most recipe websites, pasted text, photos, PDF and EPUB cookbooks, and Paprika, Mela, Recipe Keeper, Copy Me That and Crouton libraries.
 - **Library management.** Your own nested category groups, filters that combine, and AI tagging into the categories you already use.
 - **Cook, plan and shop.** Scaling to servings or to the tins you own, meal plans, and a merged shopping list grouped by aisle.
 - **Works offline, on any device.** It installs from the browser. Importing and AI search need a connection.
@@ -335,7 +335,7 @@ which is the source of truth; `recipeparser/adapters/api.py` implements it. Ever
 | Endpoint | Purpose |
 |---|---|
 | `POST /jobs` | Ingest a URL or pasted text. Answers `202 { job_id }` at once; the recipes reach the app by sync. |
-| `POST /jobs/file` | Ingest a PDF, EPUB, `.paprikarecipes` export, Mela `.melarecipes` export or single `.melarecipe`, Recipe Keeper or Copy Me That export (`.zip`), Plan to Eat export (`.csv`), schema.org Recipe JSON-LD file (`.json`, `.jsonld`), or a JPEG/PNG photo, the same way. |
+| `POST /jobs/file` | Ingest a PDF, EPUB, `.paprikarecipes` export, Mela `.melarecipes` export or single `.melarecipe`, a Recipe Keeper, Copy Me That or Crouton export (`.zip`), a single Crouton recipe (`.crumb`), Plan to Eat export (`.csv`), schema.org Recipe JSON-LD file (`.json`, `.jsonld`), or a JPEG/PNG photo, the same way. |
 | `POST /jobs/recategorize` | Queue a recategorisation of the caller's whole library, run by the recategorise worker. |
 | `POST /jobs/{job_id}/cancel` | Stop the caller's job. |
 | `GET /jobs/{job_id}`, `POST /jobs/{job_id}/pause`, `POST /jobs/{job_id}/resume` | The caller's ingestion_jobs row. Pause and resume are 409 until this process has claimed the job. Cayenne calls none of them. |
@@ -445,7 +445,7 @@ recipeparser/
 ├── __main__.py        CLI entry point (argparse)
 ├── core/              The pipeline and its stages (extract, refine, embed, assemble, tag); no file or network code
 ├── io/
-│   ├── readers/       EPUB, PDF, web page, photo, Paprika, Mela, Recipe Keeper, Copy Me That, Plan to Eat and JSON-LD
+│   ├── readers/       EPUB, PDF, web page, photo, Paprika, Mela, Recipe Keeper, Copy Me That, Plan to Eat, JSON-LD and Crouton
 │   ├── writers/       Paprika archive, Cayenne archive, Supabase and image storage
 │   └── category_sources/  YAML file, Paprika database, Supabase
 ├── adapters/
