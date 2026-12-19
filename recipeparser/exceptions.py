@@ -11,6 +11,14 @@ class RecipeParserError(Exception):
     """Base class for all recipeparser errors."""
 
 
+class UnsupportedUploadError(RecipeParserError):
+    """Raised when an upload is a kind of file Cayenne does not read; its text is the sentence shown to the cook."""
+
+
+class UnknownReaderError(RecipeParserError):
+    """Raised when a reader name is not one the import-format registry knows."""
+
+
 class ConfigurationError(RecipeParserError):
     """Raised when required configuration (e.g. API key) is missing or invalid."""
 

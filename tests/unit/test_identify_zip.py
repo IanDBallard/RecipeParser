@@ -5,7 +5,8 @@ import zipfile
 
 import pytest
 
-from recipeparser.adapters.upload_rules import ZIP_SENTENCE, identify_zip
+from recipeparser.exceptions import UnsupportedUploadError
+from recipeparser.io import formats
 from tests.goldens.paths import corpus_path
 
 _SENTENCE = r"^Cayenne can read a \.zip only when it is a Recipe Keeper export\.$"
@@ -37,16 +38,18 @@ def _build(tmp_path, case):
 
 
 def test_the_sentence():
-    assert ZIP_SENTENCE == "Cayenne can read a .zip only when it is a Recipe Keeper export."
+    assert formats.refusal("zip_unknown").by_extension == (
+        "Cayenne can read a .zip only when it is a Recipe Keeper export."
+    )
 
 
 def test_the_corpus_export_is_recipe_keeper():
-    assert identify_zip(str(corpus_path("recipe-keeper.zip"))) == "recipe_keeper"
+    assert formats.identify_zip(str(corpus_path("recipe-keeper.zip"))).id == "recipe_keeper"
 
 
 def test_an_export_in_one_folder_is_recipe_keeper(tmp_path):
     path = _zip(tmp_path, {"RecipeKeeper/Recipes.html": b'<div class="recipe-details">'})
-    assert identify_zip(path) == "recipe_keeper"
+    assert formats.identify_zip(path).id == "recipe_keeper"
 
 
 @pytest.mark.parametrize("case", [
@@ -57,5 +60,5 @@ def test_an_export_in_one_folder_is_recipe_keeper(tmp_path):
     "recipe-details only past the first 64 KB",
 ])
 def test_anything_else_is_refused_with_the_sentence(tmp_path, case):
-    with pytest.raises(ValueError, match=_SENTENCE):
-        identify_zip(_build(tmp_path, case))
+    with pytest.raises(UnsupportedUploadError, match=_SENTENCE):
+        formats.identify_zip(_build(tmp_path, case))

@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.66.7] — 2026-12-19
+
+One registry says which files RecipeParser takes in.
+
+### 🔧 Changed
+- **`recipeparser/io/formats.py` is the one list of import formats** (link, text, picture, PDF, EPUB, Paprika, Mela, Recipe Keeper), with the files each takes, its reader, whether it is a library, whether the AI check waits until after it is read, and the sentences that refuse HEIC, WebP and other files. The upload endpoint, the AI check, the job reader, the picture refusal, the CLI and the GUI read it, and `_resolve_epub`, `select_reader`, `identify_zip`, the constants in `upload_rules.py` (but `too_large_sentence`), `IMAGE_SUFFIX_BY_TYPE`, `_DEFERRED_GATE_SUFFIX`, `_defers_ai_gate` and `utils.temp_file_from_upload` are deleted. Nothing a user sees changes: every refusal, label and accepted file reads as before, and the stored reader tags stay `pdf`, `epub`, `image`, `paprika`, `mela` and `recipe_keeper`.
+
+### ✨ Added
+- **`tests/fixtures/import-formats.json`** is the registry as data, written by `python -m recipeparser.io.formats` and kept LF; `test_formats_file.py` fails when it is stale. Cayenne will keep a copy and its CI will compare the two byte for byte.
+
+**Deploy notes:** nothing to deploy.
+
+---
+
 ## [9.66.6] — 2026-12-19
 
 The Help answer test runs weekly from the owner's PC.

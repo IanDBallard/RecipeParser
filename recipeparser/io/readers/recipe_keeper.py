@@ -42,9 +42,11 @@ log = logging.getLogger(__name__)
 #: 5 KB a recipe makes this some 20,000 recipes (design §5.1).
 MAX_HTML_BYTES = 100_000_000
 
-_HTML_NAME = "recipes.html"
+LABEL = "Recipe Keeper export"
+HTML_NAME = "recipes.html"
+DETAILS_CLASS = "recipe-details"
 _UNTITLED = "Untitled recipe"
-_NOT_AN_EXPORT = "is not a Recipe Keeper export."
+_NOT_AN_EXPORT = f"is not a {LABEL}."
 _TOO_LARGE = "is too large to import: its recipes file is over 100 MB."
 _NO_RECIPES = "contains no recipes."
 
@@ -60,7 +62,7 @@ def find_export_root(names: Iterable[str]) -> Optional[str]:
         if name.startswith("__MACOSX/"):
             continue
         parts = name.split("/")
-        if parts[-1].lower() != _HTML_NAME:
+        if parts[-1].lower() != HTML_NAME:
             continue
         if len(parts) == 1:
             return ""
@@ -288,14 +290,14 @@ class RecipeKeeperReader(RecipeReader):
             root = find_export_root(names)
             if root is None:
                 raise RecipeKeeperExtractionError(_NOT_AN_EXPORT)
-            html_name = next(n for n in names if n[len(root):].lower() == _HTML_NAME and n.startswith(root))
+            html_name = next(n for n in names if n[len(root):].lower() == HTML_NAME and n.startswith(root))
             members = set(names)
             budget = PictureBudget("RecipeKeeperReader", limit=MAX_KEPT_PICTURE_BYTES)
             chunks: List[Chunk] = []
             with zf.open(html_name) as fh:
                 events = etree.iterparse(_Capped(fh), events=("end",), tag="div", html=True, encoding="utf-8")
                 for _event, el in events:
-                    if "recipe-details" not in _classes(el):
+                    if DETAILS_CLASS not in _classes(el):
                         continue
                     entry = _entry(el)
                     photo_src = _first(el, './/img[contains(concat(" ", @class, " "), " recipe-photo ")]/@src')

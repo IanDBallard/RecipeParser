@@ -472,7 +472,7 @@ class TestPostJobsFile:
         mock_chunk.text = "Pasta\n\nIngredients:\n1 cup pasta\n\nDirections:\nBoil."
 
         with _patch_pipeline_and_writer()[0], \
-             patch("recipeparser.adapters.ingest_jobs._PaprikaReader") as mock_reader_cls:
+             patch("recipeparser.io.formats.PaprikaReader") as mock_reader_cls:
             mock_reader_cls.return_value.read.return_value = [mock_chunk]
             resp = self._upload(
                 client,
@@ -495,7 +495,7 @@ class TestPostJobsFile:
         stack, mock_client, _mock_pipeline_cls = _patch_pipeline_and_writer()
 
         with stack, \
-             patch("recipeparser.adapters.ingest_jobs._ImageReader") as mock_reader_cls, \
+             patch("recipeparser.io.formats.ImageReader") as mock_reader_cls, \
              TestClient(app, raise_server_exceptions=False) as tc:
             mock_reader_cls.return_value.read.return_value = [mock_chunk]
             resp = tc.post(
@@ -509,6 +509,19 @@ class TestPostJobsFile:
 
         mock_reader_cls.assert_called_once()          # built with the Gemini client
         assert mock_reader_cls.call_args.args[0] is mock_client.return_value
+
+    def test_upload_without_extension_keeps_its_photo_suffix(self) -> None:
+        """A photo with no extension's temp file takes its suffix from the content type, for the reader."""
+        stack, _mock_client, _mock_pipeline_cls = _patch_pipeline_and_writer()
+        with stack, \
+             patch("recipeparser.io.formats.ImageReader") as mock_reader_cls, \
+             TestClient(app, raise_server_exceptions=False) as tc:
+            mock_reader_cls.return_value.read.return_value = [MagicMock(text="Cake")]
+            resp = tc.post("/jobs/file", files={"file": ("photo", io.BytesIO(b"\x89PNG"), "image/png")})
+            assert resp.status_code == 202
+            stored = _QUEUED.rows[resp.json()["job_id"]]["params"]["path"]
+            _QUEUED.run(resp.json()["job_id"], tc)
+        assert stored.endswith(".png")
 
     def test_heic_is_a_422_with_the_sentence(self, client: TestClient) -> None:
         resp = self._upload(client, "IMG_1.heic", b"\x00\x00\x00\x18ftypheic", "image/heic")
@@ -554,7 +567,7 @@ class TestPostJobsFile:
         """A whole Paprika library with its photos runs to hundreds of megabytes; the ceiling
         is for single items (a photo, a book, a scan) and does not apply to it."""
         with _patch_pipeline_and_writer()[0], \
-             patch("recipeparser.adapters.ingest_jobs._PaprikaReader") as mock_reader_cls, \
+             patch("recipeparser.io.formats.PaprikaReader") as mock_reader_cls, \
              patch("recipeparser.adapters.ingest_api.MAX_UPLOAD_BYTES", 16):
             mock_reader_cls.return_value.read.return_value = [MagicMock(text="Pasta")]
             resp = self._upload(client, "library.paprikarecipes", b"PK\x03\x04" + b"\x00" * 40, "application/octet-stream")
@@ -563,7 +576,7 @@ class TestPostJobsFile:
     def test_a_mela_export_over_the_ceiling_is_accepted(self, client: TestClient) -> None:
         """A Mela library is a whole collection with its photos; the ceiling is for single items."""
         with _patch_pipeline_and_writer()[0], \
-             patch("recipeparser.adapters.ingest_jobs._MelaReader") as mock_reader_cls, \
+             patch("recipeparser.io.formats.MelaReader") as mock_reader_cls, \
              patch("recipeparser.adapters.ingest_api.MAX_UPLOAD_BYTES", 16):
             mock_reader_cls.return_value.read.return_value = [MagicMock(text="Pie")]
             body = b"PK\x03\x04" + b"\x00" * 40
@@ -572,7 +585,7 @@ class TestPostJobsFile:
 
     def test_a_single_mela_recipe_over_the_ceiling_is_a_413(self, client: TestClient) -> None:
         """One shared recipe is a single item, so it keeps the ceiling (owner ruling 2026-11-18)."""
-        with patch("recipeparser.adapters.ingest_jobs._MelaReader") as mock_reader_cls, \
+        with patch("recipeparser.io.formats.MelaReader") as mock_reader_cls, \
              patch("recipeparser.adapters.ingest_api.MAX_UPLOAD_BYTES", 16):
             resp = self._upload(client, "Pie.melarecipe", b"{" + b" " * 40 + b"}", "application/json")
         assert resp.status_code == 413
@@ -580,16 +593,16 @@ class TestPostJobsFile:
 
     def test_a_mela_export_is_not_deferred_past_the_ai_gate(self) -> None:
         """Every Mela recipe needs AI, so the import check runs at upload, not after the read."""
-        from recipeparser.adapters.api import _defers_ai_gate
-        assert _defers_ai_gate("Recipes.melarecipes") is False
-        assert _defers_ai_gate("Pie.melarecipe") is False
+        from recipeparser.io import formats
+        assert formats.gate_after_read("Recipes.melarecipes") is False
+        assert formats.gate_after_read("Pie.melarecipe") is False
 
     def test_a_recipe_keeper_export_over_the_ceiling_is_accepted(self, client: TestClient) -> None:
         """A Recipe Keeper export is a whole collection with its photos; the ceiling is for single items."""
         body = corpus_path("recipe-keeper.zip").read_bytes()
         stack, _mock_client, _mock_pipeline_cls = _patch_pipeline_and_writer()
         with stack, \
-             patch("recipeparser.adapters.ingest_jobs._RecipeKeeperReader") as mock_reader_cls, \
+             patch("recipeparser.io.formats.RecipeKeeperReader") as mock_reader_cls, \
              patch("recipeparser.adapters.ingest_api.MAX_UPLOAD_BYTES", 16), \
              TestClient(app, raise_server_exceptions=False) as tc:
             mock_reader_cls.return_value.read.return_value = [MagicMock(text="Pie")]
@@ -614,16 +627,16 @@ class TestPostJobsFile:
 
     def test_a_recipe_keeper_export_is_not_deferred_past_the_ai_gate(self) -> None:
         """Every Recipe Keeper recipe needs AI, so the import check runs at upload."""
-        from recipeparser.adapters.api import _defers_ai_gate
-        assert _defers_ai_gate("RecipeKeeper.zip") is False
+        from recipeparser.io import formats
+        assert formats.gate_after_read("RecipeKeeper.zip") is False
 
     def test_a_mela_upload_is_read_by_the_mela_reader(self) -> None:
         """No existing test asserts the Paprika read call directly; this follows the
         byte-for-byte test's pattern: the Mela reader is called and Paprika's is not."""
         stack, _mock_client, _mock_pipeline_cls = _patch_pipeline_and_writer()
         with stack, \
-             patch("recipeparser.adapters.ingest_jobs._MelaReader") as mock_reader_cls, \
-             patch("recipeparser.adapters.ingest_jobs._PaprikaReader") as mock_paprika_cls, \
+             patch("recipeparser.io.formats.MelaReader") as mock_reader_cls, \
+             patch("recipeparser.io.formats.PaprikaReader") as mock_paprika_cls, \
              TestClient(app, raise_server_exceptions=False) as tc:
             mock_reader_cls.return_value.read.return_value = [MagicMock(text="Pie")]
             resp = tc.post(
@@ -647,7 +660,7 @@ class TestPostJobsFile:
             return [MagicMock(text="Pasta")]
 
         stack, _mock_client, _mock_pipeline_cls = _patch_pipeline_and_writer()
-        with stack, patch("recipeparser.adapters.ingest_jobs._PaprikaReader") as mock_reader_cls, \
+        with stack, patch("recipeparser.io.formats.PaprikaReader") as mock_reader_cls, \
              TestClient(app, raise_server_exceptions=False) as tc:
             mock_reader_cls.return_value.read.side_effect = _read
             resp = tc.post(
@@ -700,7 +713,7 @@ class TestPostJobsFile:
         # drained (all asyncio.create_task background tasks complete) before
         # the with-block exits and we assert on the mocks.
         with stack, \
-             patch("recipeparser.adapters.ingest_jobs._PaprikaReader") as mock_reader_cls, \
+             patch("recipeparser.io.formats.PaprikaReader") as mock_reader_cls, \
              TestClient(app, raise_server_exceptions=False) as tc:
             mock_reader_cls.return_value.read.return_value = [mock_chunk]
             resp = tc.post(
@@ -1153,7 +1166,7 @@ class TestTotalChunks:
         stack, _mock_client, _mock_pipeline_cls = _patch_pipeline_and_writer()
 
         with stack, \
-             patch("recipeparser.adapters.ingest_jobs._PdfReader") as mock_reader_cls, \
+             patch("recipeparser.io.formats.PdfReader") as mock_reader_cls, \
              TestClient(app, raise_server_exceptions=False) as tc:
             mock_reader_cls.return_value.read.return_value = chunks
             resp = tc.post(
@@ -1518,7 +1531,7 @@ class TestUnreadableInputMessages:
         captured = self._finalized(monkeypatch)
         stack, _client, _pipeline = _patch_pipeline_and_writer()
         with stack, \
-             patch("recipeparser.adapters.ingest_jobs._EpubReader") as reader_cls, \
+             patch("recipeparser.io.formats.EpubReader") as reader_cls, \
              TestClient(app, raise_server_exceptions=False) as tc:
             reader_cls.return_value.read.side_effect = EpubExtractionError(
                 "is DRM-protected: its chapters are encrypted and cannot be read."
@@ -1534,7 +1547,7 @@ class TestUnreadableInputMessages:
         captured = self._finalized(monkeypatch)
         stack, _client, _pipeline = _patch_pipeline_and_writer()
         with stack, \
-             patch("recipeparser.adapters.ingest_jobs._EpubReader") as reader_cls, \
+             patch("recipeparser.io.formats.EpubReader") as reader_cls, \
              TestClient(app, raise_server_exceptions=False) as tc:
             reader_cls.return_value.read.side_effect = RuntimeError("boom")
             self._drain(self._upload_epub(tc))

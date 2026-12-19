@@ -21,6 +21,7 @@ import customtkinter as ctk
 import yaml
 
 from recipeparser.categories import _CATEGORIES_FILE
+from recipeparser.io.formats import kinds_for
 from recipeparser.paths import get_default_output_dir, get_env_file
 
 if TYPE_CHECKING:
@@ -678,9 +679,12 @@ class ParseFrame(ctk.CTkFrame):
             self._concurrency_spin.configure(state="normal")
 
     def _browse_epub(self):
+        desktop_pattern = ";".join(
+            f"*{e}" for k in kinds_for("desktop") for e in k.extensions
+        )
         path = filedialog.askopenfilename(
             title="Select cookbook (EPUB or PDF)",
-            filetypes=[("EPUB/PDF", "*.epub;*.pdf"), ("All files", "*.*")],
+            filetypes=[("EPUB/PDF", desktop_pattern), ("All files", "*.*")],
         )
         if path:
             self._epub_var.set(path)

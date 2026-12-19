@@ -45,6 +45,8 @@ from recipeparser.io.readers._recipe_text import recipe_text, source_citation
 
 log = logging.getLogger(__name__)
 
+LABEL = "Paprika export"
+
 # The most one entry may decompress to: its recipe JSON, embedded photo (base64) included. A
 # library export has no size ceiling (it is a whole collection, not one item), so each entry is
 # bounded instead; a 12-megapixel photo is about 7 MB of base64. An entry over it is skipped.
@@ -345,7 +347,7 @@ class PaprikaReader(RecipeReader):
         """Each .paprikarecipe entry of the archive: its decoded dict, or why it could not be read."""
         path = Path(path)
         if not zipfile.is_zipfile(path):
-            raise PaprikaExtractionError("is not a Paprika export: not a ZIP archive.")
+            raise PaprikaExtractionError(f"is not a {LABEL}: not a ZIP archive.")
 
         with zipfile.ZipFile(path, "r") as zf:
             for name in zf.namelist():

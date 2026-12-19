@@ -7,7 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import yaml
 
-from recipeparser.__main__ import _resolve_epub, _cmd_sync_categories
+from recipeparser.__main__ import _resolve_book, _cmd_sync_categories
 
 
 class TestResolveEpub:
@@ -15,39 +15,39 @@ class TestResolveEpub:
     def test_direct_epub_file_returned(self, tmp_path):
         epub = tmp_path / "cookbook.epub"
         epub.write_bytes(b"PK")
-        assert _resolve_epub(str(epub)) == str(epub)
+        assert _resolve_book(str(epub)) == str(epub)
 
     def test_calibre_folder_with_one_epub_resolved(self, tmp_path):
         epub = tmp_path / "My Cookbook - Author.epub"
         epub.write_bytes(b"PK")
-        result = _resolve_epub(str(tmp_path))
+        result = _resolve_book(str(tmp_path))
         assert result == str(epub)
 
     def test_calibre_folder_with_multiple_epubs_exits(self, tmp_path):
         (tmp_path / "book_a.epub").write_bytes(b"PK")
         (tmp_path / "book_b.epub").write_bytes(b"PK")
         with pytest.raises(SystemExit):
-            _resolve_epub(str(tmp_path))
+            _resolve_book(str(tmp_path))
 
     def test_folder_with_no_epub_exits(self, tmp_path):
         (tmp_path / "readme.txt").write_text("hello")
         with pytest.raises(SystemExit):
-            _resolve_epub(str(tmp_path))
+            _resolve_book(str(tmp_path))
 
     def test_non_epub_pdf_file_exits(self, tmp_path):
         f = tmp_path / "cookbook.txt"
         f.write_text("hello")
         with pytest.raises(SystemExit):
-            _resolve_epub(str(f))
+            _resolve_book(str(f))
 
     def test_direct_pdf_file_returned(self, tmp_path):
         pdf = tmp_path / "cookbook.pdf"
         pdf.write_bytes(b"%PDF")
-        assert _resolve_epub(str(pdf)) == str(pdf)
+        assert _resolve_book(str(pdf)) == str(pdf)
 
     def test_nonexistent_path_exits(self, tmp_path):
         with pytest.raises(SystemExit):
-            _resolve_epub(str(tmp_path / "ghost.epub"))
+            _resolve_book(str(tmp_path / "ghost.epub"))
 
 
 # ---------------------------------------------------------------------------
@@ -165,7 +165,7 @@ class TestConcurrencyRpmArgs:
         epub = tmp_path / "cookbook.epub"
         epub.write_bytes(b"PK")
         with patch("recipeparser.__main__.run_cli_pipeline") as mock_process, \
-             patch("recipeparser.__main__._resolve_epub", return_value=str(epub)), \
+             patch("recipeparser.__main__._resolve_book", return_value=str(epub)), \
              patch("google.genai.Client"), \
              patch("os.environ.get", return_value="dummy-key"), \
              patch("sys.argv", ["recipeparser", str(epub), "--concurrency", "1"]):
@@ -178,7 +178,7 @@ class TestConcurrencyRpmArgs:
         epub = tmp_path / "cookbook.epub"
         epub.write_bytes(b"PK")
         with patch("recipeparser.__main__.run_cli_pipeline") as mock_process, \
-             patch("recipeparser.__main__._resolve_epub", return_value=str(epub)), \
+             patch("recipeparser.__main__._resolve_book", return_value=str(epub)), \
              patch("google.genai.Client"), \
              patch("os.environ.get", return_value="dummy-key"), \
              patch("sys.argv", ["recipeparser", str(epub), "--concurrency", "10"]):
@@ -189,7 +189,7 @@ class TestConcurrencyRpmArgs:
     def test_concurrency_0_rejected(self, tmp_path, capsys):
         epub = tmp_path / "cookbook.epub"
         epub.write_bytes(b"PK")
-        with patch("recipeparser.__main__._resolve_epub", return_value=str(epub)), \
+        with patch("recipeparser.__main__._resolve_book", return_value=str(epub)), \
              patch("sys.argv", ["recipeparser", str(epub), "--concurrency", "0"]):
             from recipeparser.__main__ import main
             with pytest.raises(SystemExit) as exc_info:
@@ -201,7 +201,7 @@ class TestConcurrencyRpmArgs:
     def test_concurrency_11_rejected(self, tmp_path, capsys):
         epub = tmp_path / "cookbook.epub"
         epub.write_bytes(b"PK")
-        with patch("recipeparser.__main__._resolve_epub", return_value=str(epub)), \
+        with patch("recipeparser.__main__._resolve_book", return_value=str(epub)), \
              patch("sys.argv", ["recipeparser", str(epub), "--concurrency", "11"]):
             from recipeparser.__main__ import main
             with pytest.raises(SystemExit) as exc_info:
@@ -214,7 +214,7 @@ class TestConcurrencyRpmArgs:
         epub = tmp_path / "cookbook.epub"
         epub.write_bytes(b"PK")
         with patch("recipeparser.__main__.run_cli_pipeline") as mock_process, \
-             patch("recipeparser.__main__._resolve_epub", return_value=str(epub)), \
+             patch("recipeparser.__main__._resolve_book", return_value=str(epub)), \
              patch("google.genai.Client"), \
              patch("os.environ.get", return_value="dummy-key"), \
              patch("sys.argv", ["recipeparser", str(epub), "--rpm", "15"]):
@@ -227,7 +227,7 @@ class TestConcurrencyRpmArgs:
         epub = tmp_path / "cookbook.epub"
         epub.write_bytes(b"PK")
         with patch("recipeparser.__main__.run_cli_pipeline") as mock_process, \
-             patch("recipeparser.__main__._resolve_epub", return_value=str(epub)), \
+             patch("recipeparser.__main__._resolve_book", return_value=str(epub)), \
              patch("google.genai.Client"), \
              patch("os.environ.get", return_value="dummy-key"), \
              patch("sys.argv", ["recipeparser", str(epub), "--concurrency", "5", "--rpm", "30"]):

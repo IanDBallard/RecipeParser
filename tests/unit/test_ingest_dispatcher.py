@@ -370,7 +370,7 @@ def test_the_readers_unlink_of_an_upload_already_gone_does_not_raise(tmp_path, m
             os.unlink(path)  # gone before the read's own clean-up
             return []
 
-    monkeypatch.setattr("recipeparser.adapters.ingest_jobs._PdfReader", _Reader)
+    monkeypatch.setattr("recipeparser.io.formats.PdfReader", _Reader)
     jobs = IngestJobs(
         service_client=lambda: None, ai_gate=lambda: None, job_rows=_Finalized(),
         picture_source=lambda: None, food_check_for=lambda _client: None, model_client=lambda: "client",
@@ -378,6 +378,27 @@ def test_the_readers_unlink_of_an_upload_already_gone_does_not_raise(tmp_path, m
     read = jobs.build_read({"path": upload.as_posix(), "filename": "book.pdf", "reader": "pdf"}, [])
     assert asyncio.run(read()) == ("client", [])
     assert not upload.exists()
+
+
+def test_unknown_stored_tag_fails_the_job_loudly(tmp_path):
+    """A tag no kind names is a failed job, not a Paprika read; the upload is still removed."""
+    from unittest.mock import patch
+
+    upload = tmp_path / "x.bin"
+    upload.write_bytes(b"data")
+    rows = _Finalized()
+    jobs = IngestJobs(
+        service_client=lambda: None, ai_gate=lambda: None, job_rows=rows,
+        picture_source=lambda: None, food_check_for=lambda _client: None, model_client=lambda: "client",
+    )
+    params = {"path": upload.as_posix(), "filename": "x.bin", "reader": "zip"}
+    with patch("recipeparser.io.formats.PaprikaReader") as paprika:
+        asyncio.run(jobs.run_claimed({"id": "job-1", "user_id": "u", "params": params}))
+    paprika.assert_not_called()
+    assert not upload.exists()
+    ((_job_id, payload),) = rows.payloads
+    assert payload["status"] == "error"
+    assert "No reader is registered for 'zip'" in payload["error_message"]
 
 
 def test_the_pending_probe_runs_off_the_event_loop_thread():

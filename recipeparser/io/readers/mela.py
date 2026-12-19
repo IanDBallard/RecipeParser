@@ -43,7 +43,9 @@ _MAX_SINGLE_BYTES = MAX_UPLOAD_BYTES
 _MAX_PICTURE_BYTES = 15_000_000
 _MAX_KEPT_PICTURE_BYTES = 512_000_000
 
-_ENTRY_SUFFIX = ".melarecipe"
+LABEL = "Mela export"
+ENTRY_LABEL = "Mela recipe"
+ENTRY_SUFFIX = ".melarecipe"
 
 _HEADING = re.compile(r"^[ \t]*#+[ \t]+(.+?)[ \t]*$", re.MULTILINE)
 # [label](url), where the url may hold one level of balanced parentheses.
@@ -163,7 +165,7 @@ class MelaReader(RecipeReader):
 
     def read(self, source: str) -> List[Chunk]:
         path = Path(source)
-        single = path.suffix.lower() == _ENTRY_SUFFIX
+        single = path.suffix.lower() == ENTRY_SUFFIX
         chunks: List[Chunk] = []
 
         # Entries are parsed one at a time, each entry's JSON released once its chunk is
@@ -183,7 +185,7 @@ class MelaReader(RecipeReader):
                 if single:
                     too_large = f"larger than {_MAX_SINGLE_BYTES // 1_000_000} MB"
                     detail = too_large if data is None else "not readable JSON"
-                    raise MelaExtractionError(f"is not a Mela recipe: {detail}.")
+                    raise MelaExtractionError(f"is not a {ENTRY_LABEL}: {detail}.")
                 log.warning("MelaReader: skipping %r — %s.", name, reason)
                 chunks.append(_skipped(name, reason))
                 continue
@@ -203,20 +205,20 @@ class MelaReader(RecipeReader):
             return
 
         if not zipfile.is_zipfile(path):
-            raise MelaExtractionError("is not a Mela export: not a ZIP archive.")
+            raise MelaExtractionError(f"is not a {LABEL}: not a ZIP archive.")
         try:
             zf = zipfile.ZipFile(path, "r")
         except zipfile.BadZipFile as exc:
-            raise MelaExtractionError("is not a Mela export: not a ZIP archive.") from exc
+            raise MelaExtractionError(f"is not a {LABEL}: not a ZIP archive.") from exc
         with zf:
             for info in zf.infolist():
                 member = info.filename
                 leaf = member.rsplit("/", 1)[-1]
-                if info.is_dir() or not leaf.lower().endswith(_ENTRY_SUFFIX):
+                if info.is_dir() or not leaf.lower().endswith(ENTRY_SUFFIX):
                     continue
                 if member.startswith("__MACOSX/") or leaf.startswith("._"):
                     continue  # macOS resource forks, not recipes (Review Focus 1)
-                name = leaf[: -len(_ENTRY_SUFFIX)]
+                name = leaf[: -len(ENTRY_SUFFIX)]
                 try:
                     with zf.open(info) as fh:
                         data = fh.read(_MAX_ENTRY_BYTES + 1)
