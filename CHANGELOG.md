@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.66.9] — 2026-12-19
+
+RecipeParser reads schema.org Recipe JSON-LD files.
+
+### ✨ Added
+- **`POST /jobs/file` takes a `.json` or `.jsonld` file of schema.org Recipe JSON-LD** (`io/readers/json_ld.py`, `JsonLdReader`): one object, an array, or a `@graph`, one recipe per Recipe node, each through the full pipeline as the new plain-text `InputType.JSON_LD`. It reuses the link path's JSON-LD walk (`url.json_ld_recipes` and `url.is_whole_recipe`, now public) and its text layout, and passes the stated prep, cook and total times as source facts. A node with no ingredient and no step is a skipped line; a file that is not JSON, holds no Recipe, or holds only empty ones fails with `JsonLdExtractionError`. It keeps the upload ceiling, the AI check runs at upload, and pictures named by address are not fetched. The registry's `json_ld` kind claims `.json`, `.jsonld` and `application/ld+json`, with no desktop file association; a nameless `application/json` upload and a `.html` file are refused as before. `tests/fixtures/import-formats.json` is regenerated. The test files are synthetic: there are no real exports in hand.
+
+**Deploy notes:** deploy the API.
+
+---
+
 ## [9.66.8] — 2026-12-19
 
 Plan to Eat's recipe export imports.

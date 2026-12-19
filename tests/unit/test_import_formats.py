@@ -19,13 +19,14 @@ def test_no_extension_or_content_type_is_claimed_twice():
 
 def test_ids_in_order():
     assert [k.id for k in formats.KINDS] == ["link", "text", "photo", "epub", "pdf", "paprika",
-                                             "mela_library", "mela_recipe", "recipe_keeper", "plan_to_eat"]
+                                             "mela_library", "mela_recipe", "recipe_keeper", "plan_to_eat",
+                                             "json_ld"]
 
 
 @pytest.mark.parametrize("tag, cls", [("pdf", "PdfReader"), ("epub", "EpubReader"), ("image", "ImageReader"),
                                       ("paprika", "PaprikaReader"), ("mela", "MelaReader"),
                                       ("recipe_keeper", "RecipeKeeperReader"),
-                                      ("plan_to_eat", "PlanToEatReader")])
+                                      ("plan_to_eat", "PlanToEatReader"), ("json_ld", "JsonLdReader")])
 def test_every_stored_tag_resolves(tag, cls):
     with patch(f"recipeparser.io.formats.{cls}") as reader:
         assert formats.reader_for(tag, sentinel.client) is reader.return_value
@@ -114,3 +115,25 @@ def test_plan_to_eat_is_recognised_by_its_csv_extension():
 def test_a_csv_content_type_alone_is_not_enough():
     with pytest.raises(UnsupportedUploadError, match="^Cayenne can't read this file yet\\.$"):
         formats.recognise("noext", "text/csv")
+
+
+@pytest.mark.parametrize("name, ct", [("a.json", ""), ("A.JSONLD", ""), ("recipe.json", "application/octet-stream"),
+                                      ("", "application/ld+json")])
+def test_json_ld_is_recognised(name, ct):
+    assert formats.recognise(name, ct).id == "json_ld"
+
+
+def test_nameless_plain_json_is_the_catch_all():
+    with pytest.raises(UnsupportedUploadError, match="^Cayenne can't read this file yet\\.$"):
+        formats.recognise("", "application/json")
+
+
+def test_html_is_still_refused():
+    with pytest.raises(UnsupportedUploadError, match="^Cayenne can't read \\.html files yet\\.$"):
+        formats.recognise("Saved page.html", "text/html")
+
+
+def test_json_ld_is_api_only_with_no_desktop_type():
+    kind = formats.recognise("a.json", "")
+    assert (kind.surfaces, kind.desktop_type, kind.library, kind.gate_after_read) == (("api",), None, False, False)
+    assert formats.recognise("one.melarecipe", "").id == "mela_recipe"
