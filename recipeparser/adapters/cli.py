@@ -28,9 +28,9 @@ from recipeparser.config import MAX_CONCURRENT_API_CALLS
 from recipeparser.core import quota_wait
 from recipeparser.core.fsm import PipelineController
 from recipeparser.core.pipeline import RecipePipeline
+from recipeparser.exceptions import UnsupportedUploadError
 from recipeparser.io.category_sources.yaml_source import YamlCategorySource
-from recipeparser.io.readers.epub import EpubReader
-from recipeparser.io.readers.pdf import PdfReader
+from recipeparser.io.formats import kinds_for
 from recipeparser.io.writers.paprika_zip import PaprikaWriter
 from recipeparser.models import IngestResponse
 from recipeparser.paths import get_categories_file, get_default_output_dir
@@ -148,15 +148,13 @@ def run_cli_pipeline(
 
     # ── 1. Read source file into Chunks ───────────────────────────────────────
     suffix = book.suffix.lower()
-    if suffix == ".epub":
-        reader = EpubReader()
-    elif suffix == ".pdf":
-        reader = PdfReader()
-    else:
-        raise ValueError(
+    kind = next((k for k in kinds_for("desktop") if suffix in k.extensions), None)
+    if kind is None:
+        raise UnsupportedUploadError(
             f"run_cli_pipeline: unsupported file type '{suffix}'. "
             "Only .epub and .pdf are supported."
         )
+    reader = kind.make_reader(None)
 
     log.info("Reading %s …", book.name)
     chunks = reader.read(str(book))

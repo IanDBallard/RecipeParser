@@ -508,7 +508,7 @@ sentence for a type that is not read. Three functions decide:
 
 `POST /jobs/file` (`adapters/ingest_api.py`) calls `recognise` and `identify_zip`; the AI-check
 deferral (`adapters/api.py`) calls `formats.gate_after_read`; the picture endpoint reads its HEIC
-sentence from `formats.refusal("heic")`. The CLI and GUI still choose by path suffix themselves.
+sentence from `formats.refusal("heic")`. The CLI and GUI take the desktop kinds from `formats.kinds_for("desktop")`.
 
 ## 8. Category Sources
 

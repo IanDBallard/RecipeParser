@@ -11,6 +11,7 @@ from pathlib import Path
 
 from recipeparser.adapters.cli import run_cli_pipeline
 from recipeparser.categories import _CATEGORIES_FILE
+from recipeparser.io.formats import kinds_for
 from recipeparser.paprika_db import find_paprika_db, read_categories_from_db
 from recipeparser.paths import get_default_output_dir, get_env_file
 
@@ -29,9 +30,10 @@ def _resolve_book(raw: str) -> str:
     exactly one .epub or exactly one .pdf. Returns the resolved file path.
     """
     p = Path(raw)
+    desktop_exts = [e for k in kinds_for("desktop") for e in k.extensions]
 
     if p.is_file():
-        if p.suffix.lower() not in (".epub", ".pdf"):
+        if p.suffix.lower() not in desktop_exts:
             print(
                 f"Error: '{p}' is not an EPUB or PDF file.",
                 file=sys.stderr,
@@ -40,15 +42,11 @@ def _resolve_book(raw: str) -> str:
         return str(p)
 
     if p.is_dir():
-        epubs = list(p.glob("*.epub"))
-        pdfs = list(p.glob("*.pdf"))
-        if len(epubs) == 1 and len(pdfs) == 0:
-            log.info("Directory provided — using '%s'.", epubs[0].name)
-            return str(epubs[0])
-        if len(pdfs) == 1 and len(epubs) == 0:
-            log.info("Directory provided — using '%s'.", pdfs[0].name)
-            return str(pdfs[0])
-        if len(epubs) > 1 or len(pdfs) > 1 or (len(epubs) == 1 and len(pdfs) == 1):
+        found = [b for e in desktop_exts for b in p.glob(f"*{e}")]
+        if len(found) == 1:
+            log.info("Directory provided — using '%s'.", found[0].name)
+            return str(found[0])
+        if len(found) > 1:
             print(
                 "Error: Specify one file (directory has multiple .epub/.pdf).",
                 file=sys.stderr,
@@ -62,10 +60,6 @@ def _resolve_book(raw: str) -> str:
 
     print(f"Error: Path not found: '{p}'", file=sys.stderr)
     sys.exit(1)
-
-
-# Backward compatibility for callers (e.g. tests) that use the old name
-_resolve_epub = _resolve_book
 
 
 def _cmd_sync_categories() -> None:
@@ -290,7 +284,12 @@ def main():
         if not folder.is_dir():
             print(f"Error: --folder path is not a directory: '{folder}'", file=sys.stderr)
             sys.exit(1)
-        books = sorted(folder.glob("*.epub")) + sorted(folder.glob("*.pdf"))
+        books = [
+            b
+            for k in kinds_for("desktop")
+            for e in k.extensions
+            for b in sorted(folder.glob(f"*{e}"))
+        ]
         if not books:
             print(f"Error: No .epub or .pdf files found in '{folder}'.", file=sys.stderr)
             sys.exit(1)

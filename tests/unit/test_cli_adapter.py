@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import pytest
 from pathlib import Path
+from recipeparser.exceptions import UnsupportedUploadError
 from unittest.mock import MagicMock, patch, call
 
 
@@ -34,14 +35,14 @@ class TestRunCliPipelineValidation:
         from recipeparser.adapters.cli import run_cli_pipeline
         txt = tmp_path / "book.txt"
         txt.write_text("hello")
-        with pytest.raises(ValueError, match="unsupported file type"):
+        with pytest.raises(UnsupportedUploadError, match="unsupported file type"):
             run_cli_pipeline(str(txt), str(tmp_path), client=MagicMock())
 
     def test_raises_when_reader_returns_no_chunks(self, tmp_path):
         from recipeparser.adapters.cli import run_cli_pipeline
         epub = tmp_path / "book.epub"
         epub.write_bytes(b"PK")
-        with patch("recipeparser.adapters.cli.EpubReader") as MockReader:
+        with patch("recipeparser.io.formats.EpubReader") as MockReader:
             MockReader.return_value.read.return_value = []
             with pytest.raises(RuntimeError, match="no chunks"):
                 run_cli_pipeline(str(epub), str(tmp_path), client=MagicMock())
@@ -50,7 +51,7 @@ class TestRunCliPipelineValidation:
         from recipeparser.adapters.cli import run_cli_pipeline
         epub = tmp_path / "book.epub"
         epub.write_bytes(b"PK")
-        with patch("recipeparser.adapters.cli.EpubReader") as MockReader, \
+        with patch("recipeparser.io.formats.EpubReader") as MockReader, \
              patch("recipeparser.adapters.cli.RecipePipeline") as MockPipeline:
             MockReader.return_value.read.return_value = [MagicMock()]
             MockPipeline.return_value.run.return_value = []
@@ -71,8 +72,8 @@ class TestRunCliPipelineHappyPath:
         book.write_bytes(b"PK")
         fake_result = _make_fake_result()
 
-        ReaderClass = "recipeparser.adapters.cli.EpubReader" if suffix == ".epub" \
-            else "recipeparser.adapters.cli.PdfReader"
+        ReaderClass = "recipeparser.io.formats.EpubReader" if suffix == ".epub" \
+            else "recipeparser.io.formats.PdfReader"
 
         with patch(ReaderClass) as MockReader, \
              patch("recipeparser.adapters.cli.RecipePipeline") as MockPipeline, \
@@ -142,7 +143,7 @@ class TestRunCliPipelineHappyPath:
         from recipeparser.adapters.cli import run_cli_pipeline
         book = tmp_path / "cookbook.epub"
         book.write_bytes(b"PK")
-        with patch("recipeparser.adapters.cli.EpubReader") as MockReader, \
+        with patch("recipeparser.io.formats.EpubReader") as MockReader, \
              patch("recipeparser.adapters.cli.RecipePipeline") as MockPipeline, \
              patch("recipeparser.adapters.cli.PaprikaWriter"), \
              patch("recipeparser.adapters.cli.PipelineController"), \
@@ -165,7 +166,7 @@ def _partial_run(tmp_path, run_side_effect, **kwargs):
     from recipeparser.adapters.cli import run_cli_pipeline
     book = tmp_path / "Food Lab.epub"
     book.write_bytes(b"PK")
-    with patch("recipeparser.adapters.cli.EpubReader") as MockReader, \
+    with patch("recipeparser.io.formats.EpubReader") as MockReader, \
          patch("recipeparser.adapters.cli.RecipePipeline") as MockPipeline, \
          patch("recipeparser.adapters.cli.PaprikaWriter") as MockWriter, \
          patch("recipeparser.adapters.cli.YamlCategorySource"):
