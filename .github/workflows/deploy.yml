@@ -21,7 +21,7 @@ on:
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     # One deploy at a time. Cayenne's own job cannot join this group (it is a
     # different repository's workflow), so deploy.sh also takes a lock on the
     # VM to serialise across both. A pull request only builds, so it gets a

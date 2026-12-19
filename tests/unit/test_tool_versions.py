@@ -3,6 +3,9 @@
 Every setup-python step reads the file, except the unit-test matrix, whose first entry is the
 file's version and whose others are newer. The Docker image, pyproject's floor, ruff's and mypy's
 targets and the requirements lock's floor all name the same minor version.
+
+CI pins the rest too: every job names its runner image rather than a -latest label, and the
+compliance action is taken at a release tag.
 """
 from __future__ import annotations
 
@@ -65,6 +68,40 @@ def test_pyproject_ruff_and_mypy_target_the_pinned_version() -> None:
     assert config["project"]["requires-python"] == f">={PINNED}"
     assert config["tool"]["ruff"]["target-version"] == "py" + PINNED.replace(".", "")
     assert config["tool"]["mypy"]["python_version"] == PINNED
+
+
+def _workflow_docs() -> list[tuple[str, dict]]:
+    return [
+        (path.name, yaml.safe_load(path.read_text(encoding="utf-8")))
+        for path in sorted((ROOT / ".github" / "workflows").glob("*.yml"))
+    ]
+
+
+def test_every_job_runs_on_a_named_runner_image() -> None:
+    # A -latest label moves to a new image without a commit, so a red run could follow from
+    # nothing in the diff. Moving a runner is a pull request.
+    jobs = [
+        (f"{name}:{job_id}", job.get("runs-on"))
+        for name, doc in _workflow_docs()
+        for job_id, job in doc["jobs"].items()
+    ]
+    assert jobs
+    for where, runs_on in jobs:
+        assert isinstance(runs_on, str) and re.fullmatch(r"[a-z]+-[\d.]+(-[a-z0-9]+)?", runs_on), (where, runs_on)
+        assert not runs_on.endswith("-latest"), (where, runs_on)
+
+
+def test_the_compliance_action_is_taken_at_a_release_tag() -> None:
+    uses = [
+        str(step.get("uses"))
+        for _, doc in _workflow_docs()
+        for job in doc["jobs"].values()
+        for step in job.get("steps", [])
+        if "/arch-compliance-for-superpowers/" in str(step.get("uses", ""))
+    ]
+    assert uses
+    for ref in uses:
+        assert re.search(r"@v\d+\.\d+\.\d+$", ref), ref
 
 
 def test_the_requirements_lock_is_compiled_for_the_pinned_version() -> None:

@@ -496,7 +496,7 @@ Any push / PR
       │
       ▼
 ┌─────────────────────────────────────────────────────┐
-│  Job 1: test  (ubuntu-latest, Python 3.11 + 3.12)  │
+│  Job 1: test  (ubuntu-26.04, Python 3.11 + 3.12)   │
 │                                                     │
 │  • pip install -r requirements.txt + pytest         │
 │  • pytest tests/ --cov=recipeparser                 │
@@ -508,7 +508,7 @@ Any push / PR
       ▼                                                 ▼
 ┌─────────────────────────────┐  ┌─────────────────────────────────────┐
 │  Job 2: build               │  │  Job 3a: smoke-test-docker           │
-│  (windows-latest)           │  │  (ubuntu-latest)                     │
+│  (windows-2025-vs2026)      │  │  (ubuntu-26.04)                      │
 │                             │  │                                     │
 │  1. Validate versions       │  │  • python tests/smoke_test_docker.py │
 │  2. pip install deps        │  │  • Validates Dockerfile builds       │
@@ -519,7 +519,7 @@ Any push / PR
       │  (only if build succeeds)        │
       ▼                                  │
 ┌─────────────────────────────────────────────────────┐
-│  Job 3b: smoke-test  (windows-latest)               │
+│  Job 3b: smoke-test  (windows-2025-vs2026)          │
 │                                                     │
 │  Downloads the built bundle artifact and runs       │
 │  tests/smoke_test_exe.py against it:                │
@@ -532,7 +532,7 @@ Any push / PR
       │  (release also requires smoke-test-docker to pass)
       ▼
 ┌─────────────────────────────────────────────────────┐
-│  Job 4: release  (ubuntu-latest)                    │
+│  Job 4: release  (ubuntu-26.04)                     │
 │                                                     │
 │  1. Download installer artifact                     │
 │  2. Create/update GitHub Release with auto notes    │
@@ -568,7 +568,7 @@ git push origin v9.65.1
 
 **Step 3 — GitHub Actions takes over automatically:**
 
-- Builds the PyInstaller bundle on `windows-latest`
+- Builds the PyInstaller bundle on `windows-2025-vs2026`
 - Validates customtkinter assets are present in the bundle
 - Compiles the Inno Setup installer
 - Creates a GitHub Release named `vX.Y.Z` with auto-generated release notes
