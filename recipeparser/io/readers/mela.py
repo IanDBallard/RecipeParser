@@ -25,7 +25,7 @@ from recipeparser.core.models import Chunk, InputType, RestoreFields, SourceMeta
 from recipeparser.exceptions import MelaExtractionError
 from recipeparser.io.readers import RecipeReader
 from recipeparser.io.readers._pictures import PictureBudget, picture_type
-from recipeparser.io.readers._recipe_text import recipe_text, source_citation
+from recipeparser.io.readers._recipe_text import UNTITLED, entry_directions, is_web_link, recipe_text, source_citation
 
 log = logging.getLogger(__name__)
 
@@ -73,7 +73,7 @@ def _clean_links(value: object) -> str:
         label, url = match.group(1), match.group(2).strip()
         if url.lower().startswith("mela://"):
             return label
-        if url.lower().startswith(("http://", "https://")):
+        if is_web_link(url):
             return f"{label} ({url})"
         return match.group(0)
 
@@ -123,14 +123,13 @@ def _entry_chunk(name: str, entry: dict, budget: PictureBudget) -> Chunk:
     ingredients = clean_text(entry.get("ingredients")).strip()
     instructions = clean_text(entry.get("instructions")).strip()
     notes = clean_text(entry.get("notes")).strip()
-    if not (ingredients or instructions or notes):
+    directions = entry_directions(ingredients, instructions, notes)
+    if directions is None:
         return _skipped(name, "has no recipe text")  # a title alone is not a recipe
-    # Notes-only entries (the whole recipe typed into Notes) go to the AI as the directions.
-    directions = instructions if (ingredients or instructions) else notes
 
-    label = title or "Untitled recipe"
+    label = title or UNTITLED
     link = _text(entry.get("link"))
-    is_web = link.lower().startswith(("http://", "https://"))
+    is_web = is_web_link(link)
     source_url = link if is_web else None
     source = None if is_web or link.lower().startswith("mela://") else (link or None)
     picture, picture_type = _picture(entry.get("images"), label, budget)

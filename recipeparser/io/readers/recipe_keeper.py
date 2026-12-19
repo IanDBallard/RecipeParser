@@ -34,7 +34,14 @@ from recipeparser.io.readers._pictures import (
     PictureBudget,
     picture_type,
 )
-from recipeparser.io.readers._recipe_text import iso_duration_words, recipe_text, source_citation
+from recipeparser.io.readers._recipe_text import (
+    UNTITLED,
+    entry_directions,
+    is_web_link,
+    iso_duration_words,
+    recipe_text,
+    source_citation,
+)
 
 log = logging.getLogger(__name__)
 
@@ -45,7 +52,6 @@ MAX_HTML_BYTES = 100_000_000
 LABEL = "Recipe Keeper export"
 HTML_NAME = "recipes.html"
 DETAILS_CLASS = "recipe-details"
-_UNTITLED = "Untitled recipe"
 _NOT_AN_EXPORT = f"is not a {LABEL}."
 _TOO_LARGE = "is too large to import: its recipes file is over 100 MB."
 _NO_RECIPES = "contains no recipes."
@@ -189,7 +195,7 @@ def _source(el) -> Tuple[Optional[str], Optional[str]]:
         return None, None
     link = _first(span, ".//a[@href]")
     href = (link.get("href") or "").strip() if link is not None else ""
-    if href.lower().startswith(("http://", "https://")):
+    if is_web_link(href):
         return None, href
     text = _text(span)
     return (text or None), None
@@ -225,14 +231,13 @@ def _entry(el) -> _Entry:
 
 def _chunk(entry: _Entry) -> Chunk:
     """One recipe as a full-pipeline chunk (design §5.1 mapping table)."""
-    label = entry.title or _UNTITLED
-    if not (entry.ingredients or entry.directions or entry.notes):
+    label = entry.title or UNTITLED
+    ingredients = "\n".join(entry.ingredients)
+    directions = entry_directions(ingredients, "\n".join(entry.directions), "\n".join(entry.notes))
+    if directions is None:
         return Chunk(
             text="", input_type=InputType.RECIPE_KEEPER, skip_reason=f"{label}: has no recipe text", label=label,
         )
-    ingredients = "\n".join(entry.ingredients)
-    # A notes-only recipe (the whole recipe typed into Notes) goes to the AI as the directions.
-    directions = "\n".join(entry.directions) if (entry.ingredients or entry.directions) else "\n".join(entry.notes)
     restore = None
     if entry.favourite or entry.list_paths:
         restore = RestoreFields(is_favourite=entry.favourite, list_paths=entry.list_paths)
@@ -302,7 +307,7 @@ class RecipeKeeperReader(RecipeReader):
                     entry = _entry(el)
                     photo_src = _first(el, './/img[contains(concat(" ", @class, " "), " recipe-photo ")]/@src')
                     member = _member(root, str(photo_src) if photo_src is not None else None, members)
-                    entry.photo = _photo(zf, member, entry.title or _UNTITLED, budget)
+                    entry.photo = _photo(zf, member, entry.title or UNTITLED, budget)
                     if entry.photo:
                         entry.photo_type = picture_type(entry.photo)
                     chunks.append(_chunk(entry))
