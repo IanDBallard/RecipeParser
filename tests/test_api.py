@@ -1951,6 +1951,24 @@ class TestPagePictures:
         body = resp.json()
         assert (body["missed"], len(body["pictures"])) == (1, 1)
 
+    def test_get_reads_the_page_s_pictures_off_the_event_loop(self, client: TestClient) -> None:
+        import threading
+
+        threads: list = []
+        real = _images_api._page_candidates
+
+        def candidates(html: str, source_url: str) -> list:
+            threads.append(threading.current_thread())
+            return real(html, source_url)
+
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value="<p>Soup.</p>"), \
+             patch.object(_images_api, "_page_candidates", side_effect=candidates):
+            assert self._get(client).status_code == 200
+        assert len(threads) == 1
+        # TestClient runs the app's loop in a thread of its own: the parse is on neither that nor this one.
+        assert threads[0] is not threading.main_thread()
+        assert threads[0].name.startswith("asyncio_")
+
     def test_get_second_in_flight_is_429(self, client: TestClient, monkeypatch: Any) -> None:
         spend = MagicMock()
         monkeypatch.setattr(self.gate, "spend", spend)

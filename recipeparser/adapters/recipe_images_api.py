@@ -521,7 +521,8 @@ def build_router(
             except (UrlFetchError, asyncio.TimeoutError) as exc:  # SiteRefusedError is a UrlFetchError
                 logger.info("Recipe %s: its page %s could not be read: %r", recipe_id, source_url, exc)
                 raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=_PAGE_UNREADABLE) from exc
-            candidates = _page_candidates(html, source_url)
+            # Parsing a page of megabytes takes seconds: off the event loop, as the read is.
+            candidates = await asyncio.to_thread(_page_candidates, html, source_url)
             previews, missed = await _previews(recipe_id, candidates)
             now = time.time()
             pictures = [
