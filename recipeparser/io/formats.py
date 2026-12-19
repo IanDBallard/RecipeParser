@@ -15,12 +15,13 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from recipeparser.exceptions import UnknownReaderError, UnsupportedUploadError
-from recipeparser.io.readers import RecipeReader, mela, paprika, recipe_keeper
+from recipeparser.io.readers import RecipeReader, mela, paprika, plan_to_eat, recipe_keeper
 from recipeparser.io.readers.epub import EpubReader
 from recipeparser.io.readers.image import ImageReader
 from recipeparser.io.readers.mela import MelaReader
 from recipeparser.io.readers.paprika import PaprikaReader
 from recipeparser.io.readers.pdf import PdfReader
+from recipeparser.io.readers.plan_to_eat import PlanToEatReader
 from recipeparser.io.readers.recipe_keeper import RecipeKeeperReader, find_export_root
 
 ZIP_EXTENSION = ".zip"
@@ -88,6 +89,10 @@ def _make_recipe_keeper(client: Any) -> RecipeReader:
     return RecipeKeeperReader()
 
 
+def _make_plan_to_eat(client: Any) -> RecipeReader:
+    return PlanToEatReader()
+
+
 def _is_recipe_keeper(zf: zipfile.ZipFile) -> bool:
     """A Recipe Keeper export has ``recipes.html`` at its root, or in one top-level folder, and that
     file's first 64 KB names the ``recipe-details`` class every recipe carries."""
@@ -145,6 +150,11 @@ KINDS: tuple[ImportKind, ...] = (
         zip_marker=_is_recipe_keeper,
         reader="recipe_keeper", make_reader=_make_recipe_keeper,
         library=True,
+    ),
+    ImportKind(
+        id="plan_to_eat", label=plan_to_eat.LABEL, arrives="file",
+        extensions=(".csv",),
+        reader="plan_to_eat", make_reader=_make_plan_to_eat,
     ),
 )
 

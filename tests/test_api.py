@@ -625,6 +625,28 @@ class TestPostJobsFile:
         unlink.assert_called_once()
         assert not Path(unlink.call_args.args[0]).exists()
 
+    def test_a_csv_upload_is_queued_for_the_plan_to_eat_reader(self, client: TestClient) -> None:
+        """A small .csv is a Plan to Eat export; the queued job carries the reader's stored tag."""
+        stack, _mock_client, _mock_pipeline_cls = _patch_pipeline_and_writer()
+        with stack, \
+             patch("recipeparser.io.formats.PlanToEatReader") as mock_reader_cls, \
+             TestClient(app, raise_server_exceptions=False) as tc:
+            mock_reader_cls.return_value.read.return_value = [MagicMock(text="Pie")]
+            resp = tc.post("/jobs/file", files={"file": ("MyRecipes.csv", io.BytesIO(b"Title\nPie\n"), "text/csv")})
+            assert resp.status_code == 202
+            params = _QUEUED.rows[resp.json()["job_id"]]["params"]
+            _QUEUED.run(resp.json()["job_id"], tc)
+        assert params["reader"] == "plan_to_eat"
+        mock_reader_cls.return_value.read.assert_called_once()
+
+    def test_a_csv_over_the_ceiling_is_a_413(self, client: TestClient) -> None:
+        """A Plan to Eat export is a single file, not a library, so it keeps the ceiling."""
+        with patch("recipeparser.io.formats.PlanToEatReader") as mock_reader_cls, \
+             patch("recipeparser.adapters.ingest_api.MAX_UPLOAD_BYTES", 16):
+            resp = self._upload(client, "MyRecipes.csv", b"Title\n" + b"x" * 40, "text/csv")
+        assert resp.status_code == 413
+        assert resp.json()["detail"] == too_large_sentence(46, 16)
+        mock_reader_cls.return_value.read.assert_not_called()
     def test_a_recipe_keeper_export_is_not_deferred_past_the_ai_gate(self) -> None:
         """Every Recipe Keeper recipe needs AI, so the import check runs at upload."""
         from recipeparser.io import formats
