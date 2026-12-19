@@ -5,7 +5,7 @@ name: Build Windows Installer
 #
 #   test        — unit tests on every push/PR (fast feedback, no Windows needed)
 #   tag         — on master, tag a new minor version and start its release
-#   build       — PyInstaller + Inno Setup on windows-latest (tags only)
+#   build       — PyInstaller + Inno Setup on windows-2025-vs2026 (tags only)
 #   smoke-test  — launch the built .exe, verify --help / --version / error paths
 #   release     — create GitHub Release and attach the versioned installer
 #
@@ -36,7 +36,7 @@ jobs:
   # ═══════════════════════════════════════════════════════════════════════════
   test:
     name: Unit tests (Python ${{ matrix.python-version }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
       matrix:
@@ -83,7 +83,7 @@ jobs:
     name: Tag a new minor version
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: write   # push the tag
       actions: write    # start the release run
@@ -125,7 +125,7 @@ jobs:
     needs: test
     # Only run on tag pushes or manual dispatch — not on every branch push/PR
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
-    runs-on: windows-latest
+    runs-on: windows-2025-vs2026
 
     outputs:
       version:        ${{ steps.version.outputs.version }}
@@ -267,7 +267,7 @@ jobs:
     name: Smoke test Docker build
     needs: test
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
 
     steps:
       - name: Checkout source
@@ -289,7 +289,7 @@ jobs:
   smoke-test:
     name: Smoke test built exe
     needs: build
-    runs-on: windows-latest
+    runs-on: windows-2025-vs2026
 
     steps:
       - name: Checkout source (for smoke test script)
@@ -346,7 +346,7 @@ jobs:
   release:
     name: Publish release
     needs: [build, smoke-test, smoke-test-docker]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
 
     steps:
       - name: Download installer artifact

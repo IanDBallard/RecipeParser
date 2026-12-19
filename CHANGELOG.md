@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.66.4] — 2026-12-19
+
+CI pins its runners and its compliance action.
+
+### 🔧 Changed
+- **Every job names its runner image:** `ubuntu-26.04` for the Linux jobs and `windows-2025-vs2026` for the installer build and its smoke test, the images `ubuntu-latest` and `windows-latest` resolve to today. A runner moves in a pull request, not under one.
+- **The arch-compliance action moves from v0.6.0 to v0.7.0**, the plugin version the local hooks run. 0.7.0 adds the `derived_documents` detector, which runs only for a mandate that names it; this registry has none.
+- **`tests/unit/test_tool_versions.py` holds the pins:** it fails on a `-latest` runner label or on the compliance action taken at anything but a release tag.
+
+**Deploy notes:** nothing to set. The image is unchanged.
+
+---
 ## [9.66.3] — 2026-12-18
 
 One Python version, named once.
