@@ -68,6 +68,8 @@ _MAX_REDIRECTS = 5
 _REFUSING_STATUSES = frozenset({401, 402, 403, 451})
 PASTE_INSTEAD = "Open it in your browser, copy the recipe and paste its text in place of the link."
 _MAX_HTML_CHARS = 3_000_000
+# The most of a page's body fetch_page_html reads; past it page_get raises "is larger than 10 MB.".
+_MAX_PAGE_BYTES = 10_000_000
 # A page read shorter than this is doubted: Jina answered 376 characters for a recipe page that
 # gave 7,729 moments later (umamigirl.com, 2026-11-29; Cayenne F-914). A real recipe this short
 # costs one more read, and its text stands.
@@ -402,11 +404,22 @@ def _meta_tags(html: str) -> Dict[str, str]:
     return found
 
 
-def _is_absolute_http(url: str) -> bool:
+def _has_space_or_control(text: str) -> bool:
+    """True when ``text`` holds whitespace or a control character, which ``urlparse`` and ``urljoin`` strip silently."""
+    return any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in text)
+
+
+def is_absolute_http(url: str) -> bool:
     """
     True for an http(s) address that parses and names a host. A prefix test let "http://[bad/…"
     (which ``urlparse`` refuses) and "https://" through (Fix Roadmap F-110).
+
+    An address holding whitespace or a control character is refused: ``urlparse`` strips a newline
+    or a tab, so "https://a.test/b\nc.jpg" would pass, and the picture chooser's size fold cannot
+    read it (Cayenne picture ways in, fix round 1).
     """
+    if _has_space_or_control(url):
+        return False
     try:
         parsed = urlparse(url)
     except ValueError:
@@ -425,7 +438,7 @@ def page_meta_from_html(html: str) -> PageMeta:
     """
     tags = _meta_tags(html)
     image = next((tags[k] for k in _IMAGE_KEYS if k in tags), None)
-    if image is not None and not _is_absolute_http(image):
+    if image is not None and not is_absolute_http(image):
         image = None
     description = next((tags[k] for k in _DESCRIPTION_KEYS if k in tags), None)
     recipe = _page_recipe(html)
@@ -472,7 +485,9 @@ def page_img_sources(html: str, base: str) -> List[Tuple[str, str]]:
     The address is the largest-``w`` entry of ``srcset`` or ``data-srcset``, else ``data-src``, else
     ``data-lazy-src``, else ``src``: a lazy-loading page puts a placeholder in ``src``. It is resolved
     against the page's ``<base href>`` when it has one, else against ``base``, so relative and
-    protocol-relative addresses count. ``data:`` addresses, and tags with no address, are dropped.
+    protocol-relative addresses count. Only http(s) addresses that ``is_absolute_http`` accepts are
+    kept: ``data:``, ``about:``, ``javascript:``, ``blob:`` and the like are dropped, as are tags with no
+    address.
     """
     soup = BeautifulSoup(html, "html.parser")
     base_tag = soup.find("base", href=True)
@@ -497,11 +512,14 @@ def page_img_sources(html: str, base: str) -> List[Tuple[str, str]]:
                 if isinstance(value, str) and value.strip():
                     address = value.strip()
                     break
-        if not address or address.lower().startswith("data:"):
+        # Checked before urljoin too, which strips a newline or a tab and so would hide one.
+        if not address or _has_space_or_control(address):
             continue
         try:
             resolved = urljoin(base, address)
-        except ValueError:  # an address that does not parse ("http://[bad") is no picture, as in _is_absolute_http
+        except ValueError:  # an address that does not parse ("http://[bad") is no picture, as in is_absolute_http
+            continue
+        if not is_absolute_http(resolved):
             continue
         alt = img.get("alt")
         found.append((resolved, alt if isinstance(alt, str) else ""))
@@ -545,7 +563,7 @@ def _json_ld_images(recipe: Optional[Dict[str, Any]]) -> Tuple[str, ...]:
         url = item.get("url") or item.get("contentUrl") if isinstance(item, dict) else item
         if isinstance(url, str):
             url = html_mod.unescape(url).strip()
-            if _is_absolute_http(url) and url not in found:
+            if is_absolute_http(url) and url not in found:
                 found.append(url)
     return tuple(found)
 
@@ -861,12 +879,12 @@ def fetch_page_html(source: str, timeout: float) -> str:
     built on ``page_get``.
 
     Raises ``UrlFetchError`` (an unsafe address, a network failure or timeout, too many redirects,
-    an error status, not a web page) or ``SiteRefusedError`` (a refusing status or a bot-protection
+    a body over 10 MB, an error status, not a web page) or ``SiteRefusedError`` (a refusing status or a bot-protection
     challenge).
     """
     from recipeparser.exceptions import SiteRefusedError, UrlFetchError
 
-    response = page_get(source, timeout=timeout)
+    response = page_get(source, timeout=timeout, max_bytes=_MAX_PAGE_BYTES)
     url = response.url
     if is_cloudflare_challenge(response.headers):
         raise SiteRefusedError(

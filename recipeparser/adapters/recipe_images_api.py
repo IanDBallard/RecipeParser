@@ -40,9 +40,9 @@ from recipeparser.core.picture_gen import (
 from recipeparser.exceptions import ImageStoreError, UrlFetchError
 from recipeparser.io import formats
 from recipeparser.io.readers.url import (
-    _is_absolute_http,
     fetch_page_html,
     page_img_sources,
+    is_absolute_http,
     page_meta_from_html,
 )
 from recipeparser.io.writers.image_store import SupabaseImageStore
@@ -187,9 +187,18 @@ class PagePictureRequest(BaseModel):
     token: str
 
 
-# The recipe page's pictures (Cayenne picture ways in, 2). The page read's timeout is fetch_page_meta's.
+# The recipe page's pictures (Cayenne picture ways in, 2). The page read's per-read timeout is fetch_page_meta's.
 _PAGE_TIMEOUT_SECS = 15
 _PAGE_PICTURE_LIMIT = 8
+# The GET answers within the client's 90 s: the page read by PAGE_READ_DEADLINE_S, then every preview
+# by PREVIEW_DEADLINE_S, 70 s in all with room for the ownership read and the reply. A candidate not
+# done at the deadline is missed; its thread finishes on its own per-read timeout.
+PAGE_READ_DEADLINE_S = 20
+PREVIEW_DEADLINE_S = 50
+_PREVIEW_FETCH_TIMEOUT_S = 10
+_PREVIEW_CONCURRENCY = 4
+# An address past this is not offered, so its token stays under page_picture_token's 4096 characters.
+_MAX_OFFERED_ADDRESS_CHARS = 2048
 _PREVIEW_EDGE = 320
 _PREVIEW_QUALITY = 80
 _PICK_EDGE = 1600
@@ -216,11 +225,55 @@ def _page_picture_key() -> bytes:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=_NOT_SET_UP) from exc
 
 
-async def _bounded(url: str, edge: int, quality: int) -> bytes:
+async def _bounded(url: str, edge: int, quality: int, *, timeout: float = 30) -> bytes:
     """The picture at ``url`` as a JPEG within ``edge``; PictureFetchError or PictureDecodeError when it cannot be had."""
-    data, _content_type = await fetch_picture(url)
+    data, _content_type = await fetch_picture(url, timeout=timeout)
     jpeg, _width, _height = await asyncio.to_thread(bounded_jpeg, data, edge=edge, quality=quality)
     return jpeg
+
+
+async def _previews(recipe_id: str, candidates: List[str]) -> Tuple[List[Tuple[str, bytes]], int]:
+    """Each candidate's preview, ``_PREVIEW_CONCURRENCY`` at a time, by ``PREVIEW_DEADLINE_S``.
+
+    Returns the ``(address, preview)`` pairs in the candidates' order and the count missed: not
+    downloaded, not decoded, or not done at the deadline (its task is cancelled). Any other error raises.
+    """
+    if not candidates:
+        return [], 0
+    gate = asyncio.Semaphore(_PREVIEW_CONCURRENCY)
+
+    async def one(url: str) -> bytes:
+        async with gate:
+            return await _bounded(url, _PREVIEW_EDGE, _PREVIEW_QUALITY, timeout=_PREVIEW_FETCH_TIMEOUT_S)
+
+    tasks = [asyncio.create_task(one(url)) for url in candidates]
+    done, pending = await asyncio.wait(tasks, timeout=PREVIEW_DEADLINE_S)
+    for task in pending:
+        task.cancel()
+    previews: List[Tuple[str, bytes]] = []
+    missed = 0
+    unexpected: List[BaseException] = []
+    for url, task in zip(candidates, tasks):
+        if task not in done:
+            logger.info("Recipe %s: page picture %s was not ready by the deadline.", recipe_id, url)
+            missed += 1
+            continue
+        exc = task.exception()
+        if exc is None:
+            previews.append((url, task.result()))
+        elif isinstance(exc, (PictureFetchError, PictureDecodeError)):
+            logger.info("Recipe %s: page picture %s %s.", recipe_id, url, _miss_reason(exc))
+            missed += 1
+        else:
+            unexpected.append(exc)
+    if unexpected:
+        raise unexpected[0]
+    return previews, missed
+
+
+def _miss_reason(exc: PictureFetchError | PictureDecodeError) -> str:
+    """The reason as it completes "the picture ...": a fetch's reason already does, a decode's needs "is"."""
+    return exc.reason if isinstance(exc, PictureFetchError) else f"is {exc.reason}"
 
 
 def build_router(
@@ -410,7 +463,8 @@ def build_router(
         """The recipe page's pictures as signed previews: ``{ pictures: [{ token, preview }], missed }``.
 
         ``preview`` is a base64 JPEG within 320 pixels; ``token`` names the picture for the POST;
-        ``missed`` counts the pictures that could not be downloaded or decoded. Stores nothing.
+        ``missed`` counts the pictures that could not be downloaded or decoded, or were not done by
+        PREVIEW_DEADLINE_S. Previews are fetched four at a time. Stores nothing.
 
         503 no token key; 404 not the caller's recipe (before any fetch); 422 no web page; 429 a GET
         already in flight or the rate window spent; 503 the page could not be read; 502 pictures
@@ -420,7 +474,7 @@ def build_router(
         user_id: str = user.get("sub", "")
         _sb, row = await _owned_recipe_client(get_service_client, recipe_id, user_id, columns="id, source_url")
         source_url = row.get("source_url")
-        if not isinstance(source_url, str) or not _is_absolute_http(source_url):
+        if not isinstance(source_url, str) or not is_absolute_http(source_url):
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=_NO_WEB_PAGE)
         with _looking_lock:
             if user_id in _looking:
@@ -429,31 +483,27 @@ def build_router(
         try:
             spend("page_pictures", user_id)
             try:
-                html = await asyncio.to_thread(fetch_page_html, source_url, _PAGE_TIMEOUT_SECS)
-            except UrlFetchError as exc:  # SiteRefusedError is one
-                logger.info("Recipe %s: its page %s could not be read: %s", recipe_id, source_url, exc)
+                html = await asyncio.wait_for(
+                    asyncio.to_thread(fetch_page_html, source_url, _PAGE_TIMEOUT_SECS), PAGE_READ_DEADLINE_S,
+                )
+            except (UrlFetchError, asyncio.TimeoutError) as exc:  # SiteRefusedError is a UrlFetchError
+                logger.info("Recipe %s: its page %s could not be read: %r", recipe_id, source_url, exc)
                 raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=_PAGE_UNREADABLE) from exc
-            candidates = page_pictures(
-                page_meta_from_html(html), "", page_img_sources(html, source_url), limit=_PAGE_PICTURE_LIMIT,
-            )
-            pictures: List[Dict[str, str]] = []
-            missed = 0
-            # One after another: at most eight, and one GET per cook is in flight.
-            for url in candidates:
-                try:
-                    preview = await _bounded(url, _PREVIEW_EDGE, _PREVIEW_QUALITY)
-                except PictureFetchError as exc:
-                    logger.info("Recipe %s: page picture %s %s.", recipe_id, url, exc.reason)
-                    missed += 1
-                    continue
-                except PictureDecodeError as exc:
-                    logger.info("Recipe %s: page picture %s is %s.", recipe_id, url, exc.reason)
-                    missed += 1
-                    continue
-                pictures.append({
-                    "token": sign(key, recipe_id=recipe_id, user_id=user_id, url=url, now=time.time()),
+            candidates = [
+                url for url in page_pictures(
+                    page_meta_from_html(html), "", page_img_sources(html, source_url), limit=_PAGE_PICTURE_LIMIT,
+                )
+                if len(url) <= _MAX_OFFERED_ADDRESS_CHARS
+            ]
+            previews, missed = await _previews(recipe_id, candidates)
+            now = time.time()
+            pictures = [
+                {
+                    "token": sign(key, recipe_id=recipe_id, user_id=user_id, url=url, now=now),
                     "preview": base64.b64encode(preview).decode("ascii"),
-                })
+                }
+                for url, preview in previews
+            ]
         finally:
             with _looking_lock:
                 _looking.discard(user_id)
@@ -489,11 +539,8 @@ def build_router(
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=_NOT_ON_OFFER) from exc
         try:
             jpeg = await _bounded(url, _PICK_EDGE, JPEG_QUALITY)
-        except PictureFetchError as exc:
-            logger.info("Recipe %s: picked page picture %s %s.", recipe_id, url, exc.reason)
-            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=_PICK_FAILED) from exc
-        except PictureDecodeError as exc:
-            logger.info("Recipe %s: picked page picture %s is %s.", recipe_id, url, exc.reason)
+        except (PictureFetchError, PictureDecodeError) as exc:
+            logger.info("Recipe %s: picked page picture %s %s.", recipe_id, url, _miss_reason(exc))
             raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=_PICK_FAILED) from exc
         return Response(content=jpeg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 

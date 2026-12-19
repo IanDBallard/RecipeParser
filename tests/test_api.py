@@ -1826,13 +1826,26 @@ class TestPagePictures:
     def _post(self, client: TestClient, token: str, recipe_id: str = _RECIPE_ID) -> Any:
         return client.post(f"/recipes/{recipe_id}/image/page", json={"token": token})
 
-    def test_get_404_before_fetch_for_another_cooks_recipe(self, client: TestClient) -> None:
+    def test_get_404_before_fetch_for_another_cooks_recipe(self, client: TestClient, monkeypatch: Any) -> None:
+        spend = MagicMock()
+        monkeypatch.setattr(self.gate, "spend", spend)
         with patch(_SERVICE_CLIENT, return_value=_page_client(owned=False)), patch(_PAGE_HTML) as page, \
              patch(_FETCH_PICTURE) as fetch:
             resp = self._get(client)
         assert resp.status_code == 404
         page.assert_not_called()
         fetch.assert_not_called()
+        spend.assert_not_called()
+
+    def test_post_404_before_spend_for_another_cooks_recipe(self, client: TestClient, monkeypatch: Any) -> None:
+        spend = MagicMock()
+        monkeypatch.setattr(self.gate, "spend", spend)
+        token = sign(token_key(), recipe_id=_RECIPE_ID, user_id=_COOK, url="https://site.test/a.jpg", now=_time.time())
+        with patch(_SERVICE_CLIENT, return_value=_page_client(owned=False)), patch(_FETCH_PICTURE) as fetch:
+            resp = self._post(client, token)
+        assert resp.status_code == 404
+        fetch.assert_not_called()
+        spend.assert_not_called()
 
     @pytest.mark.parametrize("source_url", [None, "", "ftp://site.test/soup", "file:///etc/passwd"])
     def test_get_422_without_source_url(self, client: TestClient, source_url: Optional[str]) -> None:
@@ -1877,7 +1890,7 @@ class TestPagePictures:
             '<body><img src="/gone.jpg"><img src="/broken.jpg"></body></html>'
         )
 
-        async def fetch(url: str) -> tuple[bytes, str]:
+        async def fetch(url: str, *, timeout: float) -> tuple[bytes, str]:
             if url.endswith("gone.jpg"):
                 raise PictureFetchError("could not be downloaded: 404")
             if url.endswith("broken.jpg"):
@@ -1971,7 +1984,7 @@ class TestPagePictures:
         assert resp.headers["content-type"] == "image/jpeg"
         assert resp.headers["cache-control"] == "no-store"
         assert _jpeg_size(resp.content) == (1600, 800)
-        fetch.assert_called_once_with("https://site.test/a.jpg")
+        fetch.assert_called_once_with("https://site.test/a.jpg", timeout=30)
         sb.table.return_value.update.assert_not_called()
 
     def test_post_502_when_the_picture_cannot_be_had(self, client: TestClient) -> None:
@@ -1992,3 +2005,127 @@ class TestPagePictures:
         assert (got.status_code, got.json()["detail"]) == (503, _NOT_SET_UP)
         assert (posted.status_code, posted.json()["detail"]) == (503, _NOT_SET_UP)
         service.assert_not_called()
+
+    @pytest.mark.parametrize("signed_for", [
+        {"recipe_id": "22222222-2222-2222-2222-222222222222", "user_id": _COOK},
+        {"recipe_id": _RECIPE_ID, "user_id": "cook-2"},
+    ], ids=["another-recipe", "another-cook"])
+    def test_post_422_for_a_token_signed_for_another_recipe_or_cook(
+        self, client: TestClient, signed_for: dict,
+    ) -> None:
+        token = sign(token_key(), url="https://site.test/a.jpg", now=_time.time(), **signed_for)
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_FETCH_PICTURE) as fetch:
+            resp = self._post(client, token)
+        assert (resp.status_code, resp.json()["detail"]) == (422, _NOT_ON_OFFER)
+        fetch.assert_not_called()
+
+    # --- Fix round 1 -------------------------------------------------------
+
+    def test_get_answers_at_the_preview_deadline_with_the_slow_ones_missed(
+        self, client: TestClient, monkeypatch: Any,
+    ) -> None:
+        monkeypatch.setattr(_images_api, "PREVIEW_DEADLINE_S", 0.5)
+        html = _page("/first.jpg", "/slow.jpg", "/second.jpg")
+
+        async def fetch(url: str, *, timeout: float) -> tuple[bytes, str]:
+            if url.endswith("slow.jpg"):
+                await asyncio.sleep(30)
+            elif url.endswith("first.jpg"):
+                await asyncio.sleep(0.1)  # finishes after second.jpg; the answer keeps the page's order
+            return _picture(40, 30), "image/png"
+
+        started = _time.monotonic()
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value=html), \
+             patch(_FETCH_PICTURE, side_effect=fetch):
+            resp = self._get(client)
+        assert _time.monotonic() - started < 5
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["missed"] == 1
+        offered = [
+            verify(token_key(), p["token"], recipe_id=_RECIPE_ID, user_id=_COOK, now=_time.time())
+            for p in body["pictures"]
+        ]
+        assert offered == ["https://site.test/first.jpg", "https://site.test/second.jpg"]
+        assert _images_api._looking == set()
+
+    def test_get_answers_the_503_at_the_page_read_deadline(self, client: TestClient, monkeypatch: Any) -> None:
+        monkeypatch.setattr(_images_api, "PAGE_READ_DEADLINE_S", 0.2)
+
+        def slow_page(url: str, timeout: float) -> str:
+            _time.sleep(1.5)
+            return "<p>late</p>"
+
+        async def get() -> tuple[Any, float, set]:
+            # Our own loop, not TestClient's: TestClient's per-request loop waits for the page's thread at
+            # shutdown, which would hide when the answer was sent.
+            transport = httpx.ASGITransport(app=app)
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as ac:
+                started = _time.monotonic()
+                resp = await ac.get(f"/recipes/{_RECIPE_ID}/image/page")
+                return resp, _time.monotonic() - started, set(_images_api._looking)
+
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, side_effect=slow_page):
+            resp, elapsed, looking = asyncio.run(get())
+        assert elapsed < 1.0
+        assert (resp.status_code, resp.json()["detail"]) == (
+            503, "Couldn't read the recipe's page. Try again later, or choose a photo.",
+        )
+        assert looking == set()
+
+    def test_get_fetches_at_most_four_previews_at_once(self, client: TestClient) -> None:
+        html = _page(*(f"/p{i}.jpg" for i in range(8)))
+        active, peak, timeouts = [0], [0], []
+
+        async def fetch(url: str, *, timeout: float) -> tuple[bytes, str]:
+            timeouts.append(timeout)
+            active[0] += 1
+            peak[0] = max(peak[0], active[0])
+            await asyncio.sleep(0.05)
+            active[0] -= 1
+            return _picture(40, 30), "image/png"
+
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value=html), \
+             patch(_FETCH_PICTURE, side_effect=fetch):
+            resp = self._get(client)
+        assert resp.status_code == 200
+        assert len(resp.json()["pictures"]) == 8
+        assert peak[0] == 4
+        assert timeouts == [10] * 8
+
+    def test_get_a_page_address_with_a_newline_is_no_candidate(self, client: TestClient) -> None:
+        html = (
+            '<html><head><meta property="og:image" content="https://a.test/b&#10;c.jpg"></head>'
+            '<body><img src="https://a.test/d&#10;e.jpg"></body></html>'
+        )
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value=html), \
+             patch(_FETCH_PICTURE) as fetch:
+            resp = self._get(client)
+        assert resp.status_code == 200
+        assert resp.json() == {"pictures": [], "missed": 0}
+        fetch.assert_not_called()
+
+    def test_get_offers_only_web_addresses(self, client: TestClient) -> None:
+        html = '<img src="about:blank"><img src="javascript:void(0)"><img src="blob:https://site.test/1">'
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value=html), \
+             patch(_FETCH_PICTURE) as fetch:
+            resp = self._get(client)
+        assert resp.status_code == 200
+        assert resp.json() == {"pictures": [], "missed": 0}
+        fetch.assert_not_called()
+
+    def test_get_skips_an_address_over_2048_characters(self, client: TestClient) -> None:
+        long_src = "/" + "a" * 2100 + ".jpg"
+        html = _page(long_src, "/ok.jpg")
+
+        async def fetch(url: str, *, timeout: float) -> tuple[bytes, str]:
+            return _picture(40, 30), "image/png"
+
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value=html), \
+             patch(_FETCH_PICTURE, side_effect=fetch) as fetched:
+            resp = self._get(client)
+        assert resp.status_code == 200
+        assert [c.args[0] for c in fetched.call_args_list] == ["https://site.test/ok.jpg"]
+        body = resp.json()
+        assert body["missed"] == 0
+        assert all(len(p["token"]) <= 4096 for p in body["pictures"])

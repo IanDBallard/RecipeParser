@@ -433,6 +433,18 @@ def test_fetch_page_html_returns_the_page_and_uses_the_given_timeout(public_dns:
     assert "Chrome" in call.kwargs["headers"]["User-Agent"]
 
 
+def test_fetch_page_html_refuses_a_page_over_10_mb(public_dns: Any, monkeypatch: Any) -> None:
+    from recipeparser.io.readers.url import fetch_page_html
+
+    monkeypatch.delenv("PAGE_FETCH_PROXY", raising=False)
+    huge = _page("")
+    huge.iter_content.side_effect = lambda chunk_size=1: iter([b"x" * 1_000_000] * 11)
+    with patch("recipeparser.io.readers.url.requests.get", side_effect=[huge]):
+        with pytest.raises(UrlFetchError) as excinfo:
+            fetch_page_html(SOURCE, 3.0)
+    assert str(excinfo.value) == "is larger than 10 MB."
+
+
 def test_fetch_page_html_through_the_proxy_caps_the_connect_timeout(public_dns: Any, monkeypatch: Any) -> None:
     from recipeparser.io.readers.url import fetch_page_html
 
