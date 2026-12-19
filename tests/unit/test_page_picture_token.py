@@ -103,3 +103,56 @@ def test_no_key_raises(monkeypatch):
     monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "")
     with pytest.raises(TokenError):
         token_key()
+
+
+def _forged(**body) -> str:
+    """A token body with a MAC that is valid for the values it carries, so only a type check can refuse it."""
+    from recipeparser.adapters import page_picture_token as mod
+
+    mac = mod._mac(KEY, "r1", "u1", body["u"], body["e"])
+    body["m"] = base64.urlsafe_b64encode(mac).decode().rstrip("=")
+    return base64.urlsafe_b64encode(json.dumps(body).encode()).decode().rstrip("=")
+
+
+def test_lone_surrogate_in_url_is_a_token_error():
+    raw = b'{"u":"\\ud800","e":1,"m":"AA"}'
+    with pytest.raises(TokenError):
+        verify(KEY, base64.urlsafe_b64encode(raw).decode(), recipe_id="r1", user_id="u1", now=NOW)
+    with pytest.raises(TokenError):
+        sign(KEY, recipe_id="r1", user_id="u1", url="\ud800", now=NOW)
+
+
+def test_deeply_nested_body_is_a_token_error():
+    token = base64.urlsafe_b64encode(b"[" * 200_000).decode()
+    with pytest.raises(TokenError):
+        verify(KEY, token, recipe_id="r1", user_id="u1", now=NOW)
+
+
+def test_a_real_token_is_far_under_the_length_cap():
+    long_url = "https://example.com/" + "a" * 2000
+    token = sign(KEY, recipe_id="r1", user_id="u1", url=long_url, now=NOW)
+    assert len(token) < 4096
+    assert verify(KEY, token, recipe_id="r1", user_id="u1", now=NOW) == long_url
+
+
+@pytest.mark.parametrize("expiry, now", [(True, 0.0), (float(int(NOW) + 900), NOW)])
+def test_expiry_must_be_an_int(expiry, now):
+    # Both tokens carry a valid MAC and are unexpired at `now`: only the type check refuses them.
+    with pytest.raises(TokenError):
+        verify(KEY, _forged(u=URL, e=expiry), recipe_id="r1", user_id="u1", now=now)
+
+
+def test_url_must_be_a_string():
+    body = {"u": 5, "e": int(NOW) + 900, "m": "AA"}
+    token = base64.urlsafe_b64encode(json.dumps(body).encode()).decode()
+    with pytest.raises(TokenError):
+        verify(KEY, token, recipe_id="r1", user_id="u1", now=NOW)
+
+
+def test_valid_through_the_expiry_second():
+    assert verify(KEY, _token(), recipe_id="r1", user_id="u1", now=NOW + 900) == URL
+
+
+def test_nan_now_fails_closed():
+    with pytest.raises(TokenError):
+        verify(KEY, _token(), recipe_id="r1", user_id="u1", now=float("nan"))

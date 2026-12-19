@@ -21,6 +21,8 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 TOKEN_TTL_SECONDS = 900
 _KEY_ENV = "SUPABASE_SERVICE_ROLE_KEY"
 _KEY_INFO = b"page-picture"
+# A real token is a few hundred characters; a longer one is refused before it is decoded.
+_MAX_TOKEN_CHARS = 4096
 
 
 class TokenError(Exception):
@@ -41,7 +43,10 @@ def _mac(key: bytes, recipe_id: str, user_id: str, url: str, expiry: int) -> byt
     for field in (recipe_id, user_id, url):
         if not isinstance(field, str) or "\0" in field:
             raise TokenError("a token field is not a string, or holds a NUL")
-    message = "\0".join((recipe_id, user_id, url, str(expiry))).encode("utf-8")
+    try:
+        message = "\0".join((recipe_id, user_id, url, str(expiry))).encode("utf-8")
+    except UnicodeEncodeError as exc:  # a lone surrogate
+        raise TokenError("a token field is not valid text") from exc
     return hmac.new(key, message, hashlib.sha256).digest()
 
 
@@ -62,15 +67,17 @@ def sign(key: bytes, *, recipe_id: str, user_id: str, url: str, now: float) -> s
 
 def verify(key: bytes, token: str, *, recipe_id: str, user_id: str, now: float) -> str:
     """The picture's address, or ``TokenError``."""
+    if not isinstance(token, str) or len(token) > _MAX_TOKEN_CHARS:
+        raise TokenError("the token is malformed")
     try:
         body = json.loads(_unb64(token))
         url, expiry, mac = body["u"], body["e"], _unb64(body["m"])
-    except (ValueError, KeyError, TypeError, binascii.Error, AttributeError) as exc:
+    except (ValueError, KeyError, TypeError, binascii.Error, AttributeError, RecursionError) as exc:
         raise TokenError("the token is malformed") from exc
     if not isinstance(url, str) or isinstance(expiry, bool) or not isinstance(expiry, int):
         raise TokenError("the token is malformed")
     if not hmac.compare_digest(mac, _mac(key, recipe_id, user_id, url, expiry)):
         raise TokenError("the token does not match")
-    if now > expiry:
+    if not now <= expiry:  # fails closed: a NaN `now` is refused too
         raise TokenError("the token has expired")
     return url
