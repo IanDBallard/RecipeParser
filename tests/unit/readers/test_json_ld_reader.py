@@ -17,7 +17,6 @@ import pytest
 from recipeparser.core.models import InputType
 from recipeparser.exceptions import JsonLdExtractionError, UnreadableInputError
 from recipeparser.io.readers.json_ld import JsonLdReader
-from recipeparser.io.readers.url import json_ld_recipes
 
 FIXTURES = Path(__file__).parent.parent.parent / "fixtures" / "json_ld"
 
@@ -162,21 +161,16 @@ def test_nested_past_the_parser_is_unreadable(tmp_path: Path) -> None:
 
 
 def test_nested_past_the_walk_is_unreadable(tmp_path: Path) -> None:
-    # Parses (json.loads copes at this depth) but the recursive walk runs out of stack.
-    depth = 995
-    path = tmp_path / "deep.json"
-    path.write_text('{"a":' * depth + "1" + "}" * depth, encoding="utf-8")
-    json.loads(path.read_text(encoding="utf-8"))  # the nesting is valid JSON
-    walked: list[bool] = []
+    # A file can parse yet be too deep for the recursive walk; how deep depends on the stack, so the
+    # walk's RecursionError is raised directly rather than by a depth that only fails under pytest.
+    path = _write(tmp_path, _recipe("Deep"))
 
-    def spy(document: Any) -> Any:
-        walked.append(True)  # the parse succeeded: the reader got as far as the walk
-        return json_ld_recipes(document)
+    def too_deep(document: Any) -> Any:
+        raise RecursionError("maximum recursion depth exceeded")
 
-    with patch("recipeparser.io.readers.json_ld.json_ld_recipes", spy):
+    with patch("recipeparser.io.readers.json_ld.json_ld_recipes", too_deep):
         with pytest.raises(JsonLdExtractionError, match="is not readable JSON."):
-            JsonLdReader().read(str(path))
-    assert walked
+            JsonLdReader().read(path)
 
 
 def test_non_http_url_is_no_source(tmp_path: Path) -> None:
