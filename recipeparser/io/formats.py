@@ -1,0 +1,246 @@
+"""
+recipeparser/io/formats.py — the one registry of import formats.
+
+It owns every format fact: each kind's name, label, extensions, content types, stored reader tag,
+reader maker, library and AI-gate flags and surfaces, and each refusal sentence with the extensions
+and content types it covers. Nothing else restates them; §5.8's checklist is how a format is added.
+"""
+from __future__ import annotations
+
+import zipfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Callable, Optional
+
+from recipeparser.exceptions import UnknownReaderError, UnsupportedUploadError
+from recipeparser.io.readers import RecipeReader, mela, paprika, recipe_keeper
+from recipeparser.io.readers.epub import EpubReader
+from recipeparser.io.readers.image import ImageReader
+from recipeparser.io.readers.mela import MelaReader
+from recipeparser.io.readers.paprika import PaprikaReader
+from recipeparser.io.readers.pdf import PdfReader
+from recipeparser.io.readers.recipe_keeper import RecipeKeeperReader, find_export_root
+
+ZIP_EXTENSION = ".zip"
+# How far into recipes.html the Recipe Keeper marker must appear (Recipe Keeper import design 5.2).
+_ZIP_SNIFF_BYTES = 65_536
+
+
+class _LookInside:
+    """The type of ``LOOK_INSIDE``: a .zip is only known by what is inside it."""
+
+    def __repr__(self) -> str:
+        return "LOOK_INSIDE"
+
+
+LOOK_INSIDE = _LookInside()
+
+
+@dataclass(frozen=True)
+class ImportKind:
+    id: str
+    label: str
+    arrives: str  # "file" or "typed"
+    extensions: tuple[str, ...] = ()
+    content_types: tuple[str, ...] = ()
+    upload_suffix: tuple[tuple[str, str], ...] = ()
+    zip_marker: Optional[Callable[[zipfile.ZipFile], bool]] = None
+    reader: Optional[str] = None
+    make_reader: Optional[Callable[[Any], RecipeReader]] = None
+    library: bool = False
+    gate_after_read: bool = False
+    surfaces: tuple[str, ...] = ("api",)
+    desktop_type: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class Refusal:
+    id: str
+    extensions: tuple[str, ...]
+    content_types: tuple[str, ...]
+    by_extension: str
+    by_content_type: str
+
+
+def _make_pdf(client: Any) -> RecipeReader:
+    return PdfReader(client=client)
+
+
+def _make_image(client: Any) -> RecipeReader:
+    return ImageReader(client)
+
+
+def _make_epub(client: Any) -> RecipeReader:
+    return EpubReader()
+
+
+def _make_paprika(client: Any) -> RecipeReader:
+    return PaprikaReader()
+
+
+def _make_mela(client: Any) -> RecipeReader:
+    return MelaReader()
+
+
+def _make_recipe_keeper(client: Any) -> RecipeReader:
+    return RecipeKeeperReader()
+
+
+def _is_recipe_keeper(zf: zipfile.ZipFile) -> bool:
+    """A Recipe Keeper export has ``recipes.html`` at its root, or in one top-level folder, and that
+    file's first 64 KB names the ``recipe-details`` class every recipe carries."""
+    names = zf.namelist()
+    root = find_export_root(names)
+    if root is None:
+        return False
+    html = next(n for n in names if n.startswith(root) and n[len(root):].lower() == recipe_keeper.HTML_NAME)
+    with zf.open(html) as fh:
+        return recipe_keeper.DETAILS_CLASS.encode() in fh.read(_ZIP_SNIFF_BYTES)
+
+
+KINDS: tuple[ImportKind, ...] = (
+    ImportKind(id="link", label="Link", arrives="typed"),
+    ImportKind(id="text", label="Recipe text", arrives="typed"),
+    ImportKind(
+        id="photo", label="Photo", arrives="file",
+        extensions=(".jpg", ".jpeg", ".png"),
+        content_types=("image/jpeg", "image/jpg", "image/png"),
+        upload_suffix=(("image/jpeg", ".jpg"), ("image/jpg", ".jpg"), ("image/png", ".png")),
+        reader="image", make_reader=_make_image,
+    ),
+    ImportKind(
+        id="epub", label="EPUB", arrives="file",
+        extensions=(".epub",), content_types=("application/epub+zip",),
+        reader="epub", make_reader=_make_epub,
+        surfaces=("api", "desktop"), desktop_type="application/epub+zip",
+    ),
+    ImportKind(
+        id="pdf", label="PDF", arrives="file",
+        extensions=(".pdf",), content_types=("application/pdf",),
+        reader="pdf", make_reader=_make_pdf,
+        surfaces=("api", "desktop"), desktop_type="application/pdf",
+    ),
+    ImportKind(
+        id="paprika", label=paprika.LABEL, arrives="file",
+        extensions=(".paprikarecipes",),
+        reader="paprika", make_reader=_make_paprika,
+        library=True, gate_after_read=True, desktop_type="application/zip",
+    ),
+    ImportKind(
+        id="mela_library", label=mela.LABEL, arrives="file",
+        extensions=(".melarecipes",),
+        reader="mela", make_reader=_make_mela,
+        library=True, desktop_type="application/zip",
+    ),
+    ImportKind(
+        id="mela_recipe", label=mela.ENTRY_LABEL, arrives="file",
+        extensions=(mela.ENTRY_SUFFIX,),
+        reader="mela", make_reader=_make_mela,
+        desktop_type="application/json",
+    ),
+    ImportKind(
+        id="recipe_keeper", label=recipe_keeper.LABEL, arrives="file",
+        zip_marker=_is_recipe_keeper,
+        reader="recipe_keeper", make_reader=_make_recipe_keeper,
+        library=True,
+    ),
+)
+
+_HEIC_SENTENCE = "Cayenne can't read HEIC photos yet. Share it as a JPEG instead."
+# The installed PyMuPDF (1.27.2) fails at fitz.open() on a real WebP file, so a
+# WebP upload is refused plainly rather than silently becoming a failed job.
+_WEBP_SENTENCE = "Cayenne can't read WebP photos yet. Share it as a JPEG instead."
+_ZIP_SENTENCE = "Cayenne can read a .zip only when it is a Recipe Keeper export."
+# A word-processor or plain-text document: nothing here reads one, but the cook has two ways
+# in that work today, so the refusal names them rather than stopping (Cayenne F-253).
+_DOCUMENT_INSTEAD = "Save it as a PDF, or copy the recipe's text and paste it here."
+
+REFUSALS: tuple[Refusal, ...] = (
+    Refusal("heic", (".heic", ".heif"), ("image/heic", "image/heif"), _HEIC_SENTENCE, _HEIC_SENTENCE),
+    Refusal("webp", (".webp",), ("image/webp",), _WEBP_SENTENCE, _WEBP_SENTENCE),
+    Refusal(
+        "document",
+        (".docx", ".doc", ".odt", ".rtf", ".pages", ".txt"),
+        (
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/msword",
+            "application/vnd.oasis.opendocument.text",
+            "application/rtf",
+            "text/rtf",
+            "text/plain",
+        ),
+        "Cayenne can't read {ext} files yet. " + _DOCUMENT_INSTEAD,
+        "Cayenne can't read this file yet. " + _DOCUMENT_INSTEAD,
+    ),
+    Refusal("zip_unknown", (), (), _ZIP_SENTENCE, _ZIP_SENTENCE),
+    Refusal("other_extension", (), (), "Cayenne can't read {ext} files yet.", "Cayenne can't read {ext} files yet."),
+    Refusal("other_type", (), (), "Cayenne can't read this file yet.", "Cayenne can't read this file yet."),
+)
+
+
+def refusal(id: str) -> Refusal:
+    for r in REFUSALS:
+        if r.id == id:
+            return r
+    raise KeyError(id)
+
+
+def recognise(filename: str, content_type: str) -> ImportKind | _LookInside:
+    """Return the kind of an upload from the filename extension, falling back to the content type.
+
+    A recognised extension decides on its own, whatever the content type says: browsers mislabel
+    content types, and a ``.jpg`` sent as ``image/heic`` is still a JPEG. The content type is
+    consulted only when there is no extension at all. A ``.zip`` returns ``LOOK_INSIDE``: it is
+    decided by what is inside it, once it is saved (``identify_zip``).
+    Raises UnsupportedUploadError for anything else; its message is the sentence the endpoint sends
+    as the 422 ``detail`` and the client shows verbatim, so it names the type and nothing internal.
+    """
+    ext = Path(filename).suffix.lower()
+    if ext:
+        if ext == ZIP_EXTENSION:
+            return LOOK_INSIDE
+        for kind in KINDS:
+            if ext in kind.extensions:
+                return kind
+        for r in REFUSALS:
+            if ext in r.extensions:
+                raise UnsupportedUploadError(r.by_extension.format(ext=ext))
+        raise UnsupportedUploadError(refusal("other_extension").by_extension.format(ext=ext))
+    for kind in KINDS:
+        if content_type in kind.content_types:
+            return kind
+    for r in REFUSALS:
+        if content_type in r.content_types:
+            raise UnsupportedUploadError(r.by_content_type)
+    raise UnsupportedUploadError(refusal("other_type").by_content_type)
+
+
+def identify_zip(path: str) -> ImportKind:
+    """Which export a saved .zip upload is, or UnsupportedUploadError with the zip sentence."""
+    sentence = refusal("zip_unknown").by_extension
+    try:
+        with zipfile.ZipFile(path) as zf:
+            for kind in KINDS:
+                if kind.zip_marker is not None and kind.zip_marker(zf):
+                    return kind
+    except (zipfile.BadZipFile, OSError, RuntimeError, EOFError) as exc:
+        raise UnsupportedUploadError(sentence) from exc
+    raise UnsupportedUploadError(sentence)
+
+
+def gate_after_read(filename: Optional[str]) -> bool:
+    """True when the file's kind defers the AI check until after it is read."""
+    name = (filename or "").lower()
+    return any(name.endswith(e) for k in KINDS if k.gate_after_read for e in k.extensions)
+
+
+def reader_for(tag: str, client: Any) -> RecipeReader:
+    """The reader a stored tag names; UnknownReaderError for any other tag."""
+    for kind in KINDS:
+        if kind.reader == tag and kind.make_reader is not None:
+            return kind.make_reader(client)
+    raise UnknownReaderError(f"No reader is registered for {tag!r}.")
+
+
+def kinds_for(surface: str) -> tuple[ImportKind, ...]:
+    return tuple(k for k in KINDS if surface in k.surfaces)
