@@ -14,6 +14,9 @@ tests/fixtures/servings_source_cases.json text eol=lf
 tests/fixtures/measure_facts_cases.json text eol=lf
 tests/fixtures/unit_kinds.json text eol=lf
 
+# The import formats file is written by `python -m recipeparser.io.formats` and kept in two repositories (Cayenne cayenne-web/src/lib/domain/import-formats.json); Cayenne's CI compares it byte for byte, so keep it LF in both.
+tests/fixtures/import-formats.json text eol=lf
+
 # Git hooks are POSIX shell scripts; keep them LF on every checkout.
 .githooks/* text eol=lf
 # Generated (scripts/ci/lock_requirements.py); uv writes LF.

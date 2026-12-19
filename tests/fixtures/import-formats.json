@@ -1,0 +1,214 @@
+{
+  "kinds": [
+    {
+      "arrives": "typed",
+      "content_types": [],
+      "desktop_type": null,
+      "extensions": [],
+      "id": "link",
+      "label": "Link",
+      "library": false,
+      "surfaces": [
+        "api"
+      ],
+      "zip": false
+    },
+    {
+      "arrives": "typed",
+      "content_types": [],
+      "desktop_type": null,
+      "extensions": [],
+      "id": "text",
+      "label": "Recipe text",
+      "library": false,
+      "surfaces": [
+        "api"
+      ],
+      "zip": false
+    },
+    {
+      "arrives": "file",
+      "content_types": [
+        "image/jpeg",
+        "image/jpg",
+        "image/png"
+      ],
+      "desktop_type": null,
+      "extensions": [
+        ".jpg",
+        ".jpeg",
+        ".png"
+      ],
+      "id": "photo",
+      "label": "Photo",
+      "library": false,
+      "surfaces": [
+        "api"
+      ],
+      "zip": false
+    },
+    {
+      "arrives": "file",
+      "content_types": [
+        "application/epub+zip"
+      ],
+      "desktop_type": "application/epub+zip",
+      "extensions": [
+        ".epub"
+      ],
+      "id": "epub",
+      "label": "EPUB",
+      "library": false,
+      "surfaces": [
+        "api",
+        "desktop"
+      ],
+      "zip": false
+    },
+    {
+      "arrives": "file",
+      "content_types": [
+        "application/pdf"
+      ],
+      "desktop_type": "application/pdf",
+      "extensions": [
+        ".pdf"
+      ],
+      "id": "pdf",
+      "label": "PDF",
+      "library": false,
+      "surfaces": [
+        "api",
+        "desktop"
+      ],
+      "zip": false
+    },
+    {
+      "arrives": "file",
+      "content_types": [],
+      "desktop_type": "application/zip",
+      "extensions": [
+        ".paprikarecipes"
+      ],
+      "id": "paprika",
+      "label": "Paprika export",
+      "library": true,
+      "surfaces": [
+        "api"
+      ],
+      "zip": false
+    },
+    {
+      "arrives": "file",
+      "content_types": [],
+      "desktop_type": "application/zip",
+      "extensions": [
+        ".melarecipes"
+      ],
+      "id": "mela_library",
+      "label": "Mela export",
+      "library": true,
+      "surfaces": [
+        "api"
+      ],
+      "zip": false
+    },
+    {
+      "arrives": "file",
+      "content_types": [],
+      "desktop_type": "application/json",
+      "extensions": [
+        ".melarecipe"
+      ],
+      "id": "mela_recipe",
+      "label": "Mela recipe",
+      "library": false,
+      "surfaces": [
+        "api"
+      ],
+      "zip": false
+    },
+    {
+      "arrives": "file",
+      "content_types": [],
+      "desktop_type": null,
+      "extensions": [],
+      "id": "recipe_keeper",
+      "label": "Recipe Keeper export",
+      "library": true,
+      "surfaces": [
+        "api"
+      ],
+      "zip": true
+    }
+  ],
+  "refusals": [
+    {
+      "by_content_type": "Cayenne can't read HEIC photos yet. Share it as a JPEG instead.",
+      "by_extension": "Cayenne can't read HEIC photos yet. Share it as a JPEG instead.",
+      "content_types": [
+        "image/heic",
+        "image/heif"
+      ],
+      "extensions": [
+        ".heic",
+        ".heif"
+      ],
+      "id": "heic"
+    },
+    {
+      "by_content_type": "Cayenne can't read WebP photos yet. Share it as a JPEG instead.",
+      "by_extension": "Cayenne can't read WebP photos yet. Share it as a JPEG instead.",
+      "content_types": [
+        "image/webp"
+      ],
+      "extensions": [
+        ".webp"
+      ],
+      "id": "webp"
+    },
+    {
+      "by_content_type": "Cayenne can't read this file yet. Save it as a PDF, or copy the recipe's text and paste it here.",
+      "by_extension": "Cayenne can't read {ext} files yet. Save it as a PDF, or copy the recipe's text and paste it here.",
+      "content_types": [
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/msword",
+        "application/vnd.oasis.opendocument.text",
+        "application/rtf",
+        "text/rtf",
+        "text/plain"
+      ],
+      "extensions": [
+        ".docx",
+        ".doc",
+        ".odt",
+        ".rtf",
+        ".pages",
+        ".txt"
+      ],
+      "id": "document"
+    },
+    {
+      "by_content_type": "Cayenne can read a .zip only when it is a Recipe Keeper export.",
+      "by_extension": "Cayenne can read a .zip only when it is a Recipe Keeper export.",
+      "content_types": [],
+      "extensions": [],
+      "id": "zip_unknown"
+    },
+    {
+      "by_content_type": "Cayenne can't read {ext} files yet.",
+      "by_extension": "Cayenne can't read {ext} files yet.",
+      "content_types": [],
+      "extensions": [],
+      "id": "other_extension"
+    },
+    {
+      "by_content_type": "Cayenne can't read this file yet.",
+      "by_extension": "Cayenne can't read this file yet.",
+      "content_types": [],
+      "extensions": [],
+      "id": "other_type"
+    }
+  ],
+  "zip_extension": ".zip"
+}

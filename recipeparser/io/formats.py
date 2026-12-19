@@ -7,6 +7,8 @@ and content types it covers. Nothing else restates them; §5.8's checklist is ho
 """
 from __future__ import annotations
 
+import json
+import sys
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -244,3 +246,50 @@ def reader_for(tag: str, client: Any) -> RecipeReader:
 
 def kinds_for(surface: str) -> tuple[ImportKind, ...]:
     return tuple(k for k in KINDS if surface in k.surfaces)
+
+
+def formats_document() -> dict:
+    """The registry as data: what Cayenne's copy of the file holds. No reader internals."""
+    return {
+        "zip_extension": ZIP_EXTENSION,
+        "kinds": [
+            {
+                "id": k.id,
+                "label": k.label,
+                "arrives": k.arrives,
+                "extensions": list(k.extensions),
+                "content_types": list(k.content_types),
+                "zip": k.zip_marker is not None,
+                "library": k.library,
+                "surfaces": list(k.surfaces),
+                "desktop_type": k.desktop_type,
+            }
+            for k in KINDS
+        ],
+        "refusals": [
+            {
+                "id": r.id,
+                "extensions": list(r.extensions),
+                "content_types": list(r.content_types),
+                "by_extension": r.by_extension,
+                "by_content_type": r.by_content_type,
+            }
+            for r in REFUSALS
+        ],
+    }
+
+
+def render() -> str:
+    return json.dumps(formats_document(), indent=2, sort_keys=True) + "\n"
+
+
+def main(argv: Optional[list[str]] = None) -> None:
+    """Write the file: to argv[0] when given, else tests/fixtures/import-formats.json."""
+    args = sys.argv[1:] if argv is None else argv
+    target = Path(args[0]) if args else Path(__file__).resolve().parents[2] / "tests/fixtures/import-formats.json"
+    with open(target, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(render())
+
+
+if __name__ == "__main__":
+    main()
