@@ -20,13 +20,14 @@ def test_no_extension_or_content_type_is_claimed_twice():
 def test_ids_in_order():
     assert [k.id for k in formats.KINDS] == ["link", "text", "photo", "epub", "pdf", "paprika",
                                              "mela_library", "mela_recipe", "recipe_keeper", "plan_to_eat",
-                                             "json_ld"]
+                                             "json_ld", "copy_me_that"]
 
 
 @pytest.mark.parametrize("tag, cls", [("pdf", "PdfReader"), ("epub", "EpubReader"), ("image", "ImageReader"),
                                       ("paprika", "PaprikaReader"), ("mela", "MelaReader"),
                                       ("recipe_keeper", "RecipeKeeperReader"),
-                                      ("plan_to_eat", "PlanToEatReader"), ("json_ld", "JsonLdReader")])
+                                      ("plan_to_eat", "PlanToEatReader"), ("json_ld", "JsonLdReader"),
+                                      ("copy_me_that", "CopyMeThatReader")])
 def test_every_stored_tag_resolves(tag, cls):
     with patch(f"recipeparser.io.formats.{cls}") as reader:
         assert formats.reader_for(tag, sentinel.client) is reader.return_value
@@ -62,7 +63,7 @@ def test_upload_suffixes_are_todays():
 
 
 def test_libraries_are_todays():
-    assert {k.id for k in formats.KINDS if k.library} == {"paprika", "mela_library", "recipe_keeper"}
+    assert {k.id for k in formats.KINDS if k.library} == {"paprika", "mela_library", "recipe_keeper", "copy_me_that"}
 
 
 def test_kinds_for_keeps_registry_order():
@@ -99,7 +100,7 @@ def test_bad_zips_get_the_zip_sentence(tmp_path):
     with zipfile.ZipFile(unmarked, "w") as zf:
         zf.writestr("recipes.html", "<html></html>")
     for path in (truncated, unmarked):
-        with pytest.raises(UnsupportedUploadError, match="Recipe Keeper export"):
+        with pytest.raises(UnsupportedUploadError, match="Copy Me That export"):
             formats.identify_zip(str(path))
 
 

@@ -621,7 +621,9 @@ class TestPostJobsFile:
              patch("recipeparser.adapters.ingest_api.os.unlink", wraps=os.unlink) as unlink:
             resp = self._upload(client, "photos.zip", buf.getvalue(), "application/zip")
         assert resp.status_code == 422
-        assert resp.json()["detail"] == "Cayenne can read a .zip only when it is a Recipe Keeper export."
+        assert resp.json()["detail"] == (
+            "Cayenne can read a .zip only when it is a Recipe Keeper or Copy Me That export."
+        )
         unlink.assert_called_once()
         assert not Path(unlink.call_args.args[0]).exists()
 

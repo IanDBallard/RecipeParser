@@ -79,7 +79,7 @@ def chunk_stages(chunk: Chunk) -> List[str]:
         if chunk.pre_parsed_embedding is not None:
             return ["ASSEMBLE"]          # $0 — skip all Gemini calls
         return ["EMBED", "ASSEMBLE"]     # Only embed: skip extract, refine and tag
-    # URL, PDF, EPUB, IMAGE, PAPRIKA_LEGACY, MELA, RECIPE_KEEPER, PLAN_TO_EAT, JSON_LD — full pipeline
+    # URL, PDF, EPUB, IMAGE, PAPRIKA_LEGACY, MELA, RECIPE_KEEPER, PLAN_TO_EAT, JSON_LD, COPY_ME_THAT — full pipeline
     return ["EXTRACT", "REFINE", "EMBED", "ASSEMBLE", "TAG"]
 
 

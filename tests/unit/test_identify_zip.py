@@ -1,4 +1,4 @@
-"""identify_zip: a .zip is read only when it is a Recipe Keeper export (Recipe Keeper import design §5.2)."""
+"""identify_zip: a .zip is read only when a zip kind's marker claims it (Recipe Keeper import design §5.2)."""
 from __future__ import annotations
 
 import zipfile
@@ -9,7 +9,7 @@ from recipeparser.exceptions import UnsupportedUploadError
 from recipeparser.io import formats
 from tests.goldens.paths import corpus_path
 
-_SENTENCE = r"^Cayenne can read a \.zip only when it is a Recipe Keeper export\.$"
+_SENTENCE = r"^Cayenne can read a \.zip only when it is a Recipe Keeper or Copy Me That export\.$"
 
 
 def _zip(tmp_path, members):
@@ -39,7 +39,7 @@ def _build(tmp_path, case):
 
 def test_the_sentence():
     assert formats.refusal("zip_unknown").by_extension == (
-        "Cayenne can read a .zip only when it is a Recipe Keeper export."
+        "Cayenne can read a .zip only when it is a Recipe Keeper or Copy Me That export."
     )
 
 
