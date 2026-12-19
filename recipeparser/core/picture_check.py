@@ -99,6 +99,8 @@ def picture_header(data: bytes) -> Tuple[int, int]:
     try:
         with Image.open(io.BytesIO(data)) as source:
             return source.size
+    except Image.DecompressionBombError as exc:
+        raise PictureDecodeError("too large") from exc
     except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: any decoder failure is "not a picture", re-raised typed
         raise PictureDecodeError("not a picture") from exc
 
@@ -121,6 +123,8 @@ def bounded_jpeg(data: bytes, *, edge: int, quality: int) -> Tuple[bytes, int, i
             rgba = upright.convert("RGBA")
     except PictureDecodeError:
         raise
+    except Image.DecompressionBombError as exc:
+        raise PictureDecodeError("too large") from exc
     except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: any decoder failure is "not a picture", re-raised typed
         raise PictureDecodeError("not a picture") from exc
     flat = Image.new("RGB", rgba.size, (255, 255, 255))

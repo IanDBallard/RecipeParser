@@ -39,7 +39,7 @@ def photo_for_vision(source: str) -> Optional["VisionImage"]:
         )
     except PictureDecodeError as exc:
         if exc.reason == "too large":
-            raise ImageExtractionError("This photo is too large to read.") from exc
+            raise ImageExtractionError("is too large to read.") from exc
         log.info("Pillow could not read the photo (%s); rendering it through PyMuPDF.", exc.reason)
         return None
     return VisionImage(jpeg, "image/jpeg", width, height)

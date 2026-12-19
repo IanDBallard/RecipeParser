@@ -260,3 +260,15 @@ def test_bounded_jpeg_flattens_transparency_on_white() -> None:
     with Image.open(io.BytesIO(data)) as flat:
         assert flat.mode == "RGB"
         assert all(channel >= 250 for channel in flat.getpixel((10, 10)))
+
+
+def test_bounded_jpeg_calls_a_picture_over_pillows_own_limit_too_large() -> None:
+    with pytest.raises(PictureDecodeError) as excinfo:
+        bounded_jpeg(_png_claiming(20000, 10000), edge=1600, quality=85)
+    assert excinfo.value.reason == "too large"
+
+
+def test_picture_header_calls_a_picture_over_pillows_own_limit_too_large() -> None:
+    with pytest.raises(PictureDecodeError) as excinfo:
+        picture_header(_png_claiming(20000, 10000))
+    assert excinfo.value.reason == "too large"
