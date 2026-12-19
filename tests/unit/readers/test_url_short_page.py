@@ -7,11 +7,13 @@ Regression for umamigirl.com, 2026-11-29: Jina answered 376 characters for a pag
 
 from __future__ import annotations
 
+import io
 import logging
 from typing import Any, List
 from unittest.mock import MagicMock, patch
 
 import pytest
+import urllib3
 
 from recipeparser.io.readers import url as url_module
 from recipeparser.io.readers.url import SHORT_PAGE_CHARS, UrlReader
@@ -26,7 +28,8 @@ def _jina(text: str) -> MagicMock:
 
 
 def _page(html: str, status: int = 200) -> MagicMock:
-    return MagicMock(status_code=status, text=html, headers={"content-type": "text/html"}, url=SOURCE)
+    raw = urllib3.HTTPResponse(io.BytesIO(html.encode()), preload_content=False)
+    return MagicMock(status_code=status, text=html, headers={"content-type": "text/html"}, url=SOURCE, raw=raw)
 
 
 @pytest.fixture

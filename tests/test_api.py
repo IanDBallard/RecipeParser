@@ -26,6 +26,7 @@ from unittest.mock import MagicMock, patch
 import httpx
 import pytest
 import requests
+import urllib3
 from fastapi.testclient import TestClient
 
 # ---------------------------------------------------------------------------
@@ -978,7 +979,7 @@ class TestFetchPageMeta:
             location: Optional[str] = None,
         ) -> None:
             self.text = text
-            self.content = text.encode()
+            self.raw = urllib3.HTTPResponse(io.BytesIO(text.encode()), preload_content=False)
             self.headers = {} if content_type is None else {"content-type": content_type}
             if location is not None:
                 self.headers["location"] = location
@@ -1695,7 +1696,8 @@ class TestUnreadableInputMessages:
         jina = MagicMock(status_code=451, text="blocked")
         jina.raise_for_status.side_effect = requests.HTTPError("451", response=jina)
         site = MagicMock(
-            status_code=402, text="Payment Required", headers={"content-type": "text/html"}, url="https://example.com/soup"
+            status_code=402, text="Payment Required", headers={"content-type": "text/html"}, url="https://example.com/soup",
+            raw=urllib3.HTTPResponse(io.BytesIO(b"Payment Required"), preload_content=False),
         )
 
         with stack, \
@@ -1865,7 +1867,8 @@ class TestPagePictures:
         assert (resp.status_code, resp.json()["detail"]) == (
             503, "Couldn't read the recipe's page. Try again later, or choose a photo.",
         )
-        assert page.call_args.args[0] == _PAGE_URL
+        assert page.call_args.args == (_PAGE_URL, _images_api._PAGE_TIMEOUT_SECS)
+        assert page.call_args.kwargs == {"total": _images_api.PAGE_READ_DEADLINE_S}
 
     def test_get_502_when_every_candidate_fails(self, client: TestClient) -> None:
         html = _page("/a.jpg", "/b.jpg")
@@ -1891,7 +1894,7 @@ class TestPagePictures:
             '<body><img src="/gone.jpg"><img src="/broken.jpg"></body></html>'
         )
 
-        async def fetch(url: str, *, timeout: float) -> tuple[bytes, str]:
+        async def fetch(url: str, *, timeout: float, total: float) -> tuple[bytes, str]:
             if url.endswith("gone.jpg"):
                 raise PictureFetchError("could not be downloaded: 404")
             if url.endswith("broken.jpg"):
@@ -1985,7 +1988,7 @@ class TestPagePictures:
         assert resp.headers["content-type"] == "image/jpeg"
         assert resp.headers["cache-control"] == "no-store"
         assert _jpeg_size(resp.content) == (1600, 800)
-        fetch.assert_called_once_with("https://site.test/a.jpg", timeout=30)
+        fetch.assert_called_once_with("https://site.test/a.jpg", timeout=30, total=_images_api.PICK_DEADLINE_S)
         sb.table.return_value.update.assert_not_called()
 
     def test_post_502_when_the_picture_cannot_be_had(self, client: TestClient) -> None:
@@ -2028,7 +2031,7 @@ class TestPagePictures:
         monkeypatch.setattr(_images_api, "PREVIEW_DEADLINE_S", 0.5)
         html = _page("/first.jpg", "/slow.jpg", "/second.jpg")
 
-        async def fetch(url: str, *, timeout: float) -> tuple[bytes, str]:
+        async def fetch(url: str, *, timeout: float, total: float) -> tuple[bytes, str]:
             if url.endswith("slow.jpg"):
                 await asyncio.sleep(30)
             elif url.endswith("first.jpg"):
@@ -2053,7 +2056,7 @@ class TestPagePictures:
     def test_get_answers_the_503_at_the_page_read_deadline(self, client: TestClient, monkeypatch: Any) -> None:
         monkeypatch.setattr(_images_api, "PAGE_READ_DEADLINE_S", 0.2)
 
-        def slow_page(url: str, timeout: float) -> str:
+        def slow_page(url: str, timeout: float, *, total: float) -> str:
             _time.sleep(1.5)
             return "<p>late</p>"
 
@@ -2076,10 +2079,11 @@ class TestPagePictures:
 
     def test_get_fetches_at_most_four_previews_at_once(self, client: TestClient) -> None:
         html = _page(*(f"/p{i}.jpg" for i in range(8)))
-        active, peak, timeouts = [0], [0], []
+        active, peak, timeouts, totals = [0], [0], [], []
 
-        async def fetch(url: str, *, timeout: float) -> tuple[bytes, str]:
+        async def fetch(url: str, *, timeout: float, total: float) -> tuple[bytes, str]:
             timeouts.append(timeout)
+            totals.append(total)
             active[0] += 1
             peak[0] = max(peak[0], active[0])
             await asyncio.sleep(0.05)
@@ -2093,6 +2097,9 @@ class TestPagePictures:
         assert len(resp.json()["pictures"]) == 8
         assert peak[0] == 4
         assert timeouts == [10] * 8
+        # Each download is given what is left of the previews' deadline as its whole budget.
+        assert all(_images_api.PREVIEW_DEADLINE_S - 5 < total <= _images_api.PREVIEW_DEADLINE_S for total in totals)
+        assert totals[-1] < totals[0]
 
     def test_get_a_page_address_with_a_newline_is_no_candidate(self, client: TestClient) -> None:
         html = (
@@ -2119,7 +2126,7 @@ class TestPagePictures:
         long_src = "/" + "a" * 2100 + ".jpg"
         html = _page(long_src, "/ok.jpg")
 
-        async def fetch(url: str, *, timeout: float) -> tuple[bytes, str]:
+        async def fetch(url: str, *, timeout: float, total: float) -> tuple[bytes, str]:
             return _picture(40, 30), "image/png"
 
         with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value=html), \
@@ -2138,7 +2145,7 @@ class TestPagePictures:
         assert len(wide) <= 2048 < len(json.dumps(wide))
         html = f'<img src="{wide}"><img src="/ok.jpg">'
 
-        async def fetch(url: str, *, timeout: float) -> tuple[bytes, str]:
+        async def fetch(url: str, *, timeout: float, total: float) -> tuple[bytes, str]:
             return _picture(40, 30), "image/png"
 
         with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value=html), \
@@ -2153,7 +2160,7 @@ class TestPagePictures:
             "<body>" + "".join(f'<img src="/p{i}.jpg">' for i in range(8)) + "</body></html>"
         )
 
-        async def fetch(url: str, *, timeout: float) -> tuple[bytes, str]:
+        async def fetch(url: str, *, timeout: float, total: float) -> tuple[bytes, str]:
             return _picture(40, 30), "image/png"
 
         with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value=html), \
@@ -2166,7 +2173,7 @@ class TestPagePictures:
         monkeypatch.setattr(_images_api, "PICK_DEADLINE_S", 0.2)
         token = sign(token_key(), recipe_id=_RECIPE_ID, user_id=_COOK, url="https://site.test/a.jpg", now=_time.time())
 
-        async def slow(url: str, *, timeout: float) -> tuple[bytes, str]:
+        async def slow(url: str, *, timeout: float, total: float) -> tuple[bytes, str]:
             await asyncio.sleep(30)
             return _picture(40, 30), "image/png"
 

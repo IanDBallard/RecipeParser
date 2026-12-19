@@ -328,6 +328,14 @@ def test_fetch_picture_returns_the_bytes_and_their_type():
         assert asyncio.run(fetch_picture("https://x.test/a.jpg")) == (data, "image/jpeg")
 
 
+def test_fetch_picture_gives_page_get_its_budget():
+    data = _jpeg()
+    with _fetch(_Page(content=data)) as get:
+        asyncio.run(fetch_picture("https://x.test/a.jpg"))
+        asyncio.run(fetch_picture("https://x.test/a.jpg", timeout=10, total=42))
+    assert [(c.kwargs["timeout"], c.kwargs["total"]) for c in get.call_args_list] == [(30, None), (10, 42)]
+
+
 def test_fetch_picture_refuses_html():
     with _fetch(_Page(content=b"<html><body>Not found</body></html>", ctype="text/html")):
         with pytest.raises(PictureFetchError) as excinfo:

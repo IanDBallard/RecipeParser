@@ -124,9 +124,9 @@ class NotDownloaded:
 PictureOutcome = Union[Stored, Refused, NotDownloaded]
 
 
-def _fetch_picture_sync(image_url: str, timeout: float) -> Tuple[bytes, str]:
+def _fetch_picture_sync(image_url: str, timeout: float, total: Optional[float]) -> Tuple[bytes, str]:
     try:
-        response = page_get(image_url, timeout=timeout, max_bytes=_pictures.MAX_PICTURE_BYTES)
+        response = page_get(image_url, timeout=timeout, max_bytes=_pictures.MAX_PICTURE_BYTES, total=total)
     except UrlFetchError as exc:
         raise PictureFetchError(str(exc).rstrip(".")) from exc
     if response.status_code >= 400:
@@ -142,18 +142,19 @@ def _fetch_picture_sync(image_url: str, timeout: float) -> Tuple[bytes, str]:
     return data, content_type
 
 
-async def fetch_picture(image_url: str, *, timeout: float = 30) -> Tuple[bytes, str]:
+async def fetch_picture(image_url: str, *, timeout: float = 30, total: Optional[float] = None) -> Tuple[bytes, str]:
     """The picture at *image_url* and its content type, downloaded the way the page was read.
 
     ``timeout`` is ``page_get``'s, per connect and per read: the import keeps 30 s, the editor's
-    previews ask for less.
+    previews ask for less. ``total`` is ``page_get``'s wall-clock budget for the whole download: the
+    import keeps its default (three read timeouts), the editor's endpoints pass their deadlines.
 
     Through ``page_get`` (every hop checked, the page proxy, the body capped), then its header is read:
     bytes Pillow cannot identify, or a picture over MAX_PICTURE_PIXELS (the store decodes it in full),
     are refused. Raises PictureFetchError with the reason ("could not be downloaded: 403", "is larger
     than 15 MB", "is not a public web address", "is not a picture", "is too large").
     """
-    return await asyncio.to_thread(_fetch_picture_sync, image_url, timeout)
+    return await asyncio.to_thread(_fetch_picture_sync, image_url, timeout, total)
 
 
 async def upload_image_to_storage(

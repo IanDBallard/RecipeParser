@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import functools
 import html as html_mod
+import io
 import ipaddress
 import json
 import logging
@@ -48,6 +49,7 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 from urllib.parse import parse_qs, unquote, urljoin, urlparse
 
 import requests  # type: ignore[import-untyped]
+import urllib3
 from bs4 import BeautifulSoup  # type: ignore[import-untyped]
 
 from recipeparser.core.citation import host_of, web_citation
@@ -789,32 +791,48 @@ def resolve_share_link(url: str, timeout: float = _REQUEST_TIMEOUT) -> str:
     return url
 
 
-def page_get(url: str, *, timeout: float, max_bytes: Optional[int] = None) -> requests.Response:
+def page_get(
+    url: str, *, timeout: float, max_bytes: Optional[int] = None, total: Optional[float] = None
+) -> requests.Response:
     """One guarded GET of a page, with its body read; the one place a page is fetched (Cayenne F-1080).
 
-    ``timeout`` bounds the connect and each read. With ``PAGE_FETCH_PROXY`` set the GET goes
-    through that proxy; a proxy that cannot be reached (or cannot open the tunnel) is skipped and
-    the page is fetched without it, so the proxy being down is never worse than no proxy.
+    ``timeout`` bounds the connect and each read. ``total`` bounds the whole call, wall clock: the
+    proxied attempt, the direct fallback, every redirect hop and the body, checked between hops and
+    between reads of the body, so a call ends at most one read ``timeout`` after it. It defaults to
+    three read timeouts. With ``PAGE_FETCH_PROXY`` set the GET goes through that proxy; a proxy that
+    cannot be reached (or cannot open the tunnel) is skipped and the page is fetched without it, so
+    the proxy being down is never worse than no proxy.
 
     Redirects are followed by hand, at most ``_MAX_REDIRECTS``, so every hop passes the private-address
     checks the first does. The body is streamed; with ``max_bytes`` a body past it is refused. The
     response is returned whatever its status, its content read and its connection closed: checking
     the status, the content type and the body is the caller's job.
 
-    Raises ``UrlFetchError`` (not a public web address, a timeout, a network failure, a body past
-    ``max_bytes``, too many redirects).
+    Raises ``UrlFetchError`` (not a public web address, a timeout or the budget spent, a network
+    failure, a body past ``max_bytes``, too many redirects).
     """
+    deadline = time.monotonic() + (3 * timeout if total is None else total)
     proxy = page_fetch_proxy()
     if proxy:
         try:
-            return _page_get(url, proxy, timeout, max_bytes)
+            return _page_get(url, proxy, timeout, max_bytes, deadline)
         except (requests.exceptions.ProxyError, requests.exceptions.ConnectTimeout) as exc:
             log.warning("UrlReader: page proxy %s failed (%r) — fetching %s without it.", proxy, exc, url)
-    return _page_get(url, None, timeout, max_bytes)
+    return _page_get(url, None, timeout, max_bytes, deadline)
 
 
-def _page_get(url: str, proxy: Optional[str], timeout_s: float, max_bytes: Optional[int]) -> requests.Response:
-    """``page_get``'s hop loop, through ``proxy`` when one is given.
+def _check_budget(deadline: float) -> None:
+    """Raise ``page_get``'s timeout once its wall-clock budget is spent."""
+    from recipeparser.exceptions import UrlFetchError
+
+    if time.monotonic() >= deadline:
+        raise UrlFetchError("did not respond in time.")
+
+
+def _page_get(
+    url: str, proxy: Optional[str], timeout_s: float, max_bytes: Optional[int], deadline: float
+) -> requests.Response:
+    """``page_get``'s hop loop, through ``proxy`` when one is given, ending by ``deadline``.
 
     With a proxy, a ProxyError or a connect timeout propagates for ``page_get`` to retry without it.
     """
@@ -823,6 +841,7 @@ def _page_get(url: str, proxy: Optional[str], timeout_s: float, max_bytes: Optio
     proxies = {"http": proxy, "https": proxy} if proxy else None
     timeout: Any = (min(_PROXY_CONNECT_TIMEOUT, timeout_s), timeout_s) if proxy else timeout_s
     for _ in range(_MAX_REDIRECTS + 1):
+        _check_budget(deadline)
         try:
             unsafe = is_unsafe_fetch_target(url)
         except ValueError:
@@ -838,7 +857,7 @@ def _page_get(url: str, proxy: Optional[str], timeout_s: float, max_bytes: Optio
             if location:
                 url = urljoin(url, location)
                 continue
-            _read_body(response, max_bytes)
+            _read_body(response, max_bytes, deadline)
             return response
         except (requests.exceptions.ProxyError, requests.exceptions.ConnectTimeout) as exc:
             if proxy:
@@ -856,27 +875,61 @@ def _page_get(url: str, proxy: Optional[str], timeout_s: float, max_bytes: Optio
     raise UrlFetchError("redirected too many times.")
 
 
-def _read_body(response: requests.Response, max_bytes: Optional[int]) -> None:
-    """Read the streamed body into ``response`` (``.content``, ``.text``); refuse one past ``max_bytes``."""
+_BODY_READ_BYTES = 65536
+
+
+def _read_body(response: requests.Response, max_bytes: Optional[int], deadline: float) -> None:
+    """Read the streamed body into ``response`` (``.content``, ``.text``) by ``deadline``, refused past ``max_bytes``.
+
+    Each read takes what has arrived (``read1``), at most one read timeout, so a body fed a byte at a
+    time cannot hold the call past its budget, as a read that waits to fill its chunk would. The body
+    is read as sent and its content-encoding undone afterwards, in memory: urllib3's decoder keeps
+    reading while what arrives decodes to nothing, which would let a crafted body do the same.
+    """
     from recipeparser.exceptions import UrlFetchError
 
-    if max_bytes is None:
-        response.content  # noqa: B018 - reading it caches the body on the response
-        return
-    body = bytearray()
-    for chunk in response.iter_content(chunk_size=65536):
-        body.extend(chunk)
-        if len(body) > max_bytes:
-            raise UrlFetchError(f"is larger than {max_bytes // 1_000_000} MB.")
-    response._content = bytes(body)  # the stream is spent; what was read is the content
+    sent = bytearray()
+    try:
+        while True:
+            _check_budget(deadline)
+            chunk = response.raw.read1(_BODY_READ_BYTES, decode_content=False)
+            if not chunk:
+                break
+            sent.extend(chunk)
+            if max_bytes is not None and len(sent) > max_bytes:
+                raise UrlFetchError(f"is larger than {max_bytes // 1_000_000} MB.")
+        body = _decoded(bytes(sent), response.headers.get("content-encoding"), max_bytes)
+    except urllib3.exceptions.ReadTimeoutError as exc:
+        raise UrlFetchError("did not respond in time.") from exc
+    except urllib3.exceptions.HTTPError as exc:
+        raise UrlFetchError(f"could not be fetched: {exc}") from exc
+    response._content = body  # the stream is spent; what was read is the content
     response._content_consumed = True
 
 
-def fetch_page_html(source: str, timeout: float) -> str:
+def _decoded(sent: bytes, encoding: Optional[str], max_bytes: Optional[int]) -> bytes:
+    """``sent`` with its content-encoding undone by urllib3's decoders, refused once past ``max_bytes``."""
+    from recipeparser.exceptions import UrlFetchError
+
+    if not encoding or encoding.strip().lower() == "identity":
+        return sent
+    stream = urllib3.HTTPResponse(
+        io.BytesIO(sent), headers={"content-encoding": encoding}, preload_content=False, decode_content=True
+    )
+    body = bytearray()
+    while chunk := stream.read(_BODY_READ_BYTES):
+        body.extend(chunk)
+        if max_bytes is not None and len(body) > max_bytes:
+            raise UrlFetchError(f"is larger than {max_bytes // 1_000_000} MB.")
+    return bytes(body)
+
+
+def fetch_page_html(source: str, timeout: float, *, total: Optional[float] = None) -> str:
     """The page's HTML, fetched directly with a browser user-agent, or the error saying why not.
 
     The URL reader's direct fetch, shared with the recipe check of the look and the find (Cayenne F-866),
-    built on ``page_get``.
+    built on ``page_get``: ``timeout`` bounds the connect and each read, ``total`` the whole read
+    (``page_get``'s default, three read timeouts, when None).
 
     Raises ``UrlFetchError`` (an unsafe address, a network failure or timeout, too many redirects,
     a body over 10 MB, an error status, not a web page) or ``SiteRefusedError`` (a refusing status or a bot-protection
@@ -884,7 +937,7 @@ def fetch_page_html(source: str, timeout: float) -> str:
     """
     from recipeparser.exceptions import SiteRefusedError, UrlFetchError
 
-    response = page_get(source, timeout=timeout, max_bytes=_MAX_PAGE_BYTES)
+    response = page_get(source, timeout=timeout, max_bytes=_MAX_PAGE_BYTES, total=total)
     url = response.url
     if is_cloudflare_challenge(response.headers):
         raise SiteRefusedError(

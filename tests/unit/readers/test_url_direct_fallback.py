@@ -9,6 +9,7 @@ ordinary browser GET.
 
 from __future__ import annotations
 
+import io
 import json
 import socket
 from typing import Any, Dict, List, Optional
@@ -16,6 +17,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 import requests
+import urllib3
 
 from recipeparser.exceptions import SiteRefusedError, UrlFetchError
 from recipeparser.io.readers.url import (
@@ -44,7 +46,8 @@ def _page(
     headers: Dict[str, str] = {"content-type": content_type}
     if location is not None:
         headers["location"] = location
-    return MagicMock(status_code=status, text=html, headers=headers, url=SOURCE)
+    raw = urllib3.HTTPResponse(io.BytesIO(html.encode()), preload_content=False)
+    return MagicMock(status_code=status, text=html, headers=headers, url=SOURCE, raw=raw)
 
 
 def _html_with_json_ld(data: Any, body: str = "<p>Some article text.</p>") -> str:
@@ -275,6 +278,8 @@ def test_a_recipe_page_that_mentions_a_captcha_is_still_read(public_dns: Any) ->
     """The fingerprint is the wall's title with its reference line, not the word CAPTCHA on its own."""
     article = MagicMock(
         status_code=200,
+        headers={},
+        raw=urllib3.HTTPResponse(io.BytesIO(b""), preload_content=False),
         text=(
             "Title: French Country Pot Roast\n\nURL Source: https://example.com/pot-roast\n\n"
             "Markdown Content:\n## Ingredients\n* 1 kg beef chuck\n* 2 onions\n\n"
@@ -437,8 +442,7 @@ def test_fetch_page_html_refuses_a_page_over_10_mb(public_dns: Any, monkeypatch:
     from recipeparser.io.readers.url import fetch_page_html
 
     monkeypatch.delenv("PAGE_FETCH_PROXY", raising=False)
-    huge = _page("")
-    huge.iter_content.side_effect = lambda chunk_size=1: iter([b"x" * 1_000_000] * 11)
+    huge = _page("x" * 11_000_000)
     with patch("recipeparser.io.readers.url.requests.get", side_effect=[huge]):
         with pytest.raises(UrlFetchError) as excinfo:
             fetch_page_html(SOURCE, 3.0)

@@ -755,12 +755,21 @@ def test_read_takes_one_entry_at_a_time_rather_than_listing_them_all() -> None:
     assert [c.label for c in chunks] == ["Toast"]
 
 
+def _empty_stream() -> Any:
+    """A real, empty urllib3 body: the reader's direct fallback reads it after Jina's answer."""
+    import io
+
+    import urllib3
+
+    return urllib3.HTTPResponse(io.BytesIO(b""), preload_content=False)
+
+
 def test_url_reader_turns_an_http_error_into_one_sentence() -> None:
     import requests
 
     from recipeparser.exceptions import UnreadableInputError, UrlFetchError
 
-    response = MagicMock(status_code=404)
+    response = MagicMock(status_code=404, raw=_empty_stream())
     response.raise_for_status.side_effect = requests.HTTPError(response=response)
     with patch("recipeparser.io.readers.url.requests.get", return_value=response):
         with pytest.raises(UrlFetchError) as excinfo:
@@ -783,7 +792,7 @@ def test_url_reader_turns_a_timeout_into_one_sentence() -> None:
 def test_url_reader_refuses_an_empty_page() -> None:
     from recipeparser.exceptions import UrlFetchError
 
-    response = MagicMock(text="   \n", status_code=200)
+    response = MagicMock(text="   \n", status_code=200, raw=_empty_stream())
     response.raise_for_status = MagicMock()
     with patch("recipeparser.io.readers.url.requests.get", return_value=response):
         with pytest.raises(UrlFetchError) as excinfo:
@@ -812,7 +821,7 @@ def test_url_reader_refuses_a_bot_protection_challenge_page() -> None:
         "Please include these details when opening a support ticket so we "
         "can quickly locate the challenged request."
     )
-    response = MagicMock(text=challenge_body, status_code=200)
+    response = MagicMock(text=challenge_body, status_code=200, raw=_empty_stream())
     response.raise_for_status = MagicMock()
     with patch("recipeparser.io.readers.url.requests.get", return_value=response):
         with pytest.raises(UrlFetchError) as excinfo:
