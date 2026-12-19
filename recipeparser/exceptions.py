@@ -73,6 +73,10 @@ class CopyMeThatExtractionError(UnreadableInputError):
     """Raised when a Copy Me That export (.zip) cannot be read or holds no recipe."""
 
 
+class CroutonExtractionError(UnreadableInputError):
+    """Raised when a Crouton export (.zip) or recipe (.crumb) cannot be read or holds no recipe."""
+
+
 class UrlFetchError(UnreadableInputError):
     """Raised when a page cannot be fetched, fetched but holds no text, or
     fetched but is a bot-protection challenge page rather than the article.
