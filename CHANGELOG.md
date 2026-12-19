@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.66.6] — 2026-12-19
+
+The Help answer test runs weekly from the owner's PC.
+
+### ✨ Added
+- **`scripts/help_answers_weekly.ps1`** runs `scripts/help_answers.py` once against the code in production: it moves the worktree `.claude/worktrees/help-weekly` to `origin/master`, imports Help's code from it (and stops if Python loads the main checkout's instead), reads the key from `.env` without printing it, and runs the 62 questions at medium effort against the live guide (about $3.50). `help_answers.py` exits 0 whatever its verdict, so the script reads the report: it exits 0 only for PASSES, 1 for any other verdict, and 2 when a step fails or the report or its summary line is missing. `-DryRun` does everything but spend. A Claude scheduled task on the owner's PC runs it every Monday; it never runs in CI.
+- Reports go to `reports/help-answers/<date>.md`, which is git-ignored.
+
+**Deploy notes:** nothing to deploy.
+
+---
+
 ## [9.66.5] — 2026-12-19
 
 Renovate keeps the dependencies current.
