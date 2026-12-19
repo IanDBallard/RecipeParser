@@ -14,11 +14,11 @@ import pytest
 
 from recipeparser.core.models import Chunk
 from recipeparser.exceptions import PdfExtractionError
+from recipeparser.io.readers.copy_me_that import CopyMeThatReader
 from recipeparser.io.readers.epub import EpubReader, load_epub
 from recipeparser.io.readers.mela import MelaReader
 from recipeparser.io.readers.paprika import PaprikaReader
 from recipeparser.io.readers.pdf import PdfReader, load_pdf
-from recipeparser.io.readers.copy_me_that import CopyMeThatReader
 from recipeparser.io.readers.recipe_keeper import RecipeKeeperReader
 from recipeparser.io.readers.url import UrlReader
 from recipeparser.utils import html_to_text

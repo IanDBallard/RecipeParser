@@ -30,7 +30,9 @@ def _zip(tmp_path: Path, html: bytes, members: Optional[Dict[str, bytes]] = None
     return str(path)
 
 
-def _export(tmp_path: Path, recipes: Sequence[Recipe], members: Optional[Dict[str, bytes]] = None, folder: str = "") -> str:
+def _export(
+    tmp_path: Path, recipes: Sequence[Recipe], members: Optional[Dict[str, bytes]] = None, folder: str = "",
+) -> str:
     return _zip(tmp_path, recipes_html(list(recipes)), members, folder)
 
 
@@ -130,7 +132,10 @@ def test_a_notes_only_recipe_imports_with_notes_as_directions(tmp_path):
     assert chunk.skip_reason is None and "Mix and rest." in chunk.text
 
 
-@pytest.mark.parametrize("text,expected", [("4", 4), ("1", 1), ("5", 5), ("0", None), ("6", None), ("x", None), ("", None), ("4.5", None)])
+@pytest.mark.parametrize(
+    "text,expected",
+    [("4", 4), ("1", 1), ("5", 5), ("0", None), ("6", None), ("x", None), ("", None), ("4.5", None)],
+)
 def test_rating_in_one_to_five(tmp_path, text, expected):
     assert _one(tmp_path, rating=text).meta.rating == expected
 

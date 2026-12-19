@@ -127,7 +127,9 @@ RECIPES: List[Recipe] = [
 
 
 def recipes_html(recipes: Optional[Sequence[Recipe]] = None) -> bytes:
-    lines = ["<!DOCTYPE html>", "<html>", "<head>", '<meta charset="utf-8">', "<title>Recipes</title>", "</head>", "<body>"]
+    lines = [
+        "<!DOCTYPE html>", "<html>", "<head>", '<meta charset="utf-8">', "<title>Recipes</title>", "</head>", "<body>",
+    ]
     for r in RECIPES if recipes is None else recipes:
         lines += block(r)
     lines += ["</body>", "</html>", ""]
