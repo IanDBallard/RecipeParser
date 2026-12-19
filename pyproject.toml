@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "recipeparser"
-version = "9.66.2"
+version = "9.66.3"
 description = "Extract recipes from EPUB cookbooks and export to Paprika 3"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = {text = "GPL-3.0-only"}
 authors = [
     {name = "Ian Ballard"}
@@ -122,7 +122,7 @@ DEP002 = ["python-multipart", "uvicorn"]
 
 [tool.ruff]
 line-length = 120
-target-version = "py310"
+target-version = "py311"
 
 [tool.ruff.lint]
 # DTZ: no naive datetime (layers.one-clock, ARCHITECTURE.md "One clock").
@@ -154,7 +154,7 @@ select = ["E", "F", "I", "TID", "DTZ"]
 "tests/unit/test_picture_gen.py" = ["E501"]
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.11"
 strict = true
 warn_return_any = true
 warn_unused_ignores = true
