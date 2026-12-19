@@ -57,3 +57,11 @@ def test_fold_keeps_the_original_over_its_thumbnails():
         ("https://x.test/a-300x200.jpg", "https://x.test/a.jpg"),
     ):
         assert page_pictures(PageMeta(None, None, urls), "", limit=8) == ["https://x.test/a.jpg"]
+
+
+def test_fold_keeps_scaled_over_the_bare_original():
+    for urls in (
+        ("https://x.test/a.jpg", "https://x.test/a-scaled.jpg"),
+        ("https://x.test/a-scaled.jpg", "https://x.test/a.jpg"),
+    ):
+        assert page_pictures(PageMeta(None, None, urls), "", limit=8) == ["https://x.test/a-scaled.jpg"]

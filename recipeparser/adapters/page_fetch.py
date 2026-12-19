@@ -18,7 +18,6 @@ from typing import List, Optional, Sequence, Tuple, Union
 
 from recipeparser.core.models import SourceMeta
 from recipeparser.core.picture_check import (
-    MAX_PICTURE_CANDIDATES,
     MAX_PICTURE_PIXELS,
     AskFood,
     PictureDecodeError,
@@ -202,7 +201,8 @@ def _picture_fold(url: str) -> Tuple[str, Tuple[int, int]]:
     """The key one picture's sizes share, and this address's rank among them.
 
     The key is the address with a trailing ``-WxH`` and then ``-scaled`` removed before the extension.
-    The rank orders what is offered: ``-scaled`` (WordPress's full-size copy) over the bare address (the original) over any ``-WxH`` (the larger area first).
+    The rank orders what is offered: ``-scaled`` (WordPress's full-size copy) over the bare address
+    (the original) over any ``-WxH`` (the larger area first).
     """
     m = _PICTURE_SIZE.match(url)
     if m is None:  # the pattern matches any string; fail loud if that ever stops being true

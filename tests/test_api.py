@@ -218,7 +218,10 @@ class TestPostJobs:
              patch(_JINA_GET, return_value=mock_http_resp), \
              patch("recipeparser.adapters.ingest_jobs.fetch_page_meta",
                    new=AsyncMock(return_value=PageMeta(None, None))), \
-             patch("recipeparser.adapters.ingest_jobs.upload_image_to_storage", new=AsyncMock(return_value=NotDownloaded("is not a picture"))), \
+             patch(
+                 "recipeparser.adapters.ingest_jobs.upload_image_to_storage",
+                 new=AsyncMock(return_value=NotDownloaded("is not a picture")),
+             ), \
              TestClient(app, raise_server_exceptions=False) as tc:
             resp = tc.post("/jobs", json={"url": "https://example.com/recipe"})
             assert resp.status_code == 202

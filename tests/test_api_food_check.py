@@ -31,8 +31,8 @@ from recipeparser.adapters.page_fetch import (  # noqa: E402
     Refused,
     Stored,
     fetch_picture,
-    upload_image_to_storage,
     page_pictures,
+    upload_image_to_storage,
 )
 from recipeparser.core.picture_check import MAX_PICTURE_CANDIDATES, FoodVerdict  # noqa: E402
 from recipeparser.io.readers.url import PageMeta  # noqa: E402
@@ -178,7 +178,9 @@ def test_no_candidate_that_is_food_is_a_recipe_without_a_picture_not_a_failed_jo
     with stack, \
          patch(_JINA_GET, return_value=_Resp()), \
          patch.object(ingest_jobs, "fetch_page_meta", new=AsyncMock(return_value=PageMeta(None, None))), \
-         patch.object(ingest_jobs, "upload_image_to_storage", new=AsyncMock(return_value=NotDownloaded("is not a picture"))), \
+         patch.object(
+             ingest_jobs, "upload_image_to_storage", new=AsyncMock(return_value=NotDownloaded("is not a picture"))
+         ), \
          TestClient(app, raise_server_exceptions=False) as tc:
         _drain(tc, {"url": "https://www.epicurious.test/recipes/duck"})
 
@@ -233,7 +235,9 @@ class _Page:
         self.headers = {"content-type": ctype}
 
 
-def _run_url_job(page_meta: PageMeta, *, upload: Any = None, page_get_answer: Any = None, ask_is_food: Any = None) -> Any:
+def _run_url_job(
+    page_meta: PageMeta, *, upload: Any = None, page_get_answer: Any = None, ask_is_food: Any = None
+) -> Any:
     """Drain one URL job and return the pipeline's ``run`` mock."""
     stack, _client, mock_pipeline_cls = _patch_pipeline_and_writer()
     with stack, \
@@ -241,8 +245,14 @@ def _run_url_job(page_meta: PageMeta, *, upload: Any = None, page_get_answer: An
          patch.object(ingest_jobs, "fetch_page_meta", new=AsyncMock(return_value=page_meta)), \
          patch.object(page_fetch_mod, "page_get", new=page_get_answer or MagicMock()), \
          patch.object(page_fetch_mod, "SupabaseImageStore", MagicMock()), \
-         patch.object(ingest_jobs, "upload_image_to_storage", **({"new": upload} if upload else {"wraps": upload_image_to_storage})), \
-         patch.object(api_mod._gemini_mod, "ask_is_food", new=ask_is_food or MagicMock(return_value=FoodVerdict(kind="dish"))), \
+         patch.object(
+             ingest_jobs, "upload_image_to_storage",
+             **({"new": upload} if upload else {"wraps": upload_image_to_storage}),
+         ), \
+         patch.object(
+             api_mod._gemini_mod, "ask_is_food",
+             new=ask_is_food or MagicMock(return_value=FoodVerdict(kind="dish")),
+         ), \
          TestClient(app, raise_server_exceptions=False) as tc:
         _drain(tc, {"url": "https://www.epicurious.test/recipes/duck"})
     return mock_pipeline_cls.return_value.run
@@ -308,7 +318,8 @@ def test_no_candidates_is_no_loss():
 
 
 def _fetch(answer: Any) -> Any:
-    return patch.object(page_fetch_mod, "page_get", new=MagicMock(side_effect=answer) if isinstance(answer, Exception) else MagicMock(return_value=answer))
+    mock = MagicMock(side_effect=answer) if isinstance(answer, Exception) else MagicMock(return_value=answer)
+    return patch.object(page_fetch_mod, "page_get", new=mock)
 
 
 def test_fetch_picture_returns_the_bytes_and_their_type():
