@@ -317,14 +317,14 @@ def test_a_numeric_yield_and_times_are_kept(tmp_path):
 
 
 def test_an_oversized_picture_is_dropped_and_the_recipe_kept(tmp_path, monkeypatch):
-    monkeypatch.setattr("recipeparser.io.readers.mela._MAX_PICTURE_BYTES", len(TINY_JPEG) - 1)
+    monkeypatch.setattr("recipeparser.io.readers._pictures.MAX_PICTURE_BYTES", len(TINY_JPEG) - 1)
     chunk = _read_one(tmp_path, images=[base64.b64encode(TINY_JPEG).decode()])
     assert chunk.image_bytes is None
     assert chunk.skip_reason is None
 
 
 def test_pictures_past_the_read_budget_are_dropped_and_the_recipes_kept(tmp_path, monkeypatch):
-    monkeypatch.setattr("recipeparser.io.readers.mela._MAX_KEPT_PICTURE_BYTES", len(TINY_JPEG) + 1)
+    monkeypatch.setattr("recipeparser.io.readers._pictures.MAX_KEPT_PICTURE_BYTES", len(TINY_JPEG) + 1)
     pic = [base64.b64encode(TINY_JPEG).decode()]
     path = make_archive(tmp_path, {
         "A.melarecipe": entry(title="A", images=pic),

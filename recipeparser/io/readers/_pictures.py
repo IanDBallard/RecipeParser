@@ -6,8 +6,10 @@ so a small file can otherwise claim gigabytes). A recipe is never dropped for it
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import logging
-from typing import Optional
+from typing import Optional, Tuple
 
 log = logging.getLogger(__name__)
 
@@ -47,3 +49,27 @@ class PictureBudget:
             return False
         self.kept += size
         return True
+
+
+def decode_picture(images: object, label: str, budget: PictureBudget, reader: str) -> Tuple[Optional[bytes], str]:
+    """The first image of a list of base64 strings, decoded; one too big, over budget or undecodable
+    is dropped, never the recipe. Returns ``(None, "image/jpeg")`` on every failure."""
+    if not isinstance(images, list) or not images or not isinstance(images[0], str):
+        return None, "image/jpeg"
+    encoded = "".join(images[0].split())
+    if len(encoded) * 3 // 4 > MAX_PICTURE_BYTES + 3:  # judged before decoding, so it is never decoded
+        log.warning("%s: picture of %r is over %d bytes — continuing without it.", reader, label, MAX_PICTURE_BYTES)
+        return None, "image/jpeg"
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except (binascii.Error, ValueError):
+        log.warning("%s: could not decode the picture of %r — continuing without it.", reader, label)
+        return None, "image/jpeg"
+    if not data:
+        return None, "image/jpeg"
+    if len(data) > MAX_PICTURE_BYTES:
+        log.warning("%s: picture of %r is over %d bytes — continuing without it.", reader, label, MAX_PICTURE_BYTES)
+        return None, "image/jpeg"
+    if not budget.admit(len(data), label):
+        return None, "image/jpeg"
+    return data, picture_type(data)

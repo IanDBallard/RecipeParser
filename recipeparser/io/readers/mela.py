@@ -11,8 +11,6 @@ Written from that spec alone. No code from Tandoor, Mealie or RecipeSage (AGPL).
 """
 from __future__ import annotations
 
-import base64
-import binascii
 import json
 import logging
 import re
@@ -24,7 +22,7 @@ from recipeparser.config import MAX_UPLOAD_BYTES
 from recipeparser.core.models import Chunk, InputType, RestoreFields, SourceMeta
 from recipeparser.exceptions import MelaExtractionError
 from recipeparser.io.readers import RecipeReader
-from recipeparser.io.readers._pictures import PictureBudget, picture_type
+from recipeparser.io.readers._pictures import PictureBudget, decode_picture
 from recipeparser.io.readers._recipe_text import UNTITLED, entry_directions, is_web_link, recipe_text, source_citation
 
 log = logging.getLogger(__name__)
@@ -36,12 +34,6 @@ _MAX_ENTRY_BYTES = 50_000_000
 # One shared recipe (.melarecipe) is a single item: the upload ceiling applies to it at
 # POST /jobs/file, and the reader holds it to the same number for any other caller.
 _MAX_SINGLE_BYTES = MAX_UPLOAD_BYTES
-
-# A picture is a nicety, so it is bounded twice: each decoded picture, and all the
-# pictures one read keeps (a hostile archive deflates ~1000:1, so a small file can
-# otherwise claim gigabytes). A recipe is never dropped for its picture.
-_MAX_PICTURE_BYTES = 15_000_000
-_MAX_KEPT_PICTURE_BYTES = 512_000_000
 
 LABEL = "Mela export"
 ENTRY_LABEL = "Mela recipe"
@@ -89,29 +81,6 @@ def _text(value: object) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
-def _picture(images: object, label: str, budget: PictureBudget) -> Tuple[Optional[bytes], str]:
-    """The first image, decoded; one too big, over budget or undecodable is dropped, never the recipe."""
-    if not isinstance(images, list) or not images or not isinstance(images[0], str):
-        return None, "image/jpeg"
-    encoded = "".join(images[0].split())
-    if len(encoded) * 3 // 4 > _MAX_PICTURE_BYTES + 3:  # judged before decoding, so it is never decoded
-        log.warning("MelaReader: picture of %r is over %d bytes — continuing without it.", label, _MAX_PICTURE_BYTES)
-        return None, "image/jpeg"
-    try:
-        data = base64.b64decode(encoded, validate=True)
-    except (binascii.Error, ValueError):
-        log.warning("MelaReader: could not decode the picture of %r — continuing without it.", label)
-        return None, "image/jpeg"
-    if not data:
-        return None, "image/jpeg"
-    if len(data) > _MAX_PICTURE_BYTES:
-        log.warning("MelaReader: picture of %r is over %d bytes — continuing without it.", label, _MAX_PICTURE_BYTES)
-        return None, "image/jpeg"
-    if not budget.admit(len(data), label):
-        return None, "image/jpeg"
-    return data, picture_type(data)
-
-
 def _skipped(name: str, reason: str) -> Chunk:
     """A line under "What was missed": no stage runs for it (D6)."""
     return Chunk(text="", input_type=InputType.MELA, skip_reason=f"{name}: {reason}", label=name or None)
@@ -132,7 +101,7 @@ def _entry_chunk(name: str, entry: dict, budget: PictureBudget) -> Chunk:
     is_web = is_web_link(link)
     source_url = link if is_web else None
     source = None if is_web or link.lower().startswith("mela://") else (link or None)
-    picture, picture_type = _picture(entry.get("images"), label, budget)
+    picture, picture_type = decode_picture(entry.get("images"), label, budget, "MelaReader")
 
     return Chunk(
         text=recipe_text(
@@ -169,8 +138,8 @@ class MelaReader(RecipeReader):
 
         # Entries are parsed one at a time, each entry's JSON released once its chunk is
         # built. The chunks themselves are all kept, so pictures are bounded per picture
-        # and per read (_MAX_PICTURE_BYTES, _MAX_KEPT_PICTURE_BYTES).
-        budget = PictureBudget("MelaReader", limit=_MAX_KEPT_PICTURE_BYTES)
+        # and per read (MAX_PICTURE_BYTES, MAX_KEPT_PICTURE_BYTES in _pictures).
+        budget = PictureBudget("MelaReader")
         for name, data in self._entries(path, single):
             entry = None
             if data is not None:
