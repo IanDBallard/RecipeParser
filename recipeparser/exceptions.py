@@ -69,6 +69,10 @@ class PlanToEatExtractionError(UnreadableInputError):
     """Raised when a Plan to Eat export (.csv) cannot be read or holds no recipe."""
 
 
+class CopyMeThatExtractionError(UnreadableInputError):
+    """Raised when a Copy Me That export (.zip) cannot be read or holds no recipe."""
+
+
 class UrlFetchError(UnreadableInputError):
     """Raised when a page cannot be fetched, fetched but holds no text, or
     fetched but is a bot-protection challenge page rather than the article.
