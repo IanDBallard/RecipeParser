@@ -1,6 +1,7 @@
 """
-By hand: ask Help (Claude Haiku 5.5, from Cayenne's guide) the answer test's questions and grade the
-answers (Cayenne spec docs/superpowers/specs/2026-12-15-smart-help-answer-test.md).
+By hand, or weekly from the owner's PC by ``scripts/help_answers_weekly.ps1``: ask Help (Claude Haiku
+5.5, from Cayenne's guide) the answer test's questions and grade the answers (Cayenne spec
+docs/superpowers/specs/2026-12-15-smart-help-answer-test.md).
 
 It is NOT a test and never runs in CI. It calls the real Anthropic API, so it costs money (about $7 for
 the full 62 questions at both effort levels, nearly all of it the grader). It calls

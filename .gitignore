@@ -56,3 +56,6 @@ supabase/.temp/
 
 # uv sync / uv run side effect; the lock is requirements.txt (scripts/ci/lock_requirements.py)
 uv.lock
+
+# The weekly Help answer test's reports (scripts/help_answers_weekly.ps1)
+reports/help-answers/
