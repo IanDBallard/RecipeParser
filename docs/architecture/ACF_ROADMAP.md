@@ -27,7 +27,7 @@ sit beside it (ruff, mypy, vulture), because both feed the same gates.
 | `layers.model-sdk-owners` | ruff `TID251` | CI (`ruff` job) | Since 9.51.3: only the listed owners import `google.genai` / `anthropic` (doctrine "Model SDK owners"). |
 | `layers.one-clock` | ruff `DTZ` | CI (`ruff` job) | Since 9.51.3: no naive datetime under `recipeparser/` (doctrine "One clock"). |
 | dependencies | `deptry` and the lock check | CI (`dependencies` job) | Since 9.51.4: every import under `recipeparser/` is declared in `pyproject.toml`, and `requirements.txt` is its generated lock. |
-| mypy | types | nobody | 208 errors in 29 files at 2026-11-25; `baseline_mypy.txt` is a stale snapshot. |
+| mypy | types | nobody | 208 errors in 29 files at 2026-11-25; the stale `baseline_*.txt` snapshots were deleted in 9.66.2. |
 | pytest (+ coverage) | tests | CI (`build-installer.yml`) | |
 
 `arch-compliance` and `ruff` run on every pull request and are required checks on `master`
@@ -182,9 +182,8 @@ under `recipeparser/` (since 9.52.1). Proposed additions, in order, with today's
 
 **Types — mypy.** 197 errors in 27 files (2026-11-28; was 208 in 29), among them real
 `arg-type` / `assignment` errors in `adapters/api.py` worth fixing first. Record a per-file count (like the fail-loud ratchet),
-run mypy in CI on changed files, and refuse a file whose count rises. Delete the stale
-`baseline_mypy.txt` / `baseline_ruff.txt` / `baseline_violations.txt` once the ratchets
-replace them.
+run mypy in CI on changed files, and refuse a file whose count rises. (The stale
+`baseline_*.txt` snapshots were deleted in 9.66.2, before the ratchets existed: nothing read them.)
 
 **Dead code — vulture plus a production-reachability check.**
 - `vulture recipeparser/ --min-confidence 80` in CI, with a reviewed whitelist file
