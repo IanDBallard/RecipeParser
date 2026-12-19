@@ -40,6 +40,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # The first is .python-version's (tests/unit/test_tool_versions.py holds it); the next
+        # ones are newer releases the code must keep working on.
         python-version: ['3.11', '3.12']
 
     steps:
@@ -96,7 +98,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version-file: .python-version
 
       # A tag pushed with GITHUB_TOKEN starts no workflow, so the release run is
       # started by name. If that step fails the tag is already there: run this
@@ -159,10 +161,10 @@ jobs:
           }
           Write-Host "Version check passed: $pyVer"
 
-      - name: Set up Python 3.11
+      - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.11'
+          python-version-file: .python-version
           cache: 'pip'
 
       - name: Install Inno Setup
@@ -276,7 +278,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.11'
+          python-version-file: .python-version
 
       - name: Run Docker smoke test
         run: python tests/smoke_test_docker.py
@@ -304,7 +306,7 @@ jobs:
       - name: Set up Python (for smoke test runner only)
         uses: actions/setup-python@v7
         with:
-          python-version: '3.11'
+          python-version-file: .python-version
 
       - name: Inspect downloaded bundle
         shell: pwsh

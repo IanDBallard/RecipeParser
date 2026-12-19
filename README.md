@@ -109,7 +109,7 @@ Use **Windows Settings → Apps → RecipeParser → Uninstall**. Program files 
 
 ### Prerequisites
 
-- Python 3.10 or later
+- Python 3.11 or later (`.python-version` names the version CI and the Docker image run)
 - A [Google AI Studio](https://aistudio.google.com/) API key with the Generative Language API enabled (free tier is sufficient)
 
 **Gemini free tier:** The free tier allows **5 requests per minute** per model. Use **`--rpm 5`** (or the GUI’s “Free tier” checkbox) to cap request starts per minute; concurrency is capped at **10**. When **`--rpm`** is set, it is the constraining factor: e.g. `--rpm 10 --concurrency 10` with all 10 calls finishing in 10 seconds will sleep 50 seconds before the next batch.
@@ -469,7 +469,7 @@ build_installer.ps1    Local installer build (PowerShell)
 
 ## Build & Release Pipeline
 
-**GitHub Actions is the source of truth for releases.** The workflow builds on a fixed environment (Python 3.11, pinned deps) so the installer is consistent across all contributors, regardless of local Python version. To publish a release, merge a new minor version to `master`: CI tags it and does the rest. A patch is released only when you tag it yourself.
+**GitHub Actions is the source of truth for releases.** The workflow builds on a fixed environment (the Python in `.python-version`, pinned deps) so the installer is consistent across all contributors, regardless of local Python version. To publish a release, merge a new minor version to `master`: CI tags it and does the rest. A patch is released only when you tag it yourself.
 
 The local `build_installer.ps1` script is for development and testing only. It does not create releases.
 

@@ -5,6 +5,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.66.3] — 2026-12-18
+
+One Python version, named once.
+
+### 🔧 Changed
+- **`.python-version` (3.11) names the Python everything runs.** Every `setup-python` step reads it; the unit tests still run on 3.12 too, as the newer release. The arch-compliance jobs and the release-tag job move from 3.12 to it.
+- **`requires-python`, ruff's `target-version` and mypy's `python_version` move from 3.10 to 3.11**, the oldest Python anything runs. No new ruff finding.
+- **`tests/unit/test_tool_versions.py` holds them together:** it fails when a workflow types a version in, when the matrix's first entry is not the file's, or when the Docker image, `pyproject.toml` or the requirements lock's floor names another.
+
+**Deploy notes:** nothing to set. The image is unchanged.
+
+---
+
 ## [9.66.2] — 2026-12-18
 
 The repository root loses scripts that were dead or unsafe to run, and the API image loses `tools/`.
