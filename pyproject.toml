@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "recipeparser"
-version = "9.66.7"
+version = "9.67.0"
 description = "Extract recipes from EPUB cookbooks and export to Paprika 3"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -39,6 +39,8 @@ dependencies = [
     # household_api.py and shares_api.py import its error class; supabase brings it, undeclared.
     "postgrest>=2.0",
     "Pillow>=11.0",
+    # adapters/page_picture_token.py derives its token key with HKDF from it; it was never declared.
+    "cryptography==50.0.2",
     # Parses the search agent's SQL for the statement gate (adapters/ai_search/sql_gate.py).
     # pglast 8 needs Python 3.10 or later.
     "pglast>=8.7,<9",

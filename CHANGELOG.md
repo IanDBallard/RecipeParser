@@ -5,6 +5,30 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.67.0] — 2026-12-19
+
+A cook can choose one of the recipe page's own pictures for a recipe (Cayenne F-1080), and every picture is decoded through one bounded path.
+
+### ✨ Added
+- **`GET /recipes/{recipe_id}/image/page`** lists the pictures on the recipe's web page as `{ pictures: [{ token, preview }], missed }`: up to 8, each a base64 JPEG preview within 320 pixels and a signed token, fetched four at a time. It stores nothing. 404 when the recipe is not the caller's (before any fetch), 422 when it has no web page, 429 when a GET is already in flight or the rate window is spent, 503 when the token key is not set or the page cannot be read, 502 when pictures were found and none was usable. A page with no pictures is a 200 with none.
+- **`POST /recipes/{recipe_id}/image/page`** takes `{ token }` and answers the picked picture as a JPEG within 1600 pixels. It stores nothing and does not read the page again; the cook then stores it with `POST /recipes/{recipe_id}/image`. 422 for a token that fails, has expired (15 minutes) or names another recipe or cook; 502 when the picture cannot be had in time.
+- **Two rate limits, `page_pictures` (30 an hour, 100 a day) and `page_picture` (60 an hour, 200 a day)**, spent through the new **`AiGate.spend(kind, user_id)`**, which turns a window wait into the worded 429 with `Retry-After`. It reads no allowance and no pause: it applies to a cook exempt from the AI allowance too, and these two endpoints take no AI allowance. `check()` now calls it for its own kind.
+- **`recipeparser/adapters/page_picture_token.py`**: the signed, expiring token, its key derived with HKDF from `SUPABASE_SERVICE_ROLE_KEY` (already required). Every bad token is a `TokenError`, and expiry fails closed.
+- **`page_get`** (`io/readers/url.py`) is the one guarded page GET: every hop of a redirect is checked, the body is capped, and the direct fallback is kept. Both page reads and the picture fetch go through it.
+- **`bounded_jpeg`, `picture_header` and `PictureDecodeError`** (`core/picture_check.py`) with `MAX_PICTURE_PIXELS` = 40 million.
+
+### 🔧 Changed
+- **An import records a lost picture with its reason.** `fetch_picture` goes through `page_get` and downloads the picture the way the page was read; a picture the import could not fetch, decode or store is counted on the job with why, as the pipeline's own lost pictures are. The page's pictures come from one chooser that folds the sizes of one picture and keeps its original over its thumbnails.
+- **`to_jpeg` is stricter: it optimizes and flattens through `bounded_jpeg`.** The header is read first, a JPEG is drafted down toward the target edge before it is loaded, and a picture whose claimed (drafted) size is over 40 million pixels is refused as "too large" before any pixel is decoded; Pillow's decompression-bomb error is "too large" too, and any other decoder failure "not a picture". `picture_for_check` uses the same path and still answers None for what will not decode.
+- **`fetch_page_html` caps the page at 10 MB** and refuses a larger one ("is larger than 10 MB.").
+
+### 🐛 Fixed
+- **`cryptography` is declared** in `pyproject.toml` (`==50.0.2`, as `requirements.txt` pins it). The token module imports it and it was never declared.
+
+**Deploy notes:** no migration, no new variable. The two endpoints answer 503 until `SUPABASE_SERVICE_ROLE_KEY` is set, as the image upload already needs it. Cayenne's picture chooser needs this release live first.
+
+---
+
 ## [9.66.7] — 2026-12-19
 
 One registry says which files RecipeParser takes in.
