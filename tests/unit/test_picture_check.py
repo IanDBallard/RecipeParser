@@ -20,7 +20,10 @@ from recipeparser.core.picture_check import (
     FoodVerdict,
     check_picture,
     first_food_picture,
+    PictureDecodeError,
+    bounded_jpeg,
     picture_for_check,
+    picture_header,
 )
 
 
@@ -188,3 +191,72 @@ def test_the_pick_carries_the_loaded_bytes_and_type() -> None:
     hero = _jpeg()
     picked = first_food_picture([("hero", hero)], lambda c: (c[1], "image/png"), _Ask("dish"))
     assert picked == (("hero", hero), hero, "image/png")
+
+
+# ── bounded_jpeg: the one decoder (Cayenne F-1080) ────────────────────────────
+
+
+def _oriented_jpeg(width: int, height: int, orientation: int) -> bytes:
+    exif = Image.Exif()
+    exif[0x0112] = orientation
+    out = io.BytesIO()
+    Image.new("RGB", (width, height), (10, 120, 200)).save(out, "JPEG", exif=exif)
+    return out.getvalue()
+
+
+def _png_claiming(width: int, height: int) -> bytes:
+    """A real small PNG whose IHDR claims width x height, its CRC recomputed."""
+    import struct
+    import zlib
+
+    out = io.BytesIO()
+    Image.new("RGB", (4, 4), (1, 2, 3)).save(out, "PNG")
+    raw = bytearray(out.getvalue())
+    assert raw[12:16] == b"IHDR"
+    raw[16:24] = struct.pack(">II", width, height)
+    raw[29:33] = struct.pack(">I", zlib.crc32(bytes(raw[12:29])) & 0xFFFFFFFF)
+    return bytes(raw)
+
+
+def test_picture_header_reads_the_size_without_loading() -> None:
+    assert picture_header(_jpeg(40, 20)) == (40, 20)
+
+
+def test_bounded_jpeg_turns_upright() -> None:
+    data, width, height = bounded_jpeg(_oriented_jpeg(40, 20, 6), edge=1600, quality=85)
+    assert (width, height) == (20, 40)
+    with Image.open(io.BytesIO(data)) as out:
+        assert out.format == "JPEG" and out.size == (20, 40)
+
+
+def test_bounded_jpeg_refuses_a_large_png_by_its_header(monkeypatch: pytest.MonkeyPatch) -> None:
+    claimed = _png_claiming(8000, 6000)  # built before load is patched: saving a PNG loads it
+    def _never(self: Image.Image, *args: object, **kwargs: object) -> None:
+        raise AssertionError("load() was reached for a picture over the ceiling")
+
+    monkeypatch.setattr(Image.Image, "load", _never)
+    with pytest.raises(PictureDecodeError) as excinfo:
+        bounded_jpeg(claimed, edge=1600, quality=85)
+    assert excinfo.value.reason == "too large"
+
+
+def test_bounded_jpeg_drafts_a_large_jpeg_under_the_limit() -> None:
+    data, width, height = bounded_jpeg(_jpeg(8000, 6000), edge=1600, quality=85)
+    assert max(width, height) == 1600
+    with Image.open(io.BytesIO(data)) as out:
+        assert max(out.size) == 1600
+
+
+def test_bounded_jpeg_refuses_bytes_that_are_not_a_picture() -> None:
+    with pytest.raises(PictureDecodeError) as excinfo:
+        bounded_jpeg(b"<html>", edge=1600, quality=85)
+    assert excinfo.value.reason == "not a picture"
+
+
+def test_bounded_jpeg_flattens_transparency_on_white() -> None:
+    out = io.BytesIO()
+    Image.new("RGBA", (20, 20), (0, 0, 0, 0)).save(out, "PNG")
+    data, _, _ = bounded_jpeg(out.getvalue(), edge=1600, quality=95)
+    with Image.open(io.BytesIO(data)) as flat:
+        assert flat.mode == "RGB"
+        assert all(channel >= 250 for channel in flat.getpixel((10, 10)))

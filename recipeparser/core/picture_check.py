@@ -80,23 +80,66 @@ class PictureVerdict:
     reason: str
 
 
+#: The most pixels any picture is allowed to claim, by its header, before it is decoded (Cayenne
+#: F-1080). A JPEG may claim more: it is decoded at a reduced size (``draft``), and the ceiling
+#: applies to that reduced size.
+MAX_PICTURE_PIXELS = 40_000_000
+
+
+class PictureDecodeError(Exception):
+    """Bytes that will not become a picture: ``reason`` says which way."""
+
+    def __init__(self, reason: Literal["not a picture", "too large"]) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+def picture_header(data: bytes) -> Tuple[int, int]:
+    """The (width, height) the bytes claim, read from the header alone. Raises PictureDecodeError("not a picture")."""
+    try:
+        with Image.open(io.BytesIO(data)) as source:
+            return source.size
+    except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: any decoder failure is "not a picture", re-raised typed
+        raise PictureDecodeError("not a picture") from exc
+
+
+def bounded_jpeg(data: bytes, *, edge: int, quality: int) -> Tuple[bytes, int, int]:
+    """The picture as an upright RGB JPEG within ``edge``, flattened onto white, and its size.
+
+    The one decoder every picture goes through: the header is read first, a JPEG is drafted down
+    toward ``edge`` before it is loaded, and a picture still over MAX_PICTURE_PIXELS is refused
+    before any pixel is decoded. Raises PictureDecodeError ("too large" or "not a picture").
+    """
+    picture_header(data)
+    try:
+        with Image.open(io.BytesIO(data)) as source:
+            source.draft("RGB", (edge, edge))
+            if source.width * source.height > MAX_PICTURE_PIXELS:
+                raise PictureDecodeError("too large")
+            source.load()
+            upright = ImageOps.exif_transpose(source)
+            rgba = upright.convert("RGBA")
+    except PictureDecodeError:
+        raise
+    except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: any decoder failure is "not a picture", re-raised typed
+        raise PictureDecodeError("not a picture") from exc
+    flat = Image.new("RGB", rgba.size, (255, 255, 255))
+    flat.paste(rgba, mask=rgba.getchannel("A"))
+    flat.thumbnail((edge, edge), Image.Resampling.LANCZOS)
+    out = io.BytesIO()
+    flat.save(out, "JPEG", quality=quality)
+    return out.getvalue(), flat.width, flat.height
+
+
 def picture_for_check(data: bytes, content_type: str) -> Optional[Tuple[bytes, str]]:
     """The picture as the check sends it: upright, flattened onto white, at most
     FOOD_CHECK_MAX_EDGE_PX on its long edge (never enlarged), a JPEG. None when it will not decode."""
     try:
-        with Image.open(io.BytesIO(data)) as source:
-            source.draft("RGB", (FOOD_CHECK_MAX_EDGE_PX, FOOD_CHECK_MAX_EDGE_PX))
-            upright = ImageOps.exif_transpose(source)
-            rgba = upright.convert("RGBA")
-    except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: any decoder failure means "cannot judge"
-        log.info("food check: could not decode a %s picture (%s).", content_type, exc)
+        jpeg, _, _ = bounded_jpeg(data, edge=FOOD_CHECK_MAX_EDGE_PX, quality=FOOD_CHECK_JPEG_QUALITY)
+    except PictureDecodeError as exc:
+        log.info("food check: could not decode a %s picture (%s).", content_type, exc.reason)
         return None
-    flat = Image.new("RGB", rgba.size, (255, 255, 255))
-    flat.paste(rgba, mask=rgba.getchannel("A"))
-    flat.thumbnail((FOOD_CHECK_MAX_EDGE_PX, FOOD_CHECK_MAX_EDGE_PX), Image.Resampling.LANCZOS)
-    out = io.BytesIO()
-    flat.save(out, "JPEG", quality=FOOD_CHECK_JPEG_QUALITY)
-    return out.getvalue(), "image/jpeg"
+    return jpeg, "image/jpeg"
 
 
 def check_picture(data: bytes, content_type: str, ask: AskFood) -> PictureVerdict:

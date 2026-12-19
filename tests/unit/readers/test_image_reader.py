@@ -102,3 +102,21 @@ def test_a_used_up_daily_quota_is_not_reported_as_a_bad_photo(tmp_path, monkeypa
     monkeypatch.setattr(gemini, "extract_text_from_images", spent)
     with pytest.raises(DailyQuotaExhaustedError):
         ImageReader(_client("x")).read(_png(tmp_path))
+
+
+def test_photo_for_vision_too_large_is_an_error_not_a_fallback(tmp_path):
+    import struct
+    import zlib
+
+    from PIL import Image
+
+    from recipeparser.io.readers.image import photo_for_vision
+
+    path = tmp_path / "huge.png"
+    Image.new("RGB", (4, 4)).save(path, "PNG")
+    raw = bytearray(path.read_bytes())
+    raw[16:24] = struct.pack(">II", 8000, 6000)
+    raw[29:33] = struct.pack(">I", zlib.crc32(bytes(raw[12:29])) & 0xFFFFFFFF)
+    path.write_bytes(bytes(raw))
+    with pytest.raises(ImageExtractionError, match="too large"):
+        photo_for_vision(str(path))
