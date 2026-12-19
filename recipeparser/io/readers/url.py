@@ -855,10 +855,11 @@ def _page_get(
     for _ in range(_MAX_REDIRECTS + 1):
         _check_budget(deadline)
         try:
-            unsafe = is_unsafe_fetch_target(url)
+            # A hop's address that does not parse ("http://[bad/x") is not a public web address either.
+            public = not is_unsafe_fetch_target(url) and _resolves_to_public(urlparse(url).hostname or "")
         except ValueError:
-            unsafe = True
-        if unsafe or not _resolves_to_public(urlparse(url).hostname or ""):
+            public = False
+        if not public:
             raise UrlFetchError("is not a public web address.")
         response = None
         try:
@@ -867,7 +868,10 @@ def _page_get(
             )
             location = response.headers.get("location") if response.status_code in (301, 302, 303, 307, 308) else None
             if location:
-                url = urljoin(url, location)
+                try:
+                    url = urljoin(url, location)
+                except ValueError as exc:
+                    raise UrlFetchError("is not a public web address.") from exc
                 continue
             _read_body(response, max_bytes, deadline)
             return response

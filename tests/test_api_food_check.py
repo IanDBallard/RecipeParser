@@ -236,12 +236,13 @@ class _Page:
 
 
 def _run_url_job(
-    page_meta: PageMeta, *, upload: Any = None, page_get_answer: Any = None, ask_is_food: Any = None
+    page_meta: PageMeta, *, upload: Any = None, page_get_answer: Any = None, ask_is_food: Any = None,
+    jina: Any = None,
 ) -> Any:
     """Drain one URL job and return the pipeline's ``run`` mock."""
     stack, _client, mock_pipeline_cls = _patch_pipeline_and_writer()
     with stack, \
-         patch(_JINA_GET, return_value=_Resp()), \
+         patch(_JINA_GET, return_value=jina or _Resp()), \
          patch.object(ingest_jobs, "fetch_page_meta", new=AsyncMock(return_value=page_meta)), \
          patch.object(page_fetch_mod, "page_get", new=page_get_answer or MagicMock()), \
          patch.object(page_fetch_mod, "SupabaseImageStore", MagicMock()), \
@@ -270,6 +271,30 @@ def test_a_refused_download_is_reported_lost():
     assert sink.refused_links[0]["picture"] is True
     assert sink.refused_links[0]["reason"] == "could not be downloaded: 403"
     assert sink.refused_links[0]["label"] == "https://cdn.site.test/uploads/dish.jpg"  # the last one tried
+
+
+def test_a_malformed_redirect_is_a_lost_picture_not_a_failed_job():
+    """A picture whose redirect names no address ("http://[bad/x") is lost; the recipe is kept."""
+    from recipeparser.io.readers import url as url_mod
+
+    class _Everywhere(_Resp):
+        """Jina's answer, and every picture GET's: a redirect to a malformed address."""
+
+        status_code = 302
+        headers = {"location": "http://[bad/x"}
+
+        def close(self) -> None:
+            return None
+
+    with patch.object(url_mod, "_resolves_to_public", return_value=True):
+        run = _run_url_job(
+            PageMeta("https://cdn.site.test/og.jpg", None), page_get_answer=url_mod.page_get, jina=_Everywhere(),
+        )
+    run.assert_called_once()
+    assert run.call_args.args[0][0].image_url is None
+    sink = run.call_args.kwargs["on_result"].__self__
+    assert sink.refused_link_count == 1
+    assert sink.refused_links[0]["reason"] == "is not a public web address"
 
 
 def test_a_food_refusal_is_reported_lost():

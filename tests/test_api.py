@@ -1932,6 +1932,25 @@ class TestPagePictures:
             ("https://site.test/a.jpg", None),
         ]
 
+    def test_get_counts_a_malformed_redirect_as_missed(self, client: TestClient) -> None:
+        def get(url: str, **kwargs: Any) -> Any:
+            if url.endswith("bad.jpg"):
+                return MagicMock(status_code=302, headers={"location": "http://[bad/x"})
+            real = requests.Response()
+            real.status_code = 200
+            real.headers["content-type"] = "image/png"
+            real.raw = urllib3.HTTPResponse(io.BytesIO(_picture(40, 30)), preload_content=False)
+            return real
+
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), \
+             patch(_PAGE_HTML, return_value=_page("/bad.jpg", "/ok.jpg")), \
+             patch("recipeparser.io.readers.url._resolves_to_public", return_value=True), \
+             patch("recipeparser.io.readers.url.requests.get", side_effect=get):
+            resp = self._get(client)
+        assert resp.status_code == 200
+        body = resp.json()
+        assert (body["missed"], len(body["pictures"])) == (1, 1)
+
     def test_get_second_in_flight_is_429(self, client: TestClient, monkeypatch: Any) -> None:
         spend = MagicMock()
         monkeypatch.setattr(self.gate, "spend", spend)

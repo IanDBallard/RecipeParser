@@ -220,3 +220,10 @@ def test_a_compressed_body_is_decoded_and_capped_by_its_decoded_size() -> None:
         with pytest.raises(UrlFetchError) as excinfo:
             page_get(_PAGE, timeout=5, max_bytes=2_000_000)
     assert str(excinfo.value) == "is larger than 2 MB."
+
+
+def test_a_malformed_redirect_is_not_a_public_web_address() -> None:
+    with _get([_Response(status=302, location="http://[bad/x")]):
+        with pytest.raises(UrlFetchError) as excinfo:
+            page_get(_PAGE, timeout=5)
+    assert str(excinfo.value) == "is not a public web address."
