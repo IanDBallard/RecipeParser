@@ -29,9 +29,9 @@ dependencies = [
     # page proxy, Dotdash Meredith's sites answered httpx 403 and requests 200 (Cayenne F-687).
     # Do not replace it with httpx.
     "requests>=2.32",
-    # io/readers/url.py reads a page's body with urllib3's read1 (2.3 and later), so a body fed a
+    # io/readers/url.py reads a page's body with urllib3's read1 (2.3), so a body fed a
     # byte at a time cannot hold a fetch past its budget; requests brings it, undeclared.
-    "urllib3>=2.3",
+    "urllib3>=2.6",
     "PyJWT>=2.8.0",
     "python-multipart>=0.0.9",
     # Imported lazily by adapters/api.py and io/writers/image_store.py. It was
