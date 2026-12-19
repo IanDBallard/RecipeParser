@@ -44,12 +44,12 @@ def test_the_sentence():
 
 
 def test_the_corpus_export_is_recipe_keeper():
-    assert formats.identify_zip(str(corpus_path("recipe-keeper.zip"))) .id == "recipe_keeper"
+    assert formats.identify_zip(str(corpus_path("recipe-keeper.zip"))).id == "recipe_keeper"
 
 
 def test_an_export_in_one_folder_is_recipe_keeper(tmp_path):
     path = _zip(tmp_path, {"RecipeKeeper/Recipes.html": b'<div class="recipe-details">'})
-    assert formats.identify_zip(path) .id == "recipe_keeper"
+    assert formats.identify_zip(path).id == "recipe_keeper"
 
 
 @pytest.mark.parametrize("case", [

@@ -133,6 +133,7 @@ def run_cli_pipeline(
 
     Raises:
         ValueError:  If ``client`` is None.
+        UnsupportedUploadError: If the book's suffix is not a desktop kind's.
         RuntimeError: If the reader produces no chunks or the pipeline
                       produces no results (all chunks failed).
     """

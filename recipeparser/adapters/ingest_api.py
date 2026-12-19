@@ -167,6 +167,8 @@ def build_router(
                 return AsyncJobResponse(**slot.replay)
             # The upload goes to a temporary file in 1 MB pieces (readers take a path), so a large
             # Paprika library is never held in memory. Starlette has already spooled the body to disk.
+            # `kind` cannot be `formats.LOOK_INSIDE` here, because LOOK_INSIDE only comes from a `.zip`
+            # name, whose suffix is never empty.
             suffix = Path(filename).suffix or dict(kind.upload_suffix).get(content_type, ".bin")
             with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
                 await asyncio.to_thread(shutil.copyfileobj, file.file, tmp, COPY_CHUNK_BYTES)

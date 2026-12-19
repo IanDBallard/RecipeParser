@@ -245,6 +245,7 @@ def reader_for(tag: str, client: Any) -> RecipeReader:
 
 
 def kinds_for(surface: str) -> tuple[ImportKind, ...]:
+    """The kinds offered on one surface (``api`` or ``desktop``), in registry order."""
     return tuple(k for k in KINDS if surface in k.surfaces)
 
 

@@ -294,8 +294,9 @@ PDF_OCR_MAX_PAGES: int = 40
 # 63285b5d): a phone photo is 3–8, a multi-page scan 10–20, and an illustrated cookbook EPUB
 # runs past 50. The OCR cap above already bounds what a scan can cost. A library export is
 # exempt: a .paprikarecipes file, a .melarecipes file and a Recipe Keeper .zip are each a whole
-# library with its photos (a 250 MB one is real), and its reader bounds each entry instead
-# (io/readers/paprika.py, _MAX_ENTRY_BYTES). Which kinds are libraries is `library` on each
+# library with its photos (a 250 MB one is real), and each library reader bounds what it reads:
+# Paprika and Mela by their own `_MAX_ENTRY_BYTES`, Recipe Keeper by `MAX_HTML_BYTES`
+# (io/readers/recipe_keeper.py). Which kinds are libraries is `library` on each
 # ImportKind in io/formats.py; one shared .melarecipe is a single item and keeps the ceiling.
 MAX_UPLOAD_BYTES: int = 100_000_000
 
