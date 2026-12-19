@@ -5,20 +5,28 @@ The page's own <meta> tags (its hero image, description and JSON-LD times), the 
 URL import may store and the fetch, food check and store of one of them, and the markdown's
 text for the pipeline. Kept out of api.py (architecture compliance roadmap, Phase 3c).
 
-The page GET uses ``requests``, not ``httpx``: through the page proxy, Dotdash Meredith's
-sites answered httpx 403 and requests 200 (Cayenne F-687; ``fetch_page_meta``).
+The page GET and the picture download use ``requests`` (``page_get``): through the page proxy, Dotdash
+Meredith's sites answered the other client 403 and requests 200 (Cayenne F-687; ``fetch_page_meta``).
 """
 from __future__ import annotations
 
 import asyncio
 import logging
 import re
-from typing import List, Optional, Tuple
-
-import httpx
+from dataclasses import dataclass
+from typing import List, Optional, Tuple, Union
 
 from recipeparser.core.models import SourceMeta
-from recipeparser.core.picture_check import MAX_PICTURE_CANDIDATES, AskFood, check_picture
+from recipeparser.core.picture_check import (
+    MAX_PICTURE_CANDIDATES,
+    MAX_PICTURE_PIXELS,
+    AskFood,
+    PictureDecodeError,
+    check_picture,
+    picture_header,
+)
+from recipeparser.exceptions import UrlFetchError
+from recipeparser.io.readers import _pictures
 from recipeparser.io.readers.url import (
     PageMeta,
     looks_like_badge,
@@ -85,42 +93,91 @@ def html_to_text(markdown: str) -> str:
     return text.strip()
 
 
-async def fetch_picture(image_url: str) -> Optional[Tuple[bytes, str]]:
-    """The picture at *image_url* and its content type, or None if it cannot be had (logged)."""
+class PictureFetchError(Exception):
+    """A picture that could not be had: ``reason`` completes "the picture ..." ("could not be downloaded: 403")."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+@dataclass(frozen=True)
+class Stored:
+    """The picture is stored, at this public URL."""
+
+    url: str
+
+
+@dataclass(frozen=True)
+class Refused:
+    """The food check refused the picture; ``reason`` is the verdict's."""
+
+    reason: str
+
+
+@dataclass(frozen=True)
+class NotDownloaded:
+    """The picture could not be downloaded, or is not a picture; ``reason`` is the fetch's."""
+
+    reason: str
+
+
+PictureOutcome = Union[Stored, Refused, NotDownloaded]
+
+
+def _fetch_picture_sync(image_url: str) -> Tuple[bytes, str]:
     try:
-        async with httpx.AsyncClient(timeout=30) as http:
-            response = await http.get(image_url)
-            response.raise_for_status()
-            content_type = response.headers.get("content-type", "image/jpeg").split(";")[0].strip()
-            return response.content, content_type
-    except Exception:  # noqa: BLE001  # fail-loud.bare-except-ok: a picture that cannot be fetched is a recipe without one, logged  # fail-loud.quota-cancel-ok: an HTTP GET raises neither
-        logger.exception("Could not fetch %s — continuing without it.", image_url)
-        return None
+        response = page_get(image_url, timeout=30, max_bytes=_pictures.MAX_PICTURE_BYTES)
+    except UrlFetchError as exc:
+        raise PictureFetchError(str(exc).rstrip(".")) from exc
+    if response.status_code >= 400:
+        raise PictureFetchError(f"could not be downloaded: {response.status_code}")
+    data = response.content
+    try:
+        width, height = picture_header(data)
+    except PictureDecodeError as exc:
+        raise PictureFetchError(f"is {exc.reason}") from exc
+    if width * height > MAX_PICTURE_PIXELS:
+        raise PictureFetchError("is too large")
+    content_type = response.headers.get("content-type", "image/jpeg").split(";")[0].strip()
+    return data, content_type
+
+
+async def fetch_picture(image_url: str) -> Tuple[bytes, str]:
+    """The picture at *image_url* and its content type, downloaded the way the page was read.
+
+    Through ``page_get`` (every hop checked, the page proxy, the body capped), then its header is read:
+    bytes Pillow cannot identify, or a picture over MAX_PICTURE_PIXELS (the store decodes it in full),
+    are refused. Raises PictureFetchError with the reason ("could not be downloaded: 403", "is larger
+    than 15 MB", "is not a public web address", "is not a picture", "is too large").
+    """
+    return await asyncio.to_thread(_fetch_picture_sync, image_url)
 
 
 async def upload_image_to_storage(
     image_url: str, recipe_id: str, ask_food: Optional[AskFood] = None
-) -> Optional[str]:
-    """Download *image_url*, check it is food, and store it, returning the public URL or None.
+) -> PictureOutcome:
+    """Download *image_url*, check it is food, and store it; say which of three happened.
 
     A thin wrapper over the same ImageStore the pipeline uses: this path exists
     for URL submissions, which arrive with an address rather than bytes. With
     ``ask_food`` the picture is shown to the model first and one that is not food
-    is not stored (Cayenne F-209); a check that cannot run stores it, as before.
-    A picture that cannot be fetched, or is not food, is None. A storage failure
-    raises ImageStoreError (ImageStore port), so the caller can report the lost
-    picture on the job; it is still a recipe without a picture, not a failed job.
+    is ``Refused`` (Cayenne F-209); a check that cannot run stores it, as before. A picture
+    that cannot be had is ``NotDownloaded``. A storage failure raises ImageStoreError
+    (ImageStore port), so the caller can report the lost picture on the job; it is still a recipe
+    without a picture, not a failed job.
     """
-    fetched = await fetch_picture(image_url)
-    if fetched is None:
-        return None
-    data, content_type = fetched
+    try:
+        data, content_type = await fetch_picture(image_url)
+    except PictureFetchError as exc:
+        logger.info("Could not get %s for recipe %s: %s.", image_url, recipe_id, exc.reason)
+        return NotDownloaded(exc.reason)
     if ask_food is not None:
         verdict = await asyncio.to_thread(check_picture, data, content_type, ask_food)
         if not verdict.keep:
             logger.info("Food check refused %s for recipe %s: %s.", image_url, recipe_id, verdict.reason)
-            return None
-    return await asyncio.to_thread(SupabaseImageStore().put, data, recipe_id, content_type)
+            return Refused(verdict.reason)
+    return Stored(await asyncio.to_thread(SupabaseImageStore().put, data, recipe_id, content_type))
 
 
 def url_source_meta(page_meta: PageMeta) -> Optional[SourceMeta]:
@@ -172,7 +229,7 @@ async def fetch_page_meta(url: str) -> PageMeta:
 
     The GET is made with ``requests``, the client UrlReader's page fetch uses, and with its headers
     (Cayenne Fix Roadmap F-687). Through the page proxy, Dotdash Meredith's sites answered this GET
-    403 when httpx made it and 200 when requests did (2026-11-20, from the production container): the
+    403 when the previous client made it and 200 when requests did (2026-11-20, from the production container): the
     import read the page, found no picture to try, and stored the recipe without one.
     """
     try:

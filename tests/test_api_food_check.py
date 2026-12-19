@@ -25,7 +25,15 @@ from recipeparser.adapters import api as api_mod  # noqa: E402
 from recipeparser.adapters import ingest_jobs  # noqa: E402
 from recipeparser.adapters import page_fetch as page_fetch_mod  # noqa: E402
 from recipeparser.adapters.api import app  # noqa: E402
-from recipeparser.adapters.page_fetch import upload_image_to_storage, url_picture_candidates  # noqa: E402
+from recipeparser.adapters.page_fetch import (  # noqa: E402
+    NotDownloaded,
+    PictureFetchError,
+    Refused,
+    Stored,
+    fetch_picture,
+    upload_image_to_storage,
+    url_picture_candidates,
+)
 from recipeparser.core.picture_check import FoodVerdict  # noqa: E402
 from recipeparser.io.readers.url import PageMeta  # noqa: E402
 from tests.queued_ingest import QueuedIngests  # noqa: E402
@@ -95,7 +103,7 @@ def test_a_picture_that_is_not_food_is_not_stored():
     store, patched = _store()
     with patched, patch.object(page_fetch_mod, "fetch_picture", new=AsyncMock(return_value=(_jpeg(), "image/jpeg"))):
         url = asyncio.run(upload_image_to_storage("https://x.test/suv.jpg", "rid", _ask("vehicle")))
-    assert url is None
+    assert url == Refused("not food (vehicle)")
     store.return_value.put.assert_not_called()
 
 
@@ -104,7 +112,7 @@ def test_a_picture_of_food_is_stored():
     data = _jpeg()
     with patched, patch.object(page_fetch_mod, "fetch_picture", new=AsyncMock(return_value=(data, "image/jpeg"))):
         url = asyncio.run(upload_image_to_storage("https://x.test/dish.jpg", "rid", _ask("dish")))
-    assert url == "https://storage.test/r.jpg"
+    assert url == Stored("https://storage.test/r.jpg")
     store.return_value.put.assert_called_once_with(data, "rid", "image/jpeg")
 
 
@@ -115,14 +123,17 @@ def test_a_check_that_cannot_run_stores_the_picture_as_before():
     store, patched = _store()
     with patched, patch.object(page_fetch_mod, "fetch_picture", new=AsyncMock(return_value=(_jpeg(), "image/jpeg"))):
         url = asyncio.run(upload_image_to_storage("https://x.test/dish.jpg", "rid", broken))
-    assert url == "https://storage.test/r.jpg"
+    assert url == Stored("https://storage.test/r.jpg")
 
 
 def test_a_picture_that_cannot_be_fetched_is_neither_checked_nor_stored():
     store, patched = _store()
     ask = _ask("dish")
-    with patched, patch.object(page_fetch_mod, "fetch_picture", new=AsyncMock(return_value=None)):
-        assert asyncio.run(upload_image_to_storage("https://x.test/gone.jpg", "rid", ask)) is None
+    with patched, patch.object(
+        page_fetch_mod, "fetch_picture", new=AsyncMock(side_effect=PictureFetchError("could not be downloaded: 404"))
+    ):
+        outcome = asyncio.run(upload_image_to_storage("https://x.test/gone.jpg", "rid", ask))
+    assert outcome == NotDownloaded("could not be downloaded: 404")
     assert ask.seen == []  # type: ignore[attr-defined]
     store.return_value.put.assert_not_called()
 
@@ -145,7 +156,7 @@ def _drain(tc: TestClient, body: dict) -> None:
 
 def test_a_refused_og_image_gives_way_to_the_pages_photo():
     stack, _client, mock_pipeline_cls = _patch_pipeline_and_writer()
-    upload = AsyncMock(side_effect=[None, "https://storage.test/dish.jpg"])
+    upload = AsyncMock(side_effect=[Refused("an advert"), Stored("https://storage.test/dish.jpg")])
     with stack, \
          patch(_JINA_GET, return_value=_Resp()), \
          patch.object(ingest_jobs, "fetch_page_meta",
@@ -167,7 +178,7 @@ def test_no_candidate_that_is_food_is_a_recipe_without_a_picture_not_a_failed_jo
     with stack, \
          patch(_JINA_GET, return_value=_Resp()), \
          patch.object(ingest_jobs, "fetch_page_meta", new=AsyncMock(return_value=PageMeta(None, None))), \
-         patch.object(ingest_jobs, "upload_image_to_storage", new=AsyncMock(return_value=None)), \
+         patch.object(ingest_jobs, "upload_image_to_storage", new=AsyncMock(return_value=NotDownloaded("is not a picture"))), \
          TestClient(app, raise_server_exceptions=False) as tc:
         _drain(tc, {"url": "https://www.epicurious.test/recipes/duck"})
 
@@ -208,3 +219,180 @@ def test_the_pipeline_is_handed_the_food_check_for_every_other_route():
         food_check = mock_pipeline_cls.call_args.kwargs["food_check"]
         assert food_check(b"jpeg", "image/jpeg").kind == "dish"
     ask.assert_called_once_with(mock_client.return_value, b"jpeg", "image/jpeg")
+
+
+# ── the lost picture (Cayenne F-1080, design 1c) ───────────────────────────────
+
+
+class _Page:
+    """What ``page_get`` answers: a status, a body and a content type."""
+
+    def __init__(self, status: int = 200, content: bytes = b"", ctype: str = "image/jpeg") -> None:
+        self.status_code = status
+        self.content = content
+        self.headers = {"content-type": ctype}
+
+
+def _run_url_job(page_meta: PageMeta, *, upload: Any = None, page_get_answer: Any = None, ask_is_food: Any = None) -> Any:
+    """Drain one URL job and return the pipeline's ``run`` mock."""
+    stack, _client, mock_pipeline_cls = _patch_pipeline_and_writer()
+    with stack, \
+         patch(_JINA_GET, return_value=_Resp()), \
+         patch.object(ingest_jobs, "fetch_page_meta", new=AsyncMock(return_value=page_meta)), \
+         patch.object(page_fetch_mod, "page_get", new=page_get_answer or MagicMock()), \
+         patch.object(page_fetch_mod, "SupabaseImageStore", MagicMock()), \
+         patch.object(ingest_jobs, "upload_image_to_storage", **({"new": upload} if upload else {"wraps": upload_image_to_storage})), \
+         patch.object(api_mod._gemini_mod, "ask_is_food", new=ask_is_food or MagicMock(return_value=FoodVerdict(kind="dish"))), \
+         TestClient(app, raise_server_exceptions=False) as tc:
+        _drain(tc, {"url": "https://www.epicurious.test/recipes/duck"})
+    return mock_pipeline_cls.return_value.run
+
+
+def test_a_refused_download_is_reported_lost():
+    run = _run_url_job(
+        PageMeta("https://cdn.site.test/og.jpg", None),
+        page_get_answer=MagicMock(return_value=_Page(status=403)),
+    )
+    run.assert_called_once()
+    assert run.call_args.args[0][0].image_url is None
+    sink = run.call_args.kwargs["on_result"].__self__
+    assert sink.refused_link_count == 1  # two candidates tried, one loss
+    assert sink.refused_links[0]["picture"] is True
+    assert sink.refused_links[0]["reason"] == "could not be downloaded: 403"
+    assert sink.refused_links[0]["label"] == "https://cdn.site.test/uploads/dish.jpg"  # the last one tried
+
+
+def test_a_food_refusal_is_reported_lost():
+    run = _run_url_job(
+        PageMeta("https://cdn.site.test/og.jpg", None),
+        page_get_answer=MagicMock(return_value=_Page(content=_jpeg())),
+        ask_is_food=MagicMock(return_value=FoodVerdict(kind="vehicle")),
+    )
+    sink = run.call_args.kwargs["on_result"].__self__
+    assert sink.refused_link_count == 1
+    reason = sink.refused_links[0]["reason"]
+    assert reason and "stored" not in reason
+    assert run.call_args.args[0][0].image_url is None
+
+
+def test_a_stored_picture_is_not_a_loss():
+    run = _run_url_job(
+        PageMeta("https://cdn.site.test/og.jpg", None),
+        upload=AsyncMock(return_value=Stored("https://storage.test/dish.jpg")),
+    )
+    assert run.call_args.args[0][0].image_url == "https://storage.test/dish.jpg"
+    assert run.call_args.kwargs["on_result"].__self__.refused_link_count == 0
+
+
+def test_no_candidates_is_no_loss():
+    upload = AsyncMock()
+    stack, _client, mock_pipeline_cls = _patch_pipeline_and_writer()
+
+    class _Bare:
+        text = "Title: Duck\n\n1 duck breast"
+
+        def raise_for_status(self) -> None:
+            return None
+
+    with stack, \
+         patch(_JINA_GET, return_value=_Bare()), \
+         patch.object(ingest_jobs, "fetch_page_meta", new=AsyncMock(return_value=PageMeta(None, None))), \
+         patch.object(ingest_jobs, "upload_image_to_storage", new=upload), \
+         TestClient(app, raise_server_exceptions=False) as tc:
+        _drain(tc, {"url": "https://www.epicurious.test/recipes/duck"})
+    upload.assert_not_awaited()
+    assert mock_pipeline_cls.return_value.run.call_args.kwargs["on_result"].__self__.refused_link_count == 0
+
+
+# ── fetch_picture ─────────────────────────────────────────────────────────────
+
+
+def _fetch(answer: Any) -> Any:
+    return patch.object(page_fetch_mod, "page_get", new=MagicMock(side_effect=answer) if isinstance(answer, Exception) else MagicMock(return_value=answer))
+
+
+def test_fetch_picture_returns_the_bytes_and_their_type():
+    data = _jpeg()
+    with _fetch(_Page(content=data, ctype="image/jpeg; charset=binary")):
+        assert asyncio.run(fetch_picture("https://x.test/a.jpg")) == (data, "image/jpeg")
+
+
+def test_fetch_picture_refuses_html():
+    with _fetch(_Page(content=b"<html><body>Not found</body></html>", ctype="text/html")):
+        with pytest.raises(PictureFetchError) as excinfo:
+            asyncio.run(fetch_picture("https://x.test/a.jpg"))
+    assert excinfo.value.reason == "is not a picture"
+
+
+def test_fetch_picture_refuses_a_large_header():
+    out = io.BytesIO()
+    Image.new("1", (7000, 6000)).save(out, "PNG")  # 42 megapixels, a few KB
+    with _fetch(_Page(content=out.getvalue(), ctype="image/png")):
+        with pytest.raises(PictureFetchError) as excinfo:
+            asyncio.run(fetch_picture("https://x.test/a.png"))
+    assert excinfo.value.reason == "is too large"
+
+
+def test_fetch_picture_reports_the_status():
+    with _fetch(_Page(status=403)):
+        with pytest.raises(PictureFetchError) as excinfo:
+            asyncio.run(fetch_picture("https://x.test/a.jpg"))
+    assert excinfo.value.reason == "could not be downloaded: 403"
+
+
+def test_fetch_picture_goes_through_page_get():
+    """A redirect to a private address is refused by page_get's per-hop check, not followed."""
+    import requests
+
+    hop = requests.Response()
+    hop.status_code = 302
+    hop.headers["location"] = "http://127.0.0.1/secret.jpg"
+    hop.raw = _raw(b"")
+    with patch("recipeparser.io.readers.url._resolves_to_public", return_value=True), \
+         patch("recipeparser.io.readers.url.requests.get", side_effect=[hop]) as get:
+        with pytest.raises(PictureFetchError) as excinfo:
+            asyncio.run(fetch_picture("https://x.test/a.jpg"))
+    assert excinfo.value.reason == "is not a public web address"
+    assert get.call_count == 1
+
+
+def _raw(body: bytes) -> Any:
+    import urllib3
+
+    return urllib3.HTTPResponse(io.BytesIO(body), preload_content=False)
+
+
+def test_fetch_picture_reads_a_capped_body_on_a_real_response():
+    """page_get's capped read, on a real requests.Response over a urllib3 stream, not a fake ``.content``."""
+    import requests
+
+    data = _jpeg()
+    real = requests.Response()
+    real.status_code = 200
+    real.headers["content-type"] = "image/jpeg"
+    real.raw = _raw(data)
+    with patch("recipeparser.io.readers.url._resolves_to_public", return_value=True), \
+         patch("recipeparser.io.readers.url.requests.get", return_value=real):
+        assert asyncio.run(fetch_picture("https://x.test/a.jpg")) == (data, "image/jpeg")
+
+
+def test_an_oversize_download_says_exactly_how_large_is_too_large():
+    import requests
+
+    real = requests.Response()
+    real.status_code = 200
+    real.raw = _raw(b"x" * 15_000_001)
+    with patch("recipeparser.io.readers.url._resolves_to_public", return_value=True), \
+         patch("recipeparser.io.readers.url.requests.get", return_value=real):
+        with pytest.raises(PictureFetchError) as excinfo:
+            asyncio.run(fetch_picture("https://x.test/a.jpg"))
+    assert excinfo.value.reason == "is larger than 15 MB"
+
+
+def test_a_network_failure_is_a_reason_not_a_crash():
+    from recipeparser.exceptions import UrlFetchError
+
+    with _fetch(UrlFetchError("did not respond in time.")):
+        with pytest.raises(PictureFetchError) as excinfo:
+            asyncio.run(fetch_picture("https://x.test/a.jpg"))
+    assert excinfo.value.reason == "did not respond in time"

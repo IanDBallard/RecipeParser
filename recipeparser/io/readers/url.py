@@ -777,7 +777,7 @@ def _read_body(response: requests.Response, max_bytes: Optional[int]) -> None:
     for chunk in response.iter_content(chunk_size=65536):
         body.extend(chunk)
         if len(body) > max_bytes:
-            raise UrlFetchError(f"is larger than {max_bytes // (1024 * 1024)} MB.")
+            raise UrlFetchError(f"is larger than {max_bytes // 1_000_000} MB.")
     response._content = bytes(body)  # the stream is spent; what was read is the content
     response._content_consumed = True
 

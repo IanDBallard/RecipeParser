@@ -39,7 +39,12 @@ from recipeparser.adapters.api import (  # noqa: E402
     _active_jobs,
     app,
 )
-from recipeparser.adapters.page_fetch import extract_image_url_from_markdown, fetch_page_meta  # noqa: E402
+from recipeparser.adapters.page_fetch import (  # noqa: E402
+    NotDownloaded,
+    Stored,
+    extract_image_url_from_markdown,
+    fetch_page_meta,
+)
 from recipeparser.adapters.recipe_images_api import _select_picture_type, _versioned  # noqa: E402
 from recipeparser.adapters.upload_rules import too_large_sentence  # noqa: E402
 from recipeparser.config import MAX_UPLOAD_BYTES  # noqa: E402
@@ -213,7 +218,7 @@ class TestPostJobs:
              patch(_JINA_GET, return_value=mock_http_resp), \
              patch("recipeparser.adapters.ingest_jobs.fetch_page_meta",
                    new=AsyncMock(return_value=PageMeta(None, None))), \
-             patch("recipeparser.adapters.ingest_jobs.upload_image_to_storage", new=AsyncMock(return_value=None)), \
+             patch("recipeparser.adapters.ingest_jobs.upload_image_to_storage", new=AsyncMock(return_value=NotDownloaded("is not a picture"))), \
              TestClient(app, raise_server_exceptions=False) as tc:
             resp = tc.post("/jobs", json={"url": "https://example.com/recipe"})
             assert resp.status_code == 202
@@ -313,7 +318,7 @@ class TestPostJobs:
                  ),
              ) as meta, \
              patch("recipeparser.adapters.ingest_jobs.upload_image_to_storage",
-                   new=AsyncMock(return_value="https://storage.test/hero.jpg")) as upload, \
+                   new=AsyncMock(return_value=Stored("https://storage.test/hero.jpg"))) as upload, \
              TestClient(app, raise_server_exceptions=False) as tc:
             resp = tc.post("/jobs", json={"url": "https://cooking.nytimes.com/recipes/1020732-noodles"})
             assert resp.status_code == 202
@@ -361,7 +366,7 @@ class TestPostJobs:
                  ),
              ), \
              patch("recipeparser.adapters.ingest_jobs.upload_image_to_storage",
-                   new=AsyncMock(return_value="https://storage.test/dish.jpg")) as upload, \
+                   new=AsyncMock(return_value=Stored("https://storage.test/dish.jpg"))) as upload, \
              TestClient(app, raise_server_exceptions=False) as tc:
             resp = tc.post("/jobs", json={"url": "https://cooking.nytimes.com/recipes/1020732-noodles"})
             assert resp.status_code == 202
@@ -396,7 +401,7 @@ class TestPostJobs:
                  new=AsyncMock(return_value=PageMeta("http://[bad/hero.jpg", "A weeknight noodle dish.")),
              ), \
              patch("recipeparser.adapters.ingest_jobs.upload_image_to_storage",
-                   new=AsyncMock(return_value="https://storage.test/dish.jpg")) as upload, \
+                   new=AsyncMock(return_value=Stored("https://storage.test/dish.jpg"))) as upload, \
              TestClient(app, raise_server_exceptions=False) as tc:
             resp = tc.post("/jobs", json={"url": "https://cooking.nytimes.com/recipes/1020732-noodles"})
             assert resp.status_code == 202
@@ -1578,8 +1583,8 @@ class TestUnreadableInputMessages:
     def test_a_url_job_fetches_through_url_reader(self, monkeypatch: Any) -> None:
         """RecipeParser#57, Fix Roadmap F-014: POST /jobs kept its own copy of UrlReader's Jina fetch,
         so #54's reader fix was dead code on the live path until #55 copied it. A refusal only the
-        reader knows must reach the job. The endpoint's old httpx fetch is stubbed with a good page,
-        so this test fails, not reaches the network, while that copy still exists."""
+        reader knows must reach the job. The picture download (page_get) is stubbed to fail, so this test
+        fails, not reaches the network, if the import tries a picture."""
         from unittest.mock import AsyncMock
 
         from recipeparser.exceptions import UrlFetchError
@@ -1588,21 +1593,8 @@ class TestUnreadableInputMessages:
         captured = self._finalized(monkeypatch)
         stack, _client, _pipeline = _patch_pipeline_and_writer()
 
-        class _Response:
-            status_code = 200
-            text = "Title: Noodles\n\n1 cup noodles"
-
-            def raise_for_status(self) -> None:
-                return None
-
-        class _Http:
-            def __init__(self, *a: Any, **k: Any) -> None: ...
-            async def __aenter__(self) -> "_Http": return self
-            async def __aexit__(self, *a: Any) -> None: ...
-            async def get(self, url: str, **k: Any) -> _Response: return _Response()
-
         with stack, \
-             patch("recipeparser.adapters.page_fetch.httpx.AsyncClient", _Http), \
+             patch("recipeparser.adapters.page_fetch.page_get", side_effect=AssertionError("no picture is fetched")), \
              patch("recipeparser.adapters.ingest_jobs.fetch_page_meta",
                    new=AsyncMock(return_value=PageMeta(None, None))), \
              patch("recipeparser.io.readers.url.UrlReader.read",
