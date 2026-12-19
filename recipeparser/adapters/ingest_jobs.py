@@ -34,8 +34,8 @@ from recipeparser.adapters.page_fetch import (
     Stored,
     fetch_page_meta,
     html_to_text,
+    page_pictures,
     upload_image_to_storage,
-    url_picture_candidates,
     url_source_meta,
 )
 from recipeparser.core import job_signal, quota_wait
@@ -43,7 +43,7 @@ from recipeparser.core.citation import host_of, web_citation
 from recipeparser.core.clock import utc_timestamp
 from recipeparser.core.fsm import PipelineController, PipelineStatus
 from recipeparser.core.models import Chunk, InputType
-from recipeparser.core.picture_check import AskFood
+from recipeparser.core.picture_check import MAX_PICTURE_CANDIDATES, AskFood
 from recipeparser.core.pipeline import RecipePipeline, chunk_calls_ai, chunk_needs_ai
 from recipeparser.exceptions import (
     AIServiceTimeoutError,
@@ -312,7 +312,7 @@ class IngestJobs:
                 # is its logo or an advert falls through to the recipe's own photo.
                 recipe_id_for_img = str(uuid.uuid4())
                 ask_food = self._food_check_for(client)
-                candidates = url_picture_candidates(page_meta, markdown_text)
+                candidates = page_pictures(page_meta, markdown_text, limit=MAX_PICTURE_CANDIDATES)
                 last_reason = ""
                 for candidate in candidates:
                     try:

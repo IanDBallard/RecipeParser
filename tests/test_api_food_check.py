@@ -32,9 +32,9 @@ from recipeparser.adapters.page_fetch import (  # noqa: E402
     Stored,
     fetch_picture,
     upload_image_to_storage,
-    url_picture_candidates,
+    page_pictures,
 )
-from recipeparser.core.picture_check import FoodVerdict  # noqa: E402
+from recipeparser.core.picture_check import MAX_PICTURE_CANDIDATES, FoodVerdict  # noqa: E402
 from recipeparser.io.readers.url import PageMeta  # noqa: E402
 from tests.queued_ingest import QueuedIngests  # noqa: E402
 from tests.test_api import _JINA_GET, _patch_pipeline_and_writer  # noqa: E402
@@ -74,7 +74,7 @@ def _ask(kind: str):
 def test_the_og_image_then_the_json_ld_images_then_the_markdowns_each_once_at_most_three():
     meta = PageMeta("https://x.test/og.jpg", None, ("https://x.test/og.jpg", "https://x.test/ld.jpg"))
     markdown = "![a](https://x.test/md1.jpg) ![b](https://x.test/md2.jpg)"
-    assert url_picture_candidates(meta, markdown) == [
+    assert page_pictures(meta, markdown, limit=MAX_PICTURE_CANDIDATES) == [
         "https://x.test/og.jpg", "https://x.test/ld.jpg", "https://x.test/md1.jpg",
     ]
 
@@ -83,11 +83,11 @@ def test_a_badge_is_never_a_candidate_wherever_it_comes_from():
     logo = "https://x.test/assets/site-logo.png"
     meta = PageMeta(logo, None, (logo,))
     markdown = f"og:image: {logo}\n![Logo]({logo}) ![Dish](https://x.test/dish.jpg)"
-    assert url_picture_candidates(meta, markdown) == ["https://x.test/dish.jpg"]
+    assert page_pictures(meta, markdown, limit=MAX_PICTURE_CANDIDATES) == ["https://x.test/dish.jpg"]
 
 
 def test_a_page_with_no_picture_has_no_candidates():
-    assert url_picture_candidates(PageMeta(None, None), "1 cup flour") == []
+    assert page_pictures(PageMeta(None, None), "1 cup flour", limit=MAX_PICTURE_CANDIDATES) == []
 
 
 # ── one candidate: fetched, checked, stored ─────────────────────────────────

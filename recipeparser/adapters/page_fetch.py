@@ -14,7 +14,7 @@ import asyncio
 import logging
 import re
 from dataclasses import dataclass
-from typing import List, Optional, Tuple, Union
+from typing import List, Optional, Sequence, Tuple, Union
 
 from recipeparser.core.models import SourceMeta
 from recipeparser.core.picture_check import (
@@ -193,27 +193,68 @@ def url_source_meta(page_meta: PageMeta) -> Optional[SourceMeta]:
     return meta
 
 
-def url_picture_candidates(page_meta: PageMeta, markdown: str) -> List[str]:
-    """The pictures a URL import may store, in the order they are tried (Cayenne F-209).
+_PICTURE_SIZE = re.compile(
+    r"^(?P<stem>.*?)(?P<scaled>-scaled)?(?P<size>-(?P<w>\d+)x(?P<h>\d+))?(?P<tail>\.[A-Za-z0-9]+(?:[?#].*)?)?$"
+)
 
-    The page's own og/twitter image first, then the pictures its JSON-LD Recipe declares, then
-    the scraper's markdown (its meta line, then its first images); badges and logos by their
-    address are dropped before any is fetched. Each once, at most MAX_PICTURE_CANDIDATES.
+
+def _picture_fold(url: str) -> Tuple[str, Tuple[int, int]]:
+    """The key one picture's sizes share, and this address's rank among them.
+
+    The key is the address with a trailing ``-WxH`` and then ``-scaled`` removed before the extension.
+    The rank orders what is offered: ``-scaled`` over any ``-WxH`` (the larger area first) over the bare address.
+    """
+    m = _PICTURE_SIZE.match(url)
+    if m is None:  # the pattern matches any string; fail loud if that ever stops being true
+        raise ValueError(f"picture address does not parse: {url!r}")
+    key = m["stem"] + (m["tail"] or "")
+    if m["scaled"] and not m["size"]:
+        return key, (2, 0)
+    if m["size"]:
+        return key, (1, int(m["w"]) * int(m["h"]))
+    return key, (0, 0)
+
+
+def page_pictures(
+    page_meta: PageMeta,
+    markdown: str,
+    extra: Sequence[Tuple[str, str]] = (),
+    *,
+    limit: int,
+) -> List[str]:
+    """The pictures a page may offer, in the order they are tried (Cayenne F-209, F-1080).
+
+    The page's own og/twitter image first, then the pictures its JSON-LD Recipe declares, then the
+    markdown's (its meta-line hero, then its images with their alt text), then ``extra`` as
+    ``(url, alt)`` pairs. Badges and logos, by address or alt, are dropped. Sizes of one picture are
+    folded into one: the largest offered (``-scaled``, else the largest ``-WxH``, else the bare
+    address), at the position where the picture first appeared. At most ``limit``.
     """
     found: List[str] = []
+    ranks: dict[str, Tuple[int, int]] = {}
+    slot: dict[str, int] = {}
 
-    def _add(url: Optional[str]) -> None:
-        if url and url not in found and not looks_like_badge(url):
+    def _add(url: Optional[str], alt: str = "") -> None:
+        if not url or looks_like_badge(url, alt):
+            return
+        key, rank = _picture_fold(url)
+        if key not in slot:
+            slot[key] = len(found)
+            ranks[key] = rank
             found.append(url)
+        elif rank > ranks[key]:
+            ranks[key] = rank
+            found[slot[key]] = url
 
     _add(page_meta.image_url)
     for url in page_meta.images:
         _add(url)
     _add(extract_image_url_from_markdown(markdown))
     for md_match in re.finditer(r"!\[([^\]]*)\]\((https?://[^)\s]+)\)", markdown):
-        if not looks_like_badge(md_match.group(2), md_match.group(1)):
-            _add(md_match.group(2))
-    return found[:MAX_PICTURE_CANDIDATES]
+        _add(md_match.group(2), md_match.group(1))
+    for url, alt in extra:
+        _add(url, alt)
+    return found[:limit]
 
 
 async def fetch_page_meta(url: str) -> PageMeta:
