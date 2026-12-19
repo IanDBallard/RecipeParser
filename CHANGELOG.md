@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.66.5] — 2026-12-19
+
+Renovate keeps the dependencies current.
+
+### 🔧 Changed
+- **`renovate.json` configures the Renovate app** (it acts once the app is installed on the repository). Every Monday before 6am UTC it opens at most five pull requests, for releases at least three days old: the lock's minor and patch releases together ("Python non-major"), the actions' and CI tools' together ("CI non-major"), and each major release on its own. The CI tools are the `pip install "x==y"` pins in the workflows (ruff, uv, deptry).
+- **`pyproject.toml` is left alone:** its ranges are floors, and versions move in `requirements.txt`, its lock. When a lock bump needs other pins moved, the dependencies job's lock check fails; run `python scripts/ci/lock_requirements.py --upgrade <package>` on the branch.
+- **A new Python and a new runner image wait for approval** on the Dependency Dashboard issue, since `test_tool_versions.py` requires several files to move with them.
+
+**Deploy notes:** nothing to set. Install the Renovate app (github.com/apps/renovate) on this repository to start it.
+
+---
 ## [9.66.4] — 2026-12-19
 
 CI pins its runners and its compliance action.

@@ -1,0 +1,48 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "schedule": ["before 6am on monday"],
+  "prConcurrentLimit": 5,
+  "minimumReleaseAge": "3 days",
+  "labels": ["dependencies"],
+  "packageRules": [
+    {
+      "description": "pyproject.toml holds deliberate floors, not versions to chase; versions move in requirements.txt, its lock.",
+      "matchManagers": ["pep621", "poetry"],
+      "enabled": false
+    },
+    {
+      "description": "Lock minor and patch releases arrive together. The dependencies job's lock check fails when a bump needs other pins moved: then run python scripts/ci/lock_requirements.py --upgrade <package> on the branch.",
+      "matchManagers": ["pip_requirements"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "Python non-major"
+    },
+    {
+      "description": "Action and CI tool minor and patch releases arrive together.",
+      "matchManagers": ["github-actions", "custom.regex"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "CI non-major"
+    },
+    {
+      "description": "A new Python moves .python-version and the Docker image together, and test_tool_versions.py names the rest it must move (pyproject targets, the lock floor, the test matrix). It waits for approval on the Dependency Dashboard.",
+      "matchPackageNames": ["python"],
+      "matchUpdateTypes": ["minor", "major"],
+      "groupName": "Python runtime",
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "A runner image moves only on approval: a new image changes every job at once.",
+      "matchDatasources": ["github-runners"],
+      "dependencyDashboardApproval": true
+    }
+  ],
+  "customManagers": [
+    {
+      "description": "A tool a workflow installs with pip at an exact version, such as \"ruff==0.15.8\".",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/workflows/[^/]+\\.ya?ml$/"],
+      "matchStrings": ["\"(?<depName>[A-Za-z0-9_.-]+)==(?<currentValue>\\d[^\"\\s]*)\""],
+      "datasourceTemplate": "pypi"
+    }
+  ]
+}
