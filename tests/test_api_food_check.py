@@ -270,8 +270,8 @@ def test_a_food_refusal_is_reported_lost():
     )
     sink = run.call_args.kwargs["on_result"].__self__
     assert sink.refused_link_count == 1
-    reason = sink.refused_links[0]["reason"]
-    assert reason and "stored" not in reason
+    assert sink.refused_links[0]["reason"] == "not food (vehicle)"
+    assert sink.refused_links[0]["label"] == "https://cdn.site.test/uploads/dish.jpg"  # the last one tried
     assert run.call_args.args[0][0].image_url is None
 
 
