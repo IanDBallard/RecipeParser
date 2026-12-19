@@ -72,6 +72,7 @@ def _isolated(monkeypatch: pytest.MonkeyPatch) -> Any:
         raise AssertionError("a unit test tried to fetch a page")
 
     monkeypatch.setattr("recipeparser.io.readers.url.requests.get", no_network)
+    monkeypatch.setattr("requests.Session.get", no_network)  # page_get's GET
     yield
     UNSEARCHABLE.clear()
     WEB_BLOCK_REFUSED.clear()

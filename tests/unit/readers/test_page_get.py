@@ -12,6 +12,7 @@ import urllib3
 
 from recipeparser.exceptions import UrlFetchError
 from recipeparser.io.readers.url import page_get
+from tests.page_gets import page_gets
 
 _PROXY = "http://100.70.123.60:8888"
 _PAGE = "https://www.example.com/recipe"
@@ -43,7 +44,7 @@ def _no_proxy_and_public_dns(monkeypatch: Any) -> Iterator[None]:
 
 
 def _get(responses: List[Any]) -> Any:
-    return patch("recipeparser.io.readers.url.requests.get", side_effect=responses)
+    return page_gets(side_effect=responses)
 
 
 def test_page_get_checks_every_hop() -> None:
@@ -164,7 +165,7 @@ def test_the_budget_is_checked_between_redirect_hops() -> None:
         clock[0] += 4.0
         return _Response(status=302, location=_PAGE)
 
-    with patch("recipeparser.io.readers.url.time", SimpleNamespace(monotonic=lambda: clock[0])), \
+    with patch("recipeparser.io.readers.fetch_watchdog.time", SimpleNamespace(monotonic=lambda: clock[0])), \
          _get([]) as get:
         get.side_effect = hop
         with pytest.raises(UrlFetchError) as excinfo:
@@ -180,7 +181,7 @@ def test_the_budget_defaults_to_three_read_timeouts() -> None:
         clock[0] += 4.0
         return _Response(status=302, location=_PAGE)
 
-    with patch("recipeparser.io.readers.url.time", SimpleNamespace(monotonic=lambda: clock[0])), \
+    with patch("recipeparser.io.readers.fetch_watchdog.time", SimpleNamespace(monotonic=lambda: clock[0])), \
          _get([]) as get:
         get.side_effect = hop
         with pytest.raises(UrlFetchError, match="did not respond in time"):
@@ -198,7 +199,7 @@ def test_the_budget_spans_the_direct_fallback(monkeypatch: Any) -> None:
             raise requests.exceptions.ConnectTimeout("slow proxy")
         return _Response(status=302, location=_PAGE)
 
-    with patch("recipeparser.io.readers.url.time", SimpleNamespace(monotonic=lambda: clock[0])), \
+    with patch("recipeparser.io.readers.fetch_watchdog.time", SimpleNamespace(monotonic=lambda: clock[0])), \
          _get([]) as get:
         get.side_effect = answer
         with pytest.raises(UrlFetchError, match="did not respond in time"):
@@ -227,3 +228,90 @@ def test_a_malformed_redirect_is_not_a_public_web_address() -> None:
         with pytest.raises(UrlFetchError) as excinfo:
             page_get(_PAGE, timeout=5)
     assert str(excinfo.value) == "is not a public web address."
+
+
+# ── headers sent slowly are cut at the budget too: the watchdog shuts the socket ─────────
+
+
+def _header_drip_server() -> str:
+    """A local server (or proxy: it answers any request alike) that sends its status line, then
+    its headers one byte every half second."""
+    import socket
+    import threading
+    import time
+
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(5)
+    port = server.getsockname()[1]
+
+    def serve() -> None:
+        conn, _ = server.accept()
+        conn.recv(4096)
+        conn.sendall(b"HTTP/1.1 200 OK\r\n")
+        for byte in b"X-Slow: " + b"a" * 40 + b"\r\nContent-Length: 1\r\n\r\nx":
+            try:
+                conn.sendall(bytes([byte]))
+            except OSError:
+                break
+            time.sleep(0.5)
+        conn.close()
+        server.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    return f"http://127.0.0.1:{port}"
+
+
+def test_headers_sent_a_byte_at_a_time_are_given_up_at_the_budget() -> None:
+    import time
+
+    url = _header_drip_server() + "/p.png"
+    started = time.monotonic()
+    with patch("recipeparser.io.readers.url.is_unsafe_fetch_target", return_value=False):
+        with pytest.raises(UrlFetchError) as excinfo:
+            page_get(url, timeout=1, max_bytes=15_000_000, total=2)
+    assert str(excinfo.value) == "did not respond in time."
+    assert time.monotonic() - started < 3.5
+
+
+def test_headers_sent_slowly_through_the_proxy_are_given_up_at_the_budget(monkeypatch: Any) -> None:
+    import time
+
+    monkeypatch.setenv("PAGE_FETCH_PROXY", _header_drip_server())
+    started = time.monotonic()
+    with patch("recipeparser.io.readers.url.is_unsafe_fetch_target", return_value=False):
+        with pytest.raises(UrlFetchError) as excinfo:
+            page_get("http://site.test/p.png", timeout=1, total=2)
+    assert str(excinfo.value) == "did not respond in time."
+    assert time.monotonic() - started < 3.5
+
+
+def test_a_fetch_leaves_no_thread_behind() -> None:
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class _Ok(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *args: Any) -> None:
+            return None
+
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"ok")
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _Ok)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{server.server_address[1]}/p"
+        with patch("recipeparser.io.readers.url.is_unsafe_fetch_target", return_value=False):
+            page_get(url, timeout=5)  # warm: the server's own handler thread comes and goes
+            before = {t.ident for t in threading.enumerate() if isinstance(t, threading.Timer)}
+            assert page_get(url, timeout=5).content == b"ok"
+            after = {t.ident for t in threading.enumerate() if isinstance(t, threading.Timer)}
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert after == before == set()

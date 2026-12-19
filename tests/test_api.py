@@ -54,6 +54,7 @@ from recipeparser.core.fsm import PipelineController, PipelineStatus  # noqa: E4
 from recipeparser.io.readers.url import PAGE_HEADERS, PageMeta  # noqa: E402
 from recipeparser.io.writers.image_store import SupabaseImageStore  # noqa: E402
 from tests.goldens.paths import corpus_path  # noqa: E402
+from tests.page_gets import page_gets  # noqa: E402
 from tests.queued_ingest import QueuedIngests  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -69,7 +70,6 @@ _EMBED    = "recipeparser.gemini.get_embeddings"
 _CAT_SRC  = "recipeparser.adapters.ingest_jobs.SupabaseCategorySource"
 # A URL job fetches the page through UrlReader (RecipeParser#57, Fix Roadmap F-014), so its Jina
 # fetch is stubbed here; an unstubbed URL job would reach r.jina.ai.
-_JINA_GET = "recipeparser.io.readers.url.requests.get"
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -217,7 +217,7 @@ class TestPostJobs:
         # The job is drained inside the patches: the reader's GET runs in a worker thread, which a
         # torn-down event loop cannot cancel, so a job left running could reach r.jina.ai (F-014).
         with _patch_pipeline_and_writer()[0], \
-             patch(_JINA_GET, return_value=mock_http_resp), \
+             page_gets(return_value=mock_http_resp), \
              patch("recipeparser.adapters.ingest_jobs.fetch_page_meta",
                    new=AsyncMock(return_value=PageMeta(None, None))), \
              patch(
@@ -312,7 +312,7 @@ class TestPostJobs:
 
         stack, _mock_client, mock_pipeline_cls = _patch_pipeline_and_writer()
         with stack, \
-             patch(_JINA_GET, return_value=_Resp()), \
+             page_gets(return_value=_Resp()), \
              patch(
                  "recipeparser.adapters.ingest_jobs.fetch_page_meta",
                  new=AsyncMock(
@@ -363,7 +363,7 @@ class TestPostJobs:
         badge_og_image = "https://cooking.nytimes.com/_next/image?url=%2Fassets%2Fedamam-logo.png"
         stack, _mock_client, mock_pipeline_cls = _patch_pipeline_and_writer()
         with stack, \
-             patch(_JINA_GET, return_value=_Resp()), \
+             page_gets(return_value=_Resp()), \
              patch(
                  "recipeparser.adapters.ingest_jobs.fetch_page_meta",
                  new=AsyncMock(
@@ -400,7 +400,7 @@ class TestPostJobs:
 
         stack, _mock_client, mock_pipeline_cls = _patch_pipeline_and_writer()
         with stack, \
-             patch(_JINA_GET, return_value=_Resp()), \
+             page_gets(return_value=_Resp()), \
              patch(
                  "recipeparser.adapters.ingest_jobs.fetch_page_meta",
                  new=AsyncMock(return_value=PageMeta("http://[bad/hero.jpg", "A weeknight noodle dish.")),
@@ -1009,7 +1009,7 @@ class TestFetchPageMeta:
     _HERO = '<meta property="og:image" content="https://static01.nyt.com/hero.jpg">'
 
     def _run(self, url: str, get: Any) -> PageMeta:
-        with patch("recipeparser.io.readers.url.requests.get", get), patch(
+        with page_gets(get), patch(
             "recipeparser.io.readers.url._resolves_to_public", return_value=True
         ):
             return asyncio.run(fetch_page_meta(url))
@@ -1632,7 +1632,7 @@ class TestUnreadableInputMessages:
                 raise requests.HTTPError("404", response=MagicMock(status_code=404))
 
         with stack, \
-             patch(_JINA_GET, return_value=_Response()), \
+             page_gets(return_value=_Response()), \
              TestClient(app, raise_server_exceptions=False) as tc:
             resp = tc.post("/jobs", json={"url": "https://example.com/gone"})
             assert resp.status_code == 202
@@ -1674,7 +1674,7 @@ class TestUnreadableInputMessages:
                 return None
 
         with stack, \
-             patch(_JINA_GET, return_value=_Response()), \
+             page_gets(return_value=_Response()), \
              TestClient(app, raise_server_exceptions=False) as tc:
             resp = tc.post("/jobs", json={"url": "https://example.com/some-recipe"})
             assert resp.status_code == 202
@@ -1707,7 +1707,7 @@ class TestUnreadableInputMessages:
         )
 
         with stack, \
-             patch(_JINA_GET, side_effect=[jina, site]), \
+             page_gets(side_effect=[jina, site]), \
              patch("recipeparser.io.readers.url._resolves_to_public", return_value=True), \
              TestClient(app, raise_server_exceptions=False) as tc:
             resp = tc.post("/jobs", json={"url": "https://example.com/soup"})
@@ -1929,7 +1929,7 @@ class TestPagePictures:
         hop = MagicMock(status_code=302, headers={"location": "http://10.0.0.1/soup.jpg"})
         with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value=_page("/a.jpg")), \
              patch("recipeparser.io.readers.url._resolves_to_public", side_effect=lambda host: host != "10.0.0.1"), \
-             patch("recipeparser.io.readers.url.requests.get",
+             page_gets(
                    side_effect=[requests.exceptions.ProxyError("proxy down"), hop]) as get:
             resp = self._get(client)
         assert (resp.status_code, resp.json()["detail"]) == (502, _NO_PAGE_PICTURES)
@@ -1951,7 +1951,7 @@ class TestPagePictures:
         with patch(_SERVICE_CLIENT, return_value=_page_client()), \
              patch(_PAGE_HTML, return_value=_page("/bad.jpg", "/ok.jpg")), \
              patch("recipeparser.io.readers.url._resolves_to_public", return_value=True), \
-             patch("recipeparser.io.readers.url.requests.get", side_effect=get):
+             page_gets(side_effect=get):
             resp = self._get(client)
         assert resp.status_code == 200
         body = resp.json()

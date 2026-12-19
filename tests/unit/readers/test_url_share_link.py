@@ -7,6 +7,7 @@ import pytest
 import requests
 
 from recipeparser.io.readers.url import resolve_share_link
+from tests.page_gets import page_gets
 
 SHARE = "https://share.google/WkQsSAC4225RZFcFz"
 GOOGLE = "https://www.google.com/share.google?q=WkQsSAC4225RZFcFz"
@@ -24,7 +25,7 @@ def _hop(location: Optional[str]) -> MagicMock:
 
 
 def _resolve(url: str, hops: List[Any]) -> Any:
-    with patch("recipeparser.io.readers.url.requests.get", side_effect=hops) as get:
+    with page_gets(side_effect=hops) as get:
         return resolve_share_link(url), [call.args[0] for call in get.call_args_list]
 
 

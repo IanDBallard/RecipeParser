@@ -37,7 +37,8 @@ from recipeparser.adapters.page_fetch import (  # noqa: E402
 from recipeparser.core.picture_check import MAX_PICTURE_CANDIDATES, FoodVerdict  # noqa: E402
 from recipeparser.io.readers.url import PageMeta  # noqa: E402
 from tests.queued_ingest import QueuedIngests  # noqa: E402
-from tests.test_api import _JINA_GET, _patch_pipeline_and_writer  # noqa: E402
+from tests.page_gets import page_gets  # noqa: E402
+from tests.test_api import _patch_pipeline_and_writer  # noqa: E402
 
 _QUEUED = QueuedIngests()
 
@@ -158,7 +159,7 @@ def test_a_refused_og_image_gives_way_to_the_pages_photo():
     stack, _client, mock_pipeline_cls = _patch_pipeline_and_writer()
     upload = AsyncMock(side_effect=[Refused("an advert"), Stored("https://storage.test/dish.jpg")])
     with stack, \
-         patch(_JINA_GET, return_value=_Resp()), \
+         page_gets(return_value=_Resp()), \
          patch.object(ingest_jobs, "fetch_page_meta",
                       new=AsyncMock(return_value=PageMeta("https://cdn.site.test/suv-advert.jpg", None))), \
          patch.object(ingest_jobs, "upload_image_to_storage", new=upload), \
@@ -176,7 +177,7 @@ def test_a_refused_og_image_gives_way_to_the_pages_photo():
 def test_no_candidate_that_is_food_is_a_recipe_without_a_picture_not_a_failed_job():
     stack, _client, mock_pipeline_cls = _patch_pipeline_and_writer()
     with stack, \
-         patch(_JINA_GET, return_value=_Resp()), \
+         page_gets(return_value=_Resp()), \
          patch.object(ingest_jobs, "fetch_page_meta", new=AsyncMock(return_value=PageMeta(None, None))), \
          patch.object(
              ingest_jobs, "upload_image_to_storage", new=AsyncMock(return_value=NotDownloaded("is not a picture"))
@@ -195,7 +196,7 @@ def test_a_storage_failure_keeps_the_url_recipe_and_counts_the_lost_picture():
     stack, _client, mock_pipeline_cls = _patch_pipeline_and_writer()
     upload = AsyncMock(side_effect=ImageStoreError("bucket unreachable"))
     with stack, \
-         patch(_JINA_GET, return_value=_Resp()), \
+         page_gets(return_value=_Resp()), \
          patch.object(ingest_jobs, "fetch_page_meta",
                       new=AsyncMock(return_value=PageMeta("https://cdn.site.test/dish.jpg", None))), \
          patch.object(ingest_jobs, "upload_image_to_storage", new=upload), \
@@ -242,7 +243,7 @@ def _run_url_job(
     """Drain one URL job and return the pipeline's ``run`` mock."""
     stack, _client, mock_pipeline_cls = _patch_pipeline_and_writer()
     with stack, \
-         patch(_JINA_GET, return_value=jina or _Resp()), \
+         page_gets(return_value=jina or _Resp()), \
          patch.object(ingest_jobs, "fetch_page_meta", new=AsyncMock(return_value=page_meta)), \
          patch.object(page_fetch_mod, "page_get", new=page_get_answer or MagicMock()), \
          patch.object(page_fetch_mod, "SupabaseImageStore", MagicMock()), \
@@ -330,7 +331,7 @@ def test_no_candidates_is_no_loss():
             return None
 
     with stack, \
-         patch(_JINA_GET, return_value=_Bare()), \
+         page_gets(return_value=_Bare()), \
          patch.object(ingest_jobs, "fetch_page_meta", new=AsyncMock(return_value=PageMeta(None, None))), \
          patch.object(ingest_jobs, "upload_image_to_storage", new=upload), \
          TestClient(app, raise_server_exceptions=False) as tc:
@@ -393,7 +394,7 @@ def test_fetch_picture_goes_through_page_get():
     hop.headers["location"] = "http://127.0.0.1/secret.jpg"
     hop.raw = _raw(b"")
     with patch("recipeparser.io.readers.url._resolves_to_public", return_value=True), \
-         patch("recipeparser.io.readers.url.requests.get", side_effect=[hop]) as get:
+         page_gets(side_effect=[hop]) as get:
         with pytest.raises(PictureFetchError) as excinfo:
             asyncio.run(fetch_picture("https://x.test/a.jpg"))
     assert excinfo.value.reason == "is not a public web address"
@@ -416,7 +417,7 @@ def test_fetch_picture_reads_a_capped_body_on_a_real_response():
     real.headers["content-type"] = "image/jpeg"
     real.raw = _raw(data)
     with patch("recipeparser.io.readers.url._resolves_to_public", return_value=True), \
-         patch("recipeparser.io.readers.url.requests.get", return_value=real):
+         page_gets(return_value=real):
         assert asyncio.run(fetch_picture("https://x.test/a.jpg")) == (data, "image/jpeg")
 
 
@@ -427,7 +428,7 @@ def test_an_oversize_download_says_exactly_how_large_is_too_large():
     real.status_code = 200
     real.raw = _raw(b"x" * 15_000_001)
     with patch("recipeparser.io.readers.url._resolves_to_public", return_value=True), \
-         patch("recipeparser.io.readers.url.requests.get", return_value=real):
+         page_gets(return_value=real):
         with pytest.raises(PictureFetchError) as excinfo:
             asyncio.run(fetch_picture("https://x.test/a.jpg"))
     assert excinfo.value.reason == "is larger than 15 MB"
