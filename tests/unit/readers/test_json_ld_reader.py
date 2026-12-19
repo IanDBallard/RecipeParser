@@ -17,6 +17,7 @@ import pytest
 from recipeparser.core.models import InputType
 from recipeparser.exceptions import JsonLdExtractionError, UnreadableInputError
 from recipeparser.io.readers.json_ld import JsonLdReader
+from recipeparser.io.readers.url import json_ld_recipes
 
 FIXTURES = Path(__file__).parent.parent.parent / "fixtures" / "json_ld"
 
@@ -135,7 +136,47 @@ def test_yield_number_and_plain_times(tmp_path: Path) -> None:
     assert "Yield: 6" in chunk.text
     assert chunk.meta is not None
     assert chunk.meta.prep_time == "15 minutes"
-    assert chunk.meta.cook_time is None
+    assert chunk.meta.cook_time == "30"
+    assert chunk.meta.total_time is None
+
+
+def test_legacy_ingredients_key_is_read(tmp_path: Path) -> None:
+    node = {"@type": "Recipe", "name": "Old", "ingredients": ["2 eggs"]}
+    (chunk,) = JsonLdReader().read(_write(tmp_path, node))
+    assert chunk.skip_reason is None
+    assert "- 2 eggs" in chunk.text
+
+
+def test_instructions_as_list_of_strings(tmp_path: Path) -> None:
+    path = _write(tmp_path, _recipe("Steps", recipeInstructions=["Chop.", "Fry."]))
+    (chunk,) = JsonLdReader().read(path)
+    assert "1. Chop." in chunk.text
+    assert "2. Fry." in chunk.text
+
+
+def test_nested_past_the_parser_is_unreadable(tmp_path: Path) -> None:
+    path = tmp_path / "deep.json"
+    path.write_text("[" * 5000 + "]" * 5000, encoding="utf-8")
+    with pytest.raises(JsonLdExtractionError, match="is not readable JSON."):
+        JsonLdReader().read(str(path))
+
+
+def test_nested_past_the_walk_is_unreadable(tmp_path: Path) -> None:
+    # Parses (json.loads copes at this depth) but the recursive walk runs out of stack.
+    depth = 995
+    path = tmp_path / "deep.json"
+    path.write_text('{"a":' * depth + "1" + "}" * depth, encoding="utf-8")
+    json.loads(path.read_text(encoding="utf-8"))  # the nesting is valid JSON
+    walked: list[bool] = []
+
+    def spy(document: Any) -> Any:
+        walked.append(True)  # the parse succeeded: the reader got as far as the walk
+        return json_ld_recipes(document)
+
+    with patch("recipeparser.io.readers.json_ld.json_ld_recipes", spy):
+        with pytest.raises(JsonLdExtractionError, match="is not readable JSON."):
+            JsonLdReader().read(str(path))
+    assert walked
 
 
 def test_non_http_url_is_no_source(tmp_path: Path) -> None:

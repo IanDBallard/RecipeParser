@@ -326,12 +326,30 @@ def _instruction_lines(value: Any) -> List[str]:
     return []
 
 
+def recipe_name(recipe: Dict[str, Any]) -> str:
+    """The cleaned ``name`` of a schema.org Recipe node, else its ``headline``, else ""."""
+    return _clean(recipe.get("name") or recipe.get("headline"))
+
+
+def _recipe_ingredients(recipe: Dict[str, Any]) -> List[str]:
+    return _strings(recipe.get("recipeIngredient") or recipe.get("ingredients"))
+
+
+def _recipe_steps(recipe: Dict[str, Any]) -> List[str]:
+    return _instruction_lines(recipe.get("recipeInstructions"))
+
+
+def has_recipe_text(recipe: Dict[str, Any]) -> bool:
+    """Whether a schema.org Recipe node carries at least one ingredient or one instruction line.
+
+    A name alone is not a recipe.
+    """
+    return bool(_recipe_ingredients(recipe) or _recipe_steps(recipe))
+
+
 def is_whole_recipe(recipe: Dict[str, Any]) -> bool:
     """Whether a schema.org Recipe node carries at least one ingredient and one instruction line."""
-    return bool(
-        _strings(recipe.get("recipeIngredient") or recipe.get("ingredients"))
-        and _instruction_lines(recipe.get("recipeInstructions"))
-    )
+    return bool(_recipe_ingredients(recipe) and _recipe_steps(recipe))
 
 
 def declares_whole_recipe(html: str) -> bool:
@@ -345,7 +363,7 @@ def declares_whole_recipe(html: str) -> bool:
 def recipe_json_ld_to_text(recipe: Dict[str, Any]) -> str:
     """A schema.org Recipe as plain text laid out like a recipe page, for the extract stage."""
     out: List[str] = []
-    name = _clean(recipe.get("name") or recipe.get("headline"))
+    name = recipe_name(recipe)
     if name:
         out += [f"# {name}", ""]
     description = _clean(recipe.get("description"))
@@ -360,10 +378,10 @@ def recipe_json_ld_to_text(recipe: Dict[str, Any]) -> str:
     fact_lines = [f"{label}: {value}" for label, value in facts if value]
     if fact_lines:
         out += fact_lines + [""]
-    ingredients = _strings(recipe.get("recipeIngredient") or recipe.get("ingredients"))
+    ingredients = _recipe_ingredients(recipe)
     if ingredients:
         out += ["Ingredients", ""] + [f"- {i}" for i in ingredients] + [""]
-    steps = _instruction_lines(recipe.get("recipeInstructions"))
+    steps = _recipe_steps(recipe)
     if steps:
         out += ["Directions", ""]
         n = 0
@@ -443,7 +461,7 @@ def page_meta_from_html(html: str) -> PageMeta:
         image = None
     description = next((tags[k] for k in _DESCRIPTION_KEYS if k in tags), None)
     recipe = _page_recipe(html)
-    prep, cook, total = _json_ld_times(recipe)
+    prep, cook, total = json_ld_times(recipe)
     return PageMeta(
         image_url=image, description=description, images=_json_ld_images(recipe),
         prep_time=prep, cook_time=cook, total_time=total,
@@ -461,7 +479,7 @@ def _page_recipe(html: str) -> Optional[Dict[str, Any]]:
         return None
 
 
-def _json_ld_times(recipe: Optional[Dict[str, Any]]) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+def json_ld_times(recipe: Optional[Dict[str, Any]]) -> Tuple[Optional[str], Optional[str], Optional[str]]:
     """The prep, cook and total times a JSON-LD Recipe states, as words; None for each it leaves out.
 
     On 2026-11-26 The Best Yorkshire Pudding came in with prep 5 min and no cook: the times reached the

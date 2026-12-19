@@ -20,13 +20,13 @@ from recipeparser.config import MAX_UPLOAD_BYTES
 from recipeparser.core.models import Chunk, InputType, SourceMeta
 from recipeparser.exceptions import JsonLdExtractionError
 from recipeparser.io.readers import RecipeReader
-from recipeparser.io.readers._recipe_text import iso_duration_words, source_citation
+from recipeparser.io.readers._recipe_text import source_citation
 from recipeparser.io.readers.url import (
-    _clean,
-    _instruction_lines,
-    _strings,
+    has_recipe_text,
     json_ld_recipes,
+    json_ld_times,
     recipe_json_ld_to_text,
+    recipe_name,
 )
 
 log = logging.getLogger(__name__)
@@ -42,31 +42,22 @@ def _skipped(label: str) -> Chunk:
     return Chunk(text="", input_type=InputType.JSON_LD, skip_reason=f"{label}: has no recipe text", label=label)
 
 
-def _time(value: Any) -> str | None:
-    return iso_duration_words(value) if isinstance(value, str) else None
-
-
 def _node_chunk(node: Dict[str, Any]) -> Chunk:
     """One schema.org Recipe node as a full-pipeline chunk."""
-    label = _clean(node.get("name") or node.get("headline")) or "Untitled recipe"
-    has_ingredients = bool(_strings(node.get("recipeIngredient") or node.get("ingredients")))
-    has_steps = bool(_instruction_lines(node.get("recipeInstructions")))
-    if not (has_ingredients or has_steps):
+    label = recipe_name(node) or "Untitled recipe"
+    if not has_recipe_text(node):
         return _skipped(label)  # a name alone is not a recipe
     url = node.get("url")
     url = url.strip() if isinstance(url, str) else ""
     source_url = url if url.lower().startswith(("http://", "https://")) else None
+    prep, cook, total = json_ld_times(node)
     return Chunk(
         text=recipe_json_ld_to_text(node),
         input_type=InputType.JSON_LD,
         source_url=source_url,
         citation=source_citation(None, source_url),
         label=label,
-        meta=SourceMeta(
-            prep_time=_time(node.get("prepTime")),
-            cook_time=_time(node.get("cookTime")),
-            total_time=_time(node.get("totalTime")),
-        ),
+        meta=SourceMeta(prep_time=prep, cook_time=cook, total_time=total),
     )
 
 
@@ -81,10 +72,13 @@ class JsonLdReader(RecipeReader):
             raise JsonLdExtractionError(f"is larger than {_MAX_BYTES // 1_000_000} MB.")
         try:
             document = json.loads(data.decode("utf-8-sig"))
-        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        except (json.JSONDecodeError, UnicodeDecodeError, RecursionError) as exc:
             raise JsonLdExtractionError("is not readable JSON.") from exc
 
-        chunks = [_node_chunk(node) for node in json_ld_recipes(document)]
+        try:
+            chunks = [_node_chunk(node) for node in json_ld_recipes(document)]
+        except RecursionError as exc:  # a file nested past the interpreter's depth parses but cannot be walked
+            raise JsonLdExtractionError("is not readable JSON.") from exc
         if not chunks:
             raise JsonLdExtractionError("holds no schema.org recipe.")
         if not any(chunk.skip_reason is None for chunk in chunks):
