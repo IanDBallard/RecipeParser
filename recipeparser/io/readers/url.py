@@ -436,6 +436,78 @@ def page_meta_from_html(html: str) -> PageMeta:
     )
 
 
+def _srcset_largest(srcset: str) -> Optional[str]:
+    """The ``srcset`` candidate with the largest ``w`` descriptor; the first of equals, None when empty.
+
+    A candidate is an address (a run without whitespace, which may hold commas) and its descriptors up to
+    the next comma, as the HTML standard parses it. A candidate without a ``w`` descriptor ranks as 0.
+    """
+    best: Optional[str] = None
+    best_w = -1
+    pos, end = 0, len(srcset)
+    while pos < end:
+        while pos < end and (srcset[pos].isspace() or srcset[pos] == ","):
+            pos += 1
+        start = pos
+        while pos < end and not srcset[pos].isspace():
+            pos += 1
+        address, descriptor = srcset[start:pos], ""
+        if address.endswith(","):
+            address = address.rstrip(",")
+        else:
+            start = pos
+            while pos < end and srcset[pos] != ",":
+                pos += 1
+            descriptor = srcset[start:pos].strip()
+        width = re.fullmatch(r"(\d+)w", descriptor)
+        w = int(width.group(1)) if width else 0
+        if address and w > best_w:
+            best, best_w = address, w
+    return best
+
+
+def page_img_sources(html: str, base: str) -> List[Tuple[str, str]]:
+    """Each ``<img>``'s absolute address and its alt, in document order (Cayenne picture ways in, 2).
+
+    The address is the largest-``w`` entry of ``srcset`` or ``data-srcset``, else ``data-src``, else
+    ``data-lazy-src``, else ``src``: a lazy-loading page puts a placeholder in ``src``. It is resolved
+    against the page's ``<base href>`` when it has one, else against ``base``, so relative and
+    protocol-relative addresses count. ``data:`` addresses, and tags with no address, are dropped.
+    """
+    soup = BeautifulSoup(html, "html.parser")
+    base_tag = soup.find("base", href=True)
+    if base_tag is not None:
+        href = str(base_tag["href"]).strip()
+        try:
+            base = urljoin(base, href)
+        except ValueError:
+            log.info("page_img_sources: <base href> %r does not parse; resolving against %s.", href, base)
+    found: List[Tuple[str, str]] = []
+    for img in soup.find_all("img"):
+        address: Optional[str] = None
+        for attr in ("srcset", "data-srcset"):
+            value = img.get(attr)
+            if isinstance(value, str) and value.strip():
+                address = _srcset_largest(value)
+                if address:
+                    break
+        if not address:
+            for attr in ("data-src", "data-lazy-src", "src"):
+                value = img.get(attr)
+                if isinstance(value, str) and value.strip():
+                    address = value.strip()
+                    break
+        if not address or address.lower().startswith("data:"):
+            continue
+        try:
+            resolved = urljoin(base, address)
+        except ValueError:  # an address that does not parse ("http://[bad") is no picture, as in _is_absolute_http
+            continue
+        alt = img.get("alt")
+        found.append((resolved, alt if isinstance(alt, str) else ""))
+    return found
+
+
 def _page_recipe(html: str) -> Optional[Dict[str, Any]]:
     """The page's JSON-LD Recipe, read once for its pictures and its times; None without one or unparseable."""
     if "ld+json" not in html.lower():

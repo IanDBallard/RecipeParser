@@ -1,6 +1,7 @@
 """
 recipeparser/adapters/recipe_images_api.py — a recipe's own picture: POST and DELETE
-/recipes/{recipe_id}/image, and POST /recipes/{recipe_id}/image/generate (AI recipe picture).
+/recipes/{recipe_id}/image, POST /recipes/{recipe_id}/image/generate (AI recipe picture), and
+GET and POST /recipes/{recipe_id}/image/page (the recipe page's pictures, Cayenne picture ways in, 2).
 
 Kept out of api.py (architecture compliance roadmap, Phase 3c). ``build_router`` takes the
 auth and AI-gate dependencies and the client factories rather than importing them, so this
@@ -9,22 +10,41 @@ module never imports api.py — the shares_api.py pattern.
 from __future__ import annotations
 
 import asyncio
+import base64
 import logging
+import threading
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status
+from fastapi.responses import JSONResponse
 from google.genai import errors as genai_errors
 from pydantic import BaseModel, Field
 
 from recipeparser import usage
+from recipeparser.adapters.page_fetch import PictureFetchError, fetch_picture, page_pictures
+from recipeparser.adapters.page_picture_token import TokenError, sign, token_key, verify
+from recipeparser.adapters.rate_limits import LimitKind
 from recipeparser.adapters.upload_rules import too_large_sentence
 from recipeparser.config import MAX_PICTURE_BYTES
-from recipeparser.core.picture_gen import NoPictureError, build_picture_prompt, generate_picture, to_jpeg
-from recipeparser.exceptions import ImageStoreError
+from recipeparser.core.picture_check import PictureDecodeError, bounded_jpeg
+from recipeparser.core.picture_gen import (
+    JPEG_QUALITY,
+    NoPictureError,
+    build_picture_prompt,
+    generate_picture,
+    to_jpeg,
+)
+from recipeparser.exceptions import ImageStoreError, UrlFetchError
 from recipeparser.io import formats
+from recipeparser.io.readers.url import (
+    _is_absolute_http,
+    fetch_page_html,
+    page_img_sources,
+    page_meta_from_html,
+)
 from recipeparser.io.writers.image_store import SupabaseImageStore
 
 logger = logging.getLogger(__name__)
@@ -92,8 +112,10 @@ def _versioned(url: str, stamp: int) -> str:
     return f"{url}{'&' if '?' in url else '?'}v={stamp}"
 
 
-async def _owned_recipe_client(get_service_client: Callable[[], Any], recipe_id: str, user_id: str) -> Any:
-    """The service client, having confirmed the caller owns ``recipe_id``.
+async def _owned_recipe_client(
+    get_service_client: Callable[[], Any], recipe_id: str, user_id: str, columns: str = "id",
+) -> Tuple[Any, Dict[str, Any]]:
+    """The service client and the recipe's row (``columns`` of it), having confirmed the caller owns ``recipe_id``.
 
     404, never 403, for a recipe the caller does not own — `_owned_controller`'s
     reasoning: a row someone else owns must not be distinguishable from one that
@@ -106,7 +128,7 @@ async def _owned_recipe_client(get_service_client: Callable[[], Any], recipe_id:
             detail="Recipe AI is not configured to store pictures.",
         )
     try:
-        query = sb.table("recipes").select("id").eq("id", recipe_id).eq("user_id", user_id).limit(1)
+        query = sb.table("recipes").select(columns).eq("id", recipe_id).eq("user_id", user_id).limit(1)
         rows = await asyncio.to_thread(lambda: query.execute().data or [])
     except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: logged and answered as a 503, never swallowed  # fail-loud.quota-cancel-ok: a database read raises neither
         logger.exception("Could not read recipe %s while changing its picture.", recipe_id)
@@ -116,7 +138,7 @@ async def _owned_recipe_client(get_service_client: Callable[[], Any], recipe_id:
         ) from exc
     if not rows:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Recipe '{recipe_id}' not found.")
-    return sb
+    return sb, rows[0]
 
 
 async def _write_image_url(
@@ -160,15 +182,59 @@ _NO_PICTURE = "Could not make a picture for this recipe."
 _PICTURE_SERVICE_UNAVAILABLE = "The picture service is unavailable. Try again later."
 
 
+class PagePictureRequest(BaseModel):
+    """What POST /recipes/{recipe_id}/image/page is told: the token of the picture the cook picked."""
+    token: str
+
+
+# The recipe page's pictures (Cayenne picture ways in, 2). The page read's timeout is fetch_page_meta's.
+_PAGE_TIMEOUT_SECS = 15
+_PAGE_PICTURE_LIMIT = 8
+_PREVIEW_EDGE = 320
+_PREVIEW_QUALITY = 80
+_PICK_EDGE = 1600
+
+_NOT_SET_UP = "Pictures from the page is not set up."
+_NO_WEB_PAGE = "This recipe has no web page."
+_ALREADY_LOOKING = "Already looking at the page's pictures."
+_PAGE_UNREADABLE = "Couldn't read the recipe's page. Try again later, or choose a photo."
+_NO_PAGE_PICTURES = "Couldn't get the page's pictures. Try again later, or choose a photo."
+_NOT_ON_OFFER = "That picture is no longer on offer; open the page's pictures again."
+_PICK_FAILED = "Couldn't get that picture from the page. Try another one."
+
+# The cooks with a GET of the page's pictures in flight: one each (2c). One process, as the rate windows.
+_looking: set[str] = set()
+_looking_lock = threading.Lock()
+
+
+def _page_picture_key() -> bytes:
+    """The token key, or the 503 that says the feature is not set up (2b): never a token signed with no key."""
+    try:
+        return token_key()
+    except TokenError as exc:
+        logger.error("Pictures from the page: %s.", exc)
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=_NOT_SET_UP) from exc
+
+
+async def _bounded(url: str, edge: int, quality: int) -> bytes:
+    """The picture at ``url`` as a JPEG within ``edge``; PictureFetchError or PictureDecodeError when it cannot be had."""
+    data, _content_type = await fetch_picture(url)
+    jpeg, _width, _height = await asyncio.to_thread(bounded_jpeg, data, edge=edge, quality=quality)
+    return jpeg
+
+
 def build_router(
     verify_jwt: Callable[..., Dict[str, Any]],
     require_ai: Callable[..., None],
     get_service_client: Callable[[], Any],
     get_client: Callable[[], Any],
+    spend: Callable[[LimitKind, str], None],
 ) -> APIRouter:
-    """The three picture endpoints. ``verify_jwt`` and ``require_ai`` are the auth and AI-gate
+    """The picture endpoints. ``verify_jwt`` and ``require_ai`` are the auth and AI-gate
     dependencies; ``get_service_client`` returns the service-role client or None, and
-    ``get_client`` the Gemini client (raising RuntimeError without a key)."""
+    ``get_client`` the Gemini client (raising RuntimeError without a key). ``spend`` spends a
+    slot of a rate window or raises its worded 429 (``AiGate.spend``); the page's pictures use it
+    in place of ``require_ai``, being AI-free."""
     router = APIRouter()
 
     @router.post("/recipes/{recipe_id}/image", response_model=RecipeImageResponse, status_code=200)
@@ -222,7 +288,7 @@ def build_router(
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="That picture is empty.")
 
         user_id: str = user.get("sub", "")
-        sb = await _owned_recipe_client(get_service_client, recipe_id, user_id)
+        sb = (await _owned_recipe_client(get_service_client, recipe_id, user_id))[0]
 
         store = SupabaseImageStore()
         try:
@@ -260,7 +326,7 @@ def build_router(
         caller asked for is the state it is in.
         """
         user_id: str = user.get("sub", "")
-        sb = await _owned_recipe_client(get_service_client, recipe_id, user_id)
+        sb = (await _owned_recipe_client(get_service_client, recipe_id, user_id))[0]
         await _write_image_url(sb, recipe_id, user_id, None)
         # After the column, not before: a cook whose objects were deleted and whose
         # row still cited them would see a broken image on every device.
@@ -334,6 +400,101 @@ def build_router(
                 else _PICTURE_SERVICE_UNAVAILABLE,
             ) from exc
         logger.info("Recipe %s got a generated picture (%d bytes).", recipe_id, len(jpeg))
+        return Response(content=jpeg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+    @router.get("/recipes/{recipe_id}/image/page", status_code=200)
+    async def page_pictures_on_offer(
+        recipe_id: str,
+        user: dict[str, Any] = Depends(verify_jwt),
+    ) -> Response:
+        """The recipe page's pictures as signed previews: ``{ pictures: [{ token, preview }], missed }``.
+
+        ``preview`` is a base64 JPEG within 320 pixels; ``token`` names the picture for the POST;
+        ``missed`` counts the pictures that could not be downloaded or decoded. Stores nothing.
+
+        503 no token key; 404 not the caller's recipe (before any fetch); 422 no web page; 429 a GET
+        already in flight or the rate window spent; 503 the page could not be read; 502 pictures
+        found and none usable. No pictures found is a 200 with none.
+        """
+        key = _page_picture_key()
+        user_id: str = user.get("sub", "")
+        _sb, row = await _owned_recipe_client(get_service_client, recipe_id, user_id, columns="id, source_url")
+        source_url = row.get("source_url")
+        if not isinstance(source_url, str) or not _is_absolute_http(source_url):
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=_NO_WEB_PAGE)
+        with _looking_lock:
+            if user_id in _looking:
+                raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=_ALREADY_LOOKING)
+            _looking.add(user_id)
+        try:
+            spend("page_pictures", user_id)
+            try:
+                html = await asyncio.to_thread(fetch_page_html, source_url, _PAGE_TIMEOUT_SECS)
+            except UrlFetchError as exc:  # SiteRefusedError is one
+                logger.info("Recipe %s: its page %s could not be read: %s", recipe_id, source_url, exc)
+                raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=_PAGE_UNREADABLE) from exc
+            candidates = page_pictures(
+                page_meta_from_html(html), "", page_img_sources(html, source_url), limit=_PAGE_PICTURE_LIMIT,
+            )
+            pictures: List[Dict[str, str]] = []
+            missed = 0
+            # One after another: at most eight, and one GET per cook is in flight.
+            for url in candidates:
+                try:
+                    preview = await _bounded(url, _PREVIEW_EDGE, _PREVIEW_QUALITY)
+                except PictureFetchError as exc:
+                    logger.info("Recipe %s: page picture %s %s.", recipe_id, url, exc.reason)
+                    missed += 1
+                    continue
+                except PictureDecodeError as exc:
+                    logger.info("Recipe %s: page picture %s is %s.", recipe_id, url, exc.reason)
+                    missed += 1
+                    continue
+                pictures.append({
+                    "token": sign(key, recipe_id=recipe_id, user_id=user_id, url=url, now=time.time()),
+                    "preview": base64.b64encode(preview).decode("ascii"),
+                })
+        finally:
+            with _looking_lock:
+                _looking.discard(user_id)
+        if candidates and not pictures:
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=_NO_PAGE_PICTURES)
+        logger.info("Recipe %s: %d page pictures offered, %d missed.", recipe_id, len(pictures), missed)
+        return JSONResponse({"pictures": pictures, "missed": missed}, headers={"Cache-Control": "no-store"})
+
+    @router.post(
+        "/recipes/{recipe_id}/image/page",
+        status_code=200,
+        response_class=Response,
+        responses={200: {"content": {"image/jpeg": {}}}},
+    )
+    async def page_picture_picked(
+        recipe_id: str,
+        body: PagePictureRequest,
+        user: dict[str, Any] = Depends(verify_jwt),
+    ) -> Response:
+        """The picked page picture, as JPEG bytes within 1600 pixels. Nothing is stored; the page is not read again.
+
+        503 no token key; 404 not the caller's recipe; 429 the rate window spent; 422 a token that
+        fails, has expired, or names another recipe or cook; 502 the picture could not be had.
+        """
+        key = _page_picture_key()
+        user_id: str = user.get("sub", "")
+        await _owned_recipe_client(get_service_client, recipe_id, user_id)
+        spend("page_picture", user_id)
+        try:
+            url = verify(key, body.token, recipe_id=recipe_id, user_id=user_id, now=time.time())
+        except TokenError as exc:
+            logger.info("Recipe %s: a page-picture token was refused: %s.", recipe_id, exc)
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=_NOT_ON_OFFER) from exc
+        try:
+            jpeg = await _bounded(url, _PICK_EDGE, JPEG_QUALITY)
+        except PictureFetchError as exc:
+            logger.info("Recipe %s: picked page picture %s %s.", recipe_id, url, exc.reason)
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=_PICK_FAILED) from exc
+        except PictureDecodeError as exc:
+            logger.info("Recipe %s: picked page picture %s is %s.", recipe_id, url, exc.reason)
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=_PICK_FAILED) from exc
         return Response(content=jpeg, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
     return router
