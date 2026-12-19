@@ -9,7 +9,7 @@ from recipeparser.exceptions import UnsupportedUploadError
 from recipeparser.io import formats
 from tests.goldens.paths import corpus_path
 
-_SENTENCE = r"^Cayenne can read a \.zip only when it is a Recipe Keeper or Copy Me That export\.$"
+_SENTENCE = r"^Cayenne can read a \.zip only when it is a Recipe Keeper, Copy Me That or Crouton export\.$"
 
 
 def _zip(tmp_path, members):
@@ -39,7 +39,7 @@ def _build(tmp_path, case):
 
 def test_the_sentence():
     assert formats.refusal("zip_unknown").by_extension == (
-        "Cayenne can read a .zip only when it is a Recipe Keeper or Copy Me That export."
+        "Cayenne can read a .zip only when it is a Recipe Keeper, Copy Me That or Crouton export."
     )
 
 
