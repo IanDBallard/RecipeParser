@@ -57,7 +57,8 @@ def test_a_failed_write_is_counted_as_a_skip_not_raised():
 
     sink = JobSink(job_id="j", user_id="u", category_ids={}, write=_boom, now=lambda: "fixed-ts")
 
-    sink.on_result(_Recipe("A"))
+    # False, not None: the pipeline then reports none of its lost pictures (Cayenne F-1081, G4).
+    assert sink.on_result(_Recipe("A")) is False
 
     assert sink.recipe_count == 0
     assert sink.skipped_count == 1

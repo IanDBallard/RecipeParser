@@ -200,6 +200,18 @@ def create_restore_categories(user_id: str, chunks: List[Chunk]) -> Dict[str, Li
     return too_deep
 
 
+def hand_over_url_losses(sink: JobSink, losses: List[LostPicture]) -> None:
+    """Report a URL import's read-time lost pictures, only if a recipe was written (Cayenne F-1081, G4).
+
+    Called just before each finalize. The list is emptied either way, so a later finalize of
+    the same job (the error path after a success finalize raised) carries no second copy.
+    """
+    if sink.recipe_count >= 1:
+        for loss in losses:
+            sink.on_picture_lost(loss)
+    losses.clear()
+
+
 def reporting_deep_paths(
     write: Callable[..., Any], too_deep: Dict[str, List[Tuple[str, str]]],
 ) -> Callable[..., Any]:
@@ -490,8 +502,8 @@ class IngestJobs:
                     ensure_lists=lambda paths: _ensure_lists(user_id, paths),
                     reload_category_ids=lambda: category_source.load_category_ids(user_id),
                 )
-                for loss in pictures_lost or []:
-                    sink.on_picture_lost(loss)
+                # The read's lost pictures wait for the finalize (hand_over_url_losses): they count
+                # only if a recipe is written (Cayenne F-1081, G4).
                 # For the closing note only; consume_recipe is what enforces the cap. A failed read
                 # must not fail the import, so it falls back to a note without the number.
                 try:
@@ -543,6 +555,7 @@ class IngestJobs:
                     and any(c.text for c in chunks) and all(is_short_page(c.text) for c in chunks)
                 ):
                     raise UrlFetchError(f"came back almost empty. {PASTE_INSTEAD}")
+                hand_over_url_losses(sink, pictures_lost or [])
                 await asyncio.to_thread(
                     self._job_rows.finalize,
                     job_id,
@@ -558,6 +571,8 @@ class IngestJobs:
                 # already reads 'cancelled' (the endpoint wrote it); this adds the counts, and
                 # the recipes written before the cancel stay.
                 logger.info("%s %s stopped: cancelled by its owner.", log_label, job_id)
+                if sink is not None:
+                    hand_over_url_losses(sink, pictures_lost or [])
                 payload = (
                     sink.finalize_payload(True, cancelled=True)
                     if sink is not None
@@ -575,6 +590,8 @@ class IngestJobs:
                 # is still IDLE and the transition is a no-op (logs a warning).
                 controller.transition("error")
                 message = job_error_message(failure_name, exc)
+                if sink is not None:
+                    hand_over_url_losses(sink, pictures_lost or [])
                 payload = (
                     sink.finalize_payload(False, message)
                     if sink is not None

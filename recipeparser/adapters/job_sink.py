@@ -110,8 +110,9 @@ class JobSink:
     def on_result(self, recipe: IngestResponse, ai_processed: bool = True) -> Optional[bool]:
         """Persist one finished recipe. A failure here costs that recipe, not the job.
 
-        Returns False when the recipe was refused at the beta cap (the pipeline then
-        does not tag it); None otherwise.
+        Returns False when the recipe was not written — refused at the beta cap, or its
+        write failed (the pipeline then neither tags it nor reports its lost pictures);
+        None otherwise.
         """
         # The beta cap (AI caps D3, D7): an AI-made recipe spends one allowance before it is
         # written; a restore spends none. Past the cap nothing more is written or asked for,
@@ -148,7 +149,8 @@ class JobSink:
             # No chunk survives to this point, so there is no submission position to
             # report — -1 tells a consumer this was a write failure, not a lost chunk.
             self._record_skip(title, f"write failed: {exc}", -1)
-            return
+            # Not written: the pipeline must not report this recipe's lost pictures (F-1081).
+            return False
         self.recipe_count += 1
         if isinstance(rid, str):
             self._row_ids[id(recipe)] = rid

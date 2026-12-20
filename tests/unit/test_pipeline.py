@@ -1759,6 +1759,70 @@ def test_a_chunk_tried_twice_reports_only_the_second_passes_chunk_picture_loss()
     assert [(n.label, n.code) for n in lost] == [("R", "not_stored")]
 
 
+def _run_two_lost_book_pictures(on_result) -> List:
+    """A book chunk of A and B, each losing its named picture to a broken store."""
+    lost: List = []
+    pipeline = _make_pipeline(image_store=_BrokenImageStore())
+    with patch(_PATCH_EXTRACT, return_value=Extraction([_named("A", "a.jpg"), _named("B", "b.png")], [])), \
+         patch(_PATCH_REFINE, side_effect=lambda raw, **_: _make_refinement(raw.name)), \
+         patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
+        pipeline.run([_book_chunk()], on_result=on_result, on_picture_lost=lost.append)
+    return lost
+
+
+def test_a_recipe_not_written_reports_no_lost_picture():
+    """G4 (Cayenne F-1081): a lost picture is news only for a recipe that was written."""
+    lost = _run_two_lost_book_pictures(lambda r, _ai: False if r.title == "A" else None)
+    assert [(n.label, n.code) for n in lost] == [("B", "not_stored")]
+
+
+def test_a_recipe_whose_write_raised_reports_no_lost_picture():
+    def on_result(r, _ai):
+        if r.title == "A":
+            raise RuntimeError("write blew up")
+
+    lost = _run_two_lost_book_pictures(on_result)
+    assert [(n.label, n.code) for n in lost] == [("B", "not_stored")]
+
+
+def _run_chunk_picture_loss(on_result) -> List:
+    """A Paprika chunk whose own picture the store refuses, extracted as two recipes."""
+    chunk = Chunk(text="two", input_type=InputType.PAPRIKA_LEGACY, label="R", image_bytes=b"jpeg")
+    lost: List = []
+    pipeline = _make_pipeline(image_store=_BrokenImageStore())
+    with patch(_PATCH_EXTRACT, return_value=Extraction([_named("R1", None), _named("R2", None)], [])), \
+         patch(_PATCH_REFINE, side_effect=lambda raw, **_: _make_refinement(raw.name)), \
+         patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
+        pipeline.run([chunk], on_result=on_result, on_picture_lost=lost.append)
+    return lost
+
+
+def test_a_chunk_loss_is_not_reported_when_no_recipe_of_it_was_written():
+    assert _run_chunk_picture_loss(lambda r, _ai: False) == []
+
+
+def test_a_chunk_loss_is_reported_once_when_one_recipe_of_it_was_written():
+    lost = _run_chunk_picture_loss(lambda r, _ai: None if r.title == "R2" else False)
+    assert [(n.label, n.code) for n in lost] == [("R", "not_stored")]
+
+
+def test_a_chunk_loss_is_reported_once_when_every_recipe_of_it_was_written():
+    lost = _run_chunk_picture_loss(lambda r, _ai: None)
+    assert [(n.label, n.code) for n in lost] == [("R", "not_stored")]
+
+
+def test_a_result_without_aligned_losses_reports_none_and_does_not_fail():
+    """A ChunkResult built without ``losses`` (an older fixture's shape) is safe to walk."""
+    lost: List = []
+    written: List[str] = []
+    pipeline = _make_pipeline()
+    with patch.object(RecipePipeline, "_process_chunk",
+                      return_value=ChunkResult([_make_ingest_response("A"), _make_ingest_response("B")], [])):
+        results = pipeline.run([Chunk(text="t", input_type=InputType.URL)],
+                               on_result=lambda r, _ai: written.append(r.title), on_picture_lost=lost.append)
+    assert len(results) == 2 and written == ["A", "B"] and lost == []
+
+
 def test_a_recipe_keeper_chunk_routes_to_the_full_pipeline():
     assert _make_pipeline()._get_stages(Chunk(text="t", input_type=InputType.RECIPE_KEEPER)) == FULL_PIPELINE
 

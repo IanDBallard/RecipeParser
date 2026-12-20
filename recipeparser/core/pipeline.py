@@ -244,7 +244,9 @@ class RecipePipeline:
                          recipe's name when known, else the chunk's label (None for a book
                          chunk's own picture). A loss belongs to the attempt that made it:
                          a chunk or recipe tried twice reports only the kept attempt's
-                         (Cayenne F-1081).
+                         (Cayenne F-1081). Only a written recipe's losses are reported (G4):
+                         none for a recipe ``on_result`` refused (``False``) or raised on,
+                         and a chunk's own losses only when a recipe of it was written.
 
         A category source that cannot load raises ``CategoryLoadError`` before any
         chunk starts; the run does not go on untagged.
@@ -402,6 +404,7 @@ class RecipePipeline:
                         all_results.extend(outcome.results)
                         # A Cayenne restore carries its own categories and never passes REFINE.
                         needs_tags = "REFINE" in self._get_stages(chunk)
+                        any_written = False
                         for position, result in enumerate(outcome.results):
                             if on_result is not None:
                                 try:
@@ -416,11 +419,17 @@ class RecipePipeline:
                                     log.exception("RecipePipeline: on_result callback failed for one recipe.")
                                     _report_skip(chunk, "result callback failed", index)
                                     continue  # not written, so nothing to tag
+                            # Written: only now are its lost pictures news (Cayenne F-1081, G4).
+                            # A position past the end of losses lost nothing.
+                            any_written = True
+                            if position < len(outcome.losses):
+                                lost_here.extend(outcome.losses[position])
                             if needs_tags:
                                 tag_queue.append((index, position, result))
-                        lost_here = list(outcome.chunk_losses) + [
-                            loss for notes in outcome.losses for loss in notes
-                        ]
+                        if any_written:
+                            # The chunk's own losses (one book's pictures) matter only if a recipe
+                            # of it was written; reported once, not once per recipe.
+                            lost_here.extend(outcome.chunk_losses)
                         if len(tag_queue) >= TAG_BATCH_SIZE:
                             _flush_tags()
                         for reason in outcome.skipped:

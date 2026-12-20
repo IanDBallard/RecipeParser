@@ -160,6 +160,18 @@ def _handed(spy: Any) -> List[LostPicture]:
     return [c.args[1] for c in spy.call_args_list]
 
 
+def _writes_one_recipe(mock_pipeline_cls: Any) -> None:
+    """The mocked pipeline counts one recipe as written on the job's sink, with no database.
+
+    A read-time lost picture is reported only when the job wrote a recipe (Cayenne F-1081, G4).
+    """
+    def _run(chunks: Any, *, on_result: Any, **_kwargs: Any) -> List[Any]:
+        on_result.__self__.recipe_count += 1
+        return []
+
+    mock_pipeline_cls.return_value.run.side_effect = _run
+
+
 def _drain(tc: TestClient, body: dict) -> None:
     resp = tc.post("/jobs", json=body)
     assert resp.status_code == 202
@@ -205,6 +217,7 @@ def test_a_storage_failure_keeps_the_url_recipe_and_counts_the_lost_picture():
     from recipeparser.exceptions import ImageStoreError
 
     stack, _client, mock_pipeline_cls = _patch_pipeline_and_writer()
+    _writes_one_recipe(mock_pipeline_cls)
     upload = AsyncMock(side_effect=ImageStoreError("bucket unreachable"))
     with stack, _losses_spy() as spy, \
          page_gets(return_value=_Resp()), \
@@ -254,8 +267,9 @@ def _run_url_job(
     page_meta: PageMeta, *, upload: Any = None, page_get_answer: Any = None, ask_is_food: Any = None,
     jina: Any = None,
 ) -> Any:
-    """Drain one URL job and return the pipeline's ``run`` mock."""
+    """Drain one URL job that writes one recipe and return the pipeline's ``run`` mock."""
     stack, _client, mock_pipeline_cls = _patch_pipeline_and_writer()
+    _writes_one_recipe(mock_pipeline_cls)
     with stack, \
          page_gets(return_value=jina or _Resp()), \
          patch.object(ingest_jobs, "fetch_page_meta", new=AsyncMock(return_value=page_meta)), \
