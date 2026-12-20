@@ -217,3 +217,61 @@ def test_accent_folded_fractions_are_read(conv, folded):
 ])
 def test_more_compounds(conv, words, value):
     assert numbers_refused({"notes": f"{words} g"}, {"notes": f"{value} g"}, conv, EN) == []
+
+
+# Fix round 2: punctuation ends a number; one-word thousands; the guard for a glued number the table misses.
+@pytest.mark.parametrize("original, conv, translation, tconv", [
+    ("pour cent, deux heures", FR, "for 102 hours", EN),
+    ("four à deux cents. Vingt minutes", FR, "oven 220 minutes", EN),
+    ("horno a doscientos. Veinte minutos", ES, "oven 220 minutes", EN),
+    ("pour quatre, cent grammes", FR, "for 400 grams", EN),
+    ("mille, deux", FR, "1002", EN),
+    ("oven two hundred, twenty minutes", EN, "forno duecentoventi minuti", IT),
+])
+def test_punctuation_ends_a_number(original, conv, translation, tconv):
+    assert numbers_refused({"notes": original}, {"notes": translation}, conv, tconv) == ["notes"]
+
+
+def test_numbers_parted_by_punctuation_read_apart():
+    original = {"notes": "four à deux cents. Vingt minutes"}
+    assert numbers_refused(original, {"notes": "oven 200. 20 minutes"}, FR, EN) == []
+    assert numbers_refused({"notes": "quatre-vingt-dix"}, {"notes": "90"}, FR, EN) == []
+
+
+@pytest.mark.parametrize("conv, words, value", [
+    (DE, "zweitausendfünfhundert", "2500"), (DE, "tausenddreihundert", "1300"), (DE, "eintausendeins", "1001"),
+    (DE, "neuntausendneunhundertneunundneunzig", "9999"),
+    (IT, "milleduecento", "1200"), (IT, "tremilacinquecento", "3500"), (IT, "duemilacentottanta", "2180"),
+    (ES, "dos mil quinientos", "2500"), (ES, "mil doscientos cincuenta", "1250"),
+])
+def test_one_word_thousands_with_a_remainder(conv, words, value):
+    assert numbers_refused({"notes": f"{words} g"}, {"notes": f"{value} g"}, conv, EN) == []
+    assert numbers_refused({"notes": f"{words} g"}, {"notes": f"{int(value) + 1000} g"}, conv, EN) == ["notes"]
+
+
+def test_a_word_to_word_thousand_change_is_refused():
+    refused = numbers_refused({"notes": "zweitausendfünfhundert g"}, {"notes": "tremilacinquecento g"}, DE, IT)
+    assert refused == ["notes"]
+    assert numbers_refused({"notes": "milleduecento g"}, {"notes": "tausenddreihundert g"}, IT, DE) == ["notes"]
+    assert numbers_refused({"notes": "milleduecento g"}, {"notes": "tausendzweihundert g"}, IT, DE) == []
+
+
+@pytest.mark.parametrize("conv, original, changed", [
+    (DE, "hundertundfünfzig", "hundertundsechzig"), (DE, "zehntausendzwei", "zehntausenddrei"),
+    (IT, "diecimiladue", "diecimilatre"), (FR, "deuxcent", "troiscent"),
+])
+def test_a_glued_number_the_table_misses_refuses_its_column(conv, original, changed):
+    # Read on neither side, a changed value would pass: the unread glued number refuses its column, on either side.
+    ours, theirs = {"notes": f"{original} g", "title": "x"}, {"notes": f"{changed} g", "title": "x"}
+    refused = numbers_refused(ours, theirs, conv, conv)
+    assert refused == ["notes"]
+    assert numbers_refused({"notes": f"{original} g"}, {"notes": f"{original} g"}, conv, conv) == ["notes"]
+    assert numbers_refused({"notes": "g"}, {"notes": f"{original} g"}, EN, conv) == ["notes"]
+
+
+@pytest.mark.parametrize("conv, text", [
+    (FR, "10 centimètres, un accent"), (IT, "cotoletta alla milanese"), (ES, "suficiente agua y semillas"),
+    (ES, "una familia"), (DE, "das Jahrhundert"), (IT, "millefoglie"), (ES, "milhojas"),
+])
+def test_a_word_holding_a_stem_but_no_number_is_not_refused(conv, text):
+    assert numbers_refused({"notes": text}, {"notes": text}, conv, conv) == []

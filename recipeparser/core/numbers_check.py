@@ -23,6 +23,9 @@ TRANSLATABLE: tuple[str, ...] = ("en", "fr", "de", "it", "es")
 
 # Whole words, letters in any script; a hyphen parts words, so "vingt-cinq" and "vingt cinq" read alike.
 _WORD = re.compile(r"[^\W\d_]+")
+# What ends a run of words that may make one number: anything but letters, whitespace and a hyphen. "deux cents.
+# Vingt minutes" writes 200 and 20, never 220; "cent, deux heures" 100 and 2.
+_RUN_BREAK = re.compile(r"[^\w\s\-\u2010\u2011]|[\d_]")
 
 
 def translatable(language: str) -> bool:
@@ -86,9 +89,14 @@ def _word_values(text: str, language: str) -> List[float]:
     """
     Every number ``text`` spells in ``language``, one value each: the longest phrase wins ("quatre-vingt-dix" is 90
     alone, never 4, 20 and 10), and a cardinal reads with the words that make one number with it (``_cardinal_at``).
+    Only words parted by whitespace or a hyphen make one number: any other mark, or a figure, ends it.
     """
+    return [v for run in _RUN_BREAK.split(text) for v in _run_values(_words(run), language)]
+
+
+def _run_values(words: List[str], language: str) -> List[float]:
+    """``_word_values`` of one run of words."""
     table, _, _ = _phrases(language)
-    words = _words(text)
     values: List[float] = []
     i = 0
     while i < len(words):
@@ -104,6 +112,38 @@ def _word_values(text: str, language: str) -> List[float]:
         values.append(table[found[0]])
         i = found[1]
     return values
+
+
+@lru_cache(maxsize=None)
+def _glued_pieces(language: str) -> FrozenSet[str]:
+    """The pieces a glued number of ``language`` is made of: its one-word cardinals, large stems and joiners."""
+    lang = NUMBER_WORDS[language]
+    return frozenset({w for w in lang.cardinals if " " not in w and "-" not in w} | lang.large_stems | lang.joiners)
+
+
+@lru_cache(maxsize=4096)
+def _unread_glued_number(word: str, language: str) -> bool:
+    """
+    Whether ``word`` is a number glued from ``language``'s pieces, holding a hundred or a thousand stem, that its
+    table does not hold ("hundertundfünfzig", "zehntausendzwei"). A word that only holds a stem ("centimètres",
+    "milanese", "suficiente") is no number: it must be made of pieces whole.
+    """
+    lang = NUMBER_WORDS[language]
+    if word in lang.cardinals or not any(stem in word for stem in lang.large_stems):
+        return False
+    pieces = _glued_pieces(language)
+    made = [True] + [False] * len(word)  # made[k]: word[:k] is made of pieces
+    for end in range(1, len(word) + 1):
+        made[end] = any(made[start] and word[start:end] in pieces for start in range(end))
+    return made[-1]
+
+
+def _guarded(texts: Sequence[str], language: str) -> bool:
+    """
+    Whether any of ``texts`` writes a glued number ``language``'s table misses: the guard for whatever the table
+    still lacks, so a value read on neither side cannot change unseen.
+    """
+    return any(_unread_glued_number(w, language) for text in texts for w in _words(text))
 
 
 def _column_texts(column: str, value: Any) -> Sequence[str]:
@@ -153,6 +193,6 @@ def numbers_refused(
     for column in original:
         written = sum((counted_values(text, src, read_ours) for text in ours[column]), Counter())
         translated = sum((counted_values(text, dst, read_theirs) for text in theirs[column]), Counter())
-        if written != translated:
+        if written != translated or _guarded(ours[column], src.language) or _guarded(theirs[column], dst.language):
             refused.append(column)
     return refused
