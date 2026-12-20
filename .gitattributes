@@ -27,3 +27,6 @@ config/architecture/detectors/*.py text eol=lf
 
 # The Role cases are one file kept in two repositories (Cayenne cayenne-web/tests/fixtures/); a test pins its SHA-256, so keep it LF in both.
 tests/fixtures/role_cases.json text eol=lf
+
+# The Plan to Eat fixture keeps its byte-order mark and CRLF line endings; its tests read those bytes.
+tests/fixtures/plan-to-eat-synthetic.csv -text

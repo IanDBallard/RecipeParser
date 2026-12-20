@@ -61,6 +61,10 @@ class RecipeKeeperExtractionError(UnreadableInputError):
     """Raised when a Recipe Keeper export (.zip) cannot be read or holds no recipe."""
 
 
+class PlanToEatExtractionError(UnreadableInputError):
+    """Raised when a Plan to Eat export (.csv) cannot be read or holds no recipe."""
+
+
 class UrlFetchError(UnreadableInputError):
     """Raised when a page cannot be fetched, fetched but holds no text, or
     fetched but is a bot-protection challenge page rather than the article.

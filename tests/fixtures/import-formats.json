@@ -140,6 +140,21 @@
         "api"
       ],
       "zip": true
+    },
+    {
+      "arrives": "file",
+      "content_types": [],
+      "desktop_type": null,
+      "extensions": [
+        ".csv"
+      ],
+      "id": "plan_to_eat",
+      "label": "Plan to Eat export",
+      "library": false,
+      "surfaces": [
+        "api"
+      ],
+      "zip": false
     }
   ],
   "refusals": [
