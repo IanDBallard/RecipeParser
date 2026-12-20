@@ -1,6 +1,14 @@
 import pytest
 
-from recipeparser.core.convention import UNKNOWN, Convention, figure_values, figures, separators
+from recipeparser.core.convention import (
+    DEFAULT_BASE_LANGUAGE,
+    UNKNOWN,
+    Convention,
+    figure_values,
+    figures,
+    separators,
+)
+from recipeparser.core.numbers_check import TRANSLATABLE
 
 EN, DE, CH, FR = Convention("en", None), Convention("de", None), Convention("de", "CH"), Convention("fr", None)
 
@@ -34,10 +42,16 @@ def test_unknown_region_with_decimal_comma_seen():
     assert figure_values("1,500", Convention("en", None), decimal_comma_seen=True) == (1.5,)
 
 
+_READ_GROUPS = ",." + "'\u2019" + " \u00a0\u202f"  # the comma, the point, both apostrophes, the three spaces
+_REGIONAL = (Convention("de", "CH"), Convention("fr", "CA"), Convention("es", "MX"))
+
+
 def test_cldr_never_ends_a_figure_short():  # spec D3: pins the rule for every translatable and base language
-    for lang in ("en", "fr", "de", "it", "es"):
-        dec, grp = separators(Convention(lang, None))
-        assert dec in ",." and grp not in (dec,)
+    languages = dict.fromkeys([*TRANSLATABLE, DEFAULT_BASE_LANGUAGE])
+    for conv in [*(Convention(lang, None) for lang in languages), *_REGIONAL]:
+        dec, grp = separators(conv)
+        assert dec in ",." and grp != dec, conv
+        assert len(grp) == 1 and grp in _READ_GROUPS, (conv, grp)
 
 
 def test_unknown_language_code_raises():
