@@ -302,7 +302,8 @@ def test_a_private_address_is_never_fetched_directly(url: str) -> None:
 
 def test_a_redirect_to_a_private_address_is_not_followed() -> None:
     hop = _page("", status=302, location="http://10.0.0.5/secrets")
-    with patch("recipeparser.io.readers.guarded_fetch._resolves_to_public", side_effect=lambda host: host != "10.0.0.5"), \
+    public = lambda host: host != "10.0.0.5"  # noqa: E731
+    with patch("recipeparser.io.readers.guarded_fetch._resolves_to_public", side_effect=public), \
          page_gets(side_effect=[_jina_refusal(), hop]) as mock_get:
         with pytest.raises(UrlFetchError):
             UrlReader().read(SOURCE)
