@@ -10,6 +10,7 @@ from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention
 from recipeparser.core.count_tokens import measure_value
 from recipeparser.core.measure_facts import (
     LineFacts,
+    _summed_amount,
     added_amount,
     carry_facts,
     check_facts,
@@ -405,3 +406,4 @@ def test_lead_and_plus_read_alike():
     added = added_amount("1,5 dl Milch plus 1,5 dl", "dl", de)
     assert added is not None
     assert measure_value(added[0], de) == 1.5 and measure_value(added[1].group("num"), de) == 1.5
+    assert _summed_amount(_line("1,5 dl Milch plus 1,5 dl", 1.5, "dl"), de) == 3.0

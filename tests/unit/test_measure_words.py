@@ -374,6 +374,11 @@ def test_every_metric_unit_word_is_read_as_metric() -> None:
 
 
 
+def test_a_second_measure_needs_a_known_language() -> None:
+    with pytest.raises(ValueError):
+        measure_words.read_second_measure("1 cup (240 g) flour", "cup", 1, Convention(None, None))
+
+
 def test_english_lead_1500() -> None:
     assert measure_words.read_second_measure("1,500 g flour (3 l)", "g", 1500, Convention("en", None)) == (
         3, "l", None,

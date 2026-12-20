@@ -195,7 +195,32 @@ def test_english_thousand_is_a_thousand():
 
 
 def test_unmatched_numbers_reads_english_thousands():
-    assert unmatched_numbers("Use 1,000 g", ["1,000 g flour"], Convention("en", None)) == []
+    assert unmatched_numbers("Use 1000 g", ["1,000 g flour"], Convention("en", None)) == []
+
+
+def test_a_verbatim_line_reads_as_its_source_when_the_source_writes_a_decimal_comma():
+    source = "Ingredients: 1,250 kg Mehl. Method: add 2,5 dl Milch"
+    assert unmatched_numbers(source, ["1,250 kg Mehl"], Convention("en", None)) == []
+
+
+def test_without_a_region_a_decimal_comma_elsewhere_makes_three_digits_decimals():
+    assert written_values("1,250 kg flour and 2,5 dl milk", Convention("en", None)) == [1.25, 2.5]
+    assert written_values("1,250 kg flour", Convention("en", None)) == [1250.0]
+
+
+def test_the_words_read_are_the_languages_own_or_every_languages_when_unknown(monkeypatch):
+    from recipeparser.core import numbers
+    from recipeparser.core.number_words import NUMBER_WORDS, LanguageWords
+
+    stub = LanguageWords(cardinals={"eins": 1}, fractions={}, tens=frozenset(), plural_fractions=frozenset(), counts={})
+    monkeypatch.setattr(numbers, "NUMBER_WORDS", {**NUMBER_WORDS, "de": stub})
+    assert numbers._word_tables(_BASE) == (NUMBER_WORDS["en"],)
+    assert numbers._word_tables(Convention("de", None)) == (stub,)
+    assert numbers._word_tables(UNKNOWN) == (NUMBER_WORDS["en"], stub)
+    assert numbers._word_tables(Convention("sv", None)) == ()
+    assert unmatched_numbers("eins Tasse", ["1 cup"], Convention("de", None)) == []
+    assert unmatched_numbers("eins Tasse", ["1 cup"], _BASE) == ["1"]
+    assert unmatched_numbers("eins Tasse", ["1 cup"], UNKNOWN) == []
 
 
 def test_a_decimal_comma_reads_alike_everywhere():

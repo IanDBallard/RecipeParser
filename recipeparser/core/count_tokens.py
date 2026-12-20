@@ -29,7 +29,7 @@ import re
 from functools import lru_cache
 from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, FIGURE, Convention, figure_pattern, figures
+from recipeparser.core.convention import FIGURE, Convention, figure_pattern, figures
 from recipeparser.core.fat_tokens import (
     PART_SLACK,
     TOKEN_RE,
@@ -270,9 +270,10 @@ def measure_num(conv: Convention) -> str:
     return rf"(?:\d+\s+\d+/\d+|\d+/\d+|\d+[¼½¾⅓⅔⅛⅜⅝⅞]|{figure_pattern(conv)}|[¼½¾⅓⅔⅛⅜⅝⅞])"
 
 
-# The method's own measures are read under the base language until a recipe's language reaches this reader.
-_BASE = Convention(DEFAULT_BASE_LANGUAGE, None)
-_MEASURE = rf"(?P<num>{measure_num(_BASE)})\s*(?P<unit>[a-zA-Z]+\.?(?:\s+oz\b\.?)?)"
+# The method's own measures keep today's point-only figure (D3): only measure facts and the numbers check read under
+# a convention, and scaled directions are a contract with the client.
+_POINT_MEASURE_NUM = r"(?:\d+\s+\d+/\d+|\d+/\d+|\d+[¼½¾⅓⅔⅛⅜⅝⅞]|\d+(?:\.\d+)?|[¼½¾⅓⅔⅛⅜⅝⅞])"
+_MEASURE = rf"(?P<num>{_POINT_MEASURE_NUM})\s*(?P<unit>[a-zA-Z]+\.?(?:\s+oz\b\.?)?)"
 # The quantity written right before a mention: "Heat 2 tbsp ", "add 60g of the ".
 _MEASURE_BEFORE = re.compile(rf"(?<![\w/.,]){_MEASURE}(?P<gap>\s+(?:of\s+)?(?:(?:the|your)\s+)?)$")
 # A mention whose words open with the quantity: "800ml water".
@@ -289,6 +290,11 @@ def measure_value(num: str, conv: Convention) -> Optional[float]:
     if re.fullmatch(figure_pattern(conv), num):
         read = figures(num, conv)
         return read[0][0] if len(read) == 1 else None
+    return _point_value(num)
+
+
+def _point_value(num: str) -> float:
+    """A figure of ``_POINT_MEASURE_NUM``, or a mixed number, fraction or glyph of ``measure_num``, by value."""
     total = 0.0
     for part in num.split():
         if part[-1] in _FRACTION_GLYPHS:
@@ -341,9 +347,7 @@ def _tag_measures(
             words = m.group(2)
             lead = _MEASURE_LEADS.match(words)
             if lead and unit_key(lead.group("unit")) == unit_key(ing.unit):
-                amount = measure_value(lead.group("num"), _BASE)
-                if amount is None:
-                    continue
+                amount = _point_value(lead.group("num"))
                 quantity = words[: lead.end("unit")]
                 replacement = (
                     "{{" + ing.id + "|" + quantity + "|" + _use_text(amount, ing.unit or "") + "}}" + lead.group("gap")
@@ -356,9 +360,7 @@ def _tag_measures(
             q = _MEASURE_BEFORE.search(before)
             if not q or unit_key(q.group("unit")) != unit_key(ing.unit) or _RANGE_BEFORE.search(before[: q.start()]):
                 continue
-            amount = measure_value(q.group("num"), _BASE)
-            if amount is None:
-                continue
+            amount = _point_value(q.group("num"))
             start, end = region_start + q.start("num"), region_start + q.end("unit")
             replacement = "{{" + ing.id + "|" + text[start:end] + "|" + _use_text(amount, ing.unit or "") + "}}"
             candidates.append((index, start, end, ing.id, replacement, amount))

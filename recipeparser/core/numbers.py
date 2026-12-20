@@ -87,10 +87,14 @@ def written_values(text: str, conv: Convention) -> List[float]:
     """
     Every number ``text`` writes, by value, in order, read under ``conv``. A mixed number counts whole and then
     as its two parts, because collapsing whitespace can join a whole ("Serves 4") to the fraction that began
-    the next line ("½ cup").
+    the next line ("½ cup"). Whether the text writes a decimal comma is read from ``text`` itself.
     """
     normalised = _normalise(text)
-    seen = _comma_seen(normalised)
+    return _values(normalised, conv, _comma_seen(normalised))
+
+
+def _values(normalised: str, conv: Convention, seen: bool) -> List[float]:
+    """``written_values`` of a normalised text, with whether a decimal comma is seen given (``seen``)."""
     return [v for token in _number(conv).findall(normalised) for v in _readings(token, conv, seen)]
 
 
@@ -121,7 +125,7 @@ _SPACED_SLASH = re.compile(r"(\d)\s*/\s*(\d)")
 _RUN_TOGETHER = re.compile(r"^(\d+)(\d)/(\d+)$")
 
 
-def _source_values(text: str, conv: Convention) -> List[float]:
+def _source_values(text: str, conv: Convention, seen: bool) -> List[float]:
     """
     Every number the source writes, by value: the plain reading of written_values, unioned with a
     reading whose spaced slashes are closed up, and each run-together "AB/C" also as A + B/C. A
@@ -129,9 +133,9 @@ def _source_values(text: str, conv: Convention) -> List[float]:
     """
     normalised = _normalise(text)
     collapsed = _SPACED_SLASH.sub(r"\1/\2", normalised)
-    values = written_values(normalised, conv)
+    values = _values(normalised, conv, seen)
     if collapsed != normalised:
-        values += written_values(collapsed, conv)
+        values += _values(collapsed, conv, seen)
     for token in _tokens(normalised, conv) + _tokens(collapsed, conv):
         run = _RUN_TOGETHER.match(token)
         if run and 0 < int(run.group(2)) < int(run.group(3)):
@@ -167,13 +171,21 @@ def _word_values(text: str, lang: LanguageWords) -> List[float]:
     return values
 
 
-def _over_counted(text: str, conv: Convention) -> List[float]:
+def _word_tables(conv: Convention) -> Tuple[LanguageWords, ...]:
+    """The number words a text under ``conv`` is read with: its language's, or every language's where it is unknown."""
+    if conv.language is None:
+        return tuple(NUMBER_WORDS.values())
+    own = NUMBER_WORDS.get(conv.language)
+    return (own,) if own is not None else ()
+
+
+def _over_counted(text: str, conv: Convention, seen: bool) -> List[float]:
     """
     ``unmatched_numbers``' source reader, which over-counts on purpose: ``_source_values`` (a mixed number gives
-    its whole and its parts), and the number words of every language in the table ("twenty-five" gives 20, 5 and
-    25).
+    its whole and its parts), and the number words of ``_word_tables`` ("twenty-five" gives 20, 5 and 25).
+    ``seen`` is whether the source or the lines write a decimal comma.
     """
-    return _source_values(text, conv) + [v for lang in NUMBER_WORDS.values() for v in _word_values(text, lang)]
+    return _source_values(text, conv, seen) + [v for lang in _word_tables(conv) for v in _word_values(text, lang)]
 
 
 Reader = Callable[[str, Convention], Iterable[float]]
@@ -197,9 +209,10 @@ def unmatched_numbers(source_text: str, lines: Iterable[str], conv: Convention =
     Both sides are read under ``conv``; where the language is unknown a three-digit group is read both ways
     (D3), and a line's figure passes when either reading is the source's.
     """
-    source = present_values(source_text, conv, _over_counted)
     lines = list(lines)
-    seen = _comma_seen(_normalise("\n".join(lines)))
+    # One decision for both sides: a verbatim line must read as its source does.
+    seen = _comma_seen(_normalise("\n".join([source_text, *lines])))
+    source = present_values(source_text, conv, lambda text, c: _over_counted(text, c, seen))
     missing: List[str] = []
     for line in lines:
         for token in _tokens(line, conv):
