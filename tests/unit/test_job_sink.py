@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 from recipeparser.adapters.job_sink import SKIPPED_LIST_CAP, JobSink
 from recipeparser.core.models import Chunk, InputType
+from recipeparser.core.picture_loss import LostPicture
 from recipeparser.core.stages.tag import TagFailure
 from recipeparser.models import IngestResponse, StructuredIngredient
 
@@ -56,7 +57,8 @@ def test_a_failed_write_is_counted_as_a_skip_not_raised():
 
     sink = JobSink(job_id="j", user_id="u", category_ids={}, write=_boom, now=lambda: "fixed-ts")
 
-    sink.on_result(_Recipe("A"))
+    # False, not None: the pipeline then reports none of its lost pictures (Cayenne F-1081, G4).
+    assert sink.on_result(_Recipe("A")) is False
 
     assert sink.recipe_count == 0
     assert sink.skipped_count == 1
@@ -376,14 +378,49 @@ def test_a_failed_tag_write_is_counted_on_the_job_not_raised():
     assert "network down" in entry["reason"]
 
 
-def test_a_lost_picture_is_counted_with_the_refused_links_not_as_a_skip():
+def test_a_lost_picture_has_its_own_fields_not_the_refused_links_or_a_skip():
     sink = _sink()
-    sink.on_picture_lost("Gnocchi", "the picture could not be stored: bucket unreachable")
+    sink.on_picture_lost(LostPicture("Gnocchi", "not_stored", "the picture could not be stored: bucket unreachable"))
     assert sink.skipped_count == 0
-    assert sink.refused_link_count == 1
-    assert sink.refused_links == [
-        {"label": "Gnocchi", "picture": True, "reason": "the picture could not be stored: bucket unreachable"},
-    ]
+    assert sink.refused_link_count == 0
+    assert sink.refused_links == []
+    assert sink.pictures_lost_count == 1
+    assert sink.pictures_lost == [{"label": "Gnocchi", "code": "not_stored"}]
+
+
+def test_a_lost_picture_is_logged_with_label_code_and_reason(caplog):
+    sink = _sink()
+    with caplog.at_level("WARNING"):
+        sink.on_picture_lost(LostPicture("Soup", "refused", "could not be downloaded: 403"))
+    text = caplog.text
+    assert "Soup" in text and "refused" in text and "could not be downloaded: 403" in text
+
+
+def test_the_payload_carries_no_pictures_lost_key_without_a_loss():
+    assert "pictures_lost" not in _sink().finalize_payload(True)
+
+
+def test_the_payload_carries_one_loss():
+    sink = _sink()
+    sink.on_picture_lost(LostPicture("Soup", "refused", "why"))
+    assert sink.finalize_payload(True)["pictures_lost"] == {"count": 1, "items": [{"label": "Soup", "code": "refused"}]}
+
+
+def test_losses_keep_their_order_and_the_list_is_capped_but_the_count_is_not():
+    sink = _sink()
+    for n in range(SKIPPED_LIST_CAP + 1):
+        sink.on_picture_lost(LostPicture(f"R{n}", "other", "x"))
+    lost = sink.finalize_payload(True)["pictures_lost"]
+    assert lost["count"] == SKIPPED_LIST_CAP + 1
+    assert [i["label"] for i in lost["items"]] == [f"R{n}" for n in range(SKIPPED_LIST_CAP)]
+
+
+def test_an_error_and_a_cancelled_payload_carry_the_losses_too():
+    sink = _sink()
+    sink.on_picture_lost(LostPicture("Soup", "not_food", "why"))
+    expected = {"count": 1, "items": [{"label": "Soup", "code": "not_food"}]}
+    assert sink.finalize_payload(False, error_message="boom")["pictures_lost"] == expected
+    assert sink.finalize_payload(True, cancelled=True)["pictures_lost"] == expected
 
 
 def test_an_axis_that_could_not_be_asked_counts_each_recipe_it_left_untagged():

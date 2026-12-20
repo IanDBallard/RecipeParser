@@ -60,7 +60,7 @@ def test_worker_threads_see_the_callers_context(monkeypatch) -> None:
 
 def test_on_result_says_whether_ai_made_the_recipe(monkeypatch) -> None:
     def fake_process_chunk(chunk, stages):
-        return ChunkResult([_recipe("A"), _recipe("B")], [])
+        return ChunkResult([_recipe("A"), _recipe("B")], [], losses=[[], []])
 
     chunk = Chunk(text="x", input_type=InputType.URL)
 

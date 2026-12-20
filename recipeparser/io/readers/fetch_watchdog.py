@@ -57,7 +57,7 @@ class Watchdog:
         from recipeparser.exceptions import UrlFetchError
 
         if self.spent():
-            raise UrlFetchError("did not respond in time.")
+            raise UrlFetchError("did not respond in time.", kind="timed_out")
 
     def stop(self) -> None:
         """Cancel the timer and wait for its thread, so no thread outlives the call."""

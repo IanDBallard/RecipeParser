@@ -20,7 +20,7 @@ import contextvars
 import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
+from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 from recipeparser.core import job_signal
 from recipeparser.core.citation import Citation, host_of, resolve_citation
@@ -28,6 +28,7 @@ from recipeparser.core.durations import Span, duration_columns
 from recipeparser.core.fsm import PipelineController
 from recipeparser.core.models import Chunk, InputType, RestoreFields, SourceMeta
 from recipeparser.core.picture_check import AskFood
+from recipeparser.core.picture_loss import LostPicture
 from recipeparser.core.ports import CategorySource, ImageStore
 from recipeparser.core.rate_limiter import GlobalRateLimiter
 from recipeparser.core.recipe_pictures import RecipePictures, chunk_photo
@@ -52,10 +53,17 @@ _NO_RESTORE_DATA = "the restore entry held no recipe data"
 
 
 class ChunkResult(NamedTuple):
-    """What one chunk produced, and the skip reason of each recipe EXTRACT dropped (D2)."""
+    """What one chunk produced, and the skip reason of each recipe EXTRACT dropped (D2).
+
+    ``losses`` holds, aligned with ``results``, the pictures each recipe's kept attempt lost;
+    ``chunk_losses`` the pictures the chunk itself lost before its stages (Cayenne F-1081).
+    The defaults are empty tuples, so no chunk's result can share a list with another's.
+    """
 
     results: List[IngestResponse]
     skipped: List[str]
+    losses: Sequence[Sequence[LostPicture]] = ()
+    chunk_losses: Sequence[LostPicture] = ()
 
 
 class _QuotaStopped(Exception):
@@ -192,7 +200,7 @@ class RecipePipeline:
         on_skip: Optional[Callable[[Chunk, str, int], None]] = None,
         on_tags: Optional[Callable[[IngestResponse], None]] = None,
         on_tag_failed: Optional[Callable[[TagFailure], None]] = None,
-        on_picture_lost: Optional[Callable[[Optional[str], str], None]] = None,
+        on_picture_lost: Optional[Callable[[LostPicture], None]] = None,
     ) -> List[IngestResponse]:
         """
         Process all chunks and return successfully assembled IngestResponse objects.
@@ -228,12 +236,17 @@ class RecipePipeline:
                          ``on_result``, untagged (Fix Roadmap F-246, design D1).
             on_tag_failed: Optional callback fired once per axis whose TAG call
                          failed twice for a batch (design D8).
-            on_picture_lost: Optional callback ``(label, reason) -> None`` fired, from
-                         this thread, once per picture the ImageStore refused
-                         (``ImageStoreError``) or a restore's bucket picture that
-                         could not be copied. The recipe is kept without it, so it
-                         is not a skip. ``label`` is the recipe's name when known,
-                         else the chunk's label (None for a book chunk's own picture).
+            on_picture_lost: Optional callback ``(loss) -> None`` fired, from this
+                         thread, once per picture the ImageStore refused
+                         (``ImageStoreError``, code ``not_stored``) or a restore's bucket
+                         picture that could not be copied (``not_copied``). The recipe is
+                         kept without it, so it is not a skip. ``loss.label`` is the
+                         recipe's name when known, else the chunk's label (None for a book
+                         chunk's own picture). A loss belongs to the attempt that made it:
+                         a chunk or recipe tried twice reports only the kept attempt's
+                         (Cayenne F-1081). Only a written recipe's losses are reported (G4):
+                         none for a recipe ``on_result`` refused (``False``) or raised on,
+                         and a chunk's own losses only when a recipe of it was written.
 
         A category source that cannot load raises ``CategoryLoadError`` before any
         chunk starts; the run does not go on untagged.
@@ -268,7 +281,6 @@ class RecipePipeline:
         parents: Dict[str, str] = self._category_source.load_parents(user_id) if user_axes else {}
         # The axes a component recipe is never filed under (Meal, Course), by key.
         component_skip = self._category_source.load_component_skip(user_id) if user_axes else set()
-        self._pictures.take_lost()  # a fresh count for this run
 
         # Transition FSM to RUNNING.
         self._controller.transition("start")
@@ -291,9 +303,12 @@ class RecipePipeline:
                 raise
 
         def _run_chunk(chunk: Chunk) -> ChunkResult:
-            self._pictures.prepare_chunk(chunk)
+            # In the worker's own context, so the chunk's lost pictures are this attempt's alone
+            # and go with its result, or with it when it fails (Cayenne F-1081).
+            with self._pictures.collecting() as chunk_losses:
+                self._pictures.prepare_chunk(chunk)
             stages = self._get_stages(chunk)
-            return self._process_chunk(chunk, stages)
+            return self._process_chunk(chunk, stages)._replace(chunk_losses=chunk_losses)
 
         # (chunk position, position in the chunk, recipe): chunks finish in any order, and a
         # batch is tagged in source order so the same import asks the same prompt (F-246).
@@ -336,13 +351,6 @@ class RecipePipeline:
             except Exception:
                 log.exception("RecipePipeline: on_skip callback failed — continuing.")
 
-        def _report_pictures() -> None:
-            """Hand the caller every picture the workers lost since the last call, on this thread."""
-            lost = self._pictures.take_lost()
-            if on_picture_lost is not None:
-                for label, reason in lost:
-                    on_picture_lost(label, reason)
-
         with ThreadPoolExecutor(max_workers=self._cap) as executor:
             # Every chunk once; then, once, those lost to a transient Gemini failure (#149).
             pending: List[Tuple[Chunk, int]] = [(chunk, index) for index, chunk in enumerate(chunks)]
@@ -381,6 +389,8 @@ class RecipePipeline:
                         break
 
                     counted = True
+                    # The pictures this chunk's kept attempt lost, reported once it is settled.
+                    lost_here: List[LostPicture] = []
 
                     try:
                         # No timeout here on purpose. as_completed() only yields
@@ -391,9 +401,16 @@ class RecipePipeline:
                         # on shutdown regardless. The real bound is per call, in
                         # gemini._call_with_retry's HTTP timeout.
                         outcome = future.result()
+                        # A missing loss list would read as "no losses": fail loud instead (F-1081).
+                        if outcome.results and len(outcome.losses) != len(outcome.results):
+                            raise RuntimeError(
+                                f"ChunkResult carries {len(outcome.results)} result(s) but "
+                                f"{len(outcome.losses)} loss list(s); they must be aligned (Cayenne F-1081)."
+                            )
                         all_results.extend(outcome.results)
                         # A Cayenne restore carries its own categories and never passes REFINE.
                         needs_tags = "REFINE" in self._get_stages(chunk)
+                        any_written = False
                         for position, result in enumerate(outcome.results):
                             if on_result is not None:
                                 try:
@@ -408,8 +425,15 @@ class RecipePipeline:
                                     log.exception("RecipePipeline: on_result callback failed for one recipe.")
                                     _report_skip(chunk, "result callback failed", index)
                                     continue  # not written, so nothing to tag
+                            # Written: only now are its lost pictures news (Cayenne F-1081, G4).
+                            any_written = True
+                            lost_here.extend(outcome.losses[position])
                             if needs_tags:
                                 tag_queue.append((index, position, result))
+                        if any_written:
+                            # The chunk's own losses (one book's pictures) matter only if a recipe
+                            # of it was written; reported once, not once per recipe.
+                            lost_here.extend(outcome.chunk_losses)
                         if len(tag_queue) >= TAG_BATCH_SIZE:
                             _flush_tags()
                         for reason in outcome.skipped:
@@ -457,7 +481,9 @@ class RecipePipeline:
                         log.error("RecipePipeline: chunk worker raised unexpectedly — skipping. Error: %s", exc)
                         _report_skip(chunk, f"{type(exc).__name__}: {exc}", index)
                     finally:
-                        _report_pictures()
+                        if on_picture_lost is not None:
+                            for loss in lost_here:
+                                on_picture_lost(loss)
                         if counted:
                             completed += 1
                             if on_progress is not None:
@@ -470,7 +496,6 @@ class RecipePipeline:
 
         # What is left in the queue, after the last chunk or a cancel (design D1).
         _flush_tags()
-        _report_pictures()  # a cancelled chunk still running when the loop stopped may have lost one
 
         if quota_error is not None:
             log.info(
@@ -563,7 +588,7 @@ class RecipePipeline:
                 restore=_restore_fields(pr),
             )
             result.attach_photo(chunk_photo(chunk))
-            return ChunkResult([result], [])
+            return ChunkResult([result], [], losses=[[]])
 
         # ── Fast-path: PAPRIKA_CAYENNE without embedding ──────────────────────
         if stages == ["EMBED", "ASSEMBLE"]:
@@ -594,7 +619,7 @@ class RecipePipeline:
                 restore=_restore_fields(pr),
             )
             result.attach_photo(chunk_photo(chunk))
-            return ChunkResult([result], [])
+            return ChunkResult([result], [], losses=[[]])
 
         # ── Full pipeline: EXTRACT → REFINE → CATEGORIZE → EMBED → ASSEMBLE ──
         plain_text = chunk.input_type.plain_text
@@ -621,8 +646,12 @@ class RecipePipeline:
             log.info("_process_chunk: no recipes kept from chunk — skipping.")
             return ChunkResult([], skipped)
 
-        def _one(raw: RecipeExtraction) -> IngestResponse:
-            """REFINE, EMBED and ASSEMBLE one extracted recipe."""
+        def _one(raw: RecipeExtraction) -> Tuple[IngestResponse, List[LostPicture]]:
+            """REFINE, EMBED and ASSEMBLE one extracted recipe; with the pictures this attempt lost.
+
+            The notes are this attempt's own: an attempt that raises drops them, so a recipe
+            tried twice reports only the kept attempt's loss (Cayenne F-1081).
+            """
             # REFINE
             self._enter_stage("REFINING")
             self._limiter.wait_then_record_start()
@@ -642,9 +671,10 @@ class RecipePipeline:
 
             # The photo the model picked from the book's markers, stored per
             # recipe (one chunk can hold several); else the chunk's own.
-            image_url, photo = self._pictures.book_picture(
-                chunk, raw.photo_filename, alone=len(recipes) == 1, label=raw.name
-            )
+            with self._pictures.collecting() as notes:
+                image_url, photo = self._pictures.book_picture(
+                    chunk, raw.photo_filename, alone=len(recipes) == 1, label=raw.name
+                )
 
             # ASSEMBLE (no separate DB stage — stays at EMBEDDING per §7.2)
             result = assemble(
@@ -671,7 +701,7 @@ class RecipePipeline:
                 restore=chunk.restore,
             )
             result.attach_photo(photo)
-            return result
+            return result, notes
 
         # One recipe failing costs that recipe, not its chunk (RecipeParser #149: a run lost four
         # chunks, about forty recipes, to one failure each). A failed recipe is tried once more after
@@ -679,11 +709,11 @@ class RecipePipeline:
         # slip; failing again, it is reported by name. A cancel still stops the chunk.
         # A later stage failing the chunk must not swallow the drops EXTRACT named (D2).
         try:
-            done: List[Tuple[int, IngestResponse]] = []
+            done: List[Tuple[int, IngestResponse, List[LostPicture]]] = []
             failed: List[Tuple[int, RecipeExtraction]] = []
             for position, raw in enumerate(recipes):
                 try:
-                    done.append((position, _one(raw)))
+                    done.append((position, *_one(raw)))
                 except (JobCancelledError, DailyQuotaExhaustedError):
                     raise
                 except Exception as exc:
@@ -696,7 +726,7 @@ class RecipePipeline:
             for position, raw in failed:
                 job_signal.checkpoint()
                 try:
-                    done.append((position, _one(raw)))
+                    done.append((position, *_one(raw)))
                 except (JobCancelledError, DailyQuotaExhaustedError):
                     raise
                 except Exception as exc:
@@ -704,13 +734,15 @@ class RecipePipeline:
                     name = raw.name or "a recipe"
                     log.error("_process_chunk: %r failed twice — skipping it: %s: %s", name, type(exc).__name__, exc)
                     skipped.append(f"{name}: {type(exc).__name__}: {exc}")
-            results.extend(result for _position, result in sorted(done, key=lambda d: d[0]))
+            in_order = sorted(done, key=lambda d: d[0])
+            results.extend(result for _position, result, _notes in in_order)
+            losses = [notes for _position, _result, notes in in_order]
         except Exception as exc:
             if not skipped:
                 raise
             raise _ChunkFailed(exc, skipped) from exc
 
-        return ChunkResult(results, skipped)
+        return ChunkResult(results, skipped, losses=losses)
 
 
 # ──────────────────────────────────────────────────────────────────────────────

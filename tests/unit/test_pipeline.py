@@ -427,7 +427,8 @@ def test_on_result_fires_per_recipe_and_on_skip_names_the_failed_chunk():
         RecipePipeline,
         "_process_chunk",
         side_effect=lambda chunk, stages: (
-            ChunkResult([_make_ingest_response("Good One")], []) if chunk.text == "good" else _raise(RuntimeError("boom"))
+            ChunkResult([_make_ingest_response("Good One")], [], losses=[[]])
+            if chunk.text == "good" else _raise(RuntimeError("boom"))
         ),
     ):
         returned = pipeline.run(
@@ -453,11 +454,31 @@ def test_a_raising_on_result_does_not_abort_the_run():
     with patch.object(
         RecipePipeline,
         "_process_chunk",
-        side_effect=lambda chunk, stages: ChunkResult([_make_ingest_response(chunk.text)], []),
+        side_effect=lambda chunk, stages: ChunkResult([_make_ingest_response(chunk.text)], [], losses=[[]]),
     ):
         returned = pipeline.run(chunks, on_result=lambda _r, _ai: (_ for _ in ()).throw(RuntimeError("write failed")))
 
     assert len(returned) == 3
+
+
+def test_a_chunk_result_with_results_but_no_loss_list_fails_loud_and_writes_nothing():
+    """F-1081: a missing loss list must not read as "no losses"; the chunk fails and is reported."""
+    written: list = []
+    skipped: list = []
+    chunk = Chunk(text="c", input_type=InputType.URL)
+
+    with patch.object(
+        RecipePipeline, "_process_chunk",
+        return_value=ChunkResult([_make_ingest_response("A")], []),
+    ):
+        _make_pipeline().run(
+            [chunk], on_result=lambda r, _ai: written.append(r),
+            on_skip=lambda *a: skipped.append(a),
+        )
+
+    assert written == []
+    assert len(skipped) == 1
+    assert "must be aligned" in str(skipped[0])
 
 
 def test_on_skip_reports_submission_position_not_completion_order():
@@ -483,7 +504,7 @@ def test_on_skip_reports_submission_position_not_completion_order():
         # is [bad-1, slow-good-0, slow-good-2] while submission order is
         # [slow-good-0, bad-1, slow-good-2].
         time.sleep(0.2)
-        return ChunkResult([_make_ingest_response(chunk.text)], [])
+        return ChunkResult([_make_ingest_response(chunk.text)], [], losses=[[]])
 
     pipeline = _make_pipeline()
     with patch.object(RecipePipeline, "_process_chunk", side_effect=_side_effect):
@@ -1315,10 +1336,11 @@ def test_a_failed_bucket_download_counts_as_a_lost_picture(client_kwargs, reason
     chunk = _restore_chunk(image_url=_OLD_BUCKET_URL)
     lost: List[tuple] = []
     results = _restore_pipeline(_picture_client(**client_kwargs), store).run(
-        [chunk], on_picture_lost=lambda label, reason: lost.append((label, reason)))
+        [chunk], on_picture_lost=lost.append)
     assert len(results) == 1 and results[0].image_url is None
     assert store.calls == []
-    assert len(lost) == 1 and reason_word in lost[0][1]
+    assert len(lost) == 1 and reason_word in lost[0].reason
+    assert lost[0].code == "not_copied" and lost[0].label == "grandma's best scones"
 
 
 def test_a_cancel_during_a_bucket_download_stops_the_chunk_and_is_not_a_lost_picture():
@@ -1328,7 +1350,7 @@ def test_a_cancel_during_a_bucket_download_stops_the_chunk_and_is_not_a_lost_pic
     skipped: list = []
     results = _restore_pipeline(_picture_client(error=JobCancelledError()), store).run(
         [chunk], on_skip=lambda *a: skipped.append(a),
-        on_picture_lost=lambda label, reason: lost.append((label, reason)))
+        on_picture_lost=lost.append)
     assert results == [] and lost == [] and skipped == []
 
 
@@ -1338,8 +1360,35 @@ def test_a_used_up_quota_during_a_bucket_download_stops_the_run_and_is_not_a_los
     lost: List[tuple] = []
     with pytest.raises(DailyQuotaExhaustedError):
         _restore_pipeline(_picture_client(error=DailyQuotaExhaustedError()), store).run(
-            [chunk], on_picture_lost=lambda label, reason: lost.append((label, reason)))
+            [chunk], on_picture_lost=lost.append)
     assert lost == []
+
+
+@pytest.mark.parametrize("client_kwargs, broken_store, code", [
+    ({"error": RuntimeError("bucket gone")}, False, "not_copied"),
+    ({}, True, "not_stored"),
+])
+def test_a_restore_tried_twice_reports_its_settled_picture_loss_once(client_kwargs, broken_store, code):
+    """The first pass settles the loss and drops the old address; the second must still report it (F-1081).
+
+    EMBED's 503 sends the chunk to the second pass, whose prepare_chunk finds no address left to copy.
+    """
+    store = _BrokenImageStore() if broken_store else _FakeImageStore()
+    chunk = _restore_chunk(image_url=_OLD_BUCKET_URL)
+    chunk.pre_parsed_embedding = None  # EMBED + ASSEMBLE
+    embeds: List[int] = []
+
+    def embed(**_):
+        embeds.append(1)
+        if len(embeds) == 1:
+            raise _server_503()
+        return FAKE_EMBEDDING
+
+    lost: List = []
+    with patch(_PATCH_EMBED, side_effect=embed):
+        results = _restore_pipeline(_picture_client(**client_kwargs), store).run([chunk], on_picture_lost=lost.append)
+    assert len(results) == 1 and results[0].image_url is None and len(embeds) == 2
+    assert [(n.label, n.code) for n in lost] == [("grandma's best scones", code)]
 
 
 def test_restore_keeps_a_foreign_image_url():
@@ -1651,13 +1700,13 @@ def test_a_storage_failure_keeps_the_recipe_and_reports_the_lost_picture():
         results = _make_pipeline(image_store=store).run(
             [chunk],
             on_skip=lambda *a: skipped.append(a),
-            on_picture_lost=lambda label, reason: lost.append((label, reason)),
+            on_picture_lost=lost.append,
         )
     assert store.calls == [b"bytes"]
     assert len(results) == 1 and results[0].image_url is None
     assert skipped == [], "the recipe was kept: a lost picture is not a skipped section"
     assert len(lost) == 1
-    assert lost[0][0] == "R" and "storage is down" in lost[0][1]
+    assert lost[0].label == "R" and lost[0].code == "not_stored" and "storage is down" in lost[0].reason
 
 
 def test_a_storage_failure_for_a_book_photo_keeps_the_recipe_and_reports_it():
@@ -1667,10 +1716,10 @@ def test_a_storage_failure_for_a_book_photo_keeps_the_recipe_and_reports_it():
     with patch(_PATCH_EXTRACT, return_value=Extraction([_named("A", "a.jpg")], [])), \
          patch(_PATCH_REFINE, side_effect=lambda raw, **_: _make_refinement(raw.name)), \
          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
-        results = pipeline.run([_book_chunk()], on_picture_lost=lambda label, reason: lost.append((label, reason)))
+        results = pipeline.run([_book_chunk()], on_picture_lost=lost.append)
     assert [r.title for r in results] == ["A"]
     assert results[0].image_url is None
-    assert lost == [("A", lost[0][1])] and "storage is down" in lost[0][1]
+    assert [(n.label, n.code) for n in lost] == [("A", "not_stored")] and "storage is down" in lost[0].reason
 
 
 def test_a_storage_failure_for_a_restore_bucket_picture_drops_it_and_reports_it():
@@ -1678,9 +1727,122 @@ def test_a_storage_failure_for_a_restore_bucket_picture_drops_it_and_reports_it(
     chunk = _restore_chunk(image_url=_OLD_BUCKET_URL)
     lost: List[tuple] = []
     results = _restore_pipeline(_picture_client(), store).run(
-        [chunk], on_picture_lost=lambda label, reason: lost.append((label, reason)))
+        [chunk], on_picture_lost=lost.append)
     assert len(results) == 1 and results[0].image_url is None
-    assert len(lost) == 1 and "storage is down" in lost[0][1]
+    assert len(lost) == 1 and lost[0].code == "not_stored" and "storage is down" in lost[0].reason
+
+
+def test_only_the_kept_attempt_of_a_recipe_reports_its_lost_picture():
+    """A recipe tried twice reports the loss of the attempt whose result was kept (Cayenne F-1081).
+
+    The first attempt loses its picture and then fails in ASSEMBLE; its note goes with it.
+    """
+    store = _BrokenImageStore()
+    lost: List = []
+    assembled: List[int] = []
+
+    def assemble(**kw):
+        assembled.append(1)
+        if len(assembled) == 1:
+            raise ValueError("assemble slipped")
+        return _assemble_reflecting_image_url(**kw)
+
+    pipeline = _make_pipeline(image_store=store)
+    with patch(_PATCH_EXTRACT, return_value=Extraction([_named("A", "a.jpg")], [])), \
+         patch(_PATCH_REFINE, side_effect=lambda raw, **_: _make_refinement(raw.name)), \
+         patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING), \
+         patch(_PATCH_ASSEMBLE, side_effect=assemble):
+        results = pipeline.run([_book_chunk()], on_picture_lost=lost.append)
+    assert len(results) == 1 and len(assembled) == 2
+    assert store.calls == [b"A-bytes", b"A-bytes"], "both attempts tried to store the picture"
+    assert [(n.label, n.code) for n in lost] == [("A", "not_stored")], "one loss, the kept attempt's"
+
+
+def test_a_chunk_tried_twice_reports_only_the_second_passes_chunk_picture_loss():
+    """The second pass prepares the chunk again; the failed first pass's note goes with it (F-1081)."""
+    store = _BrokenImageStore()
+    chunk = Chunk(text="only", input_type=InputType.PAPRIKA_LEGACY, label="R", image_bytes=b"jpeg")
+    calls: List[int] = []
+
+    def extract(chunk_text, **_):
+        calls.append(1)
+        if len(calls) == 1:
+            raise _server_503()
+        return Extraction([_named("R", None)], [])
+
+    lost: List = []
+    pipeline = _make_pipeline(image_store=store)
+    with patch(_PATCH_EXTRACT, side_effect=extract), \
+         patch(_PATCH_REFINE, side_effect=lambda raw, **_: _make_refinement(raw.name)), \
+         patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
+        results = pipeline.run([chunk], on_picture_lost=lost.append)
+    assert len(results) == 1 and len(calls) == 2
+    assert [(n.label, n.code) for n in lost] == [("R", "not_stored")]
+
+
+def _run_two_lost_book_pictures(on_result) -> List:
+    """A book chunk of A and B, each losing its named picture to a broken store."""
+    lost: List = []
+    pipeline = _make_pipeline(image_store=_BrokenImageStore())
+    with patch(_PATCH_EXTRACT, return_value=Extraction([_named("A", "a.jpg"), _named("B", "b.png")], [])), \
+         patch(_PATCH_REFINE, side_effect=lambda raw, **_: _make_refinement(raw.name)), \
+         patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
+        pipeline.run([_book_chunk()], on_result=on_result, on_picture_lost=lost.append)
+    return lost
+
+
+def test_a_recipe_not_written_reports_no_lost_picture():
+    """G4 (Cayenne F-1081): a lost picture is news only for a recipe that was written."""
+    lost = _run_two_lost_book_pictures(lambda r, _ai: False if r.title == "A" else None)
+    assert [(n.label, n.code) for n in lost] == [("B", "not_stored")]
+
+
+def test_a_recipe_whose_write_raised_reports_no_lost_picture():
+    def on_result(r, _ai):
+        if r.title == "A":
+            raise RuntimeError("write blew up")
+
+    lost = _run_two_lost_book_pictures(on_result)
+    assert [(n.label, n.code) for n in lost] == [("B", "not_stored")]
+
+
+def _run_chunk_picture_loss(on_result) -> List:
+    """A Paprika chunk whose own picture the store refuses, extracted as two recipes."""
+    chunk = Chunk(text="two", input_type=InputType.PAPRIKA_LEGACY, label="R", image_bytes=b"jpeg")
+    lost: List = []
+    pipeline = _make_pipeline(image_store=_BrokenImageStore())
+    with patch(_PATCH_EXTRACT, return_value=Extraction([_named("R1", None), _named("R2", None)], [])), \
+         patch(_PATCH_REFINE, side_effect=lambda raw, **_: _make_refinement(raw.name)), \
+         patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
+        pipeline.run([chunk], on_result=on_result, on_picture_lost=lost.append)
+    return lost
+
+
+def test_a_chunk_loss_is_not_reported_when_no_recipe_of_it_was_written():
+    assert _run_chunk_picture_loss(lambda r, _ai: False) == []
+
+
+def test_a_chunk_loss_is_reported_once_when_one_recipe_of_it_was_written():
+    lost = _run_chunk_picture_loss(lambda r, _ai: None if r.title == "R2" else False)
+    assert [(n.label, n.code) for n in lost] == [("R", "not_stored")]
+
+
+def test_a_chunk_loss_is_reported_once_when_every_recipe_of_it_was_written():
+    lost = _run_chunk_picture_loss(lambda r, _ai: None)
+    assert [(n.label, n.code) for n in lost] == [("R", "not_stored")]
+
+
+def test_a_result_without_aligned_losses_reports_none_and_does_not_fail():
+    """A ChunkResult built without ``losses`` (an older fixture's shape) is safe to walk."""
+    lost: List = []
+    written: List[str] = []
+    pipeline = _make_pipeline()
+    with patch.object(RecipePipeline, "_process_chunk",
+                      return_value=ChunkResult(
+                          [_make_ingest_response("A"), _make_ingest_response("B")], [], losses=[[], []])):
+        results = pipeline.run([Chunk(text="t", input_type=InputType.URL)],
+                               on_result=lambda r, _ai: written.append(r.title), on_picture_lost=lost.append)
+    assert len(results) == 2 and written == ["A", "B"] and lost == []
 
 
 def test_a_recipe_keeper_chunk_routes_to_the_full_pipeline():

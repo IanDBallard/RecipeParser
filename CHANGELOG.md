@@ -5,6 +5,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.68.1] — 2026-12-20
+
+An import says why a recipe came in without its picture.
+
+### ✨ Added
+- **The job row's `pictures_lost`** — `{count, items: [{label, code}]}`, written with the job's terminal update (Cayenne F-1081). `code` is one of nine reasons a picture was lost; `items` is capped like the other lists, `count` is not. Present only when a recipe was written without its picture.
+
+### 🐛 Fixed
+- A lost picture is reported only for a recipe that was written, and once, across retries and second passes. A URL page's picture lost at read time counts only if a recipe of the job was written, and is handed over once on the success, cancel and error paths alike.
+- A failed recipe write returns False, never None. A chunk result with recipes but no loss list now fails loud and does not pass as "no losses".
+
+**Deploy notes:** deploy the API only after Cayenne's `20261220120000_ingestion_job_pictures_lost` migration is live in production (it is, since 2026-12-20, Cayenne #847); before that PostgREST refuses the terminal update. A patch release: no desktop release.
+
+---
+
 ## [9.68.0] — 2026-12-20
 
 A Plan to Eat recipe's section headings import as headings, and a new desktop release (owner's ruling, 2026-12-20). The minor version cuts a desktop release that brings every importer change since v9.67.0: Crouton import (9.67.1), a JSON-LD file copied with its `<script>` tag (9.67.2), and this fix.

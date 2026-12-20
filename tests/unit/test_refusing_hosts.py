@@ -14,7 +14,8 @@ import recipeparser.adapters.api as api
 from recipeparser.adapters import ingest_jobs, refusing_hosts
 from recipeparser.core.fsm import PipelineController
 from recipeparser.core.models import Chunk, InputType
-from recipeparser.exceptions import SiteRefusedError
+from recipeparser.core.picture_loss import LostPicture
+from recipeparser.exceptions import JobCancelledError, SiteRefusedError
 from recipeparser.io.readers.url import PageMeta
 from tests.queued_ingest import QueuedIngests
 
@@ -113,10 +114,14 @@ def test_record_refusal_swallows_errors():
 
 def _run(
     monkeypatch, read, url_host, recipes: int = 1, payloads: Optional[List[dict]] = None,
+    pictures_lost: Optional[List[LostPicture]] = None, note_refusal=None,
+    then_raise: Optional[BaseException] = None,
 ) -> List[Tuple[str, bool]]:
     notes: List[Tuple[str, bool]] = []
     kept: List[dict] = payloads if payloads is not None else []
-    monkeypatch.setattr(api._ingest, "note_refusal", lambda host, refused: notes.append((host, refused)))
+    monkeypatch.setattr(
+        api._ingest, "note_refusal", note_refusal or (lambda host, refused: notes.append((host, refused))),
+    )
     monkeypatch.setattr(api._job_rows, "finalize", lambda jid, payload: kept.append(payload))
     monkeypatch.setattr(api._job_rows, "update_total_chunks", lambda *a, **k: None)
     monkeypatch.setattr(api._job_rows, "progress_writer", lambda jid: (lambda pct: None))
@@ -129,14 +134,139 @@ def _run(
     def _pipeline_run(chunks, on_result, **_kwargs):
         for _ in range(recipes):
             on_result(MagicMock(title="Soup", source_key=None))
+        if then_raise is not None:
+            raise then_raise
 
     with patch.object(ingest_jobs, "RecipePipeline") as pipeline, \
             patch.object(ingest_jobs, "SupabaseCategorySource") as cat, \
             patch.object(ingest_jobs, "SupabaseImageStore"):
         pipeline.return_value.run.side_effect = _pipeline_run
         cat.return_value.load_category_ids.return_value = {}
-        asyncio.run(api._ingest.run("j", "u", PipelineController(), read, None, "Job", url_host=url_host))
+        asyncio.run(api._ingest.run(
+            "j", "u", PipelineController(), read, None, "Job", url_host=url_host, pictures_lost=pictures_lost,
+        ))
     return notes
+
+
+def _spy_on_picture_lost(monkeypatch) -> List[LostPicture]:
+    reported: List[LostPicture] = []
+    monkeypatch.setattr(ingest_jobs.JobSink, "on_picture_lost", lambda self, loss: reported.append(loss))
+    return reported
+
+
+_READ_LOSS = LostPicture(None, "not_stored", "the picture could not be stored: down")
+
+
+def test_a_url_read_loss_reaches_the_sink_once_even_when_the_success_finalize_is_followed_by_an_error(monkeypatch):
+    """F-1081 G4: note_refusal raising after the success finalize sends the job down the error
+    path, whose finalize must not carry the read's loss a second time."""
+    reported = _spy_on_picture_lost(monkeypatch)
+    payloads: List[dict] = []
+
+    def _boom(host, refused):
+        raise RuntimeError("refusal record down")
+
+    async def read():
+        return MagicMock(), [_chunk("Soup " * 200)]
+
+    _run(monkeypatch, read, "food52.com", recipes=1, payloads=payloads,
+         pictures_lost=[_READ_LOSS], note_refusal=_boom)
+    assert [p["status"] for p in payloads] == ["done", "error"]
+    assert reported == [_READ_LOSS]
+
+
+def test_a_url_read_loss_is_not_reported_when_no_recipe_was_written(monkeypatch):
+    reported = _spy_on_picture_lost(monkeypatch)
+
+    async def read():
+        return MagicMock(), [_chunk("Soup " * 200)]
+
+    _run(monkeypatch, read, "food52.com", recipes=0, pictures_lost=[_READ_LOSS])
+    assert reported == []
+
+
+def test_the_completion_log_counts_a_url_read_loss(monkeypatch, caplog):
+    """F-1081: the log line is written after the hand-over, so a lost page picture is counted."""
+    async def read():
+        return MagicMock(), [_chunk("Soup " * 200)]
+
+    with caplog.at_level("INFO", logger=ingest_jobs.logger.name):
+        _run(monkeypatch, read, "food52.com", recipes=1, pictures_lost=[_READ_LOSS])
+    assert any("completed" in r.getMessage() and "1 picture(s) lost" in r.getMessage() for r in caplog.records)
+
+
+def test_a_cancel_after_a_write_hands_the_url_loss_over_once_and_cancels_with_it(monkeypatch):
+    reported = _spy_on_picture_lost(monkeypatch)
+    payloads: List[dict] = []
+
+    async def read():
+        return MagicMock(), [_chunk("Soup " * 200)]
+
+    _run(monkeypatch, read, "food52.com", recipes=1, payloads=payloads,
+         pictures_lost=[_READ_LOSS], then_raise=JobCancelledError("stop"))
+    assert reported == [_READ_LOSS]
+    assert [p["status"] for p in payloads] == ["cancelled"]
+
+
+def test_a_cancelled_payload_carries_pictures_lost(monkeypatch):
+    payloads: List[dict] = []
+
+    async def read():
+        return MagicMock(), [_chunk("Soup " * 200)]
+
+    _run(monkeypatch, read, "food52.com", recipes=1, payloads=payloads,
+         pictures_lost=[_READ_LOSS], then_raise=JobCancelledError("stop"))
+    assert payloads[0]["pictures_lost"] == {"count": 1, "items": [{"label": None, "code": "not_stored"}]}
+
+
+def test_an_error_after_a_write_hands_the_url_loss_over_once_and_the_payload_carries_it(monkeypatch):
+    reported = _spy_on_picture_lost(monkeypatch)
+    payloads: List[dict] = []
+
+    async def read():
+        return MagicMock(), [_chunk("Soup " * 200)]
+
+    _run(monkeypatch, read, "food52.com", recipes=1, payloads=payloads,
+         pictures_lost=[_READ_LOSS], then_raise=RuntimeError("pipeline broke"))
+    assert reported == [_READ_LOSS]
+    assert [p["status"] for p in payloads] == ["error"]
+
+
+def test_an_error_payload_carries_pictures_lost(monkeypatch):
+    payloads: List[dict] = []
+
+    async def read():
+        return MagicMock(), [_chunk("Soup " * 200)]
+
+    _run(monkeypatch, read, "food52.com", recipes=1, payloads=payloads,
+         pictures_lost=[_READ_LOSS], then_raise=RuntimeError("pipeline broke"))
+    assert payloads[0]["pictures_lost"] == {"count": 1, "items": [{"label": None, "code": "not_stored"}]}
+
+
+def test_a_raising_on_picture_lost_cannot_report_the_same_loss_twice():
+    sink = MagicMock(recipe_count=1)
+    sink.on_picture_lost.side_effect = RuntimeError("sink down")
+    losses = [_READ_LOSS, _READ_LOSS]
+    with pytest.raises(RuntimeError):
+        ingest_jobs.hand_over_url_losses(sink, losses)
+    assert losses == []
+    ingest_jobs.hand_over_url_losses(sink, losses)
+    assert sink.on_picture_lost.call_count == 1
+
+
+def test_hand_over_url_losses_reports_only_after_a_write_and_empties_the_list_either_way():
+    sink = MagicMock(recipe_count=0)
+    losses = [_READ_LOSS]
+    ingest_jobs.hand_over_url_losses(sink, losses)
+    sink.on_picture_lost.assert_not_called()
+    assert losses == []
+
+    sink = MagicMock(recipe_count=1)
+    losses = [_READ_LOSS]
+    ingest_jobs.hand_over_url_losses(sink, losses)
+    ingest_jobs.hand_over_url_losses(sink, losses)
+    sink.on_picture_lost.assert_called_once_with(_READ_LOSS)
+    assert losses == []
 
 
 def test_refusal_recorded_on_site_refused(monkeypatch):

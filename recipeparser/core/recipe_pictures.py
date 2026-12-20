@@ -8,24 +8,26 @@ Four duties the pipeline calls once per chunk or recipe:
     first of its other pictures that is food;
   - storing: bytes go to the ImageStore and come back as a URL; a Cayenne restore's
     bucket picture is copied into the new account (R1);
-  - the lost-picture count: a picture the store refused or the copy could not fetch costs
-    the recipe its picture, never the recipe, and is reported through run()'s
-    on_picture_lost.
+  - the lost picture: a picture the store refused or the copy could not fetch costs the
+    recipe its picture, never the recipe. It is noted as a LostPicture in the attempt that
+    lost it (``collecting``), and the pipeline reports it through run()'s on_picture_lost.
 
 TID rule: this module lives in ``core/`` and therefore MUST NOT import from
 ``recipeparser.io`` or ``recipeparser.adapters``.
 """
 from __future__ import annotations
 
+import contextvars
 import logging
 import mimetypes
 import os
-import threading
 import uuid
-from typing import Any, List, Optional, Tuple
+from contextlib import contextmanager
+from typing import Any, Iterator, List, Optional, Tuple
 
 from recipeparser.core.models import Chunk, InputType
 from recipeparser.core.picture_check import AskFood, FoodVerdict, check_picture, first_food_picture
+from recipeparser.core.picture_loss import LostPicture, PictureLossCode
 from recipeparser.core.ports import ImageStore
 from recipeparser.core.rate_limiter import GlobalRateLimiter
 from recipeparser.exceptions import ImageStoreError
@@ -33,12 +35,19 @@ from recipeparser.models import Photo
 
 log = logging.getLogger(__name__)
 
+# The notes of the attempt running in this context (Cayenne F-1081). A loss belongs to the
+# attempt that made it, not to a pool every worker shares: each worker runs in its own copied
+# context, so its notes are its own, and an attempt that fails takes its notes with it.
+_attempt_notes: contextvars.ContextVar[Optional[List[LostPicture]]] = contextvars.ContextVar(
+    "recipe_pictures_attempt_notes", default=None
+)
+
 
 class RecipePictures:
     """The pictures of one pipeline's recipes: checked, chosen, stored, and their losses noted.
 
-    Thread safety: the workers call it in parallel; the lost-picture list is the only shared
-    state and is locked.
+    Thread safety: the workers call it in parallel; it keeps no shared state. A lost picture
+    is noted in the calling context's attempt (``collecting``).
     """
 
     def __init__(
@@ -63,23 +72,29 @@ class RecipePictures:
         self._image_store = image_store
         self._picture_source = picture_source
         self._food_check = food_check
-        # Pictures a worker could not store or copy, as (recipe label, reason): recorded on
-        # the worker's thread, taken by the pipeline on the caller's thread.
-        self._lost: List[Tuple[Optional[str], str]] = []
-        self._lost_lock = threading.Lock()
 
-    # ── the lost-picture count ──────────────────────────────────────────
+    # ── the lost pictures of one attempt (Cayenne F-1081) ───────────────
 
-    def take_lost(self) -> List[Tuple[Optional[str], str]]:
-        """Every picture lost since the last call, as (label, reason); the list is emptied."""
-        with self._lost_lock:
-            lost = list(self._lost)
-            self._lost.clear()
-        return lost
+    @contextmanager
+    def collecting(self) -> Iterator[List[LostPicture]]:
+        """Collect the pictures lost inside the ``with`` block, in this context, into a fresh list.
 
-    def _note_lost(self, label: Optional[str], reason: str) -> None:
-        with self._lost_lock:
-            self._lost.append((label, reason))
+        The pipeline wraps each attempt (a chunk's ``prepare_chunk``, a recipe's
+        ``book_picture``) in one, so a loss travels with the result that attempt returns.
+        """
+        notes: List[LostPicture] = []
+        token = _attempt_notes.set(notes)
+        try:
+            yield notes
+        finally:
+            _attempt_notes.reset(token)
+
+    def _note_lost(self, label: Optional[str], code: PictureLossCode, reason: str) -> None:
+        notes = _attempt_notes.get()
+        if notes is None:
+            # A loss with no attempt to belong to would never be reported: fail loud instead.
+            raise RuntimeError("a lost picture was noted outside an attempt")
+        notes.append(LostPicture(label, code, reason))
 
     # ── per chunk, before its stages ────────────────────────────────────
 
@@ -125,13 +140,21 @@ class RecipePictures:
 
         A storage failure costs the recipe its picture, never the recipe (ImageStore port).
         """
+        url, loss = self._put(data, content_type, label)
+        if loss is not None:
+            self._note_lost(*loss)
+        return url
+
+    def _put(
+        self, data: bytes, content_type: str, label: Optional[str]
+    ) -> Tuple[Optional[str], Optional[LostPicture]]:
+        """Store one picture: its URL, or None and the loss (not yet noted) when storage refuses it."""
         assert self._image_store is not None
         try:
-            return self._image_store.put(data, str(uuid.uuid4()), content_type)
+            return self._image_store.put(data, str(uuid.uuid4()), content_type), None
         except ImageStoreError as exc:
             log.error("The picture for %r could not be stored: %s", label, exc)
-            self._note_lost(label, f"the picture could not be stored: {exc}")
-            return None
+            return None, LostPicture(label, "not_stored", f"the picture could not be stored: {exc}")
 
     def _restore_bucket_picture(self, chunk: Chunk) -> None:
         """Make a Cayenne restore's bucket picture its own, or drop the address (R1).
@@ -139,7 +162,14 @@ class RecipePictures:
         The export names the old account's object; it is downloaded and stored again unless
         the chunk already carries bytes.  If that fails the recipe goes without a picture:
         the old address dies with the old account, so it is never kept.
+
+        The loss is kept on the chunk (``settled_picture_loss``) as well as noted: once the old
+        address is dropped, a second pass over the chunk has nothing left to copy, and its attempt
+        notes the same loss again, since its recipe too goes without the picture (Cayenne F-1081).
         """
+        if chunk.settled_picture_loss is not None:
+            self._note_lost(*chunk.settled_picture_loss)
+            return
         source = self._picture_source
         pr = chunk.pre_parsed
         if source is None or pr is None or chunk.input_type != InputType.PAPRIKA_CAYENNE:
@@ -148,14 +178,18 @@ class RecipePictures:
         if not old_url or not source.owns(old_url):
             return
         if not chunk.image_url and not chunk.image_bytes and self._image_store is not None:
+            loss: Optional[LostPicture] = None
             try:
                 got = source.download(old_url)
             except ImageStoreError as exc:  # the download failed: recipe kept, loss reported via on_picture_lost
                 log.warning("restore: could not copy the picture %s (%s).", old_url, exc)
-                self._note_lost(chunk_name(chunk), f"the picture could not be copied: {exc}")
+                loss = LostPicture(chunk_name(chunk), "not_copied", f"the picture could not be copied: {exc}")
                 got = None
             if got is not None:
-                chunk.image_url = self._store(got[0], got[1], chunk_name(chunk))
+                chunk.image_url, loss = self._put(got[0], got[1], chunk_name(chunk))
+            if loss is not None:
+                chunk.settled_picture_loss = loss
+                self._note_lost(*loss)
         if not chunk.image_url:
             log.warning("restore: the recipe %r goes without its picture.", chunk.label or pr.title)
             pr.image_url = None

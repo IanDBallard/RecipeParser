@@ -11,6 +11,7 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from recipeparser.core.clock import utc_timestamp
 from recipeparser.core.models import Chunk
+from recipeparser.core.picture_loss import LostPicture
 from recipeparser.core.stages.tag import TagFailure
 from recipeparser.io.writers.supabase import write_recipe_categories, write_recipe_to_supabase
 from recipeparser.models import IngestResponse
@@ -94,8 +95,8 @@ class JobSink:
         # Category links the writer could not make for a recipe it DID write
         # (Fix Roadmap F-115, 2026-09-29): {"label", "category_id", "reason"};
         # an axis TAG could not ask ({"label", "axis", "reason"}); a recipe whose
-        # tag write failed outright ({"label", "reason"}); and a picture the
-        # recipe is kept without ({"label", "picture": True, "reason"}).
+        # tag write failed outright ({"label", "reason"}). A picture a recipe is
+        # kept without is not listed here: pictures_lost, below, holds it.
         # Deliberately not in `skipped`: the client reads every entry there as a
         # section that produced no recipe ("1 section produced no recipe", "1
         # missed"), which a recipe that lost one tag is not. No column the
@@ -103,14 +104,21 @@ class JobSink:
         # completion line; the count stays true while the list is capped.
         self.refused_link_count = 0
         self.refused_links: List[Dict[str, Any]] = []
+        # The recipes written without their picture (F-1081): {"label", "code"}, in the order
+        # reported and capped like the lists above; the count stays true while the list is capped.
+        # They have their own job-row column, pictures_lost, so the client can say why. No lock:
+        # like every counter here, the pipeline's callbacks reach the sink from one thread at a time.
+        self.pictures_lost_count = 0
+        self.pictures_lost: List[Dict[str, Optional[str]]] = []
 
     # ── callbacks handed to RecipePipeline.run ────────────────────────────────
 
     def on_result(self, recipe: IngestResponse, ai_processed: bool = True) -> Optional[bool]:
         """Persist one finished recipe. A failure here costs that recipe, not the job.
 
-        Returns False when the recipe was refused at the beta cap (the pipeline then
-        does not tag it); None otherwise.
+        Returns False when the recipe was not written — refused at the beta cap, or its
+        write failed (the pipeline then neither tags it nor reports its lost pictures);
+        None otherwise.
         """
         # The beta cap (AI caps D3, D7): an AI-made recipe spends one allowance before it is
         # written; a restore spends none. Past the cap nothing more is written or asked for,
@@ -147,7 +155,8 @@ class JobSink:
             # No chunk survives to this point, so there is no submission position to
             # report — -1 tells a consumer this was a write failure, not a lost chunk.
             self._record_skip(title, f"write failed: {exc}", -1)
-            return
+            # Not written: the pipeline must not report this recipe's lost pictures (F-1081).
+            return False
         self.recipe_count += 1
         if isinstance(rid, str):
             self._row_ids[id(recipe)] = rid
@@ -231,14 +240,19 @@ class JobSink:
             log.exception("Job %s: the tags for recipe %r could not be written.", self._job_id, title)
             self._refuse(title, {"reason": f"its tags could not be written: {exc}"})
 
-    def on_picture_lost(self, label: Optional[str], reason: str) -> None:
+    def on_picture_lost(self, loss: LostPicture) -> None:
         """A recipe kept without its picture (ImageStoreError, or a restore's copy failed).
 
-        Counted with the refused links, not as a skip: the client reads every skipped
-        entry as a section that produced no recipe, and this recipe was written.
+        Counted in its own fields, not as a skip (the client reads every skipped entry as a
+        section that produced no recipe, and this recipe was written) and not as a refused
+        link (F-1081): finalize_payload writes it to the job row's pictures_lost.
         """
-        self._refuse(label, {"picture": True, "reason": reason})
-        log.warning("Job %s: recipe %r goes without its picture: %s", self._job_id, label, reason)
+        self.pictures_lost_count += 1
+        if len(self.pictures_lost) < SKIPPED_LIST_CAP:
+            self.pictures_lost.append({"label": loss.label, "code": loss.code})
+        log.warning(
+            "Job %s: recipe %r goes without its picture (%s): %s", self._job_id, loss.label, loss.code, loss.reason
+        )
 
     def on_tag_failed(self, failure: TagFailure) -> None:
         """An axis TAG could not ask for a batch (F-246, design D8): counted with the refused links."""
@@ -324,12 +338,17 @@ class JobSink:
             payload["source_hint"] = only_key
         if error_message:
             payload["error_message"] = error_message
+        if self.pictures_lost_count >= 1:
+            # Whatever the job's end: a failed or stopped job still wrote the recipes it wrote.
+            # Every item carries its label key (null for a single-recipe import): the column's
+            # check refuses an item without one.
+            payload["pictures_lost"] = {"count": self.pictures_lost_count, "items": list(self.pictures_lost)}
         return payload
 
     # ── internals ─────────────────────────────────────────────────────────────
 
     def _refuse(self, label: Optional[str], entry: Dict[str, Any]) -> None:
-        """Count one refused link (or lost tag write or picture); list it while under the cap."""
+        """Count one refused link (or lost tag write); list it while under the cap."""
         self.refused_link_count += 1
         if len(self.refused_links) < SKIPPED_LIST_CAP:
             self.refused_links.append({"label": label, **entry})
