@@ -64,9 +64,20 @@ def _rows(source: str) -> List[List[str]]:
             csv.field_size_limit(old_limit)
 
 
+def _line(line: str) -> str:
+    """
+    One line of an Ingredients or Directions cell. Plan to Eat writes a section heading as a line that
+    starts with a comma (", For the sauce"); it becomes the heading's name alone, the way the Crouton
+    reader writes a section, so REFINE sees the same shape from every reader. A line that is only a
+    comma comes back empty and is dropped. Any other line is kept as written.
+    """
+    text = line.strip()
+    return text[1:].strip() if text.startswith(",") else line
+
+
 def _lines(cell: str) -> str:
-    """A multi-line cell's non-blank lines, kept as written."""
-    return "\n".join(line for line in cell.splitlines() if line.strip())
+    """A multi-line cell's non-blank lines, with section headings written as their names."""
+    return "\n".join(text for text in map(_line, cell.splitlines()) if text.strip())
 
 
 def _minutes_as_words(cell: str) -> str:

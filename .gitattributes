@@ -32,3 +32,4 @@ tests/fixtures/role_cases.json text eol=lf
 
 # The Plan to Eat fixture keeps its byte-order mark and CRLF line endings; its tests read those bytes.
 tests/fixtures/plan-to-eat-synthetic.csv -text
+tests/fixtures/plan-to-eat-headings-synthetic.csv -text

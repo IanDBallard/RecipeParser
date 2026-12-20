@@ -144,3 +144,36 @@ def test_an_http_photo_link_is_dropped(tmp_path):
     (chunk,) = _read(path)
     assert chunk.image_url is None
     assert chunk.source_url == "http://example.com/tea"
+
+
+HEADINGS_FIXTURE = str(Path(__file__).resolve().parents[2] / "fixtures" / "plan-to-eat-headings-synthetic.csv")
+
+
+def test_a_comma_line_is_a_section_heading_written_as_its_name_alone():
+    # Plan to Eat writes a section heading as a line that starts with a comma. It is written the way the
+    # Crouton reader writes a section: its name alone on its own line. Lines before the first heading stay
+    # as they are, a heading with nothing under it stays, and a comma inside a line is untouched.
+    (chunk,) = _read(HEADINGS_FIXTURE)
+    assert chunk.text == recipe_text(
+        "Layered Bean Bake",
+        "1 tbsp oil\nFor the beans\n2 cups black beans, rinsed\n1 tsp cumin\n"
+        "For the topping\n1 cup cheese, grated\nTo serve",
+        "Heat the oven.\nAssemble\nLayer the beans and cheese.\nBake 20 minutes.",
+        facts=(("Servings", "4"), ("Yield", "")),
+    )
+
+
+@pytest.mark.parametrize("line", [",", " , ", ",\t"])
+def test_a_line_that_is_only_a_comma_is_dropped(tmp_path, line):
+    path = _write(tmp_path, [["Title", "Ingredients"], ["Toast", f"1 slice bread\n{line}\n1 tsp butter"]])
+    (chunk,) = _read(path)
+    assert chunk.text == recipe_text(
+        "Toast", "1 slice bread\n1 tsp butter", "", facts=(("Servings", ""), ("Yield", ""))
+    )
+
+
+def test_a_cell_of_headings_alone_is_still_a_recipe(tmp_path):
+    path = _write(tmp_path, [["Title", "Ingredients"], ["Later", ", Sauce\n,"]])
+    (chunk,) = _read(path)
+    assert chunk.skip_reason is None
+    assert chunk.text == recipe_text("Later", "Sauce", "", facts=(("Servings", ""), ("Yield", "")))
