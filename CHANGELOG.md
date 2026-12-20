@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.68.2] — 2026-12-20
+
+Two fixes to what an import tells the cook, from 9.68.1's review.
+
+### 🐛 Fixed
+- **A book recipe that keeps the chunk's picture reports no lost picture** (Cayenne F-1097). `RecipePictures.book_picture` falls back to the chunk's picture when the recipe's own photo cannot be stored, and now notes the `not_stored` loss only when there is no chunk picture to fall back on.
+- **A null character in a recipe's title no longer costs the job its ending** (Cayenne F-1098). Postgres refuses U+0000 in `jsonb` and `text`, so the terminal update failed and the job was ended as interrupted with its counts lost. `JobSink.finalize_payload` now takes every control character but tab, newline and return out of the payload's strings, in one place (`job_row_text`).
+
+**Deploy notes:** deploy the API. Server-only: a patch release, no desktop release.
+
+---
+
 ## [9.68.1] — 2026-12-20
 
 An import says why a recipe came in without its picture.

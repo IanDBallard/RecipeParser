@@ -174,6 +174,27 @@ def test_a_book_recipe_without_a_named_photo_falls_back_to_the_chunks_own():
     assert url == "https://x.test/own.jpg" and photo.data == b"own"
 
 
+def test_a_book_recipe_whose_photo_cannot_be_stored_keeps_the_chunks_picture_and_reports_no_loss():
+    """F-1097: the recipe still has a picture, so the cook must not be told it lost one."""
+    chunk = Chunk(
+        text="", input_type=InputType.EPUB, images={"a.jpg": b"A"}, image_url="https://x.test/own.jpg"
+    )
+    pictures = _pictures(image_store=_BrokenImageStore())
+    with pictures.collecting() as lost:
+        url, _photo = pictures.book_picture(chunk, "a.jpg", alone=False, label="A")
+    assert url == "https://x.test/own.jpg"
+    assert lost == []
+
+
+def test_a_book_recipe_whose_photo_cannot_be_stored_and_has_no_chunk_picture_reports_the_loss():
+    chunk = Chunk(text="", input_type=InputType.EPUB, images={"a.jpg": b"A"})
+    pictures = _pictures(image_store=_BrokenImageStore())
+    with pictures.collecting() as lost:
+        url, _photo = pictures.book_picture(chunk, "a.jpg", alone=False, label="A")
+    assert url is None
+    assert [(n.label, n.code) for n in lost] == [("A", "not_stored")]
+
+
 def test_each_food_check_takes_a_limiter_slot():
     GlobalRateLimiter().reset()
     limiter = GlobalRateLimiter(rpm=9999)

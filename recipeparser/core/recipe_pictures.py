@@ -124,11 +124,17 @@ class RecipePictures:
 
         The photo the model named, checked for food and stored per recipe (one chunk can hold
         several); without one, the chunk's own URL and photo.
+
+        A photo that cannot be stored falls back to the chunk's URL, and its loss is noted only
+        when there is none: a recipe that keeps a picture has lost nothing to report (Cayenne F-1097).
         """
         photo = self._food_book_photo(chunk, _book_photo(chunk, photo_filename), alone=alone, label=label)
         image_url = chunk.image_url
         if photo is not None and self._image_store is not None:
-            image_url = self._store(photo.data, photo.content_type, label) or chunk.image_url
+            stored, loss = self._put(photo.data, photo.content_type, label)
+            image_url = stored or chunk.image_url
+            if loss is not None and image_url is None:
+                self._note_lost(*loss)
         elif photo is None:
             photo = chunk_photo(chunk)
         return image_url, photo
