@@ -87,7 +87,7 @@
   cite: [adding-recipes]
   facts:
     - 'A Paprika export (.paprikarecipes), to bring a whole collection across.'
-    - 'except a Paprika, Mela or Recipe Keeper export, which can be any size'
+    - 'except a Paprika, Mela, Recipe Keeper or Copy Me That export, which can be any size'
     - 'Press "Process"'
   must_not:
     - that the export is limited to 100 MB
