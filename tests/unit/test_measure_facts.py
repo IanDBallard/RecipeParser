@@ -407,3 +407,17 @@ def test_lead_and_plus_read_alike():
     assert added is not None
     assert measure_value(added[0], de) == 1.5 and measure_value(added[1].group("num"), de) == 1.5
     assert _summed_amount(_line("1,5 dl Milch plus 1,5 dl", 1.5, "dl"), de) == 3.0
+
+
+@pytest.mark.parametrize(
+    "text, amount, unit",
+    [("2 cups (1.500 g) flour", 2, "cups"), ("3 lb (1.500 g) flour", 3, "lb"), ("1 can (1.500 g) tomatoes", 1, "can")],
+)
+def test_a_german_grouped_thousand_in_a_second_measure_is_stored_whole(text, amount, unit):
+    # Task 3's finding: REFINE's work_out stored 1.5 g here under German.
+    line = _line(text, amount, unit)
+    work_out(line, Convention("de", None))
+    assert (line.also_amount, line.also_unit) == (1500, "g")
+    english = _line(text.replace("1.500", "1,500"), amount, unit)
+    work_out(english, _BASE)
+    assert (english.also_amount, english.also_unit) == (1500, "g")

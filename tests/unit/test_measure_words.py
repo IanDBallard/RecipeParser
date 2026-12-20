@@ -68,7 +68,7 @@ def test_it_names_no_measure_field() -> None:
 
 
 # ---------------------------------------------------------------------------
-# _ALSO_BRACKET, rebuilt from _SIZE_BRACKET, matches what it matched when it was written out
+# The English _ALSO_BRACKET (``_sizes``), rebuilt from _SIZE_BRACKET, matches what it matched when it was written out
 # ---------------------------------------------------------------------------
 
 #: _ALSO_BRACKET as it was written out before step 5 (measure_facts.py at 062ca25), _SIZE_NUM in place.
@@ -127,7 +127,7 @@ def _spans(pattern: "re.Pattern[str]", line: str) -> list[tuple[tuple[int, int],
 
 def test_the_rebuilt_also_bracket_matches_as_the_written_one() -> None:
     old = re.compile(_OLD_ALSO_BRACKET, re.IGNORECASE)
-    new = measure_words._ALSO_BRACKET_RE
+    new = measure_words._sizes(_BASE).also_bracket_re
     old_count = re.compile(rf"{_LEADING_PATTERN}{_OLD_ALSO_BRACKET}", re.IGNORECASE)
     lines = _bracket_lines()
     with_bracket = [line for line in lines if "(" in line]
@@ -139,9 +139,9 @@ def test_the_rebuilt_also_bracket_matches_as_the_written_one() -> None:
         for start in [i for i, c in enumerate(line) if c == "("]:
             a, b = new.match(line, start), old.match(line, start)
             assert (a and (a.span(), a.groups())) == (b and (b.span(), b.groups())), line
-        a, b = measure_words._COUNT_THEN_BRACKET.match(line), old_count.match(line)
+        a, b = measure_words._sizes(_BASE).count_then_bracket.match(line), old_count.match(line)
         assert (a and (a.span(), a.groupdict())) == (b and (b.span(), b.groupdict())), line
-        assert measure_words._ALSO_BRACKET_RE.sub("()", line) == old.sub("()", line), line
+        assert measure_words._sizes(_BASE).also_bracket_re.sub("()", line) == old.sub("()", line), line
 
 
 def test_the_size_bracket_is_as_it_was() -> None:
@@ -149,12 +149,12 @@ def test_the_size_bracket_is_as_it_was() -> None:
 
 
 def test_the_rebuilt_also_bracket_is_the_written_one_letter_for_letter() -> None:
-    assert measure_words._ALSO_BRACKET == _OLD_ALSO_BRACKET
+    assert measure_words._sizes(_BASE).also_bracket == _OLD_ALSO_BRACKET
 
 
 @pytest.mark.parametrize("line", ["1 (14-ounce/400 g) can", "2 (5-pound) chickens", "1 cup (240 ml in all) stock"])
 def test_the_rebuilt_also_bracket_reads_its_examples(line: str) -> None:
-    assert measure_words._ALSO_BRACKET_RE.search(line) is not None
+    assert measure_words._sizes(_BASE).also_bracket_re.search(line) is not None
 
 
 # ---------------------------------------------------------------------------
@@ -377,6 +377,28 @@ def test_every_metric_unit_word_is_read_as_metric() -> None:
 def test_a_second_measure_needs_a_known_language() -> None:
     with pytest.raises(ValueError):
         measure_words.read_second_measure("1 cup (240 g) flour", "cup", 1, Convention(None, None))
+
+
+def test_a_german_bracket_size_is_read_under_german() -> None:
+    de = Convention("de", None)
+    assert measure_words.read_second_measure("2 cups (1.500 g) flour", "cups", 2, de) == (1500, "g", None)
+    assert measure_words.read_second_measure("2 Hähnchen (1,5 kg)", None, 2, de) == (1.5, "kg", None)
+
+
+def test_a_german_times_and_each_size_are_read_under_german() -> None:
+    de = Convention("de", None)
+    assert measure_words.read_second_measure("2 x 1,5 kg Dosen", None, 2, de) == (1.5, "kg", "each")
+    assert measure_words.read_second_measure("3 Hähnchenbrüste, 1.500 g each", None, 3, de) == (1500, "g", "each")
+
+
+def test_english_sizes_read_as_before() -> None:
+    # English keeps today's point-only size figure: a comma group there is read past the bracket, as before.
+    assert measure_words.read_second_measure("2 cups (1,500 g) flour", "cups", 2, _BASE) == (1500, "g", None)
+    assert measure_words.read_second_measure("2 x 400 g tins", "tins", 2, _BASE) == (400, "g", "each")
+    assert measure_words.read_second_measure("2 x 1,400 g tins", "tins", 2, _BASE) is None
+    assert measure_words.read_second_measure("3 breasts, 1,500 g each", None, 3, _BASE) is None
+    assert measure_words.read_second_measure("2 cups (1.5 kg) flour", "cups", 2, _BASE) == (1.5, "kg", None)
+    assert measure_words._sizes(_BASE).times.pattern == measure_words._sizes(Convention("en", "GB")).times.pattern
 
 
 def test_english_lead_1500() -> None:

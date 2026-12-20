@@ -18,7 +18,7 @@ from functools import lru_cache
 from typing import Literal, NamedTuple, Optional, Tuple
 
 from recipeparser import config
-from recipeparser.core.convention import Convention, figures
+from recipeparser.core.convention import Convention, figure_pattern, figures, separators
 from recipeparser.core.count_tokens import WORDS, count_value, measure_num, measure_value
 from recipeparser.core.numbers import NUMBER, written_measures
 from recipeparser.core.unit_kinds import VOLUME_WORDS, WEIGHT_WORDS, kind, singular
@@ -26,7 +26,7 @@ from recipeparser.core.unit_kinds import VOLUME_WORDS, WEIGHT_WORDS, kind, singu
 #: Whether a count line's second measure is each item's or the total; None where the words do not settle it.
 Settled = Optional[Literal["each", "total"]]
 
-#: A written figure: "1 1/2", "3/4", "250", "1.5" (``numbers.NUMBER``).
+#: A written figure: "1 1/2", "3/4", "250", "1.5" (``numbers.NUMBER``). REFINE's restore of dropped counts reads it.
 _NUM = NUMBER.pattern
 
 _WORD_FIGURE = rf"(?:(?:an?|{'|'.join(sorted(WORDS, key=len, reverse=True))})\b)"
@@ -109,25 +109,51 @@ def _size_value(token: str) -> float:
 _MEASURE_WORD = "|".join(re.escape(w) for w in sorted(VOLUME_WORDS | WEIGHT_WORDS, key=len, reverse=True))
 
 
-# _SIZE_BRACKET, and a second figure after a slash ("(14-ounce/400 g)"), and a total.
-_ALSO_BRACKET = _bracket(
-    rf"(?P<low>{_NUM})",
-    rf"(?P<num>{_NUM})",
-    rf"(?P<unit>[a-z][a-z. ]*?)(?:\s*/\s*(?:{_NUM})\s*-?\s*[a-z][a-z. ]*?)?",
-    r"(?:\s+(?P<said>each|total|in\s+total|in\s+all|altogether))?",
-)
-_ALSO_BRACKET_RE = re.compile(_ALSO_BRACKET, re.IGNORECASE)
-# "2 (5-pound) chickens", "two (14-ounce) cans".
-_COUNT_THEN_BRACKET = re.compile(rf"{_LEADING.pattern}{_ALSO_BRACKET}", re.IGNORECASE)
-# "2 x 400 g tins".
-_TIMES = re.compile(
-    rf"^\s*(?:{_NUM}|{_WORD_FIGURE})\s*[x×]\s*(?P<num>{_NUM})\s*-?\s*(?P<unit>{_MEASURE_WORD})(?![^\W\d_])",
-    re.IGNORECASE,
-)
-# "150 g each", never the end of a longer figure ("1,150 g each").
-_EACH_OUTSIDE = re.compile(
-    rf"(?<![\d.,/⁄])(?P<num>{_NUM})\s*-?\s*(?P<unit>{_MEASURE_WORD})\.?\s+each\b", re.IGNORECASE
-)
+class _SizePatterns(NamedTuple):
+    """The patterns of a second measure's size, as one convention writes its figures."""
+
+    also_bracket: str  #: _SIZE_BRACKET, and a second figure after a slash ("(14-ounce/400 g)"), and a total
+    also_bracket_re: "re.Pattern[str]"
+    count_then_bracket: "re.Pattern[str]"  #: "2 (5-pound) chickens", "two (14-ounce) cans"
+    times: "re.Pattern[str]"  #: "2 x 400 g tins"
+    each_outside: "re.Pattern[str]"  #: "150 g each", never the end of a longer figure ("1,150 g each")
+
+
+def _size_num(conv: Convention) -> str:
+    """
+    A size's figure as ``conv`` writes it, read by ``_figure_value``. Where the decimal mark is the point and the
+    group the comma (English), it is today's ``NUMBER``: a comma group is never read here, so "1,150 g each" is not
+    "150 g each" (the figure after a comma is read by ``_WRITTEN``). Elsewhere it is ``convention.figure_pattern``:
+    German "(1.500 g)" is 1500 g and "2 x 1,5 kg" 1.5 kg.
+    """
+    if separators(conv) == (".", ","):
+        return _NUM
+    return rf"\d+\s+\d+/\d+|\d+/\d+|{figure_pattern(conv)}"
+
+
+@lru_cache(maxsize=None)
+def _sizes(conv: Convention) -> _SizePatterns:
+    num = _size_num(conv)
+    also = _bracket(
+        rf"(?P<low>{num})",
+        rf"(?P<num>{num})",
+        rf"(?P<unit>[a-z][a-z. ]*?)(?:\s*/\s*(?:{num})\s*-?\s*[a-z][a-z. ]*?)?",
+        r"(?:\s+(?P<said>each|total|in\s+total|in\s+all|altogether))?",
+    )
+    return _SizePatterns(
+        also_bracket=also,
+        also_bracket_re=re.compile(also, re.IGNORECASE),
+        count_then_bracket=re.compile(rf"{_LEADING.pattern}{also}", re.IGNORECASE),
+        times=re.compile(
+            rf"^\s*(?:{_NUM}|{_WORD_FIGURE})\s*[x×]\s*(?P<num>{num})\s*-?\s*(?P<unit>{_MEASURE_WORD})(?![^\W\d_])",
+            re.IGNORECASE,
+        ),
+        each_outside=re.compile(
+            rf"(?<![\d.,/⁄])(?P<num>{num})\s*-?\s*(?P<unit>{_MEASURE_WORD})\.?\s+each\b", re.IGNORECASE
+        ),
+    )
+
+
 # What stands before the larger end of a range: "150-", "150 g to ".
 _RANGE_BEFORE = re.compile(r"[\d¼-¾⅐-⅞]\s*[a-z.]*\s*(?:-|–|—|\bto\b|\bor\b)\s*$", re.IGNORECASE)
 _RANGE_AFTER = re.compile(rf"\s*(?:-|–|—|\bto\b|\bor\b)\s*(?:$|{_ONE})", re.IGNORECASE)
@@ -209,18 +235,19 @@ def _one_covers(line: str, lead: Optional[float], amount: float, conv: Conventio
     return extra.start() if more is not None and _close(1 + more, amount) else 0
 
 
-def _written_size(m: "re.Match[str]") -> Optional[Tuple[float, str]]:
+def _written_size(m: "re.Match[str]", conv: Convention) -> Optional[Tuple[float, str]]:
     """
-    A pattern's figure and unit, when it is a weight or volume above zero. A range whose ends are not in
-    order is none: "(1-1/2 pound)" is one and a half.
+    A pattern's figure and unit, read under ``conv``, when it is a weight or volume above zero. A range whose
+    ends are not in order is none: "(1-1/2 pound)" is one and a half.
     """
-    try:
-        value = _size_value(m.group("num"))
-        low = m.groupdict().get("low")
-        if low is not None and not _size_value(low) < value:
-            return None
-    except ZeroDivisionError:
+    value = _figure_value(m.group("num"), conv)
+    if value is None:
         return None
+    low = m.groupdict().get("low")
+    if low is not None:
+        low_value = _figure_value(low, conv)
+        if low_value is None or not low_value < value:
+            return None
     unit = m.group("unit").strip()
     return (value, unit) if value > 0 and math.isfinite(value) and kind(unit) is not None else None
 
@@ -231,12 +258,12 @@ def _said(m: "re.Match[str]") -> Settled:
     return "each" if said == "each" else "total" if said else None
 
 
-def _size_brackets(line: str) -> "list[re.Match[str]]":
-    return [m for m in _ALSO_BRACKET_RE.finditer(line) if kind(m.group("unit")) is not None]
+def _size_brackets(line: str, conv: Convention) -> "list[re.Match[str]]":
+    return [m for m in _sizes(conv).also_bracket_re.finditer(line) if kind(m.group("unit")) is not None]
 
 
 def _words_on_a_count(
-    line: str, lead: Optional[float], amount: float, covered: int, dozen: bool
+    line: str, lead: Optional[float], amount: float, covered: int, dozen: bool, conv: Convention
 ) -> Optional[Tuple[float, str, Settled]]:
     """
     The second measure a count line's words give. Straight after the count ("2 (5-pound) chickens") or
@@ -249,38 +276,39 @@ def _words_on_a_count(
     def settles(m: "re.Match[str]") -> bool:
         return not dozen and (lead != 1 or m.end() <= covered)
 
-    brackets = _size_brackets(line)
-    m = _COUNT_THEN_BRACKET.match(line)
-    if m and settles(m) and (size := _written_size(m)):
+    sizes = _sizes(conv)
+    brackets = _size_brackets(line, conv)
+    m = sizes.count_then_bracket.match(line)
+    if m and settles(m) and (size := _written_size(m, conv)):
         if len(brackets) > 1 and not _close(lead, amount):
             return None  # "1 (14-ounce) can, plus 1 (8-ounce)": not each item's of them all
         return (*size, _said(m) or "each")
-    m = _TIMES.match(line)
-    if m and settles(m) and (size := _written_size(m)):
+    m = sizes.times.match(line)
+    if m and settles(m) and (size := _written_size(m, conv)):
         return (*size, "each")
-    rest = _ALSO_BRACKET_RE.sub("()", line)
-    outside = [m for m in _EACH_OUTSIDE.finditer(rest) if not _RANGE_BEFORE.search(rest[: m.start()])]
+    rest = sizes.also_bracket_re.sub("()", line)
+    outside = [m for m in sizes.each_outside.finditer(rest) if not _RANGE_BEFORE.search(rest[: m.start()])]
     if len(brackets) + len(outside) != 1:
         return None
     if outside:
-        size = _written_size(outside[0])
+        size = _written_size(outside[0], conv)
         return (*size, "each") if size else None
     found = brackets[0]
-    size = _written_size(found)
+    size = _written_size(found, conv)
     settled: Settled = _said(found) or ("each" if lead == 1 and settles(found) else None)
     if size is None or (found.group("low") and settled != "each"):
         return None
     return (*size, settled)
 
 
-def _words_on_a_measure(line: str, unit: Optional[str]) -> Optional[Tuple[float, str, Settled]]:
+def _words_on_a_measure(line: str, unit: Optional[str], conv: Convention) -> Optional[Tuple[float, str, Settled]]:
     """The figure in brackets straight after a weight or volume line's amount and unit, unless it is each item's."""
     lead = _LEADING_ANY_CASE.match(line)
     opens = line.find("(", lead.end()) if lead else -1
     if lead is None or opens < 0 or _unit_words(line[lead.end() : opens]) != _unit_words(unit):
         return None
-    m = _ALSO_BRACKET_RE.match(line, opens)
-    size = _written_size(m) if m and not m.group("low") and _said(m) != "each" else None
+    m = _sizes(conv).also_bracket_re.match(line, opens)
+    size = _written_size(m, conv) if m and not m.group("low") and _said(m) != "each" else None
     return (*size, None) if size else None
 
 
@@ -715,7 +743,10 @@ def _read_words(line: str, unit: Optional[str], amount: float, conv: Convention)
     lead = _leading_figure(line, unit, conv)
     counted = kind(unit) is None  # one rule for a line's kind: ``unit_kinds.kind``, as ``measure_facts`` reads it
     covered, dozen = _one_covers(line, lead, amount, conv), _by_the_dozen(line, unit)
-    found = _words_on_a_count(line, lead, amount, covered, dozen) if counted else _words_on_a_measure(line, unit)
+    if counted:
+        found = _words_on_a_count(line, lead, amount, covered, dozen, conv)
+    else:
+        found = _words_on_a_measure(line, unit, conv)
     return _Reading(line, lead, counted, covered, dozen, found, conv)
 
 
@@ -764,10 +795,10 @@ def _today_refused(reading: _Reading, unit: Optional[str]) -> bool:
         return reading.found is not None and _system(reading.found[1]) == _system(unit)
     if reading.found is None:
         return False
-    value = reading.found[0]
-    found_at = [m.start() for m in _size_brackets(reading.line) if (_written_size(m) or (None,))[0] == value]
+    value, line, conv = reading.found[0], reading.line, reading.conv
+    found_at = [m.start() for m in _size_brackets(line, conv) if (_written_size(m, conv) or (None,))[0] == value]
     found_at += [
-        m.start() for m in _EACH_OUTSIDE.finditer(reading.line) if _figure_value(m.group("num"), reading.conv) == value
+        m.start() for m in _sizes(conv).each_outside.finditer(line) if _figure_value(m.group("num"), conv) == value
     ]
     count = _ANY_FIGURE.search(reading.line)
     if found_at and count is not None and _A_PART.search(reading.line, count.end(), min(found_at)):
