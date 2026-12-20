@@ -96,7 +96,7 @@ class JobSink:
         # (Fix Roadmap F-115, 2026-09-29): {"label", "category_id", "reason"};
         # an axis TAG could not ask ({"label", "axis", "reason"}); a recipe whose
         # tag write failed outright ({"label", "reason"}); and a picture the
-        # recipe is kept without ({"label", "picture": True, "reason"}).
+        # recipe is kept without (no longer here: see pictures_lost below).
         # Deliberately not in `skipped`: the client reads every entry there as a
         # section that produced no recipe ("1 section produced no recipe", "1
         # missed"), which a recipe that lost one tag is not. No column the
@@ -104,6 +104,12 @@ class JobSink:
         # completion line; the count stays true while the list is capped.
         self.refused_link_count = 0
         self.refused_links: List[Dict[str, Any]] = []
+        # The recipes written without their picture (F-1081): {"label", "code"}, in the order
+        # reported and capped like the lists above; the count stays true while the list is capped.
+        # They have their own job-row column, pictures_lost, so the client can say why. No lock:
+        # like every counter here, the pipeline's callbacks reach the sink from one thread at a time.
+        self.pictures_lost_count = 0
+        self.pictures_lost: List[Dict[str, Optional[str]]] = []
 
     # ── callbacks handed to RecipePipeline.run ────────────────────────────────
 
@@ -237,10 +243,13 @@ class JobSink:
     def on_picture_lost(self, loss: LostPicture) -> None:
         """A recipe kept without its picture (ImageStoreError, or a restore's copy failed).
 
-        Counted with the refused links, not as a skip: the client reads every skipped
-        entry as a section that produced no recipe, and this recipe was written.
+        Counted in its own fields, not as a skip (the client reads every skipped entry as a
+        section that produced no recipe, and this recipe was written) and not as a refused
+        link (F-1081): finalize_payload writes it to the job row's pictures_lost.
         """
-        self._refuse(loss.label, {"picture": True, "reason": loss.reason})
+        self.pictures_lost_count += 1
+        if len(self.pictures_lost) < SKIPPED_LIST_CAP:
+            self.pictures_lost.append({"label": loss.label, "code": loss.code})
         log.warning(
             "Job %s: recipe %r goes without its picture (%s): %s", self._job_id, loss.label, loss.code, loss.reason
         )
@@ -329,6 +338,11 @@ class JobSink:
             payload["source_hint"] = only_key
         if error_message:
             payload["error_message"] = error_message
+        if self.pictures_lost_count >= 1:
+            # Whatever the job's end: a failed or stopped job still wrote the recipes it wrote.
+            # Every item carries its label key (null for a single-recipe import): the column's
+            # check refuses an item without one.
+            payload["pictures_lost"] = {"count": self.pictures_lost_count, "items": list(self.pictures_lost)}
         return payload
 
     # ── internals ─────────────────────────────────────────────────────────────

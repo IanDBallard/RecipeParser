@@ -232,9 +232,10 @@ def test_a_storage_failure_keeps_the_url_recipe_and_counts_the_lost_picture():
     run.assert_called_once()
     assert run.call_args.args[0][0].image_url is None
     sink = run.call_args.kwargs["on_result"].__self__
-    assert sink.refused_link_count == 1
-    assert "bucket unreachable" in sink.refused_links[0]["reason"]
-    # The sink's own on_picture_lost (the spy wraps it while the job runs).
+    assert sink.pictures_lost_count == 1
+    assert sink.refused_links == []
+    assert sink.finalize_payload(True)["pictures_lost"] == {"count": 1, "items": [{"label": None, "code": "not_stored"}]}
+    # The sink's own on_picture_lost (the spy wraps it).
     assert run.call_args.kwargs["on_picture_lost"].__self__ is sink
     [loss] = _handed(spy)
     assert (loss.label, loss.code) == (None, "not_stored")  # a URL import's label is null (F-1081)
@@ -297,11 +298,10 @@ def test_a_refused_download_is_reported_lost():
     run.assert_called_once()
     assert run.call_args.args[0][0].image_url is None
     sink = run.call_args.kwargs["on_result"].__self__
-    assert sink.refused_link_count == 1  # two candidates tried, one loss
-    assert sink.refused_links[0]["picture"] is True
-    assert sink.refused_links[0]["reason"] == "could not be downloaded: 403"
+    assert sink.pictures_lost_count == 1  # two candidates tried, one loss
+    assert sink.refused_links == []
     # The last candidate's code; the label is null, since the recipe is not yet named (F-1081).
-    assert sink.refused_links[0]["label"] is None
+    assert sink.finalize_payload(True)["pictures_lost"] == {"count": 1, "items": [{"label": None, "code": "refused"}]}
     assert _handed(spy) == [LostPicture(None, "refused", "could not be downloaded: 403")]
 
 
@@ -325,8 +325,9 @@ def test_a_malformed_redirect_is_a_lost_picture_not_a_failed_job():
     run.assert_called_once()
     assert run.call_args.args[0][0].image_url is None
     sink = run.call_args.kwargs["on_result"].__self__
-    assert sink.refused_link_count == 1
-    assert sink.refused_links[0]["reason"] == "is not a public web address"
+    assert sink.pictures_lost_count == 1
+    assert sink.refused_links == []
+    assert [i["label"] for i in sink.finalize_payload(True)["pictures_lost"]["items"]] == [None]
 
 
 def test_a_food_refusal_is_reported_lost():
@@ -337,9 +338,9 @@ def test_a_food_refusal_is_reported_lost():
             ask_is_food=MagicMock(return_value=FoodVerdict(kind="vehicle")),
         )
     sink = run.call_args.kwargs["on_result"].__self__
-    assert sink.refused_link_count == 1
-    assert sink.refused_links[0]["reason"] == "not food (vehicle)"
-    assert sink.refused_links[0]["label"] is None
+    assert sink.pictures_lost_count == 1
+    assert sink.refused_links == []
+    assert sink.finalize_payload(True)["pictures_lost"] == {"count": 1, "items": [{"label": None, "code": "not_food"}]}
     assert _handed(spy) == [LostPicture(None, "not_food", "not food (vehicle)")]
     assert run.call_args.args[0][0].image_url is None
 
@@ -350,7 +351,9 @@ def test_a_stored_picture_is_not_a_loss():
         upload=AsyncMock(return_value=Stored("https://storage.test/dish.jpg")),
     )
     assert run.call_args.args[0][0].image_url == "https://storage.test/dish.jpg"
-    assert run.call_args.kwargs["on_result"].__self__.refused_link_count == 0
+    sink = run.call_args.kwargs["on_result"].__self__
+    assert sink.pictures_lost_count == 0
+    assert "pictures_lost" not in sink.finalize_payload(True)
 
 
 def test_no_candidates_is_no_loss():

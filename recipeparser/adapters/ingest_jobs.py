@@ -546,8 +546,9 @@ class IngestJobs:
                     )
                 )
                 logger.info(
-                    "Job %s completed — %d recipe(s), %d skipped, %d refused link(s), lost tag write(s) or picture(s).",
-                    job_id, sink.recipe_count, sink.skipped_count, sink.refused_link_count,
+                    "Job %s completed — %d recipe(s), %d skipped, %d refused link(s) or lost tag write(s), "
+                    "%d picture(s) lost.",
+                    job_id, sink.recipe_count, sink.skipped_count, sink.refused_link_count, sink.pictures_lost_count,
                 )
                 stopped = controller.cancel_requested or signal.cancelled
                 if (
