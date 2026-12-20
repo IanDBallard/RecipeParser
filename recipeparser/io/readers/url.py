@@ -36,12 +36,9 @@ from __future__ import annotations
 
 import functools
 import html as html_mod
-import ipaddress
 import json
 import logging
-import os
 import re
-import socket
 import time
 from dataclasses import dataclass
 from typing import Any, Dict, Iterator, List, Optional, Tuple
@@ -54,6 +51,7 @@ from recipeparser.core.citation import host_of, web_citation
 from recipeparser.core.models import Chunk, InputType
 from recipeparser.io.readers import RecipeReader
 from recipeparser.io.readers._recipe_text import iso_duration_words
+from recipeparser.io.readers.guarded_fetch import page_get
 
 log = logging.getLogger(__name__)
 
@@ -61,13 +59,14 @@ _JINA_PREFIX = "https://r.jina.ai/"
 # Jina answers an address it read lately from its stored copy; this asks it to read the page anew.
 _JINA_FRESH_HEADERS = {"x-no-cache": "true"}
 _REQUEST_TIMEOUT = 30  # seconds
-_MAX_REDIRECTS = 5
 # Statuses that mean "this site will not serve an automated reader": 402 is
 # pay-per-crawl (seriouseats.com answered it to the server, 2026-10-02, while
 # serving a browser), 451 is what Jina answers for a domain it will not read.
 _REFUSING_STATUSES = frozenset({401, 402, 403, 451})
 PASTE_INSTEAD = "Open it in your browser, copy the recipe and paste its text in place of the link."
 _MAX_HTML_CHARS = 3_000_000
+# The most of a page's body fetch_page_html and fetch_page_meta read; past it page_get raises "is larger than 10 MB.".
+MAX_PAGE_BYTES = 10_000_000
 # A page read shorter than this is doubted: Jina answered 376 characters for a recipe page that
 # gave 7,729 moments later (umamigirl.com, 2026-11-29; Cayenne F-914). A real recipe this short
 # costs one more read, and its text stands.
@@ -75,35 +74,10 @@ SHORT_PAGE_CHARS = 600
 SHORT_PAGE_PAUSE = 3.0  # seconds before the second read
 _SHORT_PAGE_LOG_CHARS = 400
 
-PAGE_USER_AGENT = (
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/128.0 Safari/537.36"
-)
-_PAGE_HEADERS = {
-    "User-Agent": PAGE_USER_AGENT,
-    "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
-    "Accept-Language": "en-US,en;q=0.9",
-}
-#: The page fetch's headers, for the URL import's page-meta GET (adapters/api.py), which goes the same way.
-PAGE_HEADERS = _PAGE_HEADERS
-
-# An HTTP proxy the page fetches (never Jina's) leave through, e.g. "http://100.70.123.60:8888".
-# On the production VM it is the owner's Raspberry Pi on the tailnet, so a page is fetched
-# from a home connection: from the VM's Google Cloud address Dotdash Meredith's sites answer
-# 402 (pay-per-crawl) to every request (2026-11-15). Unset or blank: no proxy.
-PAGE_FETCH_PROXY_ENV = "PAGE_FETCH_PROXY"
-_PROXY_CONNECT_TIMEOUT = 10  # seconds: an unreachable proxy is given up on quickly, then skipped
-
 
 def is_short_page(text: str) -> bool:
     """True when a page's text is too short to be trusted as the whole page (Cayenne F-914)."""
     return len(text.strip()) < SHORT_PAGE_CHARS
-
-
-def page_fetch_proxy() -> Optional[str]:
-    """The proxy URL page fetches use, or None."""
-    value = os.environ.get(PAGE_FETCH_PROXY_ENV, "").strip()
-    return value or None
 
 
 def is_cloudflare_challenge(headers: Any) -> bool:
@@ -117,55 +91,6 @@ def is_cloudflare_challenge(headers: Any) -> bool:
     except AttributeError:
         return False
     return isinstance(value, str) and value.strip().lower() == "challenge"
-
-
-def _is_private_address(addr: "ipaddress.IPv4Address | ipaddress.IPv6Address") -> bool:
-    return addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_reserved or addr.is_multicast
-
-
-def is_unsafe_fetch_target(url: str) -> bool:
-    """True when ``url`` must not be GET-ed server-side.
-
-    A recipe URL is user-submitted and fetched server-side, so it is exactly
-    the shape of an SSRF vector: refuse anything that is not a plain http(s)
-    request to a public host, before the GET. No DNS resolution is performed
-    here — a hostname that only resolves to a private address is not caught,
-    but a bare IP literal (the common probe, e.g. the cloud metadata address)
-    and the obvious hostnames are. ``_resolves_to_public`` adds the DNS check
-    for the reader's direct fetch, whose whole body becomes recipe text.
-    """
-    parsed = urlparse(url)
-    if parsed.scheme not in ("http", "https"):
-        return True
-    host = (parsed.hostname or "").lower()
-    if not host:
-        return True
-    if host == "localhost" or host.endswith(".local") or host.endswith(".internal"):
-        return True
-    try:
-        addr = ipaddress.ip_address(host)
-    except ValueError:
-        return False
-    return _is_private_address(addr)
-
-
-def _resolves_to_public(host: str) -> bool:
-    """True when every address ``host`` resolves to is public; False if it does not resolve.
-
-    Checked before each hop of the direct fetch. requests resolves the name
-    again when it connects, so a rebinding DNS server can still win that race;
-    this stops the plain case of a public-looking name pointed at 10.x or
-    169.254.169.254.
-    """
-    try:
-        infos = socket.getaddrinfo(host, None)
-    except (socket.gaierror, UnicodeError, OSError):
-        return False
-    addrs = {str(info[4][0]) for info in infos}
-    try:
-        return bool(addrs) and not any(_is_private_address(ipaddress.ip_address(a.split("%")[0])) for a in addrs)
-    except ValueError:
-        return False
 
 
 @dataclass(frozen=True)
@@ -434,11 +359,22 @@ def _meta_tags(html: str) -> Dict[str, str]:
     return found
 
 
-def _is_absolute_http(url: str) -> bool:
+def _has_space_or_control(text: str) -> bool:
+    """True when ``text`` holds whitespace or a control character, which ``urlparse`` and ``urljoin`` strip silently."""
+    return any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in text)
+
+
+def is_absolute_http(url: str) -> bool:
     """
     True for an http(s) address that parses and names a host. A prefix test let "http://[bad/…"
     (which ``urlparse`` refuses) and "https://" through (Fix Roadmap F-110).
+
+    An address holding whitespace or a control character is refused: ``urlparse`` strips a newline
+    or a tab, so "https://a.test/b\nc.jpg" would pass, and the picture chooser's size fold cannot
+    read it (Cayenne picture ways in, fix round 1).
     """
+    if _has_space_or_control(url):
+        return False
     try:
         parsed = urlparse(url)
     except ValueError:
@@ -457,7 +393,7 @@ def page_meta_from_html(html: str) -> PageMeta:
     """
     tags = _meta_tags(html)
     image = next((tags[k] for k in _IMAGE_KEYS if k in tags), None)
-    if image is not None and not _is_absolute_http(image):
+    if image is not None and not is_absolute_http(image):
         image = None
     description = next((tags[k] for k in _DESCRIPTION_KEYS if k in tags), None)
     recipe = _page_recipe(html)
@@ -466,6 +402,83 @@ def page_meta_from_html(html: str) -> PageMeta:
         image_url=image, description=description, images=_json_ld_images(recipe),
         prep_time=prep, cook_time=cook, total_time=total,
     )
+
+
+def _srcset_largest(srcset: str) -> Optional[str]:
+    """The ``srcset`` candidate with the largest ``w`` descriptor; the first of equals, None when empty.
+
+    A candidate is an address (a run without whitespace, which may hold commas) and its descriptors up to
+    the next comma, as the HTML standard parses it. A candidate without a ``w`` descriptor ranks as 0.
+    """
+    best: Optional[str] = None
+    best_w = -1
+    pos, end = 0, len(srcset)
+    while pos < end:
+        while pos < end and (srcset[pos].isspace() or srcset[pos] == ","):
+            pos += 1
+        start = pos
+        while pos < end and not srcset[pos].isspace():
+            pos += 1
+        address, descriptor = srcset[start:pos], ""
+        if address.endswith(","):
+            address = address.rstrip(",")
+        else:
+            start = pos
+            while pos < end and srcset[pos] != ",":
+                pos += 1
+            descriptor = srcset[start:pos].strip()
+        width = re.fullmatch(r"(\d+)w", descriptor)
+        w = int(width.group(1)) if width else 0
+        if address and w > best_w:
+            best, best_w = address, w
+    return best
+
+
+def page_img_sources(html: str, base: str) -> List[Tuple[str, str]]:
+    """Each ``<img>``'s absolute address and its alt, in document order (Cayenne picture ways in, 2).
+
+    The address is the largest-``w`` entry of ``srcset`` or ``data-srcset``, else ``data-src``, else
+    ``data-lazy-src``, else ``src``: a lazy-loading page puts a placeholder in ``src``. It is resolved
+    against the page's ``<base href>`` when it has one, else against ``base``, so relative and
+    protocol-relative addresses count. Only http(s) addresses that ``is_absolute_http`` accepts are
+    kept: ``data:``, ``about:``, ``javascript:``, ``blob:`` and the like are dropped, as are tags with no
+    address.
+    """
+    soup = BeautifulSoup(html, "html.parser")
+    base_tag = soup.find("base", href=True)
+    if base_tag is not None:
+        href = str(base_tag["href"]).strip()
+        try:
+            base = urljoin(base, href)
+        except ValueError:
+            log.info("page_img_sources: <base href> %r does not parse; resolving against %s.", href, base)
+    found: List[Tuple[str, str]] = []
+    for img in soup.find_all("img"):
+        address: Optional[str] = None
+        for attr in ("srcset", "data-srcset"):
+            value = img.get(attr)
+            if isinstance(value, str) and value.strip():
+                address = _srcset_largest(value)
+                if address:
+                    break
+        if not address:
+            for attr in ("data-src", "data-lazy-src", "src"):
+                value = img.get(attr)
+                if isinstance(value, str) and value.strip():
+                    address = value.strip()
+                    break
+        # Checked before urljoin too, which strips a newline or a tab and so would hide one.
+        if not address or _has_space_or_control(address):
+            continue
+        try:
+            resolved = urljoin(base, address)
+        except ValueError:  # an address that does not parse ("http://[bad") is no picture, as in is_absolute_http
+            continue
+        if not is_absolute_http(resolved):
+            continue
+        alt = img.get("alt")
+        found.append((resolved, alt if isinstance(alt, str) else ""))
+    return found
 
 
 def _page_recipe(html: str) -> Optional[Dict[str, Any]]:
@@ -505,7 +518,7 @@ def _json_ld_images(recipe: Optional[Dict[str, Any]]) -> Tuple[str, ...]:
         url = item.get("url") or item.get("contentUrl") if isinstance(item, dict) else item
         if isinstance(url, str):
             url = html_mod.unescape(url).strip()
-            if _is_absolute_http(url) and url not in found:
+            if is_absolute_http(url) and url not in found:
                 found.append(url)
     return tuple(found)
 
@@ -697,101 +710,21 @@ class UrlReader(RecipeReader):
         return text
 
 
-def _is_google(url: str) -> bool:
-    host = (urlparse(url).hostname or "").lower()
-    return host in ("share.google", "google.com") or host.endswith(".google.com")
-
-
-def resolve_share_link(url: str, timeout: float = _REQUEST_TIMEOUT) -> str:
-    """The page a share.google link points to; any other link, or one that leads nowhere usable, as given.
-
-    Android's Google app shares a page as ``https://share.google/<code>``. Jina reads the page
-    through it, but the recipe would then name share.google as its source. Google's own redirects
-    are followed by hand, each hop checked as the direct fetch's are; the page itself is not fetched.
-    """
-    if (urlparse(url).hostname or "").lower() != "share.google":
-        return url
-    target = url
-    try:
-        for _ in range(_MAX_REDIRECTS):
-            if is_unsafe_fetch_target(target):
-                break
-            if not _is_google(target):
-                return target
-            if not _resolves_to_public(urlparse(target).hostname or ""):
-                break
-            response = requests.get(target, headers=_PAGE_HEADERS, timeout=timeout, allow_redirects=False)
-            location = response.headers.get("location")
-            if not location:
-                break
-            target = urljoin(target, location)
-    except (requests.RequestException, ValueError) as exc:
-        log.warning("UrlReader: following %s failed: %r", url, exc)
-    log.warning("UrlReader: %s led to no page (last: %s) — keeping the share link.", url, target)
-    return url
-
-
-def fetch_page_html(source: str, timeout: float) -> str:
+def fetch_page_html(source: str, timeout: float, *, total: Optional[float] = None) -> str:
     """The page's HTML, fetched directly with a browser user-agent, or the error saying why not.
 
-    The URL reader's direct fetch, shared with the recipe check of the look and the find (Cayenne F-866).
-    ``timeout`` bounds the connect and each read. With ``PAGE_FETCH_PROXY`` set the fetch goes
-    through that proxy; a proxy that cannot be reached (or cannot open the tunnel) is skipped and
-    the page is fetched without it, so the proxy being down is never worse than no proxy.
+    The URL reader's direct fetch, shared with the recipe check of the look and the find (Cayenne F-866),
+    built on ``page_get``: ``timeout`` bounds the connect and each read, ``total`` the whole read
+    (``page_get``'s default, three read timeouts, when None).
 
     Raises ``UrlFetchError`` (an unsafe address, a network failure or timeout, too many redirects,
-    an error status, not a web page) or ``SiteRefusedError`` (a refusing status or a bot-protection
+    a body over 10 MB, an error status, not a web page) or ``SiteRefusedError`` (a refusing status or a bot-protection
     challenge).
-    """
-    proxy = page_fetch_proxy()
-    if proxy:
-        try:
-            return _fetch_page_html(source, proxy, timeout)
-        except (requests.exceptions.ProxyError, requests.exceptions.ConnectTimeout) as exc:
-            log.warning("UrlReader: page proxy %s failed (%r) — fetching %s without it.", proxy, exc, source)
-    return _fetch_page_html(source, None, timeout)
-
-
-def _fetch_page_html(source: str, proxy: Optional[str], timeout_s: float) -> str:
-    """``fetch_page_html``'s fetch, through ``proxy`` when one is given.
-
-    Redirects are followed by hand, at most ``_MAX_REDIRECTS``, so every hop
-    passes the same private-address checks as the first. With a proxy, a
-    ProxyError or a connect timeout propagates for the caller to retry without it.
     """
     from recipeparser.exceptions import SiteRefusedError, UrlFetchError
 
-    proxies = {"http": proxy, "https": proxy} if proxy else None
-    timeout: Any = (min(_PROXY_CONNECT_TIMEOUT, timeout_s), timeout_s) if proxy else timeout_s
-    url = source
-    for _ in range(_MAX_REDIRECTS + 1):
-        try:
-            unsafe = is_unsafe_fetch_target(url)
-        except ValueError:
-            unsafe = True
-        if unsafe or not _resolves_to_public(urlparse(url).hostname or ""):
-            raise UrlFetchError("is not a public web address.")
-        try:
-            response = requests.get(
-                url, headers=_PAGE_HEADERS, timeout=timeout, allow_redirects=False, proxies=proxies
-            )
-        except (requests.exceptions.ProxyError, requests.exceptions.ConnectTimeout) as exc:
-            if proxy:
-                raise
-            if isinstance(exc, requests.Timeout):
-                raise UrlFetchError("did not respond in time.") from exc
-            raise UrlFetchError(f"could not be fetched: {exc}") from exc
-        except requests.Timeout as exc:
-            raise UrlFetchError("did not respond in time.") from exc
-        except requests.RequestException as exc:
-            raise UrlFetchError(f"could not be fetched: {exc}") from exc
-        location = response.headers.get("location") if response.status_code in (301, 302, 303, 307, 308) else None
-        if not location:
-            break
-        url = urljoin(url, location)
-    else:
-        raise UrlFetchError("redirected too many times.")
-
+    response = page_get(source, timeout=timeout, max_bytes=MAX_PAGE_BYTES, total=total)
+    url = response.url
     if is_cloudflare_challenge(response.headers):
         raise SiteRefusedError(
             f"is blocked by the site's bot-protection challenge page. {PASTE_INSTEAD}", host=host_of(url)

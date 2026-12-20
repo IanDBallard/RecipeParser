@@ -5,27 +5,32 @@ The page's own <meta> tags (its hero image, description and JSON-LD times), the 
 URL import may store and the fetch, food check and store of one of them, and the markdown's
 text for the pipeline. Kept out of api.py (architecture compliance roadmap, Phase 3c).
 
-The page GET uses ``requests``, not ``httpx``: through the page proxy, Dotdash Meredith's
-sites answered httpx 403 and requests 200 (Cayenne F-687; ``fetch_page_meta``).
+The page GET and the picture download use ``requests`` (``page_get``): through the page proxy, Dotdash
+Meredith's sites answered the other client 403 and requests 200 (Cayenne F-687; ``fetch_page_meta``).
 """
 from __future__ import annotations
 
 import asyncio
 import logging
 import re
-from typing import List, Optional, Tuple
-
-import httpx
-import requests
+from dataclasses import dataclass
+from typing import List, Optional, Sequence, Tuple, Union
 
 from recipeparser.core.models import SourceMeta
-from recipeparser.core.picture_check import MAX_PICTURE_CANDIDATES, AskFood, check_picture
+from recipeparser.core.picture_check import (
+    MAX_PICTURE_PIXELS,
+    AskFood,
+    PictureDecodeError,
+    check_picture,
+    picture_header,
+)
+from recipeparser.exceptions import UrlFetchError
+from recipeparser.io.readers import _pictures
+from recipeparser.io.readers.guarded_fetch import page_get
 from recipeparser.io.readers.url import (
-    PAGE_HEADERS,
+    MAX_PAGE_BYTES,
     PageMeta,
-    is_unsafe_fetch_target,
     looks_like_badge,
-    page_fetch_proxy,
     page_meta_from_html,
 )
 from recipeparser.io.writers.image_store import SupabaseImageStore
@@ -88,42 +93,95 @@ def html_to_text(markdown: str) -> str:
     return text.strip()
 
 
-async def fetch_picture(image_url: str) -> Optional[Tuple[bytes, str]]:
-    """The picture at *image_url* and its content type, or None if it cannot be had (logged)."""
+class PictureFetchError(Exception):
+    """A picture that could not be had: ``reason`` completes "the picture ..." ("could not be downloaded: 403")."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+@dataclass(frozen=True)
+class Stored:
+    """The picture is stored, at this public URL."""
+
+    url: str
+
+
+@dataclass(frozen=True)
+class Refused:
+    """The food check refused the picture; ``reason`` is the verdict's."""
+
+    reason: str
+
+
+@dataclass(frozen=True)
+class NotDownloaded:
+    """The picture could not be downloaded, or is not a picture; ``reason`` is the fetch's."""
+
+    reason: str
+
+
+PictureOutcome = Union[Stored, Refused, NotDownloaded]
+
+
+def _fetch_picture_sync(image_url: str, timeout: float, total: Optional[float]) -> Tuple[bytes, str]:
     try:
-        async with httpx.AsyncClient(timeout=30) as http:
-            response = await http.get(image_url)
-            response.raise_for_status()
-            content_type = response.headers.get("content-type", "image/jpeg").split(";")[0].strip()
-            return response.content, content_type
-    except Exception:  # noqa: BLE001  # fail-loud.bare-except-ok: a picture that cannot be fetched is a recipe without one, logged  # fail-loud.quota-cancel-ok: an HTTP GET raises neither
-        logger.exception("Could not fetch %s — continuing without it.", image_url)
-        return None
+        response = page_get(image_url, timeout=timeout, max_bytes=_pictures.MAX_PICTURE_BYTES, total=total)
+    except UrlFetchError as exc:
+        raise PictureFetchError(str(exc).rstrip(".")) from exc
+    if response.status_code >= 400:
+        raise PictureFetchError(f"could not be downloaded: {response.status_code}")
+    data = response.content
+    try:
+        width, height = picture_header(data)
+    except PictureDecodeError as exc:
+        raise PictureFetchError(f"is {exc.reason}") from exc
+    if width * height > MAX_PICTURE_PIXELS:
+        raise PictureFetchError("is too large")
+    content_type = response.headers.get("content-type", "image/jpeg").split(";")[0].strip()
+    return data, content_type
+
+
+async def fetch_picture(image_url: str, *, timeout: float = 30, total: Optional[float] = None) -> Tuple[bytes, str]:
+    """The picture at *image_url* and its content type, downloaded the way the page was read.
+
+    ``timeout`` is ``page_get``'s, per connect and per read: the import keeps 30 s, the editor's
+    previews ask for less. ``total`` is ``page_get``'s wall-clock budget for the whole download: the
+    import keeps its default (three read timeouts), the editor's endpoints pass their deadlines.
+
+    Through ``page_get`` (every hop checked, the page proxy, the body capped), then its header is read:
+    bytes Pillow cannot identify, or a picture over MAX_PICTURE_PIXELS (the store decodes it in full),
+    are refused. Raises PictureFetchError with the reason ("could not be downloaded: 403", "is larger
+    than 15 MB", "is not a public web address", "is not a picture", "is too large").
+    """
+    return await asyncio.to_thread(_fetch_picture_sync, image_url, timeout, total)
 
 
 async def upload_image_to_storage(
     image_url: str, recipe_id: str, ask_food: Optional[AskFood] = None
-) -> Optional[str]:
-    """Download *image_url*, check it is food, and store it, returning the public URL or None.
+) -> PictureOutcome:
+    """Download *image_url*, check it is food, and store it; say which of three happened.
 
     A thin wrapper over the same ImageStore the pipeline uses: this path exists
     for URL submissions, which arrive with an address rather than bytes. With
     ``ask_food`` the picture is shown to the model first and one that is not food
-    is not stored (Cayenne F-209); a check that cannot run stores it, as before.
-    A picture that cannot be fetched, or is not food, is None. A storage failure
-    raises ImageStoreError (ImageStore port), so the caller can report the lost
-    picture on the job; it is still a recipe without a picture, not a failed job.
+    is ``Refused`` (Cayenne F-209); a check that cannot run stores it, as before. A picture
+    that cannot be had is ``NotDownloaded``. A storage failure raises ImageStoreError
+    (ImageStore port), so the caller can report the lost picture on the job; it is still a recipe
+    without a picture, not a failed job.
     """
-    fetched = await fetch_picture(image_url)
-    if fetched is None:
-        return None
-    data, content_type = fetched
+    try:
+        data, content_type = await fetch_picture(image_url)
+    except PictureFetchError as exc:
+        logger.info("Could not get %s for recipe %s: %s.", image_url, recipe_id, exc.reason)
+        return NotDownloaded(exc.reason)
     if ask_food is not None:
         verdict = await asyncio.to_thread(check_picture, data, content_type, ask_food)
         if not verdict.keep:
             logger.info("Food check refused %s for recipe %s: %s.", image_url, recipe_id, verdict.reason)
-            return None
-    return await asyncio.to_thread(SupabaseImageStore().put, data, recipe_id, content_type)
+            return Refused(verdict.reason)
+    return Stored(await asyncio.to_thread(SupabaseImageStore().put, data, recipe_id, content_type))
 
 
 def url_source_meta(page_meta: PageMeta) -> Optional[SourceMeta]:
@@ -139,27 +197,69 @@ def url_source_meta(page_meta: PageMeta) -> Optional[SourceMeta]:
     return meta
 
 
-def url_picture_candidates(page_meta: PageMeta, markdown: str) -> List[str]:
-    """The pictures a URL import may store, in the order they are tried (Cayenne F-209).
+_PICTURE_SIZE = re.compile(
+    r"^(?P<stem>.*?)(?P<scaled>-scaled)?(?P<size>-(?P<w>\d+)x(?P<h>\d+))?(?P<tail>\.[A-Za-z0-9]+(?:[?#].*)?)?$"
+)
 
-    The page's own og/twitter image first, then the pictures its JSON-LD Recipe declares, then
-    the scraper's markdown (its meta line, then its first images); badges and logos by their
-    address are dropped before any is fetched. Each once, at most MAX_PICTURE_CANDIDATES.
+
+def _picture_fold(url: str) -> Tuple[str, Tuple[int, int]]:
+    """The key one picture's sizes share, and this address's rank among them.
+
+    The key is the address with a trailing ``-WxH`` and then ``-scaled`` removed before the extension.
+    The rank orders what is offered: ``-scaled`` (WordPress's full-size copy) over the bare address
+    (the original) over any ``-WxH`` (the larger area first).
+    """
+    m = _PICTURE_SIZE.match(url)
+    if m is None:  # the pattern matches any string; fail loud if that ever stops being true
+        raise ValueError(f"picture address does not parse: {url!r}")
+    key = m["stem"] + (m["tail"] or "")
+    if m["scaled"] and not m["size"]:
+        return key, (2, 0)
+    if m["size"]:
+        return key, (0, int(m["w"]) * int(m["h"]))
+    return key, (1, 0)
+
+
+def page_pictures(
+    page_meta: PageMeta,
+    markdown: str,
+    extra: Sequence[Tuple[str, str]] = (),
+    *,
+    limit: int,
+) -> List[str]:
+    """The pictures a page may offer, in the order they are tried (Cayenne F-209, F-1080).
+
+    The page's own og/twitter image first, then the pictures its JSON-LD Recipe declares, then the
+    markdown's (its meta-line hero, then its images with their alt text), then ``extra`` as
+    ``(url, alt)`` pairs. Badges and logos, by address or alt, are dropped. Sizes of one picture are
+    folded into one: the largest offered (``-scaled``, else the bare address, else the largest ``-WxH``),
+    at the position where the picture first appeared. At most ``limit``.
     """
     found: List[str] = []
+    ranks: dict[str, Tuple[int, int]] = {}
+    slot: dict[str, int] = {}
 
-    def _add(url: Optional[str]) -> None:
-        if url and url not in found and not looks_like_badge(url):
+    def _add(url: Optional[str], alt: str = "") -> None:
+        if not url or looks_like_badge(url, alt):
+            return
+        key, rank = _picture_fold(url)
+        if key not in slot:
+            slot[key] = len(found)
+            ranks[key] = rank
             found.append(url)
+        elif rank > ranks[key]:
+            ranks[key] = rank
+            found[slot[key]] = url
 
     _add(page_meta.image_url)
     for url in page_meta.images:
         _add(url)
     _add(extract_image_url_from_markdown(markdown))
     for md_match in re.finditer(r"!\[([^\]]*)\]\((https?://[^)\s]+)\)", markdown):
-        if not looks_like_badge(md_match.group(2), md_match.group(1)):
-            _add(md_match.group(2))
-    return found[:MAX_PICTURE_CANDIDATES]
+        _add(md_match.group(2), md_match.group(1))
+    for url, alt in extra:
+        _add(url, alt)
+    return found[:limit]
 
 
 async def fetch_page_meta(url: str) -> PageMeta:
@@ -168,43 +268,27 @@ async def fetch_page_meta(url: str) -> PageMeta:
     One GET of the page itself, with a browser user-agent (a bare client is
     served a consent wall or a 403 by the sites that matter), read before the
     scraper's markdown is consulted. Any failure — unreachable, not HTML, a
-    timeout — is a page without meta, never a failed job. A non-http(s)
-    scheme, an empty host, or a host that is plainly local or private
-    (``is_unsafe_fetch_target``) is refused before the GET, with no DNS
-    resolution performed. With ``PAGE_FETCH_PROXY`` set the GET goes through that
-    proxy, and is made without it when the proxy cannot be reached.
+    timeout — is a page without meta, never a failed job. The GET is
+    ``page_get``'s: an address that is not public is refused on every redirect hop, and with
+    ``PAGE_FETCH_PROXY`` set it goes through that proxy and is made without it when the proxy
+    cannot be reached.
 
     The GET is made with ``requests``, the client UrlReader's page fetch uses, and with its headers
     (Cayenne Fix Roadmap F-687). Through the page proxy, Dotdash Meredith's sites answered this GET
-    403 when httpx made it and 200 when requests did (2026-11-20, from the production container): the
+    403 when the previous client made it and 200 when requests did (2026-11-20, from the production container): the
     import read the page, found no picture to try, and stored the recipe without one.
     """
     try:
-        # Inside the try: urlparse raises on a malformed address ("http://[::1"), and a malformed
-        # address is a page without meta, not a failed job.
-        if is_unsafe_fetch_target(url):
-            return PageMeta(None, None)
-        proxy = page_fetch_proxy()
-        if proxy:
-            # Through the page proxy, as UrlReader's direct fetch goes; a proxy that fails is skipped.
-            try:
-                return await _get_page_meta(url, proxy)
-            except (requests.exceptions.ProxyError, requests.exceptions.ConnectTimeout) as exc:
-                logger.warning("Page proxy %s failed for %s (%r) — fetching its meta without it.", proxy, url, exc)
-        return await _get_page_meta(url, None)
+        # Inside the try: a malformed address ("http://[::1") raises in page_get's checks, and a
+        # malformed or unsafe address is a page without meta, not a failed job.
+        return await asyncio.to_thread(_get_page_meta_sync, url)
     except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: a page without meta, never a failed job, logged  # fail-loud.quota-cancel-ok: an HTTP GET raises neither
         logger.info("Page meta unavailable for %s (%s) — falling back to the scraper's markdown.", url, exc)
         return PageMeta(None, None)
 
 
-async def _get_page_meta(url: str, proxy: Optional[str]) -> PageMeta:
-    """fetch_page_meta's GET, through ``proxy`` when one is given; raises on any failure."""
-    return await asyncio.to_thread(_get_page_meta_sync, url, proxy)
-
-
-def _get_page_meta_sync(url: str, proxy: Optional[str]) -> PageMeta:
-    proxies = {"http": proxy, "https": proxy} if proxy else None
-    resp = requests.get(url, headers=PAGE_HEADERS, timeout=15, proxies=proxies, allow_redirects=True)
+def _get_page_meta_sync(url: str) -> PageMeta:
+    resp = page_get(url, timeout=15, max_bytes=MAX_PAGE_BYTES)
     resp.raise_for_status()
     ctype = resp.headers.get("content-type", "")
     if ctype and "html" not in ctype.lower():

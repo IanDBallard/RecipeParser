@@ -20,13 +20,15 @@ from __future__ import annotations
 
 import io
 import logging
+import threading
+from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Callable, Iterable, Literal, Optional, Tuple, TypeVar
+from typing import Callable, Iterable, Iterator, Literal, Optional, Tuple, TypeVar
 
 from PIL import Image, ImageOps
 from pydantic import BaseModel
 
-from recipeparser.exceptions import JobCancelledError
+from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
 
 log = logging.getLogger(__name__)
 
@@ -80,23 +82,97 @@ class PictureVerdict:
     reason: str
 
 
+#: The most pixels any picture is allowed to claim, by its header, before it is decoded (Cayenne
+#: F-1080). A JPEG may claim more: it is decoded at a reduced size (``draft``), and the ceiling
+#: applies to that reduced size.
+MAX_PICTURE_PIXELS = 40_000_000
+
+
+class PictureDecodeError(Exception):
+    """Bytes that will not become a picture: ``reason`` says which way."""
+
+    def __init__(self, reason: Literal["not a picture", "too large"]) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+@contextmanager
+def _typed_decode_failures() -> Iterator[None]:
+    """Turn a decoder's failure into PictureDecodeError: Pillow's bomb error is "too large", any other
+    "not a picture". A PictureDecodeError raised inside passes through as it is."""
+    try:
+        yield
+    except PictureDecodeError:
+        raise
+    except (JobCancelledError, DailyQuotaExhaustedError):
+        raise
+    except Image.DecompressionBombError as exc:
+        raise PictureDecodeError("too large") from exc
+    except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: any decoder failure is "not a picture", re-raised typed
+        raise PictureDecodeError("not a picture") from exc
+
+
+def picture_header(data: bytes) -> Tuple[int, int]:
+    """The (width, height) the bytes claim, read from the header alone. Raises PictureDecodeError("not a picture")."""
+    with _typed_decode_failures(), Image.open(io.BytesIO(data)) as source:
+        return source.size
+
+
+#: One picture is decoded at a time in this process, whoever asks (the page's pictures, the pick, the
+#: generated picture, the food check, the vision reader): a 40-megapixel PNG decodes to about 160 MB,
+#: and four at once ran a 2 GB VM short (Cayenne F-1080). A caller waits its turn in its own thread.
+_DECODE_GATE = threading.BoundedSemaphore(1)
+
+#: Modes whose pixels may be see-through; any other mode may still name a transparent colour in ``info``.
+_ALPHA_MODES = frozenset({"RGBA", "LA", "PA"})
+
+
+def bounded_jpeg(data: bytes, *, edge: int, quality: int) -> Tuple[bytes, int, int]:
+    """The picture as an upright RGB JPEG within ``edge``, flattened onto white, and its size.
+
+    The one decoder every picture goes through: the header is read first, a JPEG is drafted down
+    toward ``edge`` before it is loaded, and a picture still over MAX_PICTURE_PIXELS is refused
+    before any pixel is decoded. One call decodes at a time (``_DECODE_GATE``). Raises
+    PictureDecodeError ("too large" or "not a picture").
+    """
+    picture_header(data)
+    with _DECODE_GATE:
+        return _decode_bounded(data, edge, quality)
+
+
+def _decode_bounded(data: bytes, edge: int, quality: int) -> Tuple[bytes, int, int]:
+    """``bounded_jpeg``'s decode and encode, run under its gate.
+
+    Turned upright in place, and converted to RGBA and flattened only when it may have transparency,
+    so an opaque picture is held at full size once, or twice when its mode is not RGB.
+    """
+    with _typed_decode_failures(), Image.open(io.BytesIO(data)) as source:
+        source.draft("RGB", (edge, edge))
+        if source.width * source.height > MAX_PICTURE_PIXELS:
+            raise PictureDecodeError("too large")
+        source.load()
+        ImageOps.exif_transpose(source, in_place=True)
+        if source.mode in _ALPHA_MODES or "transparency" in source.info:
+            rgba = source if source.mode == "RGBA" else source.convert("RGBA")
+            flat = Image.new("RGB", rgba.size, (255, 255, 255))
+            flat.paste(rgba, mask=rgba)
+        else:
+            flat = source if source.mode == "RGB" else source.convert("RGB")
+        flat.thumbnail((edge, edge), Image.Resampling.LANCZOS)
+        out = io.BytesIO()
+        flat.save(out, "JPEG", quality=quality)
+        return out.getvalue(), flat.width, flat.height
+
+
 def picture_for_check(data: bytes, content_type: str) -> Optional[Tuple[bytes, str]]:
     """The picture as the check sends it: upright, flattened onto white, at most
     FOOD_CHECK_MAX_EDGE_PX on its long edge (never enlarged), a JPEG. None when it will not decode."""
     try:
-        with Image.open(io.BytesIO(data)) as source:
-            source.draft("RGB", (FOOD_CHECK_MAX_EDGE_PX, FOOD_CHECK_MAX_EDGE_PX))
-            upright = ImageOps.exif_transpose(source)
-            rgba = upright.convert("RGBA")
-    except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: any decoder failure means "cannot judge"
-        log.info("food check: could not decode a %s picture (%s).", content_type, exc)
+        jpeg, _, _ = bounded_jpeg(data, edge=FOOD_CHECK_MAX_EDGE_PX, quality=FOOD_CHECK_JPEG_QUALITY)
+    except PictureDecodeError as exc:
+        log.info("food check: could not decode a %s picture (%s).", content_type, exc.reason)
         return None
-    flat = Image.new("RGB", rgba.size, (255, 255, 255))
-    flat.paste(rgba, mask=rgba.getchannel("A"))
-    flat.thumbnail((FOOD_CHECK_MAX_EDGE_PX, FOOD_CHECK_MAX_EDGE_PX), Image.Resampling.LANCZOS)
-    out = io.BytesIO()
-    flat.save(out, "JPEG", quality=FOOD_CHECK_JPEG_QUALITY)
-    return out.getvalue(), "image/jpeg"
+    return jpeg, "image/jpeg"
 
 
 def check_picture(data: bytes, content_type: str, ask: AskFood) -> PictureVerdict:

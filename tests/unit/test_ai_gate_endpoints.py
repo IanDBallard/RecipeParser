@@ -68,6 +68,27 @@ def test_status_and_cancel_are_not_gated(client, monkeypatch) -> None:
     assert client.post("/jobs/nope/cancel").status_code == 404
 
 
+def test_page_endpoints_skip_require_ai(client, monkeypatch) -> None:
+    # The page's pictures are AI-free (picture ways in, 2e): a paused gate never reaches them.
+    calls = []
+
+    def check(user_id, *, imports=False, embed=False, limit=None):
+        calls.append(user_id)
+        raise HTTPException(503, detail=ai_gate.PAUSED_DETAIL)
+
+    monkeypatch.setattr(api._ai_gate, "check", check)
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "test-service-role-key")
+    stranger = MagicMock()
+    owned = stranger.table.return_value.select.return_value.eq.return_value.eq.return_value.limit.return_value
+    owned.execute.return_value.data = []
+    with patch("recipeparser.adapters.api._get_supabase_service_client", return_value=stranger):
+        got = client.get("/recipes/r1/image/page")
+        posted = client.post("/recipes/r1/image/page", json={"token": "t"})
+    # The ownership read's 404, not a missing route's: the request got past every dependency.
+    assert [(r.status_code, r.json()["detail"]) for r in (got, posted)] == [(404, "Recipe 'r1' not found.")] * 2
+    assert calls == []
+
+
 def test_embed_records_under_search(client, monkeypatch) -> None:
     monkeypatch.setattr(api._ai_gate, "check", lambda *a, **k: None)
     captured = []

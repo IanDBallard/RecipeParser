@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import json
 import os
 import re
 import uuid
@@ -25,6 +26,7 @@ from unittest.mock import MagicMock, patch
 import httpx
 import pytest
 import requests
+import urllib3
 from fastapi.testclient import TestClient
 
 # ---------------------------------------------------------------------------
@@ -39,14 +41,21 @@ from recipeparser.adapters.api import (  # noqa: E402
     _active_jobs,
     app,
 )
-from recipeparser.adapters.page_fetch import extract_image_url_from_markdown, fetch_page_meta  # noqa: E402
+from recipeparser.adapters.page_fetch import (  # noqa: E402
+    NotDownloaded,
+    Stored,
+    extract_image_url_from_markdown,
+    fetch_page_meta,
+)
 from recipeparser.adapters.recipe_images_api import _select_picture_type, _versioned  # noqa: E402
 from recipeparser.adapters.upload_rules import too_large_sentence  # noqa: E402
 from recipeparser.config import MAX_UPLOAD_BYTES  # noqa: E402
 from recipeparser.core.fsm import PipelineController, PipelineStatus  # noqa: E402
-from recipeparser.io.readers.url import PAGE_HEADERS, PageMeta  # noqa: E402
+from recipeparser.io.readers.guarded_fetch import PAGE_HEADERS  # noqa: E402
+from recipeparser.io.readers.url import PageMeta  # noqa: E402
 from recipeparser.io.writers.image_store import SupabaseImageStore  # noqa: E402
 from tests.goldens.paths import corpus_path  # noqa: E402
+from tests.page_gets import page_gets  # noqa: E402
 from tests.queued_ingest import QueuedIngests  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -62,7 +71,6 @@ _EMBED    = "recipeparser.gemini.get_embeddings"
 _CAT_SRC  = "recipeparser.adapters.ingest_jobs.SupabaseCategorySource"
 # A URL job fetches the page through UrlReader (RecipeParser#57, Fix Roadmap F-014), so its Jina
 # fetch is stubbed here; an unstubbed URL job would reach r.jina.ai.
-_JINA_GET = "recipeparser.io.readers.url.requests.get"
 
 # ---------------------------------------------------------------------------
 # Fixtures
@@ -210,10 +218,13 @@ class TestPostJobs:
         # The job is drained inside the patches: the reader's GET runs in a worker thread, which a
         # torn-down event loop cannot cancel, so a job left running could reach r.jina.ai (F-014).
         with _patch_pipeline_and_writer()[0], \
-             patch(_JINA_GET, return_value=mock_http_resp), \
+             page_gets(return_value=mock_http_resp), \
              patch("recipeparser.adapters.ingest_jobs.fetch_page_meta",
                    new=AsyncMock(return_value=PageMeta(None, None))), \
-             patch("recipeparser.adapters.ingest_jobs.upload_image_to_storage", new=AsyncMock(return_value=None)), \
+             patch(
+                 "recipeparser.adapters.ingest_jobs.upload_image_to_storage",
+                 new=AsyncMock(return_value=NotDownloaded("is not a picture")),
+             ), \
              TestClient(app, raise_server_exceptions=False) as tc:
             resp = tc.post("/jobs", json={"url": "https://example.com/recipe"})
             assert resp.status_code == 202
@@ -302,7 +313,7 @@ class TestPostJobs:
 
         stack, _mock_client, mock_pipeline_cls = _patch_pipeline_and_writer()
         with stack, \
-             patch(_JINA_GET, return_value=_Resp()), \
+             page_gets(return_value=_Resp()), \
              patch(
                  "recipeparser.adapters.ingest_jobs.fetch_page_meta",
                  new=AsyncMock(
@@ -313,7 +324,7 @@ class TestPostJobs:
                  ),
              ) as meta, \
              patch("recipeparser.adapters.ingest_jobs.upload_image_to_storage",
-                   new=AsyncMock(return_value="https://storage.test/hero.jpg")) as upload, \
+                   new=AsyncMock(return_value=Stored("https://storage.test/hero.jpg"))) as upload, \
              TestClient(app, raise_server_exceptions=False) as tc:
             resp = tc.post("/jobs", json={"url": "https://cooking.nytimes.com/recipes/1020732-noodles"})
             assert resp.status_code == 202
@@ -353,7 +364,7 @@ class TestPostJobs:
         badge_og_image = "https://cooking.nytimes.com/_next/image?url=%2Fassets%2Fedamam-logo.png"
         stack, _mock_client, mock_pipeline_cls = _patch_pipeline_and_writer()
         with stack, \
-             patch(_JINA_GET, return_value=_Resp()), \
+             page_gets(return_value=_Resp()), \
              patch(
                  "recipeparser.adapters.ingest_jobs.fetch_page_meta",
                  new=AsyncMock(
@@ -361,7 +372,7 @@ class TestPostJobs:
                  ),
              ), \
              patch("recipeparser.adapters.ingest_jobs.upload_image_to_storage",
-                   new=AsyncMock(return_value="https://storage.test/dish.jpg")) as upload, \
+                   new=AsyncMock(return_value=Stored("https://storage.test/dish.jpg"))) as upload, \
              TestClient(app, raise_server_exceptions=False) as tc:
             resp = tc.post("/jobs", json={"url": "https://cooking.nytimes.com/recipes/1020732-noodles"})
             assert resp.status_code == 202
@@ -390,13 +401,13 @@ class TestPostJobs:
 
         stack, _mock_client, mock_pipeline_cls = _patch_pipeline_and_writer()
         with stack, \
-             patch(_JINA_GET, return_value=_Resp()), \
+             page_gets(return_value=_Resp()), \
              patch(
                  "recipeparser.adapters.ingest_jobs.fetch_page_meta",
                  new=AsyncMock(return_value=PageMeta("http://[bad/hero.jpg", "A weeknight noodle dish.")),
              ), \
              patch("recipeparser.adapters.ingest_jobs.upload_image_to_storage",
-                   new=AsyncMock(return_value="https://storage.test/dish.jpg")) as upload, \
+                   new=AsyncMock(return_value=Stored("https://storage.test/dish.jpg"))) as upload, \
              TestClient(app, raise_server_exceptions=False) as tc:
             resp = tc.post("/jobs", json={"url": "https://cooking.nytimes.com/recipes/1020732-noodles"})
             assert resp.status_code == 202
@@ -986,10 +997,22 @@ class TestFetchPageMeta:
     """
 
     class _Resp:
-        def __init__(self, text: str = "", content_type: Optional[str] = "text/html", status: int = 200) -> None:
+        def __init__(
+            self,
+            text: str = "",
+            content_type: Optional[str] = "text/html",
+            status: int = 200,
+            location: Optional[str] = None,
+        ) -> None:
             self.text = text
+            self.raw = urllib3.HTTPResponse(io.BytesIO(text.encode()), preload_content=False)
             self.headers = {} if content_type is None else {"content-type": content_type}
+            if location is not None:
+                self.headers["location"] = location
             self.status_code = status
+
+        def close(self) -> None:
+            pass
 
         def raise_for_status(self) -> None:
             if self.status_code >= 400:
@@ -1012,7 +1035,9 @@ class TestFetchPageMeta:
     _HERO = '<meta property="og:image" content="https://static01.nyt.com/hero.jpg">'
 
     def _run(self, url: str, get: Any) -> PageMeta:
-        with patch("recipeparser.adapters.page_fetch.requests.get", get):
+        with page_gets(get), patch(
+            "recipeparser.io.readers.guarded_fetch._resolves_to_public", return_value=True
+        ):
             return asyncio.run(fetch_page_meta(url))
 
     def test_an_html_response_is_parsed(self) -> None:
@@ -1025,6 +1050,12 @@ class TestFetchPageMeta:
         calls: list = []
         self._run("https://example.com/recipe", self._get(calls, self._Resp(self._HERO)))
         assert calls[0][2] == PAGE_HEADERS
+
+    def test_the_get_is_capped_as_the_page_read_is(self) -> None:
+        get = MagicMock(return_value=self._Resp(self._HERO))
+        with patch("recipeparser.adapters.page_fetch.page_get", get):
+            asyncio.run(fetch_page_meta("https://example.com/recipe"))
+        assert get.call_args.kwargs["max_bytes"] == 10_000_000
 
     def test_a_non_html_content_type_is_no_meta(self) -> None:
         result = self._run("https://example.com/photo.jpg", self._get([], self._Resp("binary", "image/jpeg")))
@@ -1075,6 +1106,13 @@ class TestFetchPageMeta:
         result = self._run(url, self._get(calls, error=AssertionError("must not be reached")))
         assert result == PageMeta(None, None)
         assert calls == []
+
+    def test_fetch_page_meta_checks_redirect_hops(self) -> None:
+        calls: list = []
+        hop = self._Resp("", status=302, location="http://127.0.0.1/admin")
+        result = self._run("https://example.com/recipe", self._get(calls, hop))
+        assert result == PageMeta(None, None)
+        assert [c[0] for c in calls] == ["https://example.com/recipe"]
 
     def test_a_public_url_is_still_fetched(self) -> None:
         calls: list = []
@@ -1582,8 +1620,8 @@ class TestUnreadableInputMessages:
     def test_a_url_job_fetches_through_url_reader(self, monkeypatch: Any) -> None:
         """RecipeParser#57, Fix Roadmap F-014: POST /jobs kept its own copy of UrlReader's Jina fetch,
         so #54's reader fix was dead code on the live path until #55 copied it. A refusal only the
-        reader knows must reach the job. The endpoint's old httpx fetch is stubbed with a good page,
-        so this test fails, not reaches the network, while that copy still exists."""
+        reader knows must reach the job. The picture download (page_get) is stubbed to fail, so this test
+        fails, not reaches the network, if the import tries a picture."""
         from unittest.mock import AsyncMock
 
         from recipeparser.exceptions import UrlFetchError
@@ -1592,21 +1630,8 @@ class TestUnreadableInputMessages:
         captured = self._finalized(monkeypatch)
         stack, _client, _pipeline = _patch_pipeline_and_writer()
 
-        class _Response:
-            status_code = 200
-            text = "Title: Noodles\n\n1 cup noodles"
-
-            def raise_for_status(self) -> None:
-                return None
-
-        class _Http:
-            def __init__(self, *a: Any, **k: Any) -> None: ...
-            async def __aenter__(self) -> "_Http": return self
-            async def __aexit__(self, *a: Any) -> None: ...
-            async def get(self, url: str, **k: Any) -> _Response: return _Response()
-
         with stack, \
-             patch("recipeparser.adapters.page_fetch.httpx.AsyncClient", _Http), \
+             patch("recipeparser.adapters.page_fetch.page_get", side_effect=AssertionError("no picture is fetched")), \
              patch("recipeparser.adapters.ingest_jobs.fetch_page_meta",
                    new=AsyncMock(return_value=PageMeta(None, None))), \
              patch("recipeparser.io.readers.url.UrlReader.read",
@@ -1633,7 +1658,7 @@ class TestUnreadableInputMessages:
                 raise requests.HTTPError("404", response=MagicMock(status_code=404))
 
         with stack, \
-             patch(_JINA_GET, return_value=_Response()), \
+             page_gets(return_value=_Response()), \
              TestClient(app, raise_server_exceptions=False) as tc:
             resp = tc.post("/jobs", json={"url": "https://example.com/gone"})
             assert resp.status_code == 202
@@ -1675,7 +1700,7 @@ class TestUnreadableInputMessages:
                 return None
 
         with stack, \
-             patch(_JINA_GET, return_value=_Response()), \
+             page_gets(return_value=_Response()), \
              TestClient(app, raise_server_exceptions=False) as tc:
             resp = tc.post("/jobs", json={"url": "https://example.com/some-recipe"})
             assert resp.status_code == 202
@@ -1702,11 +1727,14 @@ class TestUnreadableInputMessages:
 
         jina = MagicMock(status_code=451, text="blocked")
         jina.raise_for_status.side_effect = requests.HTTPError("451", response=jina)
-        site = MagicMock(status_code=402, text="Payment Required", headers={"content-type": "text/html"})
+        site = MagicMock(
+            status_code=402, text="Payment Required", headers={"content-type": "text/html"}, url="https://example.com/soup",
+            raw=urllib3.HTTPResponse(io.BytesIO(b"Payment Required"), preload_content=False),
+        )
 
         with stack, \
-             patch(_JINA_GET, side_effect=[jina, site]), \
-             patch("recipeparser.io.readers.url._resolves_to_public", return_value=True), \
+             page_gets(side_effect=[jina, site]), \
+             patch("recipeparser.io.readers.guarded_fetch._resolves_to_public", return_value=True), \
              TestClient(app, raise_server_exceptions=False) as tc:
             resp = tc.post("/jobs", json={"url": "https://example.com/soup"})
             assert resp.status_code == 202
@@ -1762,3 +1790,469 @@ class TestCors:
         )
         assert resp.status_code == 200
         assert "POST" in resp.headers.get("access-control-allow-methods", "")
+
+
+# ===========================================================================
+# Section 10 — GET/POST /recipes/{recipe_id}/image/page (Cayenne picture ways in, 2)
+# ===========================================================================
+
+import base64 as _b64  # noqa: E402
+import time as _time  # noqa: E402
+
+from recipeparser.adapters import api as _api  # noqa: E402
+from recipeparser.adapters import recipe_images_api as _images_api  # noqa: E402
+from recipeparser.adapters.ai_gate import AiGate  # noqa: E402
+from recipeparser.adapters.page_fetch import PictureFetchError  # noqa: E402
+from recipeparser.adapters.page_picture_token import sign, token_key, verify  # noqa: E402
+from recipeparser.adapters.rate_limits import WINDOWS, RateLimiter  # noqa: E402
+from recipeparser.exceptions import SiteRefusedError, UrlFetchError  # noqa: E402
+
+_PAGE_HTML = "recipeparser.adapters.recipe_images_api.fetch_page_html"
+_FETCH_PICTURE = "recipeparser.adapters.recipe_images_api.fetch_picture"
+_PAGE_URL = "https://site.test/soup"
+_COOK = "cook-1"
+_NOT_SET_UP = "Pictures from the page is not set up."
+_NOT_ON_OFFER = "That picture is no longer on offer; open the page's pictures again."
+_NO_PAGE_PICTURES = "Couldn't get the page's pictures. Try again later, or choose a photo."
+
+
+def _page_client(source_url: Optional[str] = _PAGE_URL, owned: bool = True) -> MagicMock:
+    """A service client whose ownership read answers ``id, source_url``."""
+    sb = _service_client(owned)
+    select = sb.table.return_value.select.return_value.eq.return_value.eq.return_value.limit.return_value
+    select.execute.return_value.data = [{"id": _RECIPE_ID, "source_url": source_url}] if owned else []
+    return sb
+
+
+def _picture(width: int, height: int) -> bytes:
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (width, height), (200, 80, 20)).save(buf, "PNG")
+    return buf.getvalue()
+
+
+def _jpeg_size(data: bytes) -> tuple[int, int]:
+    from PIL import Image
+    with Image.open(io.BytesIO(data)) as im:
+        assert im.format == "JPEG"
+        return im.size
+
+
+def _page(*srcs: str) -> str:
+    return "<html><body>" + "".join(f'<img src="{s}" alt="">' for s in srcs) + "</body></html>"
+
+
+class TestPagePictures:
+    @pytest.fixture(autouse=True)
+    def _setup(self, monkeypatch: Any) -> Any:
+        monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "test-service-role-key")
+        monkeypatch.delenv("PAGE_FETCH_PROXY", raising=False)
+        self.gate = AiGate(lambda: None)
+        monkeypatch.setattr(_api, "_ai_gate", self.gate)
+        app.dependency_overrides[_api.verify_supabase_jwt] = lambda: {"sub": _COOK}
+        _images_api._looking.clear()
+        yield
+        app.dependency_overrides.pop(_api.verify_supabase_jwt, None)
+        _images_api._looking.clear()
+
+    def _get(self, client: TestClient, recipe_id: str = _RECIPE_ID) -> Any:
+        return client.get(f"/recipes/{recipe_id}/image/page")
+
+    def _post(self, client: TestClient, token: str, recipe_id: str = _RECIPE_ID) -> Any:
+        return client.post(f"/recipes/{recipe_id}/image/page", json={"token": token})
+
+    def test_get_404_before_fetch_for_another_cooks_recipe(self, client: TestClient, monkeypatch: Any) -> None:
+        spend = MagicMock()
+        monkeypatch.setattr(self.gate, "spend", spend)
+        with patch(_SERVICE_CLIENT, return_value=_page_client(owned=False)), patch(_PAGE_HTML) as page, \
+             patch(_FETCH_PICTURE) as fetch:
+            resp = self._get(client)
+        assert resp.status_code == 404
+        page.assert_not_called()
+        fetch.assert_not_called()
+        spend.assert_not_called()
+
+    def test_post_404_before_spend_for_another_cooks_recipe(self, client: TestClient, monkeypatch: Any) -> None:
+        spend = MagicMock()
+        monkeypatch.setattr(self.gate, "spend", spend)
+        token = sign(token_key(), recipe_id=_RECIPE_ID, user_id=_COOK, url="https://site.test/a.jpg", now=_time.time())
+        with patch(_SERVICE_CLIENT, return_value=_page_client(owned=False)), patch(_FETCH_PICTURE) as fetch:
+            resp = self._post(client, token)
+        assert resp.status_code == 404
+        fetch.assert_not_called()
+        spend.assert_not_called()
+
+    @pytest.mark.parametrize("source_url", [None, "", "ftp://site.test/soup", "file:///etc/passwd"])
+    def test_get_422_without_source_url(self, client: TestClient, source_url: Optional[str]) -> None:
+        with patch(_SERVICE_CLIENT, return_value=_page_client(source_url)), patch(_PAGE_HTML) as page:
+            resp = self._get(client)
+        assert (resp.status_code, resp.json()["detail"]) == (422, "This recipe has no web page.")
+        page.assert_not_called()
+
+    @pytest.mark.parametrize("error", [
+        UrlFetchError("could not be fetched (HTTP 500)."),
+        SiteRefusedError("refuses automated readers (HTTP 403).", host="site.test"),
+    ])
+    def test_get_503_when_the_page_cannot_be_read(self, client: TestClient, error: Exception) -> None:
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, side_effect=error) as page:
+            resp = self._get(client)
+        assert (resp.status_code, resp.json()["detail"]) == (
+            503, "Couldn't read the recipe's page. Try again later, or choose a photo.",
+        )
+        assert page.call_args.args == (_PAGE_URL, _images_api._PAGE_TIMEOUT_SECS)
+        assert page.call_args.kwargs == {"total": _images_api.PAGE_READ_DEADLINE_S}
+
+    def test_get_502_when_every_candidate_fails(self, client: TestClient) -> None:
+        html = _page("/a.jpg", "/b.jpg")
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value=html), \
+             patch(_FETCH_PICTURE, side_effect=PictureFetchError("could not be downloaded: 403")) as fetch:
+            resp = self._get(client)
+        assert resp.status_code == 502
+        assert resp.json() == {"detail": _NO_PAGE_PICTURES}
+        assert [c.args[0] for c in fetch.call_args_list] == ["https://site.test/a.jpg", "https://site.test/b.jpg"]
+
+    def test_get_200_empty_when_page_has_no_pictures(self, client: TestClient) -> None:
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value="<p>Soup.</p>"), \
+             patch(_FETCH_PICTURE) as fetch:
+            resp = self._get(client)
+        assert resp.status_code == 200
+        assert resp.json() == {"pictures": [], "missed": 0}
+        assert resp.headers["cache-control"] == "no-store"
+        fetch.assert_not_called()
+
+    def test_get_counts_missed(self, client: TestClient) -> None:
+        html = (
+            '<html><head><meta property="og:image" content="https://site.test/hero.jpg"></head>'
+            '<body><img src="/gone.jpg"><img src="/broken.jpg"></body></html>'
+        )
+
+        async def fetch(url: str, *, timeout: float, total: float) -> tuple[bytes, str]:
+            if url.endswith("gone.jpg"):
+                raise PictureFetchError("could not be downloaded: 404")
+            if url.endswith("broken.jpg"):
+                return b"not a picture at all", "image/jpeg"
+            return _picture(800, 600), "image/png"
+
+        sb = _page_client()
+        with patch(_SERVICE_CLIENT, return_value=sb), patch(_PAGE_HTML, return_value=html), \
+             patch(_FETCH_PICTURE, side_effect=fetch):
+            resp = self._get(client)
+        assert resp.status_code == 200
+        assert resp.headers["cache-control"] == "no-store"
+        body = resp.json()
+        assert body["missed"] == 2
+        assert len(body["pictures"]) == 1
+        picture = body["pictures"][0]
+        assert _jpeg_size(_b64.b64decode(picture["preview"])) == (320, 240)
+        assert verify(token_key(), picture["token"], recipe_id=_RECIPE_ID, user_id=_COOK, now=_time.time()) == (
+            "https://site.test/hero.jpg"
+        )
+        sb.table.return_value.select.assert_called_with("id, source_url")
+        sb.table.return_value.update.assert_not_called()
+
+    def test_get_refuses_a_private_hop_on_the_direct_fallback(self, client: TestClient, monkeypatch: Any) -> None:
+        monkeypatch.setenv("PAGE_FETCH_PROXY", "http://100.70.123.60:8888")
+        hop = MagicMock(status_code=302, headers={"location": "http://10.0.0.1/soup.jpg"})
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value=_page("/a.jpg")), \
+             patch(
+                 "recipeparser.io.readers.guarded_fetch._resolves_to_public",
+                 side_effect=lambda host: host != "10.0.0.1",
+             ), \
+             page_gets(
+                   side_effect=[requests.exceptions.ProxyError("proxy down"), hop]) as get:
+            resp = self._get(client)
+        assert (resp.status_code, resp.json()["detail"]) == (502, _NO_PAGE_PICTURES)
+        assert [(c.args[0], c.kwargs["proxies"]) for c in get.call_args_list] == [
+            ("https://site.test/a.jpg", {"http": "http://100.70.123.60:8888", "https": "http://100.70.123.60:8888"}),
+            ("https://site.test/a.jpg", None),
+        ]
+
+    def test_get_counts_a_malformed_redirect_as_missed(self, client: TestClient) -> None:
+        def get(url: str, **kwargs: Any) -> Any:
+            if url.endswith("bad.jpg"):
+                return MagicMock(status_code=302, headers={"location": "http://[bad/x"})
+            real = requests.Response()
+            real.status_code = 200
+            real.headers["content-type"] = "image/png"
+            real.raw = urllib3.HTTPResponse(io.BytesIO(_picture(40, 30)), preload_content=False)
+            return real
+
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), \
+             patch(_PAGE_HTML, return_value=_page("/bad.jpg", "/ok.jpg")), \
+             patch("recipeparser.io.readers.guarded_fetch._resolves_to_public", return_value=True), \
+             page_gets(side_effect=get):
+            resp = self._get(client)
+        assert resp.status_code == 200
+        body = resp.json()
+        assert (body["missed"], len(body["pictures"])) == (1, 1)
+
+    def test_get_reads_the_page_s_pictures_off_the_event_loop(self, client: TestClient) -> None:
+        import threading
+
+        threads: list = []
+        real = _images_api._page_candidates
+
+        def candidates(html: str, source_url: str) -> list:
+            threads.append(threading.current_thread())
+            return real(html, source_url)
+
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value="<p>Soup.</p>"), \
+             patch.object(_images_api, "_page_candidates", side_effect=candidates):
+            assert self._get(client).status_code == 200
+        assert len(threads) == 1
+        # TestClient runs the app's loop in a thread of its own: the parse is on neither that nor this one.
+        assert threads[0] is not threading.main_thread()
+        assert threads[0].name.startswith("asyncio_")
+
+    def test_get_second_in_flight_is_429(self, client: TestClient, monkeypatch: Any) -> None:
+        spend = MagicMock()
+        monkeypatch.setattr(self.gate, "spend", spend)
+        _images_api._looking.add(_COOK)
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML) as page:
+            resp = self._get(client)
+        assert (resp.status_code, resp.json()["detail"]) == (429, "Already looking at the page's pictures.")
+        page.assert_not_called()
+        spend.assert_not_called()
+
+        _images_api._looking.clear()
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, side_effect=UrlFetchError("x")):
+            assert self._get(client).status_code == 503
+        assert _images_api._looking == set()
+        spend.assert_called_once_with("page_pictures", _COOK)
+
+    def test_get_spends_for_exempt_cooks(self, client: TestClient, monkeypatch: Any) -> None:
+        sb = MagicMock()
+
+        def table(name: str) -> MagicMock:
+            q = MagicMock()
+            q.select.return_value.eq.return_value.limit.return_value.execute.return_value.data = (
+                [{"paused": True}] if name == "ai_settings"
+                else [{"recipes_processed": 9999, "recipe_cap": 5, "exempt": True}]
+            )
+            return q
+
+        sb.table.side_effect = table
+        gate = AiGate(lambda: sb)
+        gate.limits = RateLimiter(windows={**WINDOWS, "page_pictures": (1, 1)})
+        monkeypatch.setattr(_api, "_ai_gate", gate)
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value="<p>Soup.</p>"):
+            assert self._get(client).status_code == 200
+            resp = self._get(client)
+        assert resp.status_code == 429
+        assert resp.json()["detail"].startswith("You can look at the page's pictures again in ")
+        assert int(resp.headers["retry-after"]) > 0
+
+    def test_post_422_for_expired_token(self, client: TestClient) -> None:
+        expired = sign(token_key(), recipe_id=_RECIPE_ID, user_id=_COOK, url="https://site.test/a.jpg",
+                       now=_time.time() - 3600)
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_FETCH_PICTURE) as fetch:
+            resp = self._post(client, expired)
+        assert (resp.status_code, resp.json()["detail"]) == (422, _NOT_ON_OFFER)
+        fetch.assert_not_called()
+
+    def test_post_returns_jpeg_no_store(self, client: TestClient) -> None:
+        token = sign(token_key(), recipe_id=_RECIPE_ID, user_id=_COOK, url="https://site.test/a.jpg", now=_time.time())
+        sb = _page_client()
+        with patch(_SERVICE_CLIENT, return_value=sb), \
+             patch(_FETCH_PICTURE, return_value=(_picture(3200, 1600), "image/png")) as fetch:
+            resp = self._post(client, token)
+        assert resp.status_code == 200
+        assert resp.headers["content-type"] == "image/jpeg"
+        assert resp.headers["cache-control"] == "no-store"
+        assert _jpeg_size(resp.content) == (1600, 800)
+        fetch.assert_called_once_with("https://site.test/a.jpg", timeout=30, total=_images_api.PICK_DEADLINE_S)
+        sb.table.return_value.update.assert_not_called()
+
+    def test_post_502_when_the_picture_cannot_be_had(self, client: TestClient) -> None:
+        token = sign(token_key(), recipe_id=_RECIPE_ID, user_id=_COOK, url="https://site.test/a.jpg", now=_time.time())
+        for outcome in (PictureFetchError("could not be downloaded: 404"), (b"not a picture", "image/jpeg")):
+            mock = {"side_effect": outcome} if isinstance(outcome, Exception) else {"return_value": outcome}
+            with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_FETCH_PICTURE, **mock):
+                resp = self._post(client, token)
+            assert (resp.status_code, resp.json()["detail"]) == (
+                502, "Couldn't get that picture from the page. Try another one.",
+            )
+
+    def test_endpoints_503_without_key(self, client: TestClient, monkeypatch: Any) -> None:
+        monkeypatch.delenv("SUPABASE_SERVICE_ROLE_KEY", raising=False)
+        with patch(_SERVICE_CLIENT, return_value=_page_client()) as service:
+            got = self._get(client)
+            posted = self._post(client, "anything")
+        assert (got.status_code, got.json()["detail"]) == (503, _NOT_SET_UP)
+        assert (posted.status_code, posted.json()["detail"]) == (503, _NOT_SET_UP)
+        service.assert_not_called()
+
+    @pytest.mark.parametrize("signed_for", [
+        {"recipe_id": "22222222-2222-2222-2222-222222222222", "user_id": _COOK},
+        {"recipe_id": _RECIPE_ID, "user_id": "cook-2"},
+    ], ids=["another-recipe", "another-cook"])
+    def test_post_422_for_a_token_signed_for_another_recipe_or_cook(
+        self, client: TestClient, signed_for: dict,
+    ) -> None:
+        token = sign(token_key(), url="https://site.test/a.jpg", now=_time.time(), **signed_for)
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_FETCH_PICTURE) as fetch:
+            resp = self._post(client, token)
+        assert (resp.status_code, resp.json()["detail"]) == (422, _NOT_ON_OFFER)
+        fetch.assert_not_called()
+
+    # --- Fix round 1 -------------------------------------------------------
+
+    def test_get_answers_at_the_preview_deadline_with_the_slow_ones_missed(
+        self, client: TestClient, monkeypatch: Any,
+    ) -> None:
+        monkeypatch.setattr(_images_api, "PREVIEW_DEADLINE_S", 0.5)
+        html = _page("/first.jpg", "/slow.jpg", "/second.jpg")
+
+        async def fetch(url: str, *, timeout: float, total: float) -> tuple[bytes, str]:
+            if url.endswith("slow.jpg"):
+                await asyncio.sleep(30)
+            elif url.endswith("first.jpg"):
+                await asyncio.sleep(0.1)  # finishes after second.jpg; the answer keeps the page's order
+            return _picture(40, 30), "image/png"
+
+        started = _time.monotonic()
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value=html), \
+             patch(_FETCH_PICTURE, side_effect=fetch):
+            resp = self._get(client)
+        assert _time.monotonic() - started < 5
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["missed"] == 1
+        offered = [
+            verify(token_key(), p["token"], recipe_id=_RECIPE_ID, user_id=_COOK, now=_time.time())
+            for p in body["pictures"]
+        ]
+        assert offered == ["https://site.test/first.jpg", "https://site.test/second.jpg"]
+        assert _images_api._looking == set()
+
+    def test_get_answers_the_503_at_the_page_read_deadline(self, client: TestClient, monkeypatch: Any) -> None:
+        monkeypatch.setattr(_images_api, "PAGE_READ_DEADLINE_S", 0.2)
+
+        def slow_page(url: str, timeout: float, *, total: float) -> str:
+            _time.sleep(1.5)
+            return "<p>late</p>"
+
+        async def get() -> tuple[Any, float, set]:
+            # Our own loop, not TestClient's: TestClient's per-request loop waits for the page's thread at
+            # shutdown, which would hide when the answer was sent.
+            transport = httpx.ASGITransport(app=app)
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as ac:
+                started = _time.monotonic()
+                resp = await ac.get(f"/recipes/{_RECIPE_ID}/image/page")
+                return resp, _time.monotonic() - started, set(_images_api._looking)
+
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, side_effect=slow_page):
+            resp, elapsed, looking = asyncio.run(get())
+        assert elapsed < 1.0
+        assert (resp.status_code, resp.json()["detail"]) == (
+            503, "Couldn't read the recipe's page. Try again later, or choose a photo.",
+        )
+        assert looking == set()
+
+    def test_get_fetches_at_most_four_previews_at_once(self, client: TestClient) -> None:
+        html = _page(*(f"/p{i}.jpg" for i in range(8)))
+        active, peak, timeouts, totals = [0], [0], [], []
+
+        async def fetch(url: str, *, timeout: float, total: float) -> tuple[bytes, str]:
+            timeouts.append(timeout)
+            totals.append(total)
+            active[0] += 1
+            peak[0] = max(peak[0], active[0])
+            await asyncio.sleep(0.05)
+            active[0] -= 1
+            return _picture(40, 30), "image/png"
+
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value=html), \
+             patch(_FETCH_PICTURE, side_effect=fetch):
+            resp = self._get(client)
+        assert resp.status_code == 200
+        assert len(resp.json()["pictures"]) == 8
+        assert peak[0] == 4
+        assert timeouts == [10] * 8
+        # Each download is given what is left of the previews' deadline as its whole budget.
+        assert all(_images_api.PREVIEW_DEADLINE_S - 5 < total <= _images_api.PREVIEW_DEADLINE_S for total in totals)
+        assert totals[-1] < totals[0]
+
+    def test_get_a_page_address_with_a_newline_is_no_candidate(self, client: TestClient) -> None:
+        html = (
+            '<html><head><meta property="og:image" content="https://a.test/b&#10;c.jpg"></head>'
+            '<body><img src="https://a.test/d&#10;e.jpg"></body></html>'
+        )
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value=html), \
+             patch(_FETCH_PICTURE) as fetch:
+            resp = self._get(client)
+        assert resp.status_code == 200
+        assert resp.json() == {"pictures": [], "missed": 0}
+        fetch.assert_not_called()
+
+    def test_get_offers_only_web_addresses(self, client: TestClient) -> None:
+        html = '<img src="about:blank"><img src="javascript:void(0)"><img src="blob:https://site.test/1">'
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value=html), \
+             patch(_FETCH_PICTURE) as fetch:
+            resp = self._get(client)
+        assert resp.status_code == 200
+        assert resp.json() == {"pictures": [], "missed": 0}
+        fetch.assert_not_called()
+
+    def test_get_skips_an_address_over_2048_characters(self, client: TestClient) -> None:
+        long_src = "/" + "a" * 2100 + ".jpg"
+        html = _page(long_src, "/ok.jpg")
+
+        async def fetch(url: str, *, timeout: float, total: float) -> tuple[bytes, str]:
+            return _picture(40, 30), "image/png"
+
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value=html), \
+             patch(_FETCH_PICTURE, side_effect=fetch) as fetched:
+            resp = self._get(client)
+        assert resp.status_code == 200
+        assert [c.args[0] for c in fetched.call_args_list] == ["https://site.test/ok.jpg"]
+        body = resp.json()
+        assert body["missed"] == 0
+        assert all(len(p["token"]) <= 4096 for p in body["pictures"])
+
+    # --- Fix round 2 -------------------------------------------------------
+
+    def test_get_skips_an_address_whose_escaped_length_is_over_2048(self, client: TestClient) -> None:
+        wide = "https://site.test/" + "é" * 400 + ".jpg"  # 422 characters, 2422 once JSON-escaped
+        assert len(wide) <= 2048 < len(json.dumps(wide))
+        html = f'<img src="{wide}"><img src="/ok.jpg">'
+
+        async def fetch(url: str, *, timeout: float, total: float) -> tuple[bytes, str]:
+            return _picture(40, 30), "image/png"
+
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value=html), \
+             patch(_FETCH_PICTURE, side_effect=fetch) as fetched:
+            resp = self._get(client)
+        assert resp.status_code == 200
+        assert [c.args[0] for c in fetched.call_args_list] == ["https://site.test/ok.jpg"]
+
+    def test_get_an_over_long_address_does_not_use_one_of_the_eight(self, client: TestClient) -> None:
+        html = (
+            '<html><head><meta property="og:image" content="https://site.test/' + "a" * 2100 + '.jpg"></head>'
+            "<body>" + "".join(f'<img src="/p{i}.jpg">' for i in range(8)) + "</body></html>"
+        )
+
+        async def fetch(url: str, *, timeout: float, total: float) -> tuple[bytes, str]:
+            return _picture(40, 30), "image/png"
+
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value=html), \
+             patch(_FETCH_PICTURE, side_effect=fetch):
+            resp = self._get(client)
+        assert resp.status_code == 200
+        assert len(resp.json()["pictures"]) == 8
+
+    def test_post_502_at_the_pick_deadline(self, client: TestClient, monkeypatch: Any) -> None:
+        monkeypatch.setattr(_images_api, "PICK_DEADLINE_S", 0.2)
+        token = sign(token_key(), recipe_id=_RECIPE_ID, user_id=_COOK, url="https://site.test/a.jpg", now=_time.time())
+
+        async def slow(url: str, *, timeout: float, total: float) -> tuple[bytes, str]:
+            await asyncio.sleep(30)
+            return _picture(40, 30), "image/png"
+
+        started = _time.monotonic()
+        with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_FETCH_PICTURE, side_effect=slow):
+            resp = self._post(client, token)
+        assert _time.monotonic() - started < 5
+        assert (resp.status_code, resp.json()["detail"]) == (
+            502, "Couldn't get that picture from the page. Try another one.",
+        )

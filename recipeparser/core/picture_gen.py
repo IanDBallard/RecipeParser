@@ -9,11 +9,11 @@ forced thinking_config suit a batch job, and a cook is waiting on this one (D8).
 """
 from __future__ import annotations
 
-import io
 from typing import Any, Optional, Sequence, Tuple
 
 from recipeparser import usage
 from recipeparser.config import GEMINI_IMAGE_MODEL, PICTURE_TIMEOUT_SECS
+from recipeparser.core.picture_check import PictureDecodeError, bounded_jpeg
 
 MAX_TITLE_CHARS = 200
 MAX_DESCRIPTION_CHARS = 500
@@ -86,20 +86,9 @@ def generate_picture(client: Any, prompt: str) -> Tuple[bytes, str]:
 
 
 def to_jpeg(data: bytes) -> bytes:
-    """``data`` as an RGB JPEG within MAX_EDGE. Raises NoPictureError for bytes Pillow cannot decode."""
-    from PIL import Image, UnidentifiedImageError  # noqa: PLC0415
-
+    """``data`` as an upright RGB JPEG within MAX_EDGE. Raises NoPictureError for bytes that will not decode."""
     try:
-        image = Image.open(io.BytesIO(data))
-        image.load()
-    except (UnidentifiedImageError, OSError) as exc:
-        raise NoPictureError(f"the reply's image could not be decoded: {exc}") from exc
-    if image.mode != "RGB":
-        background = Image.new("RGB", image.size, (255, 255, 255))
-        rgba = image.convert("RGBA")
-        background.paste(rgba, mask=rgba.split()[-1])
-        image = background
-    image.thumbnail((MAX_EDGE, MAX_EDGE))
-    out = io.BytesIO()
-    image.save(out, "JPEG", quality=JPEG_QUALITY)
-    return out.getvalue()
+        jpeg, _, _ = bounded_jpeg(data, edge=MAX_EDGE, quality=JPEG_QUALITY)
+    except PictureDecodeError as exc:
+        raise NoPictureError(f"the reply's image could not be decoded: {exc.reason}") from exc
+    return jpeg

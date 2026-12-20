@@ -10,6 +10,8 @@ Endpoints (canonical — Phase 6):
   POST /recipes/{recipe_id}/image   — store the picture a cook chose (200 + { image_url })
   POST /recipes/{recipe_id}/image/generate — return a generated picture in JPEG (200 + bytes, stores nothing)
   DELETE /recipes/{recipe_id}/image — clear it (200 + { image_url: null })
+  GET  /recipes/{recipe_id}/image/page — the recipe page's pictures as signed previews (200 + { pictures, missed })
+  POST /recipes/{recipe_id}/image/page — the picked page picture in JPEG (200 + bytes, stores nothing)
   POST /embed             — generate a 1536-dim embedding (returns 200 + {embedding})
   POST /shopping/classify — label a Generate's ingredients (200 + {items})
   POST /shopping/aisles   — sort typed shopping foods into aisles (200 + {items})
@@ -470,12 +472,14 @@ app.include_router(_build_jobs_router(
 ))
 
 # ---------------------------------------------------------------------------
-# A recipe's picture — POST/DELETE /recipes/{id}/image, POST /recipes/{id}/image/generate
+# A recipe's picture — POST/DELETE /recipes/{id}/image, POST /recipes/{id}/image/generate,
+# GET/POST /recipes/{id}/image/page
 # ---------------------------------------------------------------------------
 # The endpoints live in recipe_images_api.py; the factories are lambdas, looked up per call,
-# so a test can replace _get_supabase_service_client and _get_client.
+# so a test can replace _get_supabase_service_client, _get_client and _ai_gate.
 app.include_router(_build_recipe_images_router(
     verify_supabase_jwt, _require_ai, lambda: _get_supabase_service_client(), lambda: _get_client(),
+    lambda kind, user_id: _ai_gate.spend(kind, user_id),
 ))
 
 # ---------------------------------------------------------------------------

@@ -30,11 +30,14 @@ EMBED_RATE_DETAIL = "Searching too quickly. Try again in a moment."
 SEARCH_RATE_DETAIL = "You can search more deeply again in {when}."
 FIND_RATE_DETAIL = "You can search again in {when}."
 HELP_RATE_DETAIL = "You can ask Help again in {when}."
+PAGE_PICTURES_RATE_DETAIL = "You can look at the page's pictures again in {when}."
 
 LIMIT_DETAIL: dict[LimitKind, str] = {
     "search": SEARCH_RATE_DETAIL,
     "find": FIND_RATE_DETAIL,
     "help": HELP_RATE_DETAIL,
+    "page_pictures": PAGE_PICTURES_RATE_DETAIL,
+    "page_picture": PAGE_PICTURES_RATE_DETAIL,
 }
 
 _HOUR = 3600.0
@@ -153,13 +156,21 @@ class AiGate:
         if embed and not self.limits.embed_slot(user_id):
             raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail=EMBED_RATE_DETAIL)
         if limit is not None and not row.exempt:
-            wait = self.limits.slot(limit, user_id)
-            if wait > 0:
-                raise HTTPException(
-                    status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail=LIMIT_DETAIL[limit].format(when=search_when(wait)),
-                    headers={"Retry-After": str(max(1, math.ceil(wait)))},
-                )
+            self.spend(limit, user_id)
+
+    def spend(self, kind: LimitKind, user_id: str) -> None:
+        """Spend a slot in the kind's windows, or raise the worded 429 with its Retry-After.
+
+        It reads no allowance and no pause: an exempt cook spends a slot too, because these
+        limits guard the fetcher, not the AI budget. ``check()`` calls it for its own kind.
+        """
+        wait = self.limits.slot(kind, user_id)
+        if wait > 0:
+            raise HTTPException(
+                status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=LIMIT_DETAIL[kind].format(when=search_when(wait)),
+                headers={"Retry-After": str(max(1, math.ceil(wait)))},
+            )
 
     def consume_recipe(self, user_id: str) -> bool:
         """Spend one recipe of the allowance; false at the cap, and false on any error (fail closed)."""

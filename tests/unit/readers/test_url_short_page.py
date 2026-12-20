@@ -7,14 +7,18 @@ Regression for umamigirl.com, 2026-11-29: Jina answered 376 characters for a pag
 
 from __future__ import annotations
 
+import io
 import logging
 from typing import Any, List
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
+import urllib3
 
+from recipeparser.io.readers import guarded_fetch
 from recipeparser.io.readers import url as url_module
 from recipeparser.io.readers.url import SHORT_PAGE_CHARS, UrlReader
+from tests.page_gets import page_gets
 
 SOURCE = "https://umamigirl.com/miso-roasted-brussels-sprouts/"
 STUB = "Title: Umami Girl\n\nOne moment, please."
@@ -26,20 +30,21 @@ def _jina(text: str) -> MagicMock:
 
 
 def _page(html: str, status: int = 200) -> MagicMock:
-    return MagicMock(status_code=status, text=html, headers={"content-type": "text/html"})
+    raw = urllib3.HTTPResponse(io.BytesIO(html.encode()), preload_content=False)
+    return MagicMock(status_code=status, text=html, headers={"content-type": "text/html"}, url=SOURCE, raw=raw)
 
 
 @pytest.fixture
 def pauses(monkeypatch: pytest.MonkeyPatch) -> List[float]:
     waited: List[float] = []
     monkeypatch.setattr(url_module.time, "sleep", waited.append)
-    monkeypatch.setattr(url_module, "_resolves_to_public", lambda host: True)
-    monkeypatch.delenv(url_module.PAGE_FETCH_PROXY_ENV, raising=False)
+    monkeypatch.setattr(guarded_fetch, "_resolves_to_public", lambda host: True)
+    monkeypatch.delenv(guarded_fetch.PAGE_FETCH_PROXY_ENV, raising=False)
     return waited
 
 
 def _read(responses: List[Any]) -> Any:
-    with patch("recipeparser.io.readers.url.requests.get", side_effect=responses) as get:
+    with page_gets(side_effect=responses) as get:
         [chunk] = UrlReader().read(SOURCE)
     return chunk, get
 
@@ -74,7 +79,7 @@ def test_the_second_read_is_not_jinas_stored_copy(pauses: List[float]) -> None:
         skips_the_store = (kwargs.get("headers") or {}).get("x-no-cache") == "true"
         return _jina(FULL if skips_the_store else STUB)
 
-    with patch("recipeparser.io.readers.url.requests.get", side_effect=jina_with_a_stored_stub) as get:
+    with page_gets(side_effect=jina_with_a_stored_stub) as get:
         [chunk] = UrlReader().read(SOURCE)
 
     assert chunk.text == FULL

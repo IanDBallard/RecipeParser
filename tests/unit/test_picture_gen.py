@@ -104,6 +104,13 @@ class TestToJpeg:
         image = Image.open(io.BytesIO(to_jpeg(_png(2048, 2048, "RGB"))))
         assert image.size == (1600, 1600)
 
+    def test_to_jpeg_is_upright(self) -> None:
+        exif = Image.Exif()
+        exif[0x0112] = 6
+        buf = io.BytesIO()
+        Image.new("RGB", (40, 20), (10, 120, 200)).save(buf, "JPEG", exif=exif)
+        assert Image.open(io.BytesIO(to_jpeg(buf.getvalue()))).size == (20, 40)
+
     def test_undecodable_bytes_raise_no_picture(self) -> None:
         with pytest.raises(NoPictureError):
             to_jpeg(b"not an image")

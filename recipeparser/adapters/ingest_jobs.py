@@ -31,10 +31,11 @@ from recipeparser.adapters.job_claim import claim_pending
 from recipeparser.adapters.job_records import JobRecords
 from recipeparser.adapters.job_sink import JobSink
 from recipeparser.adapters.page_fetch import (
+    Stored,
     fetch_page_meta,
     html_to_text,
+    page_pictures,
     upload_image_to_storage,
-    url_picture_candidates,
     url_source_meta,
 )
 from recipeparser.core import job_signal, quota_wait
@@ -42,7 +43,7 @@ from recipeparser.core.citation import host_of, web_citation
 from recipeparser.core.clock import utc_timestamp
 from recipeparser.core.fsm import PipelineController, PipelineStatus
 from recipeparser.core.models import Chunk, InputType
-from recipeparser.core.picture_check import AskFood
+from recipeparser.core.picture_check import MAX_PICTURE_CANDIDATES, AskFood
 from recipeparser.core.pipeline import RecipePipeline, chunk_calls_ai, chunk_needs_ai
 from recipeparser.exceptions import (
     AIServiceTimeoutError,
@@ -57,7 +58,8 @@ from recipeparser.exceptions import (
 from recipeparser.io import formats
 from recipeparser.io.category_sources.restore_paths import clean_path, ensure_category_paths, restore_grid
 from recipeparser.io.category_sources.supabase_source import SupabaseCategorySource
-from recipeparser.io.readers.url import PASTE_INSTEAD, PageMeta, UrlReader, is_short_page, resolve_share_link
+from recipeparser.io.readers.guarded_fetch import resolve_share_link
+from recipeparser.io.readers.url import PASTE_INSTEAD, PageMeta, UrlReader, is_short_page
 from recipeparser.io.writers.image_store import SupabaseImageStore
 from recipeparser.io.writers.supabase import _get_creds, write_recipe_to_supabase
 
@@ -311,17 +313,26 @@ class IngestJobs:
                 # is its logo or an advert falls through to the recipe's own photo.
                 recipe_id_for_img = str(uuid.uuid4())
                 ask_food = self._food_check_for(client)
-                for candidate in url_picture_candidates(page_meta, markdown_text):
+                candidates = page_pictures(page_meta, markdown_text, limit=MAX_PICTURE_CANDIDATES)
+                last_reason = ""
+                for candidate in candidates:
                     try:
-                        stored_image_url = await upload_image_to_storage(candidate, recipe_id_for_img, ask_food)
+                        outcome = await upload_image_to_storage(candidate, recipe_id_for_img, ask_food)
                     except ImageStoreError as exc:
                         # Storage itself refused: the next candidate would fare no better. The
                         # recipe goes without a picture and the job says so.
                         logger.error("The page picture of %s could not be stored: %s", url, exc)
                         pictures_lost.append((url, f"the picture could not be stored: {exc}"))
                         break
-                    if stored_image_url:
+                    if isinstance(outcome, Stored):
+                        stored_image_url = outcome.url
                         break
+                    last_reason = outcome.reason
+                else:
+                    # Every candidate tried, none stored: one loss, the last candidate's (design 1c).
+                    # A page that named no picture has no candidates and loses nothing.
+                    if candidates:
+                        pictures_lost.append((candidates[-1], last_reason))
                 source_text = html_to_text(markdown_text)
             else:
                 source_text = (text or "").strip()

@@ -1,7 +1,6 @@
 """A photograph of a recipe, read through the vision OCR the scanned-PDF path owns."""
 from __future__ import annotations
 
-import io
 import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, List, Optional
@@ -20,7 +19,8 @@ log = logging.getLogger(__name__)
 
 
 def photo_for_vision(source: str) -> Optional["VisionImage"]:
-    """The photo at ``source`` as the vision OCR should see it, or None if Pillow cannot read it.
+    """The photo at ``source`` as the vision OCR should see it, or None if Pillow cannot read it
+    (ImageExtractionError when it is over the pixel ceiling).
 
     Upright (its EXIF orientation applied, which PyMuPDF ignores), RGB, its long
     edge at most VISION_MAX_EDGE_PX (never enlarged), and a JPEG at
@@ -30,21 +30,19 @@ def photo_for_vision(source: str) -> Optional["VisionImage"]:
     DEADLINE_EXCEEDED four times and the API was OOM-killed on the fifth
     attempt (Cayenne F-426).
     """
-    from PIL import Image, ImageOps  # noqa: PLC0415
-
+    from recipeparser.core.picture_check import PictureDecodeError, bounded_jpeg  # noqa: PLC0415
     from recipeparser.gemini import VisionImage  # noqa: PLC0415
 
     try:
-        with Image.open(source) as opened:
-            upright = ImageOps.exif_transpose(opened)
-            rgb = upright.convert("RGB")
-    except Exception as exc:  # noqa: BLE001
-        log.info("Pillow could not read the photo (%s); rendering it through PyMuPDF.", exc)
+        jpeg, width, height = bounded_jpeg(
+            Path(source).read_bytes(), edge=VISION_MAX_EDGE_PX, quality=VISION_JPEG_QUALITY
+        )
+    except PictureDecodeError as exc:
+        if exc.reason == "too large":
+            raise ImageExtractionError("is too large to read.") from exc
+        log.info("Pillow could not read the photo (%s); rendering it through PyMuPDF.", exc.reason)
         return None
-    rgb.thumbnail((VISION_MAX_EDGE_PX, VISION_MAX_EDGE_PX), Image.Resampling.LANCZOS)
-    buffer = io.BytesIO()
-    rgb.save(buffer, format="JPEG", quality=VISION_JPEG_QUALITY, optimize=True)
-    return VisionImage(buffer.getvalue(), "image/jpeg", rgb.width, rgb.height)
+    return VisionImage(jpeg, "image/jpeg", width, height)
 
 
 class ImageReader(RecipeReader):

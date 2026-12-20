@@ -23,6 +23,7 @@ from recipeparser.io.readers.recipe_keeper import RecipeKeeperReader
 from recipeparser.io.readers.url import UrlReader
 from recipeparser.utils import html_to_text
 from tests.goldens.paths import READERS_DIR, corpus_path
+from tests.page_gets import page_gets
 
 EPUB_FIXTURES = ("gutenberg-multi.epub", "dual-units.epub", "phases-bakers.epub")
 
@@ -125,7 +126,7 @@ def test_url_reader_golden(update_goldens):
     response.text = html
     response.raise_for_status = MagicMock()
 
-    with patch("recipeparser.io.readers.url.requests.get", return_value=response) as get:
+    with page_gets(return_value=response) as get:
         chunks = UrlReader().read("https://example.invalid/tomato-soup")
 
     get.assert_called_once()

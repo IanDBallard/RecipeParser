@@ -5,6 +5,38 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.67.0] — 2026-12-19
+
+A cook can choose one of the recipe page's own pictures for a recipe (Cayenne F-1080), and every picture is decoded through one bounded path.
+
+### ✨ Added
+- **`GET /recipes/{recipe_id}/image/page`** lists the pictures on the recipe's web page as `{ pictures: [{ token, preview }], missed }`: up to 8, each a base64 JPEG preview within 320 pixels and a signed token, fetched four at a time. It stores nothing. 404 when the recipe is not the caller's (before any fetch), 422 when it has no web page, 429 when a GET is already in flight or the rate window is spent, 503 when the token key is not set or the page cannot be read, 502 when pictures were found and none was usable. A page with no pictures is a 200 with none.
+- **`POST /recipes/{recipe_id}/image/page`** takes `{ token }` and answers the picked picture as a JPEG within 1600 pixels. It stores nothing and does not read the page again; the cook then stores it with `POST /recipes/{recipe_id}/image`. 422 for a token that fails, has expired (15 minutes) or names another recipe or cook; 502 when the picture cannot be had in time.
+- **Two rate limits, `page_pictures` (30 an hour, 100 a day) and `page_picture` (60 an hour, 200 a day)**, spent through the new **`AiGate.spend(kind, user_id)`**, which turns a window wait into the worded 429 with `Retry-After`. It reads no allowance and no pause: it applies to a cook exempt from the AI allowance too, and these two endpoints take no AI allowance. `check()` now calls it for its own kind.
+- **`recipeparser/adapters/page_picture_token.py`**: the signed, expiring token, its key derived with HKDF from `SUPABASE_SERVICE_ROLE_KEY` (already required). Every bad token is a `TokenError`, and expiry fails closed.
+- **`page_get`** (`io/readers/url.py`) is the one guarded page GET: every hop of a redirect is checked, the body is capped, the direct fallback is kept, and the whole call has a wall-clock budget (`total`, three read timeouts by default). Both page reads and the picture fetch go through it.
+- **`bounded_jpeg`, `picture_header` and `PictureDecodeError`** (`core/picture_check.py`) with `MAX_PICTURE_PIXELS` = 40 million.
+
+### 🔧 Changed
+- **An import's lost picture is logged with its reason.** `fetch_picture` goes through `page_get` and downloads the picture the way the page was read. When no candidate could be fetched, decoded or stored, the last candidate's reason goes to the server log (`job_sink.on_picture_lost`); it is not stored on the job or the recipe. The page's pictures come from one chooser that folds the sizes of one picture and keeps its original over its thumbnails.
+- **The import refuses a picture Pillow cannot identify**, an SVG among them, and one over 40 million pixels by its header. The old path stored whatever the address served.
+- **`to_jpeg`, `picture_for_check` and `photo_for_vision` decode through `bounded_jpeg`.** The header is read first, a JPEG is drafted down toward the target edge before it is loaded, and a picture whose claimed (drafted) size is over 40 million pixels is refused as "too large" before any pixel is decoded; Pillow's decompression-bomb error is "too large" too, and any other decoder failure "not a picture". `bounded_jpeg` turns the picture upright, flattens transparency on white and encodes without `optimize`. So `to_jpeg` now turns pictures upright; `photo_for_vision` now flattens on white, refuses a photo over 40 million pixels with the reader's error, and no longer passes `optimize=True`; `picture_for_check` still answers None for what will not decode.
+- **One picture decodes at a time** in the process, whichever caller asks, and an opaque picture is converted without an RGBA copy: one 40-megapixel PNG peaked at about 770 MB and four at once at 2.8 GB; now 250 MB (410 MB with transparency), four at once the same.
+- **`fetch_page_meta` checks every redirect hop by DNS** (it goes through `page_get`), and caps the page at 10 MB as `fetch_page_html` does.
+- **Every page fetch has a wall-clock budget.** A body fed a byte at a time held a fetch for 50 s with a 1 s read timeout, and headers sent the same way for 35 s. The budget is checked between hops and between reads, and at the deadline a watchdog shuts the call's sockets, and any connection that finishes connecting after it; only a name lookup or connect already in progress runs on, to its connect timeout. The picture endpoints pass their deadlines; the import keeps the default.
+- **`page_get` makes one session per call.** Its redirect hops to the same host may now reuse one connection. It keeps and sends no cookie, as before: a cookie one hop sets is not sent to the next.
+- **The shared address space 100.64.0.0/10 (CGNAT, the tailnet) is refused** as not a public web address, by literal and by DNS, on every hop.
+- **`fetch_page_html` caps the page at 10 MB** and refuses a larger one ("is larger than 10 MB.").
+
+### 🐛 Fixed
+- **`cryptography` is declared** in `pyproject.toml` (`>=50.0.2`; `requirements.txt` pins it). The token module imports it and it was never declared. `urllib3` (`>=2.3`) is declared too: the page fetch reads a body with its `read1`.
+- **A malformed redirect address no longer fails an import.** A `Location` such as `http://[bad/x` is "not a public web address": the import loses the picture, and the page's pictures count it missed.
+- **The page's pictures are found off the event loop**; a 3 MB page had held every other request for seconds.
+
+**Deploy notes:** no migration, no new variable. The two endpoints answer 503 until `SUPABASE_SERVICE_ROLE_KEY` is set, as the image upload already needs it. Cayenne's picture chooser needs this release live first.
+
+---
+
 ## [9.66.10] — 2026-12-19
 
 RecipeParser reads a Copy Me That export.

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "recipeparser"
-version = "9.66.10"
+version = "9.67.0"
 description = "Extract recipes from EPUB cookbooks and export to Paprika 3"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -29,6 +29,10 @@ dependencies = [
     # page proxy, Dotdash Meredith's sites answered httpx 403 and requests 200 (Cayenne F-687).
     # Do not replace it with httpx.
     "requests>=2.32",
+    # io/readers/url.py reads a page's body with urllib3's read1 and its decoders, and
+    # fetch_watchdog.py subclasses its pools and connections. 2.6 for the decoders' output limit
+    # (CVE-2025-66471). requests brings it, undeclared.
+    "urllib3>=2.6",
     "PyJWT>=2.8.0",
     "python-multipart>=0.0.9",
     # Imported lazily by adapters/api.py and io/writers/image_store.py. It was
@@ -39,6 +43,8 @@ dependencies = [
     # household_api.py and shares_api.py import its error class; supabase brings it, undeclared.
     "postgrest>=2.0",
     "Pillow>=11.0",
+    # adapters/page_picture_token.py derives its token key with HKDF from it; it was never declared.
+    "cryptography>=50.0.2",
     # Parses the search agent's SQL for the statement gate (adapters/ai_search/sql_gate.py).
     # pglast 8 needs Python 3.10 or later.
     "pglast>=8.7,<9",

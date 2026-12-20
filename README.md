@@ -276,7 +276,7 @@ stops advancing is a stuck worker. Cayenne's deploy requires `"auth_mode":"verif
 |---|---|
 | `GOOGLE_API_KEY` | Google AI Studio key for Gemini API calls |
 | `SUPABASE_URL` | Your Supabase project URL, e.g. `https://<ref>.supabase.co` — required for image uploads to the `recipe-images` bucket |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase **service-role** key (never the anon key) — required for image uploads. Never ship it in the Cayenne client. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase **service-role** key (never the anon key) — required for image uploads, and the key the page-picture tokens are signed with (HKDF-derived). Never ship it in the Cayenne client. |
 
 **Optional environment variables:**
 
@@ -340,6 +340,8 @@ which is the source of truth; `recipeparser/adapters/api.py` implements it. Ever
 | `POST /jobs/{job_id}/cancel` | Stop the caller's job. |
 | `GET /jobs/{job_id}`, `POST /jobs/{job_id}/pause`, `POST /jobs/{job_id}/resume` | The caller's ingestion_jobs row. Pause and resume are 409 until this process has claimed the job. Cayenne calls none of them. |
 | `POST /recipes/{recipe_id}/image` | Store the picture a cook chose for their recipe. |
+| `GET /recipes/{recipe_id}/image/page` | List the pictures on the recipe's web page as previews: `{ pictures: [{ token, preview }], missed }` (up to 8; `preview` a base64 JPEG within 320 pixels, `token` signed and good for 15 minutes). Stores nothing. Rate-limited to 30 an hour and 100 a day per user, even for a cook exempt from the AI allowance; it takes no AI allowance. 503 without `SUPABASE_SERVICE_ROLE_KEY`. |
+| `POST /recipes/{recipe_id}/image/page` | `{ token }` → the picked picture as a JPEG within 1600 pixels. Stores nothing; the app then stores it with `POST /recipes/{recipe_id}/image`. Rate-limited to 60 an hour and 200 a day per user, with no AI allowance. |
 | `POST /recipes/{recipe_id}/image/generate` | Ask Gemini for a picture of the recipe as drafted. |
 | `DELETE /recipes/{recipe_id}/image` | Remove the recipe's picture. |
 | `POST /embed` | `{ text }` → `{ embedding }`, a 1536-float vector from `gemini-embedding-001`, for Cayenne's search. |

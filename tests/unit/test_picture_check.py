@@ -20,7 +20,10 @@ from recipeparser.core.picture_check import (
     FoodVerdict,
     check_picture,
     first_food_picture,
+    PictureDecodeError,
+    bounded_jpeg,
     picture_for_check,
+    picture_header,
 )
 
 
@@ -188,3 +191,162 @@ def test_the_pick_carries_the_loaded_bytes_and_type() -> None:
     hero = _jpeg()
     picked = first_food_picture([("hero", hero)], lambda c: (c[1], "image/png"), _Ask("dish"))
     assert picked == (("hero", hero), hero, "image/png")
+
+
+# ── bounded_jpeg: the one decoder (Cayenne F-1080) ────────────────────────────
+
+
+def _oriented_jpeg(width: int, height: int, orientation: int) -> bytes:
+    exif = Image.Exif()
+    exif[0x0112] = orientation
+    out = io.BytesIO()
+    Image.new("RGB", (width, height), (10, 120, 200)).save(out, "JPEG", exif=exif)
+    return out.getvalue()
+
+
+def _png_claiming(width: int, height: int) -> bytes:
+    """A real small PNG whose IHDR claims width x height, its CRC recomputed."""
+    import struct
+    import zlib
+
+    out = io.BytesIO()
+    Image.new("RGB", (4, 4), (1, 2, 3)).save(out, "PNG")
+    raw = bytearray(out.getvalue())
+    assert raw[12:16] == b"IHDR"
+    raw[16:24] = struct.pack(">II", width, height)
+    raw[29:33] = struct.pack(">I", zlib.crc32(bytes(raw[12:29])) & 0xFFFFFFFF)
+    return bytes(raw)
+
+
+def test_picture_header_reads_the_size_without_loading() -> None:
+    assert picture_header(_jpeg(40, 20)) == (40, 20)
+
+
+def test_bounded_jpeg_turns_upright() -> None:
+    data, width, height = bounded_jpeg(_oriented_jpeg(40, 20, 6), edge=1600, quality=85)
+    assert (width, height) == (20, 40)
+    with Image.open(io.BytesIO(data)) as out:
+        assert out.format == "JPEG" and out.size == (20, 40)
+
+
+def test_bounded_jpeg_refuses_a_large_png_by_its_header(monkeypatch: pytest.MonkeyPatch) -> None:
+    claimed = _png_claiming(8000, 6000)  # built before load is patched: saving a PNG loads it
+    def _never(self: Image.Image, *args: object, **kwargs: object) -> None:
+        raise AssertionError("load() was reached for a picture over the ceiling")
+
+    monkeypatch.setattr(Image.Image, "load", _never)
+    with pytest.raises(PictureDecodeError) as excinfo:
+        bounded_jpeg(claimed, edge=1600, quality=85)
+    assert excinfo.value.reason == "too large"
+
+
+def test_bounded_jpeg_drafts_a_large_jpeg_under_the_limit() -> None:
+    data, width, height = bounded_jpeg(_jpeg(8000, 6000), edge=1600, quality=85)
+    assert max(width, height) == 1600
+    with Image.open(io.BytesIO(data)) as out:
+        assert max(out.size) == 1600
+
+
+def test_bounded_jpeg_refuses_bytes_that_are_not_a_picture() -> None:
+    with pytest.raises(PictureDecodeError) as excinfo:
+        bounded_jpeg(b"<html>", edge=1600, quality=85)
+    assert excinfo.value.reason == "not a picture"
+
+
+def test_bounded_jpeg_flattens_transparency_on_white() -> None:
+    out = io.BytesIO()
+    Image.new("RGBA", (20, 20), (0, 0, 0, 0)).save(out, "PNG")
+    data, _, _ = bounded_jpeg(out.getvalue(), edge=1600, quality=95)
+    with Image.open(io.BytesIO(data)) as flat:
+        assert flat.mode == "RGB"
+        assert all(channel >= 250 for channel in flat.getpixel((10, 10)))
+
+
+def test_bounded_jpeg_calls_a_picture_over_pillows_own_limit_too_large() -> None:
+    with pytest.raises(PictureDecodeError) as excinfo:
+        bounded_jpeg(_png_claiming(20000, 10000), edge=1600, quality=85)
+    assert excinfo.value.reason == "too large"
+
+
+def test_picture_header_calls_a_picture_over_pillows_own_limit_too_large() -> None:
+    with pytest.raises(PictureDecodeError) as excinfo:
+        picture_header(_png_claiming(20000, 10000))
+    assert excinfo.value.reason == "too large"
+
+
+# ── one picture decodes at a time, with as few full-size copies as it needs ──────
+
+
+def test_two_bounded_jpeg_calls_never_decode_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    import threading
+    import time
+
+    from recipeparser.core import picture_check
+
+    active = 0
+    most = 0
+    lock = threading.Lock()
+    real = picture_check._decode_bounded
+
+    def _counted(data: bytes, edge: int, quality: int) -> Tuple[bytes, int, int]:
+        nonlocal active, most
+        with lock:
+            active += 1
+            most = max(most, active)
+        time.sleep(0.2)
+        try:
+            return real(data, edge, quality)
+        finally:
+            with lock:
+                active -= 1
+
+    monkeypatch.setattr(picture_check, "_decode_bounded", _counted)
+    threads = [threading.Thread(target=bounded_jpeg, args=(_jpeg(),), kwargs={"edge": 320, "quality": 80})
+               for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert most == 1
+
+
+def _converts(monkeypatch: pytest.MonkeyPatch) -> List[str]:
+    """Record every mode Image.convert is asked for."""
+    asked: List[str] = []
+    real = Image.Image.convert
+
+    def _spy(self: Image.Image, mode: object = None, *args: object, **kwargs: object) -> Image.Image:
+        asked.append(str(mode))
+        return real(self, mode, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(Image.Image, "convert", _spy)
+    return asked
+
+
+def test_a_transparent_palette_png_still_flattens_on_white(monkeypatch: pytest.MonkeyPatch) -> None:
+    out = io.BytesIO()
+    picture = Image.new("P", (20, 20), 0)
+    picture.putpalette([0, 0, 0] * 256)
+    picture.save(out, "PNG", transparency=0)
+    asked = _converts(monkeypatch)
+    data, _, _ = bounded_jpeg(out.getvalue(), edge=1600, quality=95)
+    assert "RGBA" in asked
+    with Image.open(io.BytesIO(data)) as flat:
+        assert all(channel >= 250 for channel in flat.getpixel((10, 10)))
+
+
+def test_an_opaque_png_is_converted_without_rgba(monkeypatch: pytest.MonkeyPatch) -> None:
+    out = io.BytesIO()
+    picture = Image.new("P", (20, 20), 1)
+    picture.putpalette([0, 0, 0, 200, 100, 50] + [0, 0, 0] * 254)
+    picture.save(out, "PNG")
+    rgb = io.BytesIO()
+    Image.new("RGB", (20, 20), (200, 100, 50)).save(rgb, "PNG")
+    asked = _converts(monkeypatch)
+    for data in (out.getvalue(), rgb.getvalue()):
+        jpeg, _, _ = bounded_jpeg(data, edge=1600, quality=95)
+        with Image.open(io.BytesIO(jpeg)) as flat:
+            assert flat.mode == "RGB"
+            red, green, blue = flat.getpixel((10, 10))
+            assert abs(red - 200) < 8 and abs(green - 100) < 8 and abs(blue - 50) < 8
+    assert "RGBA" not in asked
