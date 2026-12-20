@@ -19,12 +19,13 @@ def test_no_extension_or_content_type_is_claimed_twice():
 
 def test_ids_in_order():
     assert [k.id for k in formats.KINDS] == ["link", "text", "photo", "epub", "pdf", "paprika",
-                                             "mela_library", "mela_recipe", "recipe_keeper"]
+                                             "mela_library", "mela_recipe", "recipe_keeper", "plan_to_eat"]
 
 
 @pytest.mark.parametrize("tag, cls", [("pdf", "PdfReader"), ("epub", "EpubReader"), ("image", "ImageReader"),
                                       ("paprika", "PaprikaReader"), ("mela", "MelaReader"),
-                                      ("recipe_keeper", "RecipeKeeperReader")])
+                                      ("recipe_keeper", "RecipeKeeperReader"),
+                                      ("plan_to_eat", "PlanToEatReader")])
 def test_every_stored_tag_resolves(tag, cls):
     with patch(f"recipeparser.io.formats.{cls}") as reader:
         assert formats.reader_for(tag, sentinel.client) is reader.return_value
@@ -99,3 +100,17 @@ def test_bad_zips_get_the_zip_sentence(tmp_path):
     for path in (truncated, unmarked):
         with pytest.raises(UnsupportedUploadError, match="Recipe Keeper export"):
             formats.identify_zip(str(path))
+
+
+def test_plan_to_eat_is_recognised_by_its_csv_extension():
+    kind = formats.recognise("MyRecipes.csv", "text/csv")
+    assert kind.id == "plan_to_eat"
+    assert kind.library is False
+    assert kind.desktop_type is None
+    assert kind.reader == "plan_to_eat"
+    assert formats.gate_after_read("book.csv") is False
+
+
+def test_a_csv_content_type_alone_is_not_enough():
+    with pytest.raises(UnsupportedUploadError, match="^Cayenne can't read this file yet\\.$"):
+        formats.recognise("noext", "text/csv")

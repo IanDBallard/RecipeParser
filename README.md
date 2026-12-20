@@ -335,7 +335,7 @@ which is the source of truth; `recipeparser/adapters/api.py` implements it. Ever
 | Endpoint | Purpose |
 |---|---|
 | `POST /jobs` | Ingest a URL or pasted text. Answers `202 { job_id }` at once; the recipes reach the app by sync. |
-| `POST /jobs/file` | Ingest a PDF, EPUB, `.paprikarecipes` export, Mela `.melarecipes` export or single `.melarecipe`, or a JPEG/PNG photo, the same way. |
+| `POST /jobs/file` | Ingest a PDF, EPUB, `.paprikarecipes` export, Mela `.melarecipes` export or single `.melarecipe`, Recipe Keeper export (`.zip`), Plan to Eat export (`.csv`), or a JPEG/PNG photo, the same way. |
 | `POST /jobs/recategorize` | Queue a recategorisation of the caller's whole library, run by the recategorise worker. |
 | `POST /jobs/{job_id}/cancel` | Stop the caller's job. |
 | `GET /jobs/{job_id}`, `POST /jobs/{job_id}/pause`, `POST /jobs/{job_id}/resume` | The caller's ingestion_jobs row. Pause and resume are 409 until this process has claimed the job. Cayenne calls none of them. |
@@ -445,7 +445,7 @@ recipeparser/
 ├── __main__.py        CLI entry point (argparse)
 ├── core/              The pipeline and its stages (extract, refine, embed, assemble, tag); no file or network code
 ├── io/
-│   ├── readers/       EPUB, PDF, web page, photo, Paprika, Mela and Recipe Keeper
+│   ├── readers/       EPUB, PDF, web page, photo, Paprika, Mela, Recipe Keeper and Plan to Eat
 │   ├── writers/       Paprika archive, Cayenne archive, Supabase and image storage
 │   └── category_sources/  YAML file, Paprika database, Supabase
 ├── adapters/

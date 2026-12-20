@@ -37,6 +37,17 @@ A cook can choose one of the recipe page's own pictures for a recipe (Cayenne F-
 
 ---
 
+## [9.66.8] — 2026-12-19
+
+Plan to Eat's recipe export imports.
+
+### ✨ Added
+- **A Plan to Eat export (`.csv`) is an import kind.** `recipeparser/io/readers/plan_to_eat.py` reads the CSV that Plan to Eat's website writes from Export My Recipes, one recipe per row, as `InputType.PLAN_TO_EAT`, which is plain text and takes the full pipeline. It keeps the title, description, ingredients, directions, servings and yield, prep, cook and total time (a bare number is minutes), source and link, rating, nutrition and the photo link. A row with no ingredients or directions is named under what was missed; a CSV without Plan to Eat's columns fails with "is not a Plan to Eat export." The registry's new row (`plan_to_eat`, stored tag `plan_to_eat`) is API-only, not a library (the 100 MB ceiling applies) and not a desktop file handler; `tests/fixtures/import-formats.json` is regenerated. Written from Cayenne's design `2026-12-19-plan-to-eat-import-design.md`; the test fixture `tests/fixtures/plan-to-eat-synthetic.csv` is synthetic, since no real export was at hand.
+
+**Deploy notes:** nothing to deploy beyond the image. A real export has not been tried yet (design §9).
+
+---
+
 ## [9.66.7] — 2026-12-19
 
 One registry says which files RecipeParser takes in.
