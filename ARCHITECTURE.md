@@ -474,6 +474,7 @@ class SourceReader(ABC):
 | `paprika.py` | `PaprikaReader` | File path | Handles both Paprika and Cayenne `.paprikarecipes` formats |
 | `mela.py` | `MelaReader` | File path | Reads a Mela `.melarecipes` library (ZIP) or one `.melarecipe` (JSON); the API routes both by extension; the library is exempt from the upload ceiling, the single recipe keeps it |
 | `recipe_keeper.py` | `RecipeKeeperReader` | File path | Reads a Recipe Keeper export (.zip holding recipes.html and images/) one recipe at a time; collections become list_paths, made and linked as lists when each recipe is written (`JobSink`); exempt from the upload ceiling |
+| `json_ld.py` | `JsonLdReader` | File path | Reads a schema.org Recipe JSON-LD file (`.json`, `.jsonld`: one object, an array or a `@graph`) into one chunk per Recipe node, through the page reader's own JSON-LD walk and text layout (`url.json_ld_recipes`, `recipe_json_ld_to_text`); pictures named by address are not fetched; keeps the upload ceiling |
 
 ### Paprika Reader — Format Detection
 

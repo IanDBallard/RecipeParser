@@ -155,6 +155,24 @@
         "api"
       ],
       "zip": false
+    },
+    {
+      "arrives": "file",
+      "content_types": [
+        "application/ld+json"
+      ],
+      "desktop_type": null,
+      "extensions": [
+        ".json",
+        ".jsonld"
+      ],
+      "id": "json_ld",
+      "label": "Recipe file (JSON-LD)",
+      "library": false,
+      "surfaces": [
+        "api"
+      ],
+      "zip": false
     }
   ],
   "refusals": [

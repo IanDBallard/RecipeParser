@@ -57,6 +57,10 @@ class MelaExtractionError(UnreadableInputError):
     """Raised when a Mela export (.melarecipes) or recipe (.melarecipe) cannot be read or holds no recipe."""
 
 
+class JsonLdExtractionError(UnreadableInputError):
+    """Raised when a schema.org Recipe JSON-LD file cannot be read or holds no recipe."""
+
+
 class RecipeKeeperExtractionError(UnreadableInputError):
     """Raised when a Recipe Keeper export (.zip) cannot be read or holds no recipe."""
 
