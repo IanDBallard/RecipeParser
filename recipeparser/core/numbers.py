@@ -98,6 +98,32 @@ def _values(normalised: str, conv: Convention, seen: bool) -> List[float]:
     return [v for token in _number(conv).findall(normalised) for v in _readings(token, conv, seen)]
 
 
+def writes_decimal_comma(text: str) -> bool:
+    """Whether ``text`` writes a decimal comma ("1,5 dl"): then, region unknown, its three-digit groups are too."""
+    return _comma_seen(_normalise(text))
+
+
+def exact_figure_values(text: str, conv: Convention, comma_seen: bool) -> List[float]:
+    """
+    Every number ``text`` writes in figures, one value each, read under ``conv``: a mixed number is its whole alone
+    ("1 1/2" is 1.5, never 1 and 1/2), a figure its one reading. The numbers check's reader (D3), apart from
+    ``unmatched_numbers``' over-counting one. ``comma_seen`` is ``writes_decimal_comma`` of the whole text the
+    figures belong to. A convention with no language raises ValueError: a figure would have two readings.
+    """
+    if conv.language is None:
+        raise ValueError("the exact reader needs a language: under an unknown one a figure has two readings")
+    values: List[float] = []
+    for token in _tokens(text, conv):
+        if "/" in token:
+            values.append(_value(token))
+            continue
+        for readings in figures(token, conv, comma_seen):
+            if len(readings) != 1:
+                raise ValueError(f"{token!r} has {len(readings)} readings under {conv}")
+            values.append(readings[0])
+    return values
+
+
 def written_measures(text: str, conv: Convention) -> List[Tuple[float, str]]:
     """
     Every number ``text`` writes, by value, with the text that follows it up to the next number: where

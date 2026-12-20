@@ -216,7 +216,7 @@ def test_the_words_read_are_the_languages_own_or_every_languages_when_unknown(mo
     monkeypatch.setattr(numbers, "NUMBER_WORDS", {**NUMBER_WORDS, "de": stub})
     assert numbers._word_tables(_BASE) == (NUMBER_WORDS["en"],)
     assert numbers._word_tables(Convention("de", None)) == (stub,)
-    assert numbers._word_tables(UNKNOWN) == (NUMBER_WORDS["en"], stub)
+    assert numbers._word_tables(UNKNOWN) == tuple({**NUMBER_WORDS, "de": stub}.values())
     assert numbers._word_tables(Convention("sv", None)) == ()
     assert unmatched_numbers("eins Tasse", ["1 cup"], Convention("de", None)) == []
     assert unmatched_numbers("eins Tasse", ["1 cup"], _BASE) == ["1"]

@@ -53,5 +53,154 @@ _EN = LanguageWords(
     counts={_word(n): n for n in range(1, 100)},
 )
 
+
+
+def _entry(
+    cardinals: dict[str, int], fractions: dict[str, float], tens: set[str], plural_fractions: set[str],
+) -> LanguageWords:
+    """A language's entry: its counts are its cardinals from one to ninety-nine."""
+    return LanguageWords(
+        cardinals=MappingProxyType(cardinals),
+        fractions=MappingProxyType(fractions),
+        tens=frozenset(tens),
+        plural_fractions=frozenset(plural_fractions),
+        counts=MappingProxyType({w: n for w, n in cardinals.items() if 1 <= n <= 99}),
+    )
+
+
+# The other translatable languages (D3), a starting table the builder tunes against a corpus of translated
+# recipes. A word that is also the language's indefinite article ("un", "une", "ein", "eine", "una") is not
+# read as one, as English never reads "a" or "an": "un pizzico di sale" and "a pinch of salt" write no number.
+# A compound is spelled as the language writes it, with its hyphens; the numbers check reads a hyphen as a space.
+
+_FR_ONES = [
+    "zéro", "", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze",
+    "treize", "quatorze", "quinze", "seize",
+]
+_FR_TENS = {20: "vingt", 30: "trente", 40: "quarante", 50: "cinquante", 60: "soixante",
+            70: "septante", 80: "huitante", 90: "nonante"}  # 70, 80, 90: the Belgian and Swiss tens
+
+
+def _fr(n: int) -> list[str]:
+    """Every way French writes ``n`` (0 to 99, never 1 alone)."""
+    if n < 17:
+        return [_FR_ONES[n]]
+    if n < 20:
+        return ["dix-" + _FR_ONES[n - 10]]
+    if n == 80:
+        return ["quatre-vingts", "quatre-vingt", "huitante", "octante"]
+    tens, unit = (n // 10) * 10, n % 10
+    forms = []
+    if tens in _FR_TENS:
+        forms += _tens_and(_FR_TENS[tens], unit, "et")
+    if 70 <= n < 80:
+        forms += ["soixante et onze"] if n == 71 else ["soixante-" + f for f in _fr(n - 60)]
+    if n > 80:
+        forms += ["quatre-vingt-" + f for f in ([*_fr(n - 80)] if n != 81 else ["un"])]
+    if tens == 80:
+        forms += [f.replace("huitante", "octante") for f in forms if f.startswith("huitante")]
+    return forms
+
+
+def _tens_and(tens: str, unit: int, conjunction: str) -> list[str]:
+    if unit == 0:
+        return [tens]
+    if unit == 1:
+        return [f"{tens} {conjunction} un", f"{tens} {conjunction} une"]
+    return [f"{tens}-{_FR_ONES[unit]}"]
+
+
+_FR = _entry(
+    cardinals={**{f: n for n in (0, *range(2, 100)) for f in _fr(n)}, "cent": 100, "cents": 100, "mille": 1000},
+    fractions={"demi": 1 / 2, "demie": 1 / 2, "moitié": 1 / 2, "tiers": 1 / 3, "quart": 1 / 4, "quarts": 1 / 4,
+               "huitième": 1 / 8, "huitièmes": 1 / 8},
+    tens={"vingt", "trente", "quarante", "cinquante", "soixante", "septante", "huitante", "octante", "nonante"},
+    plural_fractions={"tiers", "quarts", "huitièmes"},
+)
+
+_DE_ONES = [
+    "null", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf",
+    "dreizehn", "vierzehn", "fünfzehn", "sechzehn", "siebzehn", "achtzehn", "neunzehn",
+]
+_DE_TENS = ["", "", "zwanzig", "dreißig", "vierzig", "fünfzig", "sechzig", "siebzig", "achtzig", "neunzig"]
+
+
+def _de(n: int) -> str:
+    if n < 20:
+        return _DE_ONES[n]
+    unit = n % 10
+    return _DE_TENS[n // 10] if unit == 0 else ("ein" if unit == 1 else _DE_ONES[unit]) + "und" + _DE_TENS[n // 10]
+
+
+_DE_CARDINALS = {_de(n): n for n in range(100)}
+_DE = _entry(
+    # "dreissig": the Swiss spelling, with no ß
+    cardinals={**_DE_CARDINALS, **{w.replace("ß", "ss"): n for w, n in _DE_CARDINALS.items() if "ß" in w},
+               "hundert": 100, "tausend": 1000},
+    fractions={"halb": 1 / 2, "halbe": 1 / 2, "halben": 1 / 2, "halber": 1 / 2, "halbes": 1 / 2, "hälfte": 1 / 2,
+               "drittel": 1 / 3, "viertel": 1 / 4, "achtel": 1 / 8, "dreiviertel": 3 / 4,
+               "anderthalb": 3 / 2, "eineinhalb": 3 / 2},
+    tens=set(_DE_TENS[2:]) | {"dreissig"},
+    plural_fractions={"drittel", "viertel", "achtel"},
+)
+
+_IT_ONES = [
+    "zero", "", "due", "tre", "quattro", "cinque", "sei", "sette", "otto", "nove", "dieci", "undici", "dodici",
+    "tredici", "quattordici", "quindici", "sedici", "diciassette", "diciotto", "diciannove",
+]
+_IT_TENS = ["", "", "venti", "trenta", "quaranta", "cinquanta", "sessanta", "settanta", "ottanta", "novanta"]
+
+
+def _it(n: int) -> list[str]:
+    """Every way Italian writes ``n`` (0 to 99, never 1 alone: "uno" and "una" are also its articles)."""
+    if n < 20:
+        return [_IT_ONES[n]]
+    tens, unit = _IT_TENS[n // 10], n % 10
+    if unit == 0:
+        return [tens]
+    if unit in (1, 8):
+        return [tens[:-1] + ("uno" if unit == 1 else "otto")]  # "ventuno", "trentotto"
+    if unit == 3:
+        return [tens + "tré", tens + "tre"]
+    return [tens + _IT_ONES[unit]]
+
+
+_IT = _entry(
+    cardinals={**{f: n for n in (0, *range(2, 100)) for f in _it(n)}, "cento": 100, "mille": 1000},
+    fractions={"mezzo": 1 / 2, "mezza": 1 / 2, "mezzi": 1 / 2, "mezze": 1 / 2, "metà": 1 / 2,
+               "terzo": 1 / 3, "terzi": 1 / 3, "quarto": 1 / 4, "quarti": 1 / 4, "ottavo": 1 / 8, "ottavi": 1 / 8},
+    tens=set(_IT_TENS[2:]),
+    plural_fractions={"terzi", "quarti", "ottavi"},
+)
+
+_ES_ONES = [
+    "cero", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce",
+    "trece", "catorce", "quince", "dieciséis", "diecisiete", "dieciocho", "diecinueve", "veinte", "veintiuno",
+    "veintidós", "veintitrés", "veinticuatro", "veinticinco", "veintiséis", "veintisiete", "veintiocho",
+    "veintinueve",
+]
+_ES_TENS = ["", "", "", "treinta", "cuarenta", "cincuenta", "sesenta", "setenta", "ochenta", "noventa"]
+
+
+def _es(n: int) -> list[str]:
+    """Every way Spanish writes ``n`` (0 to 99; "uno" is read, its articles "un" and "una" alone are not)."""
+    if n < 30:
+        return [_ES_ONES[n], "veintiún", "veintiuna"] if n == 21 else [_ES_ONES[n]]
+    tens, unit = _ES_TENS[n // 10], n % 10
+    if unit == 0:
+        return [tens]
+    if unit == 1:
+        return [f"{tens} y uno", f"{tens} y un", f"{tens} y una"]
+    return [f"{tens} y {_ES_ONES[unit]}"]
+
+
+_ES = _entry(
+    cardinals={**{f: n for n in range(100) for f in _es(n)}, "cien": 100, "ciento": 100, "mil": 1000},
+    fractions={"medio": 1 / 2, "media": 1 / 2, "medios": 1 / 2, "medias": 1 / 2, "mitad": 1 / 2,
+               "tercio": 1 / 3, "tercios": 1 / 3, "cuarto": 1 / 4, "cuartos": 1 / 4, "octavo": 1 / 8, "octavos": 1 / 8},
+    tens={"veinte", *_ES_TENS[3:]},
+    plural_fractions={"tercios", "cuartos", "octavos"},
+)
+
 #: Every language whose number words are read, by its language code.
-NUMBER_WORDS: Mapping[str, LanguageWords] = MappingProxyType({"en": _EN})
+NUMBER_WORDS: Mapping[str, LanguageWords] = MappingProxyType({"en": _EN, "fr": _FR, "de": _DE, "it": _IT, "es": _ES})
