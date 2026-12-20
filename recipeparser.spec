@@ -52,8 +52,9 @@ datas += [("recipeparser/categories.yaml", "recipeparser")]
 
 # Language detection and number conventions (core.language, core.convention) read package data by
 # package-relative path: py3langid its model (data/model.npz.xz), Babel its CLDR locale data. Without
-# them the frozen exe fails every chunk. Babel's is collected here too: no hook for it could be
-# confirmed in this environment (PyInstaller is not installed in the dev venv).
+# them, and without numpy (py3langid imports it, so it must be bundled too), the frozen exe fails
+# every chunk. Babel's is collected here too: no hook for it could be confirmed in this environment
+# (PyInstaller is not installed in the dev venv).
 datas += collect_data_files("py3langid")
 datas += collect_data_files("babel")
 
@@ -132,7 +133,7 @@ a = Analysis(
         "IPython",
         "jupyter",
         "matplotlib",
-        "numpy",
+        # numpy is not excluded: py3langid (language detection) imports it
         "pandas",
         "scipy",
     ],

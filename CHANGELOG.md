@@ -24,8 +24,7 @@ A recipe's figures are read under its own language and region, and each chunk's 
 - **`measure_facts` reads a line's lead and its "plus" amount under the convention**: English "1,500" is 1500 and "1,5" is 1.5, where only a point was read before.
 - **Extract's check on an `und` chunk reads under no language**: `unmatched_numbers` then takes both readings of a three-digit group and every language's number words, so a French, German, Italian or Spanish word passes as the value it spells. `unmatched_numbers` takes its convention explicitly. Under no language, a second, different mark after a group is the decimal mark: "1,500.500" is 1500.5.
 - **Every page fetch asks in the base language**: the URL reader, share links, the picture fetch, the page-meta GET and the look and find checks send `Accept-Language` with the base language (`en`), no longer `en-US,en;q=0.9`.
-
-- **The desktop build bundles py3langid's model and Babel's locale data** (`recipeparser.spec`), which both read by package-relative path.
+- **The desktop build bundles py3langid's model and Babel's locale data** (`recipeparser.spec`), which both read by package-relative path, and numpy, which py3langid imports.
 
 **Deploy notes:** deploy the API. A patch release: no desktop release.
 
