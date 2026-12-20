@@ -21,13 +21,14 @@ from __future__ import annotations
 import io
 import logging
 import threading
+from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Callable, Iterable, Literal, Optional, Tuple, TypeVar
+from typing import Callable, Iterable, Iterator, Literal, Optional, Tuple, TypeVar
 
 from PIL import Image, ImageOps
 from pydantic import BaseModel
 
-from recipeparser.exceptions import JobCancelledError
+from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
 
 log = logging.getLogger(__name__)
 
@@ -95,15 +96,26 @@ class PictureDecodeError(Exception):
         self.reason = reason
 
 
-def picture_header(data: bytes) -> Tuple[int, int]:
-    """The (width, height) the bytes claim, read from the header alone. Raises PictureDecodeError("not a picture")."""
+@contextmanager
+def _typed_decode_failures() -> Iterator[None]:
+    """Turn a decoder's failure into PictureDecodeError: Pillow's bomb error is "too large", any other
+    "not a picture". A PictureDecodeError raised inside passes through as it is."""
     try:
-        with Image.open(io.BytesIO(data)) as source:
-            return source.size
+        yield
+    except PictureDecodeError:
+        raise
+    except (JobCancelledError, DailyQuotaExhaustedError):
+        raise
     except Image.DecompressionBombError as exc:
         raise PictureDecodeError("too large") from exc
     except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: any decoder failure is "not a picture", re-raised typed
         raise PictureDecodeError("not a picture") from exc
+
+
+def picture_header(data: bytes) -> Tuple[int, int]:
+    """The (width, height) the bytes claim, read from the header alone. Raises PictureDecodeError("not a picture")."""
+    with _typed_decode_failures(), Image.open(io.BytesIO(data)) as source:
+        return source.size
 
 
 #: One picture is decoded at a time in this process, whoever asks (the page's pictures, the pick, the
@@ -134,29 +146,22 @@ def _decode_bounded(data: bytes, edge: int, quality: int) -> Tuple[bytes, int, i
     Turned upright in place, and converted to RGBA and flattened only when it may have transparency,
     so an opaque picture is held at full size once, or twice when its mode is not RGB.
     """
-    try:
-        with Image.open(io.BytesIO(data)) as source:
-            source.draft("RGB", (edge, edge))
-            if source.width * source.height > MAX_PICTURE_PIXELS:
-                raise PictureDecodeError("too large")
-            source.load()
-            ImageOps.exif_transpose(source, in_place=True)
-            if source.mode in _ALPHA_MODES or "transparency" in source.info:
-                rgba = source if source.mode == "RGBA" else source.convert("RGBA")
-                flat = Image.new("RGB", rgba.size, (255, 255, 255))
-                flat.paste(rgba, mask=rgba)
-            else:
-                flat = source if source.mode == "RGB" else source.convert("RGB")
-            flat.thumbnail((edge, edge), Image.Resampling.LANCZOS)
-            out = io.BytesIO()
-            flat.save(out, "JPEG", quality=quality)
-            return out.getvalue(), flat.width, flat.height
-    except PictureDecodeError:
-        raise
-    except Image.DecompressionBombError as exc:
-        raise PictureDecodeError("too large") from exc
-    except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: any decoder failure is "not a picture", re-raised typed
-        raise PictureDecodeError("not a picture") from exc
+    with _typed_decode_failures(), Image.open(io.BytesIO(data)) as source:
+        source.draft("RGB", (edge, edge))
+        if source.width * source.height > MAX_PICTURE_PIXELS:
+            raise PictureDecodeError("too large")
+        source.load()
+        ImageOps.exif_transpose(source, in_place=True)
+        if source.mode in _ALPHA_MODES or "transparency" in source.info:
+            rgba = source if source.mode == "RGBA" else source.convert("RGBA")
+            flat = Image.new("RGB", rgba.size, (255, 255, 255))
+            flat.paste(rgba, mask=rgba)
+        else:
+            flat = source if source.mode == "RGB" else source.convert("RGB")
+        flat.thumbnail((edge, edge), Image.Resampling.LANCZOS)
+        out = io.BytesIO()
+        flat.save(out, "JPEG", quality=quality)
+        return out.getvalue(), flat.width, flat.height
 
 
 def picture_for_check(data: bytes, content_type: str) -> Optional[Tuple[bytes, str]]:
