@@ -146,7 +146,8 @@ def build_router(
         """Fire-and-forget file upload ingestion job.
 
         Accepts PDF, EPUB, .paprikarecipes, .melarecipes / .melarecipe, .zip (Recipe Keeper) or a photo
-        (JPEG or PNG).  Routes to the correct reader via ``formats.recognise()``; a .zip is identified by
+        (JPEG or PNG), or a .json / .jsonld file of schema.org Recipe JSON-LD.
+        Routes to the correct reader via ``formats.recognise()``; a .zip is identified by
         what is inside it (``formats.identify_zip()``) once it is saved.  Returns 202 +
         ``{ job_id }`` immediately.
         """

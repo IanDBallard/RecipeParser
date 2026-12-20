@@ -1,0 +1,15 @@
+{
+  "@context": "https://schema.org",
+  "@type": "Recipe",
+  "name": "Test Pancakes",
+  "url": "https://example.com/pancakes",
+  "recipeYield": "4 servings",
+  "prepTime": "PT10M",
+  "cookTime": "PT20M",
+  "totalTime": "PT1H30M",
+  "recipeIngredient": ["1 cup flour", "1 egg", "1 cup milk"],
+  "recipeInstructions": [
+    {"@type": "HowToStep", "text": "Whisk everything together."},
+    {"@type": "HowToStep", "text": "Fry in a hot pan."}
+  ]
+}

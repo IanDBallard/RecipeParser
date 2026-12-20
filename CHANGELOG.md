@@ -37,6 +37,17 @@ A cook can choose one of the recipe page's own pictures for a recipe (Cayenne F-
 
 ---
 
+## [9.66.9] — 2026-12-19
+
+RecipeParser reads schema.org Recipe JSON-LD files.
+
+### ✨ Added
+- **`POST /jobs/file` takes a `.json` or `.jsonld` file of schema.org Recipe JSON-LD** (`io/readers/json_ld.py`, `JsonLdReader`): one object, an array, or a `@graph`, one recipe per Recipe node, each through the full pipeline as the new plain-text `InputType.JSON_LD`. It reuses the link path's public JSON-LD helpers in `io/readers/url.py` (`json_ld_recipes`, `is_whole_recipe`, `has_recipe_text`, `recipe_name`, `json_ld_times`) and its text layout, and passes the stated prep, cook and total times as source facts the way the link path does. A file nested too deeply to read fails with "is not readable JSON.". A node with no ingredient and no step is a skipped line; a file that is not JSON, holds no Recipe, or holds only empty ones fails with `JsonLdExtractionError`. It keeps the upload ceiling, the AI check runs at upload, and pictures named by address are not fetched. The registry's `json_ld` kind claims `.json`, `.jsonld` and `application/ld+json`, with no desktop file association; a nameless `application/json` upload and a `.html` file are refused as before. `tests/fixtures/import-formats.json` is regenerated. The test files are synthetic: there are no real exports in hand.
+
+**Deploy notes:** deploy the API.
+
+---
+
 ## [9.66.8] — 2026-12-19
 
 Plan to Eat's recipe export imports.

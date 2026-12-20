@@ -1,0 +1,16 @@
+[
+  {
+    "@context": "https://schema.org",
+    "@type": "Recipe",
+    "name": "First Soup",
+    "recipeIngredient": ["2 carrots", "1 onion"],
+    "recipeInstructions": "Chop.\nSimmer."
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "Recipe",
+    "name": "Second Salad",
+    "recipeIngredient": ["1 lettuce"],
+    "recipeInstructions": "Toss."
+  }
+]

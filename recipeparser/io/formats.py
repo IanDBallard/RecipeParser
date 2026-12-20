@@ -15,9 +15,10 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from recipeparser.exceptions import UnknownReaderError, UnsupportedUploadError
-from recipeparser.io.readers import RecipeReader, mela, paprika, plan_to_eat, recipe_keeper
+from recipeparser.io.readers import RecipeReader, json_ld, mela, paprika, plan_to_eat, recipe_keeper
 from recipeparser.io.readers.epub import EpubReader
 from recipeparser.io.readers.image import ImageReader
+from recipeparser.io.readers.json_ld import JsonLdReader
 from recipeparser.io.readers.mela import MelaReader
 from recipeparser.io.readers.paprika import PaprikaReader
 from recipeparser.io.readers.pdf import PdfReader
@@ -93,6 +94,10 @@ def _make_plan_to_eat(client: Any) -> RecipeReader:
     return PlanToEatReader()
 
 
+def _make_json_ld(client: Any) -> RecipeReader:
+    return JsonLdReader()
+
+
 def _is_recipe_keeper(zf: zipfile.ZipFile) -> bool:
     """A Recipe Keeper export has ``recipes.html`` at its root, or in one top-level folder, and that
     file's first 64 KB names the ``recipe-details`` class every recipe carries."""
@@ -155,6 +160,14 @@ KINDS: tuple[ImportKind, ...] = (
         id="plan_to_eat", label=plan_to_eat.LABEL, arrives="file",
         extensions=(".csv",),
         reader="plan_to_eat", make_reader=_make_plan_to_eat,
+    ),
+    # Not a library: JSON-LD carries pictures as addresses, so a real file is small. No desktop
+    # type: grouped under application/json it would offer Cayenne for every JSON file (JSON-LD
+    # import design R1). A nameless application/json upload is not claimed: it may be anything.
+    ImportKind(
+        id="json_ld", label=json_ld.LABEL, arrives="file",
+        extensions=(".json", ".jsonld"), content_types=("application/ld+json",),
+        reader="json_ld", make_reader=_make_json_ld,
     ),
 )
 
