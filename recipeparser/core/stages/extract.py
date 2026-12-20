@@ -13,6 +13,7 @@ No imports from recipeparser.io or recipeparser.adapters are permitted here.
 import logging
 from typing import Any, List, NamedTuple, Optional
 
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention
 from recipeparser.core.numbers import unmatched_numbers
 from recipeparser.core.rate_limiter import GlobalRateLimiter
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
@@ -98,8 +99,11 @@ def extract(
         # counts as the writer's: the source is both texts.
         source_text = f"{source_text}\n{chunk_text}"
 
+    # The chunk's language does not reach EXTRACT yet: its figures are read under the base language.
+    conv = Convention(DEFAULT_BASE_LANGUAGE, None)
+
     def clean(recipe: RecipeExtraction) -> bool:
-        return not unmatched_numbers(source_text, recipe.ingredients)
+        return not unmatched_numbers(source_text, recipe.ingredients, conv)
 
     first = _run(chunk_text, client, plain_text_mode, limiter)
     if all(clean(r) for r in first):
@@ -133,7 +137,7 @@ def extract(
             continue
         log.warning(
             "extract(): dropped %r — its ingredient lines write %s, which the source never does.",
-            recipe.name, ", ".join(unmatched_numbers(source_text, recipe.ingredients)),
+            recipe.name, ", ".join(unmatched_numbers(source_text, recipe.ingredients, conv)),
         )
         rewritten.append(recipe.name)
     log.info("extract(): kept %d recipe(s), dropped %d as rewritten.", len(kept), len(rewritten))

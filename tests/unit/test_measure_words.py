@@ -11,10 +11,14 @@ from pathlib import Path
 import pytest
 
 from recipeparser.core import measure_words
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention
+
+_BASE = Convention(DEFAULT_BASE_LANGUAGE, None)
 
 _ROOT = Path(__file__).resolve().parents[2]
 _ALLOWED = {
     "recipeparser.config",
+    "recipeparser.core.convention",
     "recipeparser.core.count_tokens",
     "recipeparser.core.numbers",
     "recipeparser.core.unit_kinds",
@@ -237,7 +241,7 @@ def test_the_rebuilt_also_bracket_reads_its_examples(line: str) -> None:
     ],
 )
 def test_the_words_give_the_second_measure(line: str, unit: str | None, amount: float, want: object) -> None:
-    assert measure_words.read_second_measure(line, unit, amount) == want
+    assert measure_words.read_second_measure(line, unit, amount, _BASE) == want
 
 
 @pytest.mark.parametrize(
@@ -317,7 +321,7 @@ def test_the_words_give_the_second_measure(line: str, unit: str | None, amount: 
     ],
 )
 def test_the_words_give_none(line: str, unit: str | None, amount: float) -> None:
-    assert measure_words.read_second_measure(line, unit, amount) is None
+    assert measure_words.read_second_measure(line, unit, amount, _BASE) is None
 
 
 def test_or_with_fewer_of_the_foods_words_is_a_substitute() -> None:
@@ -326,14 +330,15 @@ def test_or_with_fewer_of_the_foods_words_is_a_substitute() -> None:
     it, or nothing: "yeast" drops "fresh", and a teaspoon of yeast beside 20 g of fresh yeast is the dried kind, a
     substitute (the owner's "tighten"). The same food named again, or no food, is the line's second measure.
     """
-    assert measure_words.read_second_measure("20 g fresh yeast, or 1 tsp yeast", "g", 20) is None
-    assert measure_words.read_second_measure("20 g fresh yeast, or 1 tsp fresh yeast", "g", 20) == (1, "tsp", None)
-    assert measure_words.read_second_measure("20 g fresh yeast, or 1 tsp", "g", 20) == (1, "tsp", None)
+    assert measure_words.read_second_measure("20 g fresh yeast, or 1 tsp yeast", "g", 20, _BASE) is None
+    fresh = "20 g fresh yeast, or 1 tsp fresh yeast"
+    assert measure_words.read_second_measure(fresh, "g", 20, _BASE) == (1, "tsp", None)
+    assert measure_words.read_second_measure("20 g fresh yeast, or 1 tsp", "g", 20, _BASE) == (1, "tsp", None)
 
 
 def test_a_range_of_measures_keeps_todays_reading() -> None:
-    assert measure_words.read_second_measure("2 to 3 lb (900 g to 1.4 kg) beef", "lb", 2) is None
-    assert measure_words.read_second_measure("2 to 3 lb (900 g to 1.4 kg) beef", "lb", 3) is None
+    assert measure_words.read_second_measure("2 to 3 lb (900 g to 1.4 kg) beef", "lb", 2, _BASE) is None
+    assert measure_words.read_second_measure("2 to 3 lb (900 g to 1.4 kg) beef", "lb", 3, _BASE) is None
 
 
 def test_a_name_after_or_reads_as_the_same_food_a_known_limit() -> None:
@@ -342,7 +347,7 @@ def test_a_name_after_or_reads_as_the_same_food_a_known_limit() -> None:
     a figure is the substitute's and is refused, but "or" and a food's name with no figure reads as another name for
     the same food: "1 lb knuckle or trotters (900 g)" gives 900 g, though the 900 g may be the trotters' alone.
     """
-    assert measure_words.read_second_measure("1 lb knuckle or trotters (900 g)", "lb", 1) == (900, "g", None)
+    assert measure_words.read_second_measure("1 lb knuckle or trotters (900 g)", "lb", 1, _BASE) == (900, "g", None)
 
 
 def test_every_metric_unit_word_is_read_as_metric() -> None:
@@ -358,3 +363,37 @@ def test_every_metric_unit_word_is_read_as_metric() -> None:
     assert metric <= unit_kinds.VOLUME_WORDS | unit_kinds.WEIGHT_WORDS
     for word in sorted(metric):
         assert measure_words._METRIC.fullmatch(word), word
+
+
+# ---------------------------------------------------------------------------
+# The lead and the extra amount read under a convention (foreign-language recipes D3). Through
+# read_second_measure: the lead is private (``_leading_figure``), and the rule that keeps a second
+# measure only beside the line's own amount is what shows it.
+# ---------------------------------------------------------------------------
+
+
+
+
+def test_english_lead_1500() -> None:
+    assert measure_words.read_second_measure("1,500 g flour (3 l)", "g", 1500, Convention("en", None)) == (
+        3, "l", None,
+    )
+
+
+def test_german_lead_1500() -> None:
+    assert measure_words.read_second_measure("1.500 g Mehl (3 l)", "g", 1500, Convention("de", None)) == (
+        3, "l", None,
+    )
+
+
+def test_a_lead_that_is_not_the_amount_keeps_nothing() -> None:
+    assert measure_words.read_second_measure("1,500 g flour (3 l)", "g", 1.5, _BASE) is None
+
+
+def test_a_later_english_thousand_is_still_a_thousand() -> None:
+    assert measure_words.read_second_measure("3 cups / 1,500 g flour", "cup", 3, _BASE) == (1500, "g", None)
+
+
+def test_the_extra_reads_under_the_convention() -> None:
+    # "1 can, plus 1,5" of 2.5: the leading 1 covers what stands before the extra.
+    assert measure_words._one_covers("1 can (400 g), plus 1,5", 1, 2.5, Convention("de", None)) > 0

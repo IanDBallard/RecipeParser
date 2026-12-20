@@ -11,6 +11,7 @@ import pytest
 
 from recipeparser import config, gemini
 from recipeparser.core import measure_facts
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention
 from recipeparser.core.measure_facts import (
     LineFacts,
     also_measure,
@@ -28,6 +29,8 @@ from recipeparser.core.stages.refine import _normalise_headings, _sum_extra_amou
 from recipeparser.exceptions import MeasureFactsError, RecipeParserError
 from recipeparser.models import MEASURE_FIELDS, CayenneRefinement, StructuredIngredient
 
+_BASE = Convention(DEFAULT_BASE_LANGUAGE, None)
+
 
 def _line(line: str, amount: Optional[float], unit: Optional[str], **over: Any) -> StructuredIngredient:
     fields = {"id": "i", "kind": "ingredient", "name": "n", "fallback_string": line, "amount": amount, "unit": unit}
@@ -37,7 +40,7 @@ def _line(line: str, amount: Optional[float], unit: Optional[str], **over: Any) 
 def _each(line: str, unit: Optional[str], amount: float, said: Any) -> Optional[str]:
     """The each-or-total stored for a line REFINE has settled, once an answer says this of it."""
     settled = _line(line, amount, unit)
-    measure_facts.work_out(settled)
+    measure_facts.work_out(settled, _BASE)
     (filled,) = fill_dicts([settled.model_dump()], {0: gemini.read_measures({"measure_food": "x", "also_each": said})})
     return filled["also_each"]  # type: ignore[return-value]
 
@@ -75,7 +78,7 @@ def _each(line: str, unit: Optional[str], amount: float, said: Any) -> Optional[
 def test_the_writers_second_measure(
     line: str, unit: Optional[str], amount: float, answer: Optional[Tuple[float, str, Optional[str]]]
 ) -> None:
-    assert also_measure(line, unit, amount) == answer
+    assert also_measure(line, unit, amount, _BASE) == answer
 
 
 @pytest.mark.parametrize(
@@ -123,7 +126,7 @@ def test_the_writers_second_measure(
     ],
 )
 def test_a_line_that_holds_no_second_measure(line: str, unit: Optional[str], amount: Any) -> None:
-    assert also_measure(line, unit, amount) is None
+    assert also_measure(line, unit, amount, _BASE) is None
 
 
 @pytest.mark.parametrize(
@@ -166,7 +169,7 @@ def test_a_line_that_holds_no_second_measure(line: str, unit: Optional[str], amo
 def test_more_lines(
     line: str, unit: Optional[str], amount: float, answer: Tuple[float, str, Optional[str]]
 ) -> None:
-    assert also_measure(line, unit, amount) == answer
+    assert also_measure(line, unit, amount, _BASE) == answer
 
 
 # A dozen is not a count of one: its figure is each item's, or the total, only when the words say so.
@@ -212,7 +215,7 @@ def test_more_lines(
 def test_a_dozen_is_not_a_count_of_one(
     line: str, unit: Optional[str], amount: float, answer: Optional[Tuple[float, str, Optional[str]]]
 ) -> None:
-    assert also_measure(line, unit, amount) == answer
+    assert also_measure(line, unit, amount, _BASE) == answer
 
 
 @pytest.mark.parametrize("said", ["each", "total", "unknown"])
@@ -260,7 +263,7 @@ def test_an_answer_does_not_replace_what_a_dozens_words_say() -> None:
 def test_a_word_is_a_count_of_one_only_when_the_amount_is(
     line: str, unit: Optional[str], amount: float, answer: Optional[Tuple[float, str, Optional[str]]]
 ) -> None:
-    assert also_measure(line, unit, amount) == answer
+    assert also_measure(line, unit, amount, _BASE) == answer
 
 
 def test_an_answer_fills_what_such_a_word_does_not_settle() -> None:
@@ -299,14 +302,14 @@ def test_an_answer_fills_what_such_a_word_does_not_settle() -> None:
 def test_a_figure_one_is_a_count_of_one_only_when_the_amount_is(
     line: str, unit: Optional[str], amount: float, answer: Optional[Tuple[float, str, Optional[str]]]
 ) -> None:
-    assert also_measure(line, unit, amount) == answer
+    assert also_measure(line, unit, amount, _BASE) == answer
 
 
 @pytest.mark.parametrize("gap", [" " * 4000, " \t\n" * 1400])
 @pytest.mark.parametrize("line", ["1{gap}can (400 g) tomatoes", "1 can ({gap}400 g{gap}) tomatoes", "{gap}", "1{gap}"])
 def test_a_long_run_of_spaces_is_one_space(line: str, gap: str) -> None:
     start = time.perf_counter()
-    found = also_measure(line.format(gap=gap), "can", 1)
+    found = also_measure(line.format(gap=gap), "can", 1, _BASE)
     assert time.perf_counter() - start < 0.5
     assert found == ((400, "g", "each") if "400" in line else None)
 
@@ -318,8 +321,8 @@ def test_a_long_run_of_figures_with_fractions_is_read_at_once(figures: str, time
     # few enough to have ended before; what they give has not moved.
     line = figures * times
     start = time.perf_counter()
-    assert also_measure(line, None, 1) is None
-    found = also_measure(line + "(400 g) tins", None, 1.5)
+    assert also_measure(line, None, 1, _BASE) is None
+    found = also_measure(line + "(400 g) tins", None, 1.5, _BASE)
     assert found is not None and found[:2] == (400, "g")
     assert check_facts(line, None, 1, {"food": None}).food == normalise_food(line)
     assert time.perf_counter() - start < 2
@@ -332,8 +335,8 @@ CASES = json.loads((Path(__file__).resolve().parents[1] / "fixtures" / "measure_
 def test_a_second_measure_is_always_written(case: Dict[str, Any]) -> None:
     """A second measure the words reader gives for a shared case is a figure its line writes, in that unit."""
     line = case["line"]
-    found = also_measure(line["fallback_string"], line["unit"], line["amount"])
-    assert found is None or writes_measure(line["fallback_string"], found[0], found[1])
+    found = also_measure(line["fallback_string"], line["unit"], line["amount"], _BASE)
+    assert found is None or writes_measure(line["fallback_string"], found[0], found[1], _BASE)
 
 
 # ---------------------------------------------------------------------------
@@ -532,21 +535,21 @@ def test_a_heading_has_nothing() -> None:
 @pytest.mark.parametrize("each", ["total", "unknown", None])
 def test_an_extra_amount_drops_a_second_measure_that_is_not_each(each: Optional[str]) -> None:
     limes = _line("2 limes (60 ml), plus 1 to serve", 2, None, **{**ALL, "also_each": each})
-    _sum_extra_amounts(_refinement(limes))
+    _sum_extra_amounts(_refinement(limes), _BASE)
     assert limes.amount == 3
     assert _fields(limes) == {**ALL, "also_amount": None, "also_unit": None, "also_each": None}
 
 
 def test_an_extra_amount_keeps_an_each_and_the_ais_facts() -> None:
     cans = _line("1 can (400 g), plus 1 extra", 1, None, **{**ALL, "also_each": "each"})
-    _sum_extra_amounts(_refinement(cans))
+    _sum_extra_amounts(_refinement(cans), _BASE)
     assert cans.amount == 2
     assert _fields(cans) == {**ALL, "also_each": "each"}
 
 
 def test_an_unchanged_amount_drops_nothing() -> None:
     limes = _line("2 limes (60 ml)", 2, None, **ALL)
-    _sum_extra_amounts(_refinement(limes))
+    _sum_extra_amounts(_refinement(limes), _BASE)
     assert _fields(limes) == ALL
 
 
@@ -626,20 +629,20 @@ def test_a_second_measure_in_an_answer_is_never_stored() -> None:
 
 def test_a_heading_has_no_second_measure_whatever_its_words_and_amount() -> None:
     heading = _line("2 limes (60 ml)", 2, None, kind="heading", **ALL)
-    measure_facts.work_out(heading)
+    measure_facts.work_out(heading, _BASE)
     assert _fields(heading) == dict.fromkeys(MEASURE_FIELDS)
 
 
 def test_work_out_keeps_the_second_measure_and_reads_no_fact() -> None:
     line = _line("2 limes (60 ml)", 2, None, **ALL)
     for _ in range(2):
-        measure_facts.work_out(line)
+        measure_facts.work_out(line, _BASE)
         assert _fields(line) == {**dict.fromkeys(MEASURE_FIELDS), "also_amount": 60, "also_unit": "ml"}
 
 
 def test_the_words_alone_give_the_second_measure() -> None:
     line = _line("1 cup/200 g flour", 1, "cup")
-    measure_facts.work_out(line)
+    measure_facts.work_out(line, _BASE)
     assert (line.also_amount, line.also_unit) == (200, "g")
 
 
@@ -649,7 +652,7 @@ def test_the_words_alone_give_the_second_measure() -> None:
 def _filled(line: str, amount: Optional[float], unit: Optional[str], **row: Any) -> Dict[str, Any]:
     """What is stored of a reply's row for a line REFINE has settled, by the code the worker runs."""
     settled = _line(line, amount, unit)
-    measure_facts.work_out(settled)
+    measure_facts.work_out(settled, _BASE)
     (filled,) = fill_dicts([settled.model_dump()], {0: gemini.read_measures(row)})
     dump_lines([StructuredIngredient.model_validate(filled)])
     return {f: filled[f] for f in MEASURE_FIELDS}

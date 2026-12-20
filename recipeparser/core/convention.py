@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 
 from babel.core import UnknownLocaleError
 from babel.numbers import get_decimal_symbol, get_group_symbol
@@ -80,6 +81,21 @@ def _classify(sep: str, run: str, lead: str, conv: Convention, comma_seen: bool)
         return "split"
     _, grp = separators(conv)
     return "group" if sep in _group_chars(grp) else "split"
+
+
+@lru_cache(maxsize=None)
+def figure_pattern(conv: Convention) -> str:
+    """
+    One written figure as ``conv`` writes it: the comma and the point between digits, and the convention's group
+    symbol where that is a space or an apostrophe, only before exactly three digits that end the group ("1 500",
+    never the "1 1" of "4 1 1/2"). Under English, or an unknown language, a space parts two figures.
+    """
+    if conv.language is None:
+        return r"\d+(?:[.,]\d+)*"
+    group = _group_chars(separators(conv)[1])
+    if group not in (_SPACES, _APOSTROPHES):
+        return r"\d+(?:[.,]\d+)*"
+    return rf"\d+(?:[.,]\d+|[{re.escape(group)}]\d{{3}}(?![\d/]))*"
 
 
 def figures(token: str, conv: Convention, decimal_comma_seen: bool = False) -> tuple[tuple[float, ...], ...]:

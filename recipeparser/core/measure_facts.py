@@ -19,12 +19,14 @@ import re
 import unicodedata
 from dataclasses import dataclass, replace
 from decimal import Decimal
+from functools import lru_cache
 from typing import Any, Callable, Iterator, Literal, Mapping, Optional, Sequence, Tuple, cast
 
 from pydantic import ValidationError
 
 from recipeparser import config
-from recipeparser.core.count_tokens import MEASURE_NUM, measure_value
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention
+from recipeparser.core.count_tokens import measure_num, measure_value
 from recipeparser.core.fat_tokens import unit_key
 from recipeparser.core.measure_words import (
     _LEADING,
@@ -159,23 +161,32 @@ def check_facts(line: str, unit: Optional[str], amount: Optional[float], raw: Ma
 # The writer's second measure, for also_* alone: the words reader's (``measure_words``)
 # ---------------------------------------------------------------------------
 
-# "…, plus 100g extra for the coriander cream": a second figure the line adds to its first (F-685).
-_PLUS_EXTRA_RE = re.compile(
-    rf"\bplus\s+(?:an?\s+)?(?:extra\s+|additional\s+|another\s+|further\s+)?(?P<num>{MEASURE_NUM})"
-    r"(?:\s*(?P<unit>[a-zA-Z]+\.?))?",
-    re.IGNORECASE,
-)
+@lru_cache(maxsize=None)
+def _plus_extra_re(conv: Convention) -> "re.Pattern[str]":
+    """"…, plus 100g extra for the coriander cream": a second figure the line adds to its first (F-685)."""
+    return re.compile(
+        rf"\bplus\s+(?:an?\s+)?(?:extra\s+|additional\s+|another\s+|further\s+)?(?P<num>{measure_num(conv)})"
+        r"(?:\s*(?P<unit>[a-zA-Z]+\.?))?",
+        re.IGNORECASE,
+    )
+
+
 _COUNT_EXTRA_WORDS = {"to", "for", "more", "extra", "additional", "as", "if", "in", "on"}
-_LEADING_NUM_RE = re.compile(rf"^\s*(?P<num>{MEASURE_NUM})")
 
 
-def added_amount(line: str, unit: Optional[str]) -> Optional[Tuple[str, "re.Match[str]"]]:
+@lru_cache(maxsize=None)
+def _leading_num_re(conv: Convention) -> "re.Pattern[str]":
+    return re.compile(rf"^\s*(?P<num>{measure_num(conv)})")
+
+
+def added_amount(line: str, unit: Optional[str], conv: Convention) -> Optional[Tuple[str, "re.Match[str]"]]:
     """
     The figure a line opens with, and the second one it adds to that in the same unit (group ``num``), for a line
-    whose amount REFINE sums: "60g coconut cream, plus 100g extra", "2 lemons, plus 1 to serve".
+    whose amount REFINE sums: "60g coconut cream, plus 100g extra", "2 lemons, plus 1 to serve". Both figures are
+    read under ``conv``, so the lead and the extra are read alike.
     """
-    lead = _LEADING_NUM_RE.match(line)
-    extra = _PLUS_EXTRA_RE.search(line, lead.end()) if lead else None
+    lead = _leading_num_re(conv).match(line)
+    extra = _plus_extra_re(conv).search(line, lead.end()) if lead else None
     if lead is None or extra is None:
         return None
     written = extra.group("unit")
@@ -188,12 +199,14 @@ def added_amount(line: str, unit: Optional[str]) -> Optional[Tuple[str, "re.Matc
     return lead.group("num"), extra
 
 
-def also_measure(line: str, unit: Optional[str], amount: Optional[float]) -> Optional[Tuple[float, str, Settled]]:
+def also_measure(
+    line: str, unit: Optional[str], amount: Optional[float], conv: Convention
+) -> Optional[Tuple[float, str, Settled]]:
     """
     The writer's second measure on a line, from its words alone (``measure_words.read_second_measure``): its amount,
     its unit, and on a count line whether it is each item's or the total, None where the words do not settle it.
     """
-    return read_second_measure(line, unit, amount)
+    return read_second_measure(line, unit, amount, conv)
 
 
 # ---------------------------------------------------------------------------
@@ -214,51 +227,53 @@ def facts_of(line: str, unit: Optional[str], amount: Optional[float], raw: Mappi
     return checked if "food" in raw else replace(checked, food=None)
 
 
-def _second_measure(line: StructuredIngredient) -> dict[str, object]:
+def _second_measure(line: StructuredIngredient, conv: Convention) -> dict[str, object]:
     """Every one of these fields for a line no answer is at hand for: its writer's second measure, and null facts."""
     fields: dict[str, object] = dict.fromkeys(MEASURE_FIELDS)
     if line.kind != "heading":
-        also = also_measure(line.fallback_string, line.unit, line.amount)
+        also = also_measure(line.fallback_string, line.unit, line.amount, conv)
         if also is not None:
             fields.update(also_amount=also[0], also_unit=also[1], also_each=also[2])
     return fields
 
 
-def work_out(line: StructuredIngredient) -> None:
+def work_out(line: StructuredIngredient, conv: Convention) -> None:
     """
     All of these fields on a line REFINE has just parsed, in place, once its amount is final: the
     second measure the line's own words give, and no fact. REFINE asks for none, so one its reply
-    carries is dropped, the second measure's each-or-total with it.
+    carries is dropped, the second measure's each-or-total with it. The words are read under ``conv``.
     """
-    for name, value in _second_measure(line).items():
+    for name, value in _second_measure(line, conv).items():
         setattr(line, name, value)
 
 
-def _summed_amount(line: StructuredIngredient) -> Optional[float]:
+def _summed_amount(line: StructuredIngredient, conv: Convention) -> Optional[float]:
     """
     What REFINE makes of the amount of a line it sums, None for any other line. The stored amount is the figure the
     line opens with, from before REFINE summed any, or that and what the line adds.
     """
-    added = added_amount(line.fallback_string, line.unit)
+    added = added_amount(line.fallback_string, line.unit, conv)
     if added is None or line.amount is None or not line.amount > 0:
         return None
     try:
-        lead, more = measure_value(added[0]), measure_value(added[1].group("num"))
+        lead, more = measure_value(added[0], conv), measure_value(added[1].group("num"), conv)
     except ZeroDivisionError:
+        return None
+    if lead is None or more is None:
         return None
     both = round(lead + more, 6)
     return both if any(abs(line.amount - amount) <= 1e-6 for amount in (lead, both)) else None
 
 
-def _settled_second_measure(line: StructuredIngredient) -> dict[str, object]:
+def _settled_second_measure(line: StructuredIngredient, conv: Convention) -> dict[str, object]:
     """
     ``_second_measure`` as REFINE leaves a new line's: where it sums the amount, read with the sum, and only each
     item's kept (``settle_measures``).
     """
-    both = _summed_amount(line)
+    both = _summed_amount(line, conv)
     if both is None:
-        return _second_measure(line)
-    fields = _second_measure(line.model_copy(update={"amount": both}))
+        return _second_measure(line, conv)
+    fields = _second_measure(line.model_copy(update={"amount": both}), conv)
     return fields if fields["also_each"] == "each" else {}
 
 
@@ -368,7 +383,7 @@ def _figures_meet(a: float, b: float) -> bool:
     return abs(a - b) <= max(_tolerance(a), _tolerance(b))
 
 
-def settle_against_held(read: StructuredIngredient, held: Mapping[str, object]) -> dict[str, object]:
+def settle_against_held(read: StructuredIngredient, held: Mapping[str, object], conv: Convention) -> dict[str, object]:
     """
     The second measure of ``read``, a line read again, settled against the one it held (``held``'s ``also_*``):
     exactly ``also_amount``, ``also_unit`` and ``also_each``.
@@ -382,7 +397,7 @@ def settle_against_held(read: StructuredIngredient, held: Mapping[str, object]) 
     A held figure is read through ``_as_number``, a held unit through ``measure_text`` and a held each or total
     through ``measure_each``: one that is unreadable is nothing held. Never raises; ``held`` is not changed.
     """
-    words = _settled_second_measure(read)
+    words = _settled_second_measure(read, conv)
     amount, unit, each = (words.get(name) for name in _ALSO)
     if amount is None or unit is None:
         return dict.fromkeys(_ALSO)
@@ -412,14 +427,14 @@ class SettledLine:
     outcome: Outcome
 
 
-def settle_line(read: StructuredIngredient, held: Mapping[str, object]) -> SettledLine:
+def settle_line(read: StructuredIngredient, held: Mapping[str, object], conv: Convention) -> SettledLine:
     """
     ``read`` settled against ``held`` (``settle_against_held``), with the outcome, decided by value. "gained" is a
     second measure where none was held, "cleared" none where one was held, "figure or unit changed" a held one
     whose figure (beyond ``_tolerance``) or unit word moved, and "each or total changed" the same figure and unit
     with another each or total. Anything else, a line with none either side included, is "unchanged".
     """
-    fields = settle_against_held(read, held)
+    fields = settle_against_held(read, held, conv)
     held_any = any(held.get(name) is not None for name in _ALSO)
     new, old = _as_number(fields["also_amount"]), _as_number(held.get("also_amount"))
     old_unit = measure_text(held.get("also_unit"))
@@ -473,7 +488,7 @@ def _without_amount(line: StructuredIngredient) -> Optional[tuple[str, ...]]:
 
 
 def _carried(
-    fresh: StructuredIngredient, stored: Mapping[str, object], read: StructuredIngredient
+    fresh: StructuredIngredient, stored: Mapping[str, object], read: StructuredIngredient, conv: Convention
 ) -> StructuredIngredient:
     """
     ``fresh`` with what it keeps of its matched stored line (``stored``, read as ``read``). Its second measure is
@@ -488,7 +503,7 @@ def _carried(
         also_each=None,
     )
     own = fresh.model_dump()
-    own.update(settle_against_held(fresh, stored))
+    own.update(settle_against_held(fresh, stored, conv))
     filled = fill_dict(own, facts)
     _drop_refused(own, fresh, filled)
     if filled.get("state") is None and read.state is not None:
@@ -497,7 +512,7 @@ def _carried(
 
 
 def carry_facts(
-    fresh: Sequence[StructuredIngredient], stored: Sequence[Mapping[str, object]]
+    fresh: Sequence[StructuredIngredient], stored: Sequence[Mapping[str, object]], conv: Convention
 ) -> list[StructuredIngredient]:
     """
     REFINE's fresh lines, each a copy with what it keeps of its matched stored line; neither input is changed.
@@ -511,7 +526,7 @@ def carry_facts(
     once, by the first fresh line that matches it. A matched line takes the stored food, form, density and weight
     of one into the fields it has none of, and the stored state where it has none. Its second measure is never
     carried: it is the new words', settled against the stored one, so the stored each-or-total stands only
-    beside the same figure (``settle_against_held``).
+    beside the same figure (``settle_against_held``), the words read under ``conv``.
     """
     candidates: list[tuple[Mapping[str, object], StructuredIngredient]] = []
     for row in stored:
@@ -549,7 +564,7 @@ def carry_facts(
             claimed.add(n)
             matched[i] = n
     return [
-        _carried(line, *candidates[matched[i]]) if i in matched else line.model_copy(deep=True)
+        _carried(line, *candidates[matched[i]], conv) if i in matched else line.model_copy(deep=True)
         for i, line in enumerate(fresh)
     ]
 
@@ -599,6 +614,9 @@ def settle_measures(line: StructuredIngredient) -> None:
 # ---------------------------------------------------------------------------
 
 
+_ARCHIVE = Convention(DEFAULT_BASE_LANGUAGE, None)
+
+
 def read_archive_line(line: Mapping[str, object]) -> tuple[dict[str, object], bool]:
     """
     An archive's line, a raw dict, with its second measure read from its words, every other key as read; and
@@ -608,7 +626,8 @@ def read_archive_line(line: Mapping[str, object]) -> tuple[dict[str, object], bo
     A line that holds none of these fields, from before them or whose writer wrote them all null, gains the
     second measure its words give, as a new import stores it (``_settled_second_measure``), and every fact null:
     nobody has answered for it, so it stays due. A line that holds any is settled against what it held
-    (``settle_against_held``). A line the model refuses is left for it to refuse. Never raises.
+    (``settle_against_held``). A line the model refuses is left for it to refuse. Never raises. An archive names
+    no language, so its words are read under the base language (``_ARCHIVE``).
     """
     out = dict(line)
     try:
@@ -617,9 +636,9 @@ def read_archive_line(line: Mapping[str, object]) -> tuple[dict[str, object], bo
         return out, False
     if not any(line.get(name) is not None for name in MEASURE_FIELDS):
         out.update(dict.fromkeys(MEASURE_FIELDS))
-        out.update(settle_line(read, line).fields)
+        out.update(settle_line(read, line, _ARCHIVE).fields)
         return out, False
-    settled = settle_line(read, line)
+    settled = settle_line(read, line, _ARCHIVE)
     out.update(settled.fields)
     held = any(line.get(name) is not None for name in _ALSO)
     return out, held and settled.outcome != "unchanged"

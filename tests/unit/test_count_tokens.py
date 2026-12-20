@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from recipeparser.core.count_tokens import tag_counts, yield_numbers
+from recipeparser.core.convention import Convention
+from recipeparser.core.count_tokens import WORDS, measure_value, tag_counts, yield_numbers
 from recipeparser.core.fat_tokens import check_mentions, is_special_id, is_yield_id, strip_fat_tokens
 from recipeparser.models import StructuredIngredient, TokenizedDirection
 
@@ -258,3 +259,28 @@ class TestAYieldInTwoCuts:
         texts = ["Cut into 4 strips, then cut each strip into six bars."]
         out, _ = tag_counts(_directions(texts), [], {16})
         assert out[0].text == texts[0]
+
+
+# ---------------------------------------------------------------------------
+# The figures read under a convention (foreign-language recipes D3)
+# ---------------------------------------------------------------------------
+
+
+
+def test_tin_dimension_comma():
+    # count_tokens reads no tin dimension's value: its figure is the size it steps over between a yield count
+    # and its pieces (``_DIM``), so the test is through tag_counts.
+    out, _ = tag_counts(_directions(["Cut into 16 2,5 cm squares."]), [], {16})
+    assert out[0].text == "Cut into {{yield:16|16}} 2,5 cm squares."
+
+
+def test_words_is_still_one_to_ninety_nine():
+    assert "zero" not in WORDS and "hundred" not in WORDS and len(WORDS) == 99
+
+
+def test_a_measure_reads_under_its_convention():
+    assert measure_value("1,5", Convention("de", None)) == 1.5
+    assert measure_value("1.500", Convention("de", None)) == 1500.0
+    assert measure_value("1,500", Convention("en", None)) == 1500.0
+    assert measure_value("1 1/2", Convention("en", None)) == 1.5
+    assert measure_value("1½", Convention("en", None)) == 1.5

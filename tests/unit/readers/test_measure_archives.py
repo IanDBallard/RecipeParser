@@ -22,6 +22,7 @@ import pytest
 
 from recipeparser import config
 from recipeparser.adapters.job_sink import JobSink
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention
 from recipeparser.core.fsm import PipelineController
 from recipeparser.core.measure_facts import (
     also_measure,
@@ -36,6 +37,8 @@ from recipeparser.core.pipeline import RecipePipeline, chunk_calls_ai, chunk_sta
 from recipeparser.core.rate_limiter import GlobalRateLimiter
 from recipeparser.io.readers.paprika import PaprikaReader
 from recipeparser.models import MEASURE_FIELDS, StructuredIngredient
+
+_BASE = Convention(DEFAULT_BASE_LANGUAGE, None)
 
 NULLS: Dict[str, Any] = dict.fromkeys(MEASURE_FIELDS)
 #: The old pair an archive holds: read past, and no longer written (measure facts step 5).
@@ -416,14 +419,14 @@ def test_a_very_long_word_on_a_short_line_restores_at_once(tmp_path: Path, name:
 
 def test_a_line_at_the_limit_is_read_and_one_over_it_is_not() -> None:
     line = "2 (5-pound) chickens ".ljust(config.MEASURE_LINE_CHARS, "x")
-    assert also_measure(line, None, 2) == (5, "pound", "each")
-    assert also_measure(line + "x", None, 2) is None
+    assert also_measure(line, None, 2, _BASE) == (5, "pound", "each")
+    assert also_measure(line + "x", None, 2, _BASE) is None
     answer = {"food": "chickens", "form": "pound", "g_each": 2268}
     at, over = check_facts(line, None, 2, answer), check_facts(line + "x", None, 2, answer)
     assert (at.food, at.form, at.g_each) == ("chickens", "pound", 2268)
     assert (over.food, over.form, over.g_each) == (None, None, 2268)
     gap = line.replace(" ", " " * 5000)  # a run of spaces is one
-    assert also_measure(gap, None, 2) == (5, "pound", "each")
+    assert also_measure(gap, None, 2, _BASE) == (5, "pound", "each")
 
 
 def test_an_old_archives_pair_its_line_does_not_write_is_ignored_and_not_logged(

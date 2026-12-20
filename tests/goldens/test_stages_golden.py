@@ -12,6 +12,7 @@ import pytest
 from syrupy.assertion import SnapshotAssertion
 
 from recipeparser import gemini
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention
 from recipeparser.core.measure_facts import due, due_dicts, dump_lines, fill_dicts
 from recipeparser.core.measure_words import normalise_food, writes_measure
 from recipeparser.core.models import InputType
@@ -26,6 +27,8 @@ from recipeparser.io.readers.pdf import extract_text_from_pdf
 from recipeparser.models import MEASURE_FIELDS
 from tests.goldens.conftest import read_pdf_by_page
 from tests.goldens.paths import corpus_path
+
+_BASE = Convention(DEFAULT_BASE_LANGUAGE, None)
 
 #: Every fixture that reaches the extract/refine path, and how its
 #: chunks are produced.  scanned.pdf is absent: it never gets past preflight,
@@ -410,10 +413,10 @@ def test_the_second_measure_is_the_writers_and_never_the_ais(fixture, golden_cli
     lines = [i for r in _refined(fixture, golden_client(fixture), monkeypatch) for i in r.structured_ingredients]
     assert lines
     for line in lines:
-        if len(written_measures(line.fallback_string)) < 2:
+        if len(written_measures(line.fallback_string, _BASE)) < 2:
             assert (line.also_amount, line.also_unit, line.also_each) == (None, None, None), line
         else:
-            assert writes_measure(line.fallback_string, line.also_amount, line.also_unit), line
+            assert writes_measure(line.fallback_string, line.also_amount, line.also_unit, _BASE), line
 
 
 @_old_refine_replies

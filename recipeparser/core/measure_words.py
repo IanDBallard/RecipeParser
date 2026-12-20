@@ -3,8 +3,8 @@ recipeparser/core/measure_words.py — the words reader: which written figure is
 
 It takes a line's words, its unit and its amount and gives a figure, its unit and, on a count line, whether
 the words make it each item's or the total, or nothing (Cayenne's measure facts design, step 5, goal 1).
-It is a leaf: it imports only ``config``, ``count_tokens``, ``numbers`` and ``unit_kinds``, and it names no
-measure field, so ``measure_facts`` stays their one owner and calls it. Pure: no I/O.
+It is a leaf: it imports only ``config``, ``convention``, ``count_tokens``, ``numbers`` and ``unit_kinds``, and it
+names no measure field, so ``measure_facts`` stays their one owner and calls it. Pure: no I/O.
 
 Its restore of dropped counts reads the bracket grammar.
 """
@@ -14,10 +14,12 @@ from __future__ import annotations
 import math
 import re
 import unicodedata
+from functools import lru_cache
 from typing import Literal, NamedTuple, Optional, Tuple
 
 from recipeparser import config
-from recipeparser.core.count_tokens import MEASURE_NUM, WORDS, count_value, measure_value
+from recipeparser.core.convention import Convention, figures
+from recipeparser.core.count_tokens import WORDS, count_value, measure_num, measure_value
 from recipeparser.core.numbers import NUMBER, written_measures
 from recipeparser.core.unit_kinds import VOLUME_WORDS, WEIGHT_WORDS, kind, singular
 
@@ -70,10 +72,10 @@ def _writes_unit(text: str, unit: Optional[str]) -> bool:
     return re.search(r"(?<![^\W\d_])" + body + r"s?(?![^\W\d_])", text.lower()) is not None
 
 
-def writes_measure(line: str, amount: float, unit: Optional[str]) -> bool:
-    """Whether ``line`` writes ``amount`` in ``unit`` (D3, Fix Roadmap F-011)."""
+def writes_measure(line: str, amount: float, unit: Optional[str], conv: Convention) -> bool:
+    """Whether ``line``, read under ``conv``, writes ``amount`` in ``unit`` (D3, Fix Roadmap F-011)."""
     tol = _tolerance(amount)
-    return any(abs(v - amount) <= tol and _writes_unit(after, unit) for v, after in written_measures(line))
+    return any(abs(v - amount) <= tol and _writes_unit(after, unit) for v, after in written_measures(line, conv))
 
 
 def _bracket(low: str, num: str, unit: str, said: str) -> str:
@@ -131,12 +133,18 @@ _RANGE_BEFORE = re.compile(r"[\d¼-¾⅐-⅞]\s*[a-z.]*\s*(?:-|–|—|\bto\b|\b
 _RANGE_AFTER = re.compile(rf"\s*(?:-|–|—|\bto\b|\bor\b)\s*(?:$|{_ONE})", re.IGNORECASE)
 # What lies between the ends of a range, a unit of the first aside: "280-300", "4- to 5", "280 g to 300 g".
 _RANGE_GAP = re.compile(r"\s*-?\s*(?P<unit>[a-z. ]*?)\s*(?:-|–|—|\bto\b|(?P<or>\bor\b))\s*", re.IGNORECASE)
-# The extra a line adds to its amount: "plus 1 extra", "plus 2 to serve", "and 1 extra".
-_EXTRA = re.compile(
-    rf"\bplus\s+(?:an?\s+)?(?:extra\s+|additional\s+|another\s+|further\s+)?(?P<plus>{MEASURE_NUM})"
-    rf"|\band\s+(?P<more>{MEASURE_NUM})\s+extra\b",
-    re.IGNORECASE,
-)
+
+
+@lru_cache(maxsize=None)
+def _extra(conv: Convention) -> "re.Pattern[str]":
+    """The extra a line adds to its amount, as ``conv`` writes it: "plus 1 extra", "plus 2 to serve", "and 1 extra"."""
+    return re.compile(
+        rf"\bplus\s+(?:an?\s+)?(?:extra\s+|additional\s+|another\s+|further\s+)?(?P<plus>{measure_num(conv)})"
+        rf"|\band\s+(?P<more>{measure_num(conv)})\s+extra\b",
+        re.IGNORECASE,
+    )
+
+
 _WORD_LEADS = re.compile(rf"\s*({_WORD_FIGURE})", re.IGNORECASE)
 _DOZEN = re.compile(r"\bdoz(?:en)?s?\b", re.IGNORECASE)
 _DOZEN_LEADS = re.compile(r"\s*(a|\d{1,2}|[a-z-]+)\s+doz(?:en)?\b", re.IGNORECASE)
@@ -160,10 +168,10 @@ def _close(value: Optional[float], amount: float) -> bool:
     return value is not None and abs(value - amount) <= _tolerance(amount)
 
 
-def _leading_figure(line: str, unit: Optional[str]) -> Optional[float]:
+def _leading_figure(line: str, unit: Optional[str], conv: Convention) -> Optional[float]:
     """
     The line's first figure: one it opens with in words ("two", "a", "a dozen"), else the first it writes
-    ("About 1 cup"). None when it has none, or gives a range, which is not a figure.
+    ("About 1 cup"), read under ``conv``. None when it has none, or gives a range, which is not a figure.
     """
     dozen = _DOZEN_LEADS.match(line)
     if dozen and not _DOZEN.search(unit or ""):
@@ -174,14 +182,14 @@ def _leading_figure(line: str, unit: Optional[str]) -> Optional[float]:
     if word:
         value, after = float(WORDS.get(word.group(1).lower(), 1)), line[word.end() :]
     else:
-        written = written_measures(line)
+        written = written_measures(line, conv)
         if not written:
             return None
         value, after = written[0]
     return None if _RANGE_AFTER.match(after) else value
 
 
-def _one_covers(line: str, lead: Optional[float], amount: float) -> int:
+def _one_covers(line: str, lead: Optional[float], amount: float, conv: Convention) -> int:
     """
     How much of a line its leading 1 counts: all of it when the amount is 1, what stands before the extra
     that makes up the amount ("1 can (400 g), plus 1 extra", 2), and nothing otherwise. A "1", "a" or "one"
@@ -191,14 +199,14 @@ def _one_covers(line: str, lead: Optional[float], amount: float) -> int:
         return 0
     if _close(1, amount):
         return len(line)
-    extra = _EXTRA.search(line) if line.startswith("1") else None
+    extra = _extra(conv).search(line) if line.startswith("1") else None
     if extra is None:
         return 0
     try:
-        more = measure_value(extra.group("plus") or extra.group("more"))
+        more = measure_value(extra.group("plus") or extra.group("more"), conv)
     except ZeroDivisionError:
         return 0
-    return extra.start() if _close(1 + more, amount) else 0
+    return extra.start() if more is not None and _close(1 + more, amount) else 0
 
 
 def _written_size(m: "re.Match[str]") -> Optional[Tuple[float, str]]:
@@ -291,8 +299,11 @@ def _a_range_gap(after: str, unit: str) -> bool:
 # ---------------------------------------------------------------------------
 
 _GLYPH = "¼-¾⅐-⅞"
-#: A figure: ``numbers.NUMBER``, a fraction glyph alone or after a whole ("½", "5 ½", "3½"), and thousands ("1,500").
-_FIGURE_NUM = rf"\d+\s+(?:and|&)\s+\d+/\d+|\d+\s*[{_GLYPH}]|\d{{1,3}}(?:,\d{{3}})+(?!\d)|{_NUM}|[{_GLYPH}]"
+# One figure with its commas and points ("1,500", "1.500", "1,5"), read under the line's convention (``_figure_value``).
+_POINTED = r"\d+(?:[.,]\d+)*"
+#: A figure: a mixed number, a fraction, a figure with its commas and points, and a fraction glyph alone or after a
+#: whole ("½", "5 ½", "3½").
+_FIGURE_NUM = rf"\d+\s+(?:and|&)\s+\d+/\d+|\d+\s*[{_GLYPH}]|\d+\s+\d+/\d+|\d+/\d+|{_POINTED}|[{_GLYPH}]"
 #: Never the end of a longer figure: "1,150", "1.5", ". 6", "1/2" ("cup/240 g" is a figure after a slash).
 _FIGURE_STARTS = r"(?<![\d.,⁄])(?<!\d/)(?<![\s(\[]\.\s)"
 _ANY_FIGURE = re.compile(rf"{_FIGURE_STARTS}(?:{_FIGURE_NUM})")
@@ -377,12 +388,15 @@ def _measured(unit: Optional[str]) -> Optional[str]:
     return re.sub(rf"^{_HOW_FULL}\s+", "", (unit or "").strip(), flags=re.IGNORECASE) if unit else unit
 
 
-def _figure_value(num: str) -> Optional[float]:
-    """A figure of ``_FIGURE_NUM`` by value; None for a zero denominator."""
-    num = re.sub(r"\s+(?:and|&)\s+", " ", num.replace(",", ""))
+def _figure_value(num: str, conv: Convention) -> Optional[float]:
+    """A figure of ``_FIGURE_NUM`` by value, read under ``conv``; None for a zero denominator or two figures."""
+    num = re.sub(r"\s+(?:and|&)\s+", " ", num)
     glyph = re.fullmatch(rf"(\d*)\s*([{_GLYPH}])", num)
     if glyph:
         return float(glyph.group(1) or 0) + unicodedata.numeric(glyph.group(2))
+    if re.fullmatch(_POINTED, num):
+        read = figures(num, conv)
+        return read[0][0] if len(read) == 1 else None
     try:
         return _size_value(num)
     except ZeroDivisionError:
@@ -503,7 +517,7 @@ def _scan(reading: "_Reading", unit: Optional[str], amount: float) -> _Scan:
         if first and (
             first.start() < lead_end
             or (
-                _close(_figure_value(first.group("num")), amount)
+                _close(_figure_value(first.group("num"), reading.conv), amount)
                 and _unit_words(first.group("word")) == _unit_words(_measured(unit))
             )
         ):
@@ -515,7 +529,7 @@ def _scan(reading: "_Reading", unit: Optional[str], amount: float) -> _Scan:
     elif (
         written
         and _unit_words(written[0].group("word")) == _unit_words(_measured(unit))
-        and (written[0].start() < lead_end or _close(_figure_value(written[0].group("num")), amount))
+        and (written[0].start() < lead_end or _close(_figure_value(written[0].group("num"), reading.conv), amount))
     ):
         # A count line whose unit is a measure with a fullness word ("1/2 packed cup/100 g"): that is its own figure.
         own_end, written = written[0].end(), written[1:]
@@ -566,7 +580,7 @@ def _after_another_food(line: str, start: int, opens: int) -> bool:
     return _OR_A_COUNT.search(re.sub(r"\([^)]*\)|\[[^\]]*\]", " ", line[start:opens])) is not None
 
 
-def _a_total(line: str, m: "re.Match[str]", value: float, closes: int) -> bool:
+def _a_total(line: str, m: "re.Match[str]", value: float, closes: int, conv: Convention) -> bool:
     """
     Whether a bracket says its figure ``m`` is the total. Another figure in ``m``'s own unit beside it ("(450 g; 900 g
     total)", "(450 g; total 900 g)") is what "total" names, and leaves ``m`` open; the same total in another unit
@@ -577,7 +591,7 @@ def _a_total(line: str, m: "re.Match[str]", value: float, closes: int) -> bool:
         return False
     own = _unit_words(m.group("word"))
     for w in _WRITTEN.finditer(tail):
-        if _unit_words(w.group("word")) == own and not _close(_figure_value(w.group("num")), value):
+        if _unit_words(w.group("word")) == own and not _close(_figure_value(w.group("num"), conv), value):
             return False
     return True
 
@@ -611,7 +625,7 @@ def _in_a_bracket(
     each = _EACH_AFTER.match(part) is not None
     if not reading.counted:
         return None if each else (value, word, None)
-    said: Settled = "each" if each else "total" if _a_total(line, m, value, bracket[1]) else None
+    said: Settled = "each" if each else "total" if _a_total(line, m, value, bracket[1], reading.conv) else None
     opens = _outermost(line, m.start())
     if said is None and not reading.dozen and opens is not None and _LEADING_ANY_CASE.fullmatch(line[:opens]):
         said = "each"  # straight after the count: "2 (14-oz [400-g]) cans"
@@ -634,7 +648,7 @@ def _second_figure(reading: "_Reading", unit: Optional[str], amount: float) -> O
     previous, summed = scan.own_end, -1
     for i, m in enumerate(written):
         word = m.group("word")
-        value = _figure_value(m.group("num"))
+        value = _figure_value(m.group("num"), reading.conv)
         before, previous = line[previous : m.start()], m.end()
         if value is None or not 0 < value < math.inf or _ends_a_range(line, scan.figures, m, word):
             return None
@@ -692,16 +706,17 @@ class _Reading(NamedTuple):
     covered: int  #: how much of it a leading 1 counts (``_one_covers``)
     dozen: bool  #: whether it names a dozen
     found: Optional[Tuple[float, str, Settled]]  #: the second measure its words give, before the rule
+    conv: Convention  #: the convention its figures are read under
 
 
-def _read_words(line: str, unit: Optional[str], amount: float) -> _Reading:
+def _read_words(line: str, unit: Optional[str], amount: float, conv: Convention) -> _Reading:
     """The words' second measure of a line whose amount is above zero, and what the rule after it needs."""
     line = re.sub(r"\s+", " ", line).strip()
-    lead = _leading_figure(line, unit)
+    lead = _leading_figure(line, unit, conv)
     counted = kind(unit) is None  # one rule for a line's kind: ``unit_kinds.kind``, as ``measure_facts`` reads it
-    covered, dozen = _one_covers(line, lead, amount), _by_the_dozen(line, unit)
+    covered, dozen = _one_covers(line, lead, amount, conv), _by_the_dozen(line, unit)
     found = _words_on_a_count(line, lead, amount, covered, dozen) if counted else _words_on_a_measure(line, unit)
-    return _Reading(line, lead, counted, covered, dozen, found)
+    return _Reading(line, lead, counted, covered, dozen, found, conv)
 
 
 def _kept_by_the_lead(
@@ -715,7 +730,7 @@ def _kept_by_the_lead(
     if found is None or found[2] == "each" or _close(reading.lead, amount):
         return found
     one = reading.line[: reading.covered]
-    if not reading.counted or reading.lead != 1 or writes_measure(one, found[0], found[1]):
+    if not reading.counted or reading.lead != 1 or writes_measure(one, found[0], found[1], reading.conv):
         return None
     return found
 
@@ -736,7 +751,7 @@ def _in_two_units(reading: _Reading, unit: Optional[str]) -> Optional[float]:
         return None
     if _unit_words(first.group("word")) != _unit_words(unit) or kind(unit) is None:
         return None
-    return _figure_value(first.group("num"))
+    return _figure_value(first.group("num"), reading.conv)
 
 
 def _today_refused(reading: _Reading, unit: Optional[str]) -> bool:
@@ -751,7 +766,9 @@ def _today_refused(reading: _Reading, unit: Optional[str]) -> bool:
         return False
     value = reading.found[0]
     found_at = [m.start() for m in _size_brackets(reading.line) if (_written_size(m) or (None,))[0] == value]
-    found_at += [m.start() for m in _EACH_OUTSIDE.finditer(reading.line) if _figure_value(m.group("num")) == value]
+    found_at += [
+        m.start() for m in _EACH_OUTSIDE.finditer(reading.line) if _figure_value(m.group("num"), reading.conv) == value
+    ]
     count = _ANY_FIGURE.search(reading.line)
     if found_at and count is not None and _A_PART.search(reading.line, count.end(), min(found_at)):
         return True  # a part named after the count is not the counted food; "zest of 1 lime (…)" names its food
@@ -759,15 +776,20 @@ def _today_refused(reading: _Reading, unit: Optional[str]) -> bool:
     return other is not None and (not found_at or min(found_at) > other.start())
 
 
-def read_second_measure(line: str, unit: Optional[str], amount: float) -> Optional[Tuple[float, str, Settled]]:
+def read_second_measure(
+    line: str, unit: Optional[str], amount: float, conv: Convention
+) -> Optional[Tuple[float, str, Settled]]:
     """
     The writer's second measure as a line's words give it: its amount, its unit, and on a count line whether it
     is each item's or the total, None where the words do not settle it. Nothing for a line with no amount above
-    zero, one too long for its words to be read, or one that writes a fraction of a recipe.
+    zero, one too long for its words to be read, or one that writes a fraction of a recipe. Its lead, its extra
+    and its later figures are read under ``conv``, whose language must be known: it settles one amount (D3).
     """
+    if conv.language is None:
+        raise ValueError("a second measure is read under a known language")
     if amount is None or not amount > 0 or _too_long(line, unit) or _PART_OF_A_RECIPE.search(line):
         return None
-    reading = _read_words(line, unit, amount)
+    reading = _read_words(line, unit, amount, conv)
     if reading.found is not None and _today_refused(reading, unit):
         if reading.counted:
             return None
