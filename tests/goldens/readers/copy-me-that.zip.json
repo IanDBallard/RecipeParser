@@ -1,0 +1,253 @@
+{
+  "chunks": [
+    {
+      "citation": {
+        "author": null,
+        "key": "example.com",
+        "kind": "web",
+        "title": "example.com"
+      },
+      "image_bytes_len": 29793,
+      "image_bytes_sha256": "0ea290419f89bcbfce9051097d35644a8093e68106e5a2a93b73232cce0b0058",
+      "image_content_type": "image/jpeg",
+      "image_url": null,
+      "input_type": "COPY_ME_THAT",
+      "is_favourite": true,
+      "label": "Roasted Tomato Soup",
+      "list_paths": [
+        [
+          "Dinner"
+        ],
+        [
+          "Soup"
+        ]
+      ],
+      "meta": {
+        "cook_time": "about an hour",
+        "description": "A thick red soup for a cold night.",
+        "difficulty": null,
+        "notes": "Freezes well.",
+        "nutritional_info": null,
+        "prep_time": "15 min",
+        "rating": 4,
+        "source": null,
+        "total_time": null
+      },
+      "pre_parsed_embedding_len": null,
+      "pre_parsed_title": null,
+      "skip_reason": null,
+      "source_url": "https://example.com/soup",
+      "text": "Roasted Tomato Soup\n\nServings: 6 servings\n\nIngredients:\nFor the soup\n1 kg ripe tomatoes\n1 onion, chopped\nTo finish\n2 tbsp cream\n\nDirections:\nRoast\nRoast the tomatoes at 200C until soft.\nBlend\nBlend with the onion and stock."
+    },
+    {
+      "citation": {
+        "author": null,
+        "key": null,
+        "kind": "unknown",
+        "title": null
+      },
+      "image_bytes_len": 0,
+      "image_bytes_sha256": null,
+      "image_content_type": "image/jpeg",
+      "image_url": null,
+      "input_type": "COPY_ME_THAT",
+      "is_favourite": false,
+      "label": "Plain Rice",
+      "list_paths": [],
+      "meta": {
+        "cook_time": null,
+        "description": null,
+        "difficulty": null,
+        "notes": null,
+        "nutritional_info": null,
+        "prep_time": null,
+        "rating": null,
+        "source": null,
+        "total_time": null
+      },
+      "pre_parsed_embedding_len": null,
+      "pre_parsed_title": null,
+      "skip_reason": null,
+      "source_url": null,
+      "text": "Plain Rice\n\nServings: 4\n\nIngredients:\n1 cup rice\n2 cups water\n\nDirections:\nBoil the water.\nAdd the rice and simmer."
+    },
+    {
+      "citation": {
+        "author": null,
+        "key": null,
+        "kind": "unknown",
+        "title": null
+      },
+      "image_bytes_len": 0,
+      "image_bytes_sha256": null,
+      "image_content_type": "image/jpeg",
+      "image_url": null,
+      "input_type": "COPY_ME_THAT",
+      "is_favourite": false,
+      "label": "Ghost Photo Toast",
+      "list_paths": [],
+      "meta": {
+        "cook_time": null,
+        "description": null,
+        "difficulty": null,
+        "notes": null,
+        "nutritional_info": null,
+        "prep_time": null,
+        "rating": null,
+        "source": null,
+        "total_time": null
+      },
+      "pre_parsed_embedding_len": null,
+      "pre_parsed_title": null,
+      "skip_reason": null,
+      "source_url": null,
+      "text": "Ghost Photo Toast\n\nIngredients:\n2 slices bread\n\nDirections:\nToast it."
+    },
+    {
+      "citation": {
+        "author": null,
+        "key": null,
+        "kind": "unknown",
+        "title": null
+      },
+      "image_bytes_len": 0,
+      "image_bytes_sha256": null,
+      "image_content_type": "image/jpeg",
+      "image_url": null,
+      "input_type": "COPY_ME_THAT",
+      "is_favourite": false,
+      "label": "Cook's Scribble",
+      "list_paths": [],
+      "meta": {
+        "cook_time": null,
+        "description": null,
+        "difficulty": null,
+        "notes": "Mix flour and water, then rest it overnight.",
+        "nutritional_info": null,
+        "prep_time": null,
+        "rating": null,
+        "source": null,
+        "total_time": null
+      },
+      "pre_parsed_embedding_len": null,
+      "pre_parsed_title": null,
+      "skip_reason": null,
+      "source_url": null,
+      "text": "Cook's Scribble\n\nIngredients:\n\n\nDirections:\nMix flour and water, then rest it overnight."
+    },
+    {
+      "citation": null,
+      "image_bytes_len": 0,
+      "image_bytes_sha256": null,
+      "image_content_type": "image/jpeg",
+      "image_url": null,
+      "input_type": "COPY_ME_THAT",
+      "is_favourite": false,
+      "label": "Nothing Here",
+      "list_paths": [],
+      "meta": null,
+      "pre_parsed_embedding_len": null,
+      "pre_parsed_title": null,
+      "skip_reason": "Nothing Here: has no recipe text",
+      "source_url": null,
+      "text": ""
+    },
+    {
+      "citation": {
+        "author": null,
+        "key": null,
+        "kind": "unknown",
+        "title": null
+      },
+      "image_bytes_len": 29807,
+      "image_bytes_sha256": "b9305682e74c3464633a6a269d9ce138b504991cafc2db7cefba2456e22c3419",
+      "image_content_type": "image/jpeg",
+      "image_url": null,
+      "input_type": "COPY_ME_THAT",
+      "is_favourite": false,
+      "label": "Untitled recipe",
+      "list_paths": [],
+      "meta": {
+        "cook_time": null,
+        "description": null,
+        "difficulty": null,
+        "notes": null,
+        "nutritional_info": null,
+        "prep_time": null,
+        "rating": null,
+        "source": null,
+        "total_time": null
+      },
+      "pre_parsed_embedding_len": null,
+      "pre_parsed_title": null,
+      "skip_reason": null,
+      "source_url": null,
+      "text": "\n\nIngredients:\n3 apples\n\nDirections:\nBake the apples."
+    },
+    {
+      "citation": {
+        "author": null,
+        "key": null,
+        "kind": "unknown",
+        "title": null
+      },
+      "image_bytes_len": 0,
+      "image_bytes_sha256": null,
+      "image_content_type": "image/jpeg",
+      "image_url": null,
+      "input_type": "COPY_ME_THAT",
+      "is_favourite": false,
+      "label": "Crème Brûlée & Friends",
+      "list_paths": [],
+      "meta": {
+        "cook_time": null,
+        "description": "Grandma’s favourite & ours.",
+        "difficulty": null,
+        "notes": "Don’t overbake.",
+        "nutritional_info": null,
+        "prep_time": null,
+        "rating": null,
+        "source": null,
+        "total_time": null
+      },
+      "pre_parsed_embedding_len": null,
+      "pre_parsed_title": null,
+      "skip_reason": null,
+      "source_url": null,
+      "text": "Crème Brûlée & Friends\n\nServings: 2 & a half\n\nIngredients:\n1 cup crème fraîche\n3 egg yolks\n\nDirections:\nWhisk & bake."
+    },
+    {
+      "citation": {
+        "author": null,
+        "key": "example.com",
+        "kind": "web",
+        "title": "example.com"
+      },
+      "image_bytes_len": 0,
+      "image_bytes_sha256": null,
+      "image_content_type": "image/jpeg",
+      "image_url": null,
+      "input_type": "COPY_ME_THAT",
+      "is_favourite": false,
+      "label": "Linked Pancakes",
+      "list_paths": [],
+      "meta": {
+        "cook_time": null,
+        "description": null,
+        "difficulty": null,
+        "notes": null,
+        "nutritional_info": null,
+        "prep_time": null,
+        "rating": null,
+        "source": null,
+        "total_time": null
+      },
+      "pre_parsed_embedding_len": null,
+      "pre_parsed_title": null,
+      "skip_reason": null,
+      "source_url": "https://example.com/recipe-details/123",
+      "text": "Linked Pancakes\n\nIngredients:\n1 cup flour\n1 egg\n\nDirections:\nMix and fry."
+    }
+  ],
+  "qualifying_images": []
+}

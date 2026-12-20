@@ -173,6 +173,19 @@
         "api"
       ],
       "zip": false
+    },
+    {
+      "arrives": "file",
+      "content_types": [],
+      "desktop_type": null,
+      "extensions": [],
+      "id": "copy_me_that",
+      "label": "Copy Me That export",
+      "library": true,
+      "surfaces": [
+        "api"
+      ],
+      "zip": true
     }
   ],
   "refusals": [
@@ -222,8 +235,8 @@
       "id": "document"
     },
     {
-      "by_content_type": "Cayenne can read a .zip only when it is a Recipe Keeper export.",
-      "by_extension": "Cayenne can read a .zip only when it is a Recipe Keeper export.",
+      "by_content_type": "Cayenne can read a .zip only when it is a Recipe Keeper or Copy Me That export.",
+      "by_extension": "Cayenne can read a .zip only when it is a Recipe Keeper or Copy Me That export.",
       "content_types": [],
       "extensions": [],
       "id": "zip_unknown"
@@ -243,5 +256,6 @@
       "id": "other_type"
     }
   ],
-  "zip_extension": ".zip"
+  "zip_extension": ".zip",
+  "zip_label": "Recipe Keeper or Copy Me That export"
 }

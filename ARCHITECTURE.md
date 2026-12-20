@@ -2,7 +2,7 @@
 
 ## 1. Overview & Goals
 
-RecipeParser is an AI-powered recipe extraction engine that converts any recipe source (EPUB, PDF, URL, plain text, or Paprika archives) into structured `CayenneRecipe` objects with Fat Token directions, scaled ingredients, and semantic embeddings.
+RecipeParser is an AI-powered recipe extraction engine that converts any recipe source (EPUB, PDF, URL, plain text, or a recipe app's export) into structured `CayenneRecipe` objects with Fat Token directions, scaled ingredients, and semantic embeddings.
 
 ### Design Goals
 
@@ -475,6 +475,8 @@ class SourceReader(ABC):
 | `mela.py` | `MelaReader` | File path | Reads a Mela `.melarecipes` library (ZIP) or one `.melarecipe` (JSON); the API routes both by extension; the library is exempt from the upload ceiling, the single recipe keeps it |
 | `recipe_keeper.py` | `RecipeKeeperReader` | File path | Reads a Recipe Keeper export (.zip holding recipes.html and images/) one recipe at a time; collections become list_paths, made and linked as lists when each recipe is written (`JobSink`); exempt from the upload ceiling |
 | `json_ld.py` | `JsonLdReader` | File path | Reads a schema.org Recipe JSON-LD file (`.json`, `.jsonld`: one object, an array or a `@graph`) into one chunk per Recipe node, through the page reader's own JSON-LD walk and text layout (`url.json_ld_recipes`, `recipe_json_ld_to_text`); pictures named by address are not fetched; keeps the upload ceiling |
+| `copy_me_that.py` | `CopyMeThatReader` | File path | Reads a Copy Me That export (.zip holding recipes.html and images/) one recipe at a time through the full pipeline; categories become list_paths, made and linked as lists when each recipe is written (`JobSink`); starred, rating, photo, notes and description are kept; exempt from the upload ceiling |
+| `_html_library.py` | (helpers) | zip file | The zip-of-HTML helpers Recipe Keeper and Copy Me That share: the export root, the head both format markers read, the capped reader, photo reads and the block walk; each reader passes its own bounds |
 
 ### Paprika Reader — Format Detection
 
@@ -502,7 +504,7 @@ sentence for a type that is not read. Three functions decide:
   when there is no extension. A `.zip` returns `LOOK_INSIDE`, because only its contents say what it
   is. Anything else raises `UnsupportedUploadError`, whose message is the 422 `detail`.
 - `formats.identify_zip(path)` looks inside a saved `.zip` and returns the kind whose marker it
-  holds (today only a Recipe Keeper export), or raises `UnsupportedUploadError`.
+  holds (a Recipe Keeper or Copy Me That export), or raises `UnsupportedUploadError`.
 - `formats.reader_for(tag, client)` builds the reader for a stored tag when the job runs
   (`adapters/ingest_jobs.py`, `_read_file`); a tag no kind names raises `UnknownReaderError`
   rather than falling through to a default reader.

@@ -5,6 +5,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.66.10] — 2026-12-19
+
+RecipeParser reads a Copy Me That export.
+
+### ✨ Added
+- **A Copy Me That export (`.zip`) is read** by `CopyMeThatReader` (`recipeparser/io/readers/copy_me_that.py`): one chunk per recipe through the full pipeline, with its categories as lists, starred, rating, photo, notes and description. It is a library, so the upload ceiling does not apply; the reader holds its own `MAX_HTML_BYTES` and too-large sentence, as Recipe Keeper does. The format was learned second-hand, from no real export, so the owner checks one real export before merging.
+- **`zip_label`** in `tests/fixtures/import-formats.json`: the joined name of the zip kinds, derived from the registry (`formats.zip_label()`).
+
+### 🔧 Changed
+- **Recipe Keeper's zip marker** reads `recipe-details` only as a class attribute, and Copy Me That's marker runs after it.
+- **The `zip_unknown` sentence** is now "Cayenne can read a .zip only when it is a Recipe Keeper or Copy Me That export."
+- **The zip-of-HTML helpers moved** from `recipe_keeper.py` to `recipeparser/io/readers/_html_library.py`, with no alias left behind; the entry rule (`entry_directions`), `UNTITLED` and `is_web_link` moved to `_recipe_text.py`. Recipe Keeper and Mela read as before.
+
+**Deploy notes:** nothing to deploy beyond the usual release. Before merging, check one real Copy Me That export.
+
+---
+
 ## [9.66.9] — 2026-12-19
 
 RecipeParser reads schema.org Recipe JSON-LD files.

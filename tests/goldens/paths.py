@@ -25,6 +25,7 @@ CORPUS_FIXTURES: tuple[str, ...] = (
     "counted-sizes.paprikarecipes",
     "banana-bread.melarecipes",
     "recipe-keeper.zip",
+    "copy-me-that.zip",
 )
 
 #: Gemini fixtures that are not corpus files: their prompts are built in the

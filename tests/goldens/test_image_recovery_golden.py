@@ -83,6 +83,9 @@ NOT_APPLICABLE = {
     "recipe-keeper.zip": (
         "a Recipe Keeper entry has no recorded model replies yet; its reader golden pins the pictures"
     ),
+    "copy-me-that.zip": (
+        "a Copy Me That entry has no recorded model replies yet; its reader golden pins the pictures"
+    ),
     "saved-page.html": "the URL path picks its image in the API adapter; see test_url_hero_image_golden",
 }
 

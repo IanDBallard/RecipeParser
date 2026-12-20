@@ -41,7 +41,7 @@ from recipeparser.core.measure_facts import drop_bad_facts, read_archive_line
 from recipeparser.core.models import Chunk, InputType, SourceMeta
 from recipeparser.exceptions import PaprikaExtractionError
 from recipeparser.io.readers import RecipeReader
-from recipeparser.io.readers._recipe_text import recipe_text, source_citation
+from recipeparser.io.readers._recipe_text import UNTITLED, recipe_text, source_citation
 
 log = logging.getLogger(__name__)
 
@@ -130,7 +130,7 @@ def _unreadable_cayenne_chunk(entry: Dict[str, Any]) -> Chunk:
         text="",
         input_type=InputType.PAPRIKA_CAYENNE,
         pre_parsed=None,
-        skip_reason=f"{name or 'Untitled recipe'}: the Cayenne data in this entry could not be read",
+        skip_reason=f"{name or UNTITLED}: the Cayenne data in this entry could not be read",
         label=name or None,
     )
 
