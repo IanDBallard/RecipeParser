@@ -44,6 +44,7 @@ from recipeparser.core.clock import utc_timestamp
 from recipeparser.core.fsm import PipelineController, PipelineStatus
 from recipeparser.core.models import Chunk, InputType
 from recipeparser.core.picture_check import MAX_PICTURE_CANDIDATES, AskFood
+from recipeparser.core.picture_loss import LostPicture, PictureLossCode
 from recipeparser.core.pipeline import RecipePipeline, chunk_calls_ai, chunk_needs_ai
 from recipeparser.exceptions import (
     AIServiceTimeoutError,
@@ -271,13 +272,13 @@ class IngestJobs:
         return view
 
     def build_read(
-        self, params: Dict[str, Any], pictures_lost: List[Tuple[Optional[str], str]],
+        self, params: Dict[str, Any], pictures_lost: List[LostPicture],
     ) -> Callable[[], Awaitable[Tuple[Any, List[Chunk]]]]:
         """The ``read`` a queued job runs: its row's ``params`` say what to read.
 
         A ``path`` is an upload (``filename`` and ``reader`` say how); otherwise ``url`` or
         ``text`` (and, with a text, an optional ``source_url``). A picture a URL import could not
-        store is appended to ``pictures_lost``, for ``run`` to count on the job.
+        store is appended to ``pictures_lost`` as a LostPicture, for ``run`` to count on the job.
         """
         if params.get("path"):
             return self._read_file(params["path"], params["reader"])
@@ -285,7 +286,7 @@ class IngestJobs:
 
     def _read_url_or_text(
         self, url: Optional[str], text: Optional[str], text_source_url: Optional[str],
-        pictures_lost: List[Tuple[Optional[str], str]],
+        pictures_lost: List[LostPicture],
     ) -> Callable[[], Awaitable[Tuple[Any, List[Chunk]]]]:
         async def _read() -> Tuple[Any, List[Chunk]]:
             client = self._model_client()
@@ -315,6 +316,7 @@ class IngestJobs:
                 ask_food = self._food_check_for(client)
                 candidates = page_pictures(page_meta, markdown_text, limit=MAX_PICTURE_CANDIDATES)
                 last_reason = ""
+                last_code: PictureLossCode = "other"  # the last refused or failed outcome's (F-1081)
                 for candidate in candidates:
                     try:
                         outcome = await upload_image_to_storage(candidate, recipe_id_for_img, ask_food)
@@ -322,17 +324,21 @@ class IngestJobs:
                         # Storage itself refused: the next candidate would fare no better. The
                         # recipe goes without a picture and the job says so.
                         logger.error("The page picture of %s could not be stored: %s", url, exc)
-                        pictures_lost.append((url, f"the picture could not be stored: {exc}"))
+                        # No label: the recipe is not yet extracted, so not yet named (F-1081).
+                        pictures_lost.append(LostPicture(None, "not_stored", f"the picture could not be stored: {exc}"))
                         break
                     if isinstance(outcome, Stored):
                         stored_image_url = outcome.url
                         break
                     last_reason = outcome.reason
+                    last_code = outcome.code
                 else:
                     # Every candidate tried, none stored: one loss, the last candidate's (design 1c).
-                    # A page that named no picture has no candidates and loses nothing.
+                    # A page that named no picture has no candidates and loses nothing. The
+                    # candidate's address stays in the fetch's log line, not in the record.
                     if candidates:
-                        pictures_lost.append((candidates[-1], last_reason))
+                        logger.info("No picture of %s was stored; the last tried was %s.", url, candidates[-1])
+                        pictures_lost.append(LostPicture(None, last_code, last_reason))
                 source_text = html_to_text(markdown_text)
             else:
                 source_text = (text or "").strip()
@@ -428,7 +434,7 @@ class IngestJobs:
         log_label: str,
         gate_after_read: bool = False,
         url_host: Optional[str] = None,
-        pictures_lost: Optional[List[Tuple[Optional[str], str]]] = None,
+        pictures_lost: Optional[List[LostPicture]] = None,
     ) -> None:
         """Run one ingestion job to its end: the half ``POST /jobs`` and ``POST /jobs/file`` share.
 
@@ -448,7 +454,7 @@ class IngestJobs:
         that came back very short and gave no recipe is an error, not a page without one (Cayenne
         F-914). A pasted text never sets it.
 
-        ``pictures_lost`` is filled by ``read`` with each ``(label, reason)`` picture it could not
+        ``pictures_lost`` is filled by ``read`` with each LostPicture it could not
         store (a URL import stores its page picture before the pipeline runs); once the sink exists
         each is counted on the job as the pipeline's own lost pictures are.
         """
@@ -484,8 +490,8 @@ class IngestJobs:
                     ensure_lists=lambda paths: _ensure_lists(user_id, paths),
                     reload_category_ids=lambda: category_source.load_category_ids(user_id),
                 )
-                for label, reason in pictures_lost or []:
-                    sink.on_picture_lost(label, reason)
+                for loss in pictures_lost or []:
+                    sink.on_picture_lost(loss)
                 # For the closing note only; consume_recipe is what enforces the cap. A failed read
                 # must not fail the import, so it falls back to a note without the number.
                 try:
@@ -690,7 +696,7 @@ class IngestJobs:
             )
             return
         name = params.get("url") or params.get("filename")
-        pictures: List[Tuple[Optional[str], str]] = []
+        pictures: List[LostPicture] = []
         try:
             read = self.build_read(params, pictures)
             controller = self.register(job_id, user_id)

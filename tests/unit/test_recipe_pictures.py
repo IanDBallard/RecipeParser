@@ -5,16 +5,21 @@ these pin the collaborator's own surface.
 """
 from __future__ import annotations
 
+import contextvars
 import io
+import threading
 from typing import List
 
+import pytest
 from PIL import Image
 
 from recipeparser.core.models import Chunk, InputType
 from recipeparser.core.picture_check import FoodVerdict
+from recipeparser.core.picture_loss import LostPicture
 from recipeparser.core.rate_limiter import GlobalRateLimiter
 from recipeparser.core.recipe_pictures import RecipePictures, chunk_name, chunk_photo
-from tests.unit.test_pipeline import _BrokenImageStore, _FakeImageStore, _restore_chunk
+from recipeparser.exceptions import ImageStoreError
+from tests.unit.test_pipeline import _OLD_BUCKET_URL, _BrokenImageStore, _FakeImageStore, _restore_chunk
 
 
 def _jpeg() -> bytes:
@@ -43,13 +48,97 @@ def test_a_picture_that_is_not_food_is_dropped_before_it_is_stored():
     assert chunk.image_bytes is None and store.calls == [] and chunk.image_url is None
 
 
-def test_a_storage_failure_is_counted_once_and_the_count_is_emptied():
+def test_a_storage_failure_is_noted_once_in_the_attempt_that_made_it():
     chunk = Chunk(text="", input_type=InputType.PAPRIKA_LEGACY, label="R", image_bytes=b"jpeg")
     pictures = _pictures(image_store=_BrokenImageStore())
-    pictures.prepare_chunk(chunk)
-    lost = pictures.take_lost()
-    assert len(lost) == 1 and lost[0][0] == "R" and "storage is down" in lost[0][1]
-    assert pictures.take_lost() == []
+    with pictures.collecting() as lost:
+        pictures.prepare_chunk(chunk)
+    assert len(lost) == 1 and lost[0].label == "R" and lost[0].code == "not_stored"
+    assert "storage is down" in lost[0].reason
+
+
+# ── the lost-picture record belongs to its attempt (Cayenne F-1081) ─────────
+
+
+def test_collecting_gathers_the_notes_made_inside_it_and_none_after():
+    pictures = _pictures()
+    with pictures.collecting() as lost:
+        pictures._note_lost("A", "refused", "could not be downloaded: 403")
+    assert lost == [LostPicture("A", "refused", "could not be downloaded: 403")]
+    with pytest.raises(RuntimeError, match="a lost picture was noted outside an attempt"):
+        pictures._note_lost("B", "other", "late")
+    assert len(lost) == 1
+
+
+def test_nested_blocks_keep_separate_lists():
+    pictures = _pictures()
+    with pictures.collecting() as outer:
+        pictures._note_lost("outer", "other", "o")
+        with pictures.collecting() as inner:
+            pictures._note_lost("inner", "other", "i")
+        pictures._note_lost("outer again", "other", "o2")
+    assert [n.label for n in outer] == ["outer", "outer again"]
+    assert [n.label for n in inner] == ["inner"]
+
+
+def test_a_note_outside_any_attempt_is_an_error_not_a_lost_record():
+    with pytest.raises(RuntimeError, match="a lost picture was noted outside an attempt"):
+        _pictures()._note_lost("A", "other", "nowhere to go")
+
+
+def test_store_notes_not_stored_when_the_image_store_refuses():
+    class _Refusing:
+        def put(self, data, recipe_id, content_type="image/jpeg"):
+            raise ImageStoreError("bucket unreachable")
+
+    pictures = _pictures(image_store=_Refusing())
+    with pictures.collecting() as lost:
+        assert pictures._store(b"d", "image/jpeg", "x") is None
+    assert len(lost) == 1
+    assert (lost[0].label, lost[0].code) == ("x", "not_stored") and "bucket unreachable" in lost[0].reason
+
+
+def test_a_restore_copy_that_fails_notes_not_copied_with_the_chunks_name():
+    class _Source:
+        def owns(self, url):
+            return True
+
+        def download(self, url):
+            raise ImageStoreError("bucket gone")
+
+    chunk = _restore_chunk(image_url=_OLD_BUCKET_URL)
+    pictures = _pictures(image_store=_FakeImageStore(), picture_source=_Source())
+    with pictures.collecting() as lost:
+        pictures.prepare_chunk(chunk)
+    assert len(lost) == 1
+    assert (lost[0].label, lost[0].code) == ("grandma's best scones", "not_copied")
+    assert "bucket gone" in lost[0].reason
+    assert chunk.pre_parsed.image_url is None
+
+
+def test_two_attempts_on_two_threads_keep_their_own_lists():
+    # The pipeline runs each worker under contextvars.copy_context().run; two attempts running
+    # at once must never see each other's notes.
+    pictures = _pictures()
+    both_inside = threading.Barrier(2)
+    got: dict = {}
+
+    def attempt(name: str) -> None:
+        with pictures.collecting() as lost:
+            both_inside.wait(timeout=5)
+            pictures._note_lost(name, "other", name)
+            both_inside.wait(timeout=5)
+        got[name] = lost
+
+    threads = [
+        threading.Thread(target=contextvars.copy_context().run, args=(attempt, name)) for name in ("A", "B")
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=10)
+    assert [n.label for n in got["A"]] == ["A"]
+    assert [n.label for n in got["B"]] == ["B"]
 
 
 def test_a_book_recipe_gets_the_photo_the_model_named():

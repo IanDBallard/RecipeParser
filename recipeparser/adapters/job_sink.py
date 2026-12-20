@@ -11,6 +11,7 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from recipeparser.core.clock import utc_timestamp
 from recipeparser.core.models import Chunk
+from recipeparser.core.picture_loss import LostPicture
 from recipeparser.core.stages.tag import TagFailure
 from recipeparser.io.writers.supabase import write_recipe_categories, write_recipe_to_supabase
 from recipeparser.models import IngestResponse
@@ -231,14 +232,16 @@ class JobSink:
             log.exception("Job %s: the tags for recipe %r could not be written.", self._job_id, title)
             self._refuse(title, {"reason": f"its tags could not be written: {exc}"})
 
-    def on_picture_lost(self, label: Optional[str], reason: str) -> None:
+    def on_picture_lost(self, loss: LostPicture) -> None:
         """A recipe kept without its picture (ImageStoreError, or a restore's copy failed).
 
         Counted with the refused links, not as a skip: the client reads every skipped
         entry as a section that produced no recipe, and this recipe was written.
         """
-        self._refuse(label, {"picture": True, "reason": reason})
-        log.warning("Job %s: recipe %r goes without its picture: %s", self._job_id, label, reason)
+        self._refuse(loss.label, {"picture": True, "reason": loss.reason})
+        log.warning(
+            "Job %s: recipe %r goes without its picture (%s): %s", self._job_id, loss.label, loss.code, loss.reason
+        )
 
     def on_tag_failed(self, failure: TagFailure) -> None:
         """An axis TAG could not ask for a batch (F-246, design D8): counted with the refused links."""

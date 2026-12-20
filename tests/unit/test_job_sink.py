@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, patch
 
 from recipeparser.adapters.job_sink import SKIPPED_LIST_CAP, JobSink
 from recipeparser.core.models import Chunk, InputType
+from recipeparser.core.picture_loss import LostPicture
 from recipeparser.core.stages.tag import TagFailure
 from recipeparser.models import IngestResponse, StructuredIngredient
 
@@ -378,7 +379,7 @@ def test_a_failed_tag_write_is_counted_on_the_job_not_raised():
 
 def test_a_lost_picture_is_counted_with_the_refused_links_not_as_a_skip():
     sink = _sink()
-    sink.on_picture_lost("Gnocchi", "the picture could not be stored: bucket unreachable")
+    sink.on_picture_lost(LostPicture("Gnocchi", "not_stored", "the picture could not be stored: bucket unreachable"))
     assert sink.skipped_count == 0
     assert sink.refused_link_count == 1
     assert sink.refused_links == [

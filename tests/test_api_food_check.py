@@ -25,6 +25,7 @@ from recipeparser.adapters import api as api_mod  # noqa: E402
 from recipeparser.adapters import ingest_jobs  # noqa: E402
 from recipeparser.adapters import page_fetch as page_fetch_mod  # noqa: E402
 from recipeparser.adapters.api import app  # noqa: E402
+from recipeparser.adapters.job_sink import JobSink  # noqa: E402
 from recipeparser.adapters.page_fetch import (  # noqa: E402
     NotDownloaded,
     PictureFetchError,
@@ -35,6 +36,7 @@ from recipeparser.adapters.page_fetch import (  # noqa: E402
     upload_image_to_storage,
 )
 from recipeparser.core.picture_check import MAX_PICTURE_CANDIDATES, FoodVerdict  # noqa: E402
+from recipeparser.core.picture_loss import LostPicture  # noqa: E402
 from recipeparser.io.readers.url import PageMeta  # noqa: E402
 from tests.page_gets import page_gets  # noqa: E402
 from tests.queued_ingest import QueuedIngests  # noqa: E402
@@ -149,6 +151,15 @@ class _Resp:
         return None
 
 
+def _losses_spy() -> Any:
+    """Watch what JobSink.on_picture_lost is handed, while it still does its work (Cayenne F-1081)."""
+    return patch.object(JobSink, "on_picture_lost", autospec=True, side_effect=JobSink.on_picture_lost)
+
+
+def _handed(spy: Any) -> List[LostPicture]:
+    return [c.args[1] for c in spy.call_args_list]
+
+
 def _drain(tc: TestClient, body: dict) -> None:
     resp = tc.post("/jobs", json=body)
     assert resp.status_code == 202
@@ -195,7 +206,7 @@ def test_a_storage_failure_keeps_the_url_recipe_and_counts_the_lost_picture():
 
     stack, _client, mock_pipeline_cls = _patch_pipeline_and_writer()
     upload = AsyncMock(side_effect=ImageStoreError("bucket unreachable"))
-    with stack, \
+    with stack, _losses_spy() as spy, \
          page_gets(return_value=_Resp()), \
          patch.object(ingest_jobs, "fetch_page_meta",
                       new=AsyncMock(return_value=PageMeta("https://cdn.site.test/dish.jpg", None))), \
@@ -210,7 +221,10 @@ def test_a_storage_failure_keeps_the_url_recipe_and_counts_the_lost_picture():
     sink = run.call_args.kwargs["on_result"].__self__
     assert sink.refused_link_count == 1
     assert "bucket unreachable" in sink.refused_links[0]["reason"]
-    assert run.call_args.kwargs["on_picture_lost"] == sink.on_picture_lost
+    # The sink's own on_picture_lost (the spy wraps it while the job runs).
+    assert run.call_args.kwargs["on_picture_lost"].__self__ is sink
+    [loss] = _handed(spy)
+    assert (loss.label, loss.code) == (None, "not_stored")  # a URL import's label is null (F-1081)
 
 
 def test_the_pipeline_is_handed_the_food_check_for_every_other_route():
@@ -261,17 +275,20 @@ def _run_url_job(
 
 
 def test_a_refused_download_is_reported_lost():
-    run = _run_url_job(
-        PageMeta("https://cdn.site.test/og.jpg", None),
-        page_get_answer=MagicMock(return_value=_Page(status=403)),
-    )
+    with _losses_spy() as spy:
+        run = _run_url_job(
+            PageMeta("https://cdn.site.test/og.jpg", None),
+            page_get_answer=MagicMock(return_value=_Page(status=403)),
+        )
     run.assert_called_once()
     assert run.call_args.args[0][0].image_url is None
     sink = run.call_args.kwargs["on_result"].__self__
     assert sink.refused_link_count == 1  # two candidates tried, one loss
     assert sink.refused_links[0]["picture"] is True
     assert sink.refused_links[0]["reason"] == "could not be downloaded: 403"
-    assert sink.refused_links[0]["label"] == "https://cdn.site.test/uploads/dish.jpg"  # the last one tried
+    # The last candidate's code; the label is null, since the recipe is not yet named (F-1081).
+    assert sink.refused_links[0]["label"] is None
+    assert _handed(spy) == [LostPicture(None, "refused", "could not be downloaded: 403")]
 
 
 def test_a_malformed_redirect_is_a_lost_picture_not_a_failed_job():
@@ -299,15 +316,17 @@ def test_a_malformed_redirect_is_a_lost_picture_not_a_failed_job():
 
 
 def test_a_food_refusal_is_reported_lost():
-    run = _run_url_job(
-        PageMeta("https://cdn.site.test/og.jpg", None),
-        page_get_answer=MagicMock(return_value=_Page(content=_jpeg())),
-        ask_is_food=MagicMock(return_value=FoodVerdict(kind="vehicle")),
-    )
+    with _losses_spy() as spy:
+        run = _run_url_job(
+            PageMeta("https://cdn.site.test/og.jpg", None),
+            page_get_answer=MagicMock(return_value=_Page(content=_jpeg())),
+            ask_is_food=MagicMock(return_value=FoodVerdict(kind="vehicle")),
+        )
     sink = run.call_args.kwargs["on_result"].__self__
     assert sink.refused_link_count == 1
     assert sink.refused_links[0]["reason"] == "not food (vehicle)"
-    assert sink.refused_links[0]["label"] == "https://cdn.site.test/uploads/dish.jpg"  # the last one tried
+    assert sink.refused_links[0]["label"] is None
+    assert _handed(spy) == [LostPicture(None, "not_food", "not food (vehicle)")]
     assert run.call_args.args[0][0].image_url is None
 
 
