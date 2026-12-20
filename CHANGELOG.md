@@ -5,9 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [9.67.3] — 2026-12-20
+## [9.68.0] — 2026-12-20
 
-A Plan to Eat recipe's section headings import as headings.
+A Plan to Eat recipe's section headings import as headings, and a new desktop release (owner's ruling, 2026-12-20). The minor version cuts a desktop release that brings every importer change since v9.67.0: Crouton import (9.67.1), a JSON-LD file copied with its `<script>` tag (9.67.2), and this fix.
 
 ### 🐛 Fixed
 - **`PlanToEatReader` reads a line that starts with a comma as a section heading** (owner's yes, 2026-12-20, after a real-looking export showed headings written as ", Heading"). In the Ingredients and Directions cells such a line becomes the heading's name alone on its own line, the way `CroutonReader` writes a section, and REFINE marks it. A line that is only a comma is dropped; a comma inside a line is untouched. New synthetic fixture `tests/fixtures/plan-to-eat-headings-synthetic.csv`.
