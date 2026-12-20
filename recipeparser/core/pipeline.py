@@ -27,7 +27,7 @@ from recipeparser.core import job_signal
 from recipeparser.core.citation import Citation, host_of, resolve_citation
 from recipeparser.core.durations import Span, duration_columns
 from recipeparser.core.fsm import PipelineController
-from recipeparser.core.language import ChunkLanguage, chunk_language, reading_convention
+from recipeparser.core.language import ChunkLanguage, checking_convention, chunk_language, reading_convention
 from recipeparser.core.models import Chunk, InputType, RestoreFields, SourceMeta
 from recipeparser.core.picture_check import AskFood
 from recipeparser.core.picture_loss import LostPicture
@@ -649,7 +649,7 @@ class RecipePipeline:
         extraction = extract(
             chunk_text=chunk.text,
             client=self._client,
-            conv=conv,
+            conv=checking_convention(said, base_language),
             plain_text_mode=plain_text,
             limiter=self._limiter,
         )

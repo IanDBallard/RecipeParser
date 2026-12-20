@@ -42,11 +42,11 @@ REWRITTEN = [
 
 
 def test_the_verbatim_carbonara_writes_nothing_the_page_does_not():
-    assert unmatched_numbers(NYT_PAGE, VERBATIM) == []
+    assert unmatched_numbers(NYT_PAGE, VERBATIM, UNKNOWN) == []
 
 
 def test_the_stored_carbonara_is_caught_by_every_converted_number():
-    assert unmatched_numbers(NYT_PAGE, REWRITTEN) == ["28", "28", "99", "0.6", "3.4", "340"]
+    assert unmatched_numbers(NYT_PAGE, REWRITTEN, UNKNOWN) == ["28", "28", "99", "0.6", "3.4", "340"]
 
 
 @pytest.mark.parametrize(
@@ -61,17 +61,17 @@ def test_the_stored_carbonara_is_caught_by_every_converted_number():
     ],
 )
 def test_the_one_permitted_rewrite_and_layout_changes_pass(source, line):
-    assert unmatched_numbers(source, [line]) == []
+    assert unmatched_numbers(source, [line], UNKNOWN) == []
 
 
 def test_a_line_break_that_joins_a_number_to_a_fraction_is_not_a_rewrite():
     # Review Focus 1: whitespace collapses "Serves 4" and "½ cup" into the mixed number "4 1/2".
-    assert unmatched_numbers("Serves 4\n½ cup sugar", ["1/2 cup sugar"]) == []
+    assert unmatched_numbers("Serves 4\n½ cup sugar", ["1/2 cup sugar"], UNKNOWN) == []
 
 
 def test_a_rounded_number_is_a_rewrite():
-    assert unmatched_numbers("1 1/2 cups flour", ["1.5 cups flour"]) == []  # the same value
-    assert unmatched_numbers("1 1/3 cups flour", ["1.3 cups flour"]) == ["1.3"]
+    assert unmatched_numbers("1 1/2 cups flour", ["1.5 cups flour"], UNKNOWN) == []  # the same value
+    assert unmatched_numbers("1 1/3 cups flour", ["1.3 cups flour"], UNKNOWN) == ["1.3"]
 
 
 def test_written_values_reads_fractions_and_mixed_numbers_by_value():
@@ -80,7 +80,7 @@ def test_written_values_reads_fractions_and_mixed_numbers_by_value():
 
 
 def test_a_zero_denominator_never_matches():
-    assert unmatched_numbers("1/0 cup", ["1/0 cup"]) == ["1/0"]
+    assert unmatched_numbers("1/0 cup", ["1/0 cup"], UNKNOWN) == ["1/0"]
 
 
 # Old books spell their numbers; D2 checks presence by value, so a number word in the source
@@ -100,16 +100,16 @@ def test_a_zero_denominator_never_matches():
     ],
 )
 def test_a_number_the_source_spells_as_a_word_counts_by_value(source, line):
-    assert unmatched_numbers(source, [line]) == []
+    assert unmatched_numbers(source, [line], UNKNOWN) == []
 
 
 def test_a_spelled_number_still_catches_a_different_value():
-    assert unmatched_numbers("half a cup", ["1/3 cup"]) == ["1/3"]
+    assert unmatched_numbers("half a cup", ["1/3 cup"], UNKNOWN) == ["1/3"]
 
 
 @pytest.mark.parametrize("source, line", [("often", "10 often"), ("tone", "1 tone"), ("none", "1 none")])
 def test_a_number_word_inside_another_word_does_not_count(source, line):
-    assert unmatched_numbers(source, [line]) == [line.split()[0]]
+    assert unmatched_numbers(source, [line], UNKNOWN) == [line.split()[0]]
 
 
 def test_written_values_reads_numerals_only():
@@ -127,17 +127,17 @@ def test_written_values_reads_numerals_only():
     ],
 )
 def test_compound_number_words_count_by_value(source, line):
-    assert unmatched_numbers(source, [line]) == []
+    assert unmatched_numbers(source, [line], UNKNOWN) == []
 
 
 def test_a_or_an_alone_is_not_one():
-    assert unmatched_numbers("a pinch of salt", ["1 pinch of salt"]) == ["1"]
+    assert unmatched_numbers("a pinch of salt", ["1 pinch of salt"], UNKNOWN) == ["1"]
 
 
 def test_an_accented_word_stays_whole():
     # "tenía" split at the "í" would yield "ten"; "crème fraîche" writes no number.
-    assert unmatched_numbers("la receta tenía", ["10 x"]) == ["10"]
-    assert unmatched_numbers("crème fraîche", ["1 tub crème fraîche"]) == ["1"]
+    assert unmatched_numbers("la receta tenía", ["10 x"], UNKNOWN) == ["10"]
+    assert unmatched_numbers("crème fraîche", ["1 tub crème fraîche"], UNKNOWN) == ["1"]
 
 
 # EPUB typesetting (final review I1): the reader's get_text(separator="\n") splits a typeset
@@ -150,29 +150,29 @@ def _epub_text(html: str) -> str:
 
 def test_a_sup_sub_typeset_mixed_fraction_in_an_epub_is_the_writers():
     source = _epub_text("<p>1<sup>1</sup>&frasl;<sub>2</sub> cups flour</p>")
-    assert unmatched_numbers(source, ["1 1/2 cups flour"]) == []
+    assert unmatched_numbers(source, ["1 1/2 cups flour"], UNKNOWN) == []
 
 
 def test_a_span_typeset_fraction_in_an_epub_is_the_writers():
     source = _epub_text("<p><span>1</span>/<span>2</span> cup milk</p>")
-    assert unmatched_numbers(source, ["1/2 cup milk"]) == []
+    assert unmatched_numbers(source, ["1/2 cup milk"], UNKNOWN) == []
 
 
 def test_superscript_and_subscript_digits_read_as_digits():
-    assert unmatched_numbers("¹⁄₂ cup", ["1/2 cup"]) == []
+    assert unmatched_numbers("¹⁄₂ cup", ["1/2 cup"], UNKNOWN) == []
 
 
 def test_a_pdf_run_together_mixed_fraction_is_the_writers():
     # PDF text loses the superscript: "1¹⁄₂" arrives as "11⁄2".
-    assert unmatched_numbers("11⁄2 cups", ["1 1/2 cups"]) == []
+    assert unmatched_numbers("11⁄2 cups", ["1 1/2 cups"], UNKNOWN) == []
 
 
 def test_a_spaced_slash_still_keeps_both_numbers():
-    assert unmatched_numbers("Serves 4 / 6", ["4 people", "6 people"]) == []
+    assert unmatched_numbers("Serves 4 / 6", ["4 people", "6 people"], UNKNOWN) == []
 
 
 def test_a_conversion_is_still_caught_beside_a_fraction():
-    assert unmatched_numbers("1 1/2 cups flour", ["180g flour"]) == ["180"]
+    assert unmatched_numbers("1 1/2 cups flour", ["180g flour"], UNKNOWN) == ["180"]
 
 
 def test_written_measures_gives_each_number_the_text_up_to_the_next():
@@ -239,8 +239,8 @@ def test_under_english_a_space_still_parts_two_figures():
 
 def test_an_unknown_language_takes_both_readings_of_a_three_digit_group():
     assert set(written_values("1.500 g", UNKNOWN)) == {1.5, 1500.0}
-    assert unmatched_numbers("1.500 g", ["1.5 g"]) == []  # the default convention is unknown
-    assert unmatched_numbers("1.500 g", ["1500 g"]) == []
+    assert unmatched_numbers("1.500 g", ["1.5 g"], UNKNOWN) == []  # an unknown language reads both ways
+    assert unmatched_numbers("1.500 g", ["1500 g"], UNKNOWN) == []
 
 
 def test_present_values_takes_its_reader():

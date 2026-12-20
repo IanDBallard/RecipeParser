@@ -13,7 +13,7 @@ from collections import Counter
 from functools import lru_cache
 from typing import Callable, Iterable, List, Set, Tuple
 
-from recipeparser.core.convention import UNKNOWN, Convention, figure_pattern, figures
+from recipeparser.core.convention import Convention, figure_pattern, figures
 from recipeparser.core.number_words import NUMBER_WORDS, LanguageWords
 
 # Every vulgar-fraction glyph, with a leading space so "1½" reads "1 1/2" — the one rewrite the
@@ -231,7 +231,7 @@ def counted_values(text: str, conv: Convention, reader: Reader) -> "Counter[floa
     return Counter(round(v, 4) for v in reader(text, conv) if not math.isnan(v))
 
 
-def unmatched_numbers(source_text: str, lines: Iterable[str], conv: Convention = UNKNOWN) -> List[str]:
+def unmatched_numbers(source_text: str, lines: Iterable[str], conv: Convention) -> List[str]:
     """
     The numbers ``lines`` write that ``source_text`` never does, as each line writes them (D2).
 

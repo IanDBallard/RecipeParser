@@ -17,7 +17,7 @@ from typing import NamedTuple, Optional, Tuple
 from babel import localedata
 from py3langid.langid import MODEL_FILE, LanguageIdentifier
 
-from recipeparser.core.convention import Convention
+from recipeparser.core.convention import UNKNOWN, Convention
 from recipeparser.core.models import Chunk
 
 #: The language of a text the detector cannot decide (BCP 47's "undetermined").
@@ -114,6 +114,17 @@ def reading_convention(said: ChunkLanguage, base_language: str) -> Convention:
     if said.language == UNDETERMINED:
         return Convention(base_language, None)
     return Convention(said.language, said.region)
+
+
+def checking_convention(said: ChunkLanguage, base_language: str) -> Convention:
+    """
+    The convention extract's number check reads a chunk under: ``reading_convention``, except that ``und`` is
+    UNKNOWN, so the check takes both readings of a three-digit group (D3). A reader that must settle one amount
+    uses ``reading_convention``.
+    """
+    if said.language == UNDETERMINED:
+        return UNKNOWN
+    return reading_convention(said, base_language)
 
 
 def chunk_convention(chunk: Chunk, base_language: str) -> Convention:

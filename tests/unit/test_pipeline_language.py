@@ -8,12 +8,13 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional
 from unittest.mock import MagicMock, patch
 
-from recipeparser.core.convention import Convention
+from recipeparser.core.convention import UNKNOWN, Convention
 from recipeparser.core.fsm import PipelineController
 from recipeparser.core.models import Chunk, InputType
 from recipeparser.core.pipeline import RecipePipeline
 from recipeparser.core.ports import CategorySource
 from recipeparser.core.rate_limiter import GlobalRateLimiter
+from recipeparser.core.stages.extract import extract
 from recipeparser.models import (
     CayenneRecipe,
     CayenneRefinement,
@@ -142,8 +143,10 @@ def test_an_undetermined_chunk_reads_under_the_base_language_and_says_und():
     reply = RecipeList(recipes=[RecipeExtraction(name="Kuchen", ingredients=["1500 g x"], directions=["y"])])
     with patch("recipeparser.core.stages.extract.extract_recipes", return_value=reply), \
          patch("recipeparser.core.pipeline.refine", side_effect=_refined) as refine, \
-         patch("recipeparser.core.pipeline.embed", return_value=_EMBEDDING):
+         patch("recipeparser.core.pipeline.embed", return_value=_EMBEDDING), \
+         patch("recipeparser.core.pipeline.extract", wraps=extract) as extracting:
         out = _pipeline().run([Chunk(text=text, input_type=InputType.URL)], base_language="en")
+    assert extracting.call_args.kwargs["conv"] == UNKNOWN  # extract's check takes both readings (D3)
     assert refine.call_args.kwargs["conv"] == Convention("en", None)
     assert out[0].language == "und"
 

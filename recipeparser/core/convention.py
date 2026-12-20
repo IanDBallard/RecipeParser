@@ -114,6 +114,7 @@ def figures(token: str, conv: Convention, decimal_comma_seen: bool = False) -> t
     ints = [parts[0]]
     frac: str | None = None
     alt: float | None = None
+    group_sep: str | None = None  # the mark an unknown convention's groups were read with so far
 
     def flush() -> None:
         value = float("".join(ints) + (f".{frac}" if frac is not None else ""))
@@ -121,18 +122,21 @@ def figures(token: str, conv: Convention, decimal_comma_seen: bool = False) -> t
 
     for sep, run in zip(parts[1::2], parts[2::2]):
         kind = "split" if frac is not None else _classify(sep, run, ints[0], conv, decimal_comma_seen)
+        if kind == "ambiguous" and group_sep is not None and sep != group_sep:
+            kind = "decimal"  # a second, different mark after a group is the decimal mark ("1,500.500")
         if kind == "group":
             ints.append(run)
         elif kind == "ambiguous":
             # Read as a group; the decimal reading is the alternative while the group is last.
             ints.append(run)
+            group_sep = sep
             alt = float(f"{ints[0]}.{run}") if len(ints) == 2 else None
         elif kind == "decimal":
             frac = run
             alt = None  # a decimal mark settles the figure
         else:
             flush()
-            ints, frac, alt = [run], None, None
+            ints, frac, alt, group_sep = [run], None, None, None
     flush()
     return tuple(result)
 

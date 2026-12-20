@@ -50,6 +50,13 @@ def test_later_decimal_settles_unknown_figure():
     assert figure_values("1.500,5", UNKNOWN) == (1500.5,)
 
 
+def test_a_three_digit_run_after_a_different_mark_is_a_decimal_fraction():
+    """Under UNKNOWN, a run after a second, different mark follows a group: the second mark is the decimal."""
+    assert figures("1,500.500", UNKNOWN) == ((1500.5,),)
+    assert figures("1.500,500", UNKNOWN) == ((1500.5,),)
+    assert figures("1.500.500", UNKNOWN) == ((1500500.0,),)
+
+
 def test_figures_one_entry_per_figure():
     assert figures("1.500 2.250", UNKNOWN) == ((1500.0, 1.5), (2250.0, 2.25))
     assert figures("1 500", Convention("en", None)) == ((1.0,), (500.0,))
