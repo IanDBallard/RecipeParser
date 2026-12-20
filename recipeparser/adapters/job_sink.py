@@ -7,6 +7,7 @@ counting rules can be tested without standing up FastAPI or Supabase.
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from recipeparser.core.clock import utc_timestamp
@@ -32,6 +33,24 @@ EnsureListsFn = Callable[[List[Tuple[str, ...]]], Dict[Tuple[str, ...], str]]
 _LISTS_AXIS = "lists"
 # How many recipes in a list may try to make it before the job gives up on that list.
 _LIST_TRIES = 3
+# Control characters a recipe's title or a file's name can carry. Postgres refuses U+0000 in
+# jsonb and text, which fails the job's whole terminal update (Cayenne F-1098); the rest are
+# dropped with it, as no list on the row means them. Tab, newline and return are kept.
+_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]")
+
+
+def job_row_text(value: Any) -> Any:
+    """``value`` with every control character but tab, newline and return taken out of its strings.
+
+    Recurses into dicts and lists, returning new ones, so the sink's own lists are left as they were.
+    """
+    if isinstance(value, str):
+        return _CONTROL.sub("", value)
+    if isinstance(value, dict):
+        return {k: job_row_text(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [job_row_text(v) for v in value]
+    return value
 
 
 class JobSink:
@@ -343,7 +362,9 @@ class JobSink:
             # Every item carries its label key (null for a single-recipe import): the column's
             # check refuses an item without one.
             payload["pictures_lost"] = {"count": self.pictures_lost_count, "items": list(self.pictures_lost)}
-        return payload
+        # The one place the row's text is cleaned: a title with a null character must not cost
+        # the job its ending and its counts (Cayenne F-1098).
+        return job_row_text(payload)
 
     # ── internals ─────────────────────────────────────────────────────────────
 
