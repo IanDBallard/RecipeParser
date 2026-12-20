@@ -57,7 +57,7 @@ _EN = LanguageWords(
     }),
     tens=frozenset({"twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"}),
     plural_fractions=frozenset({"halves", "thirds", "quarters", "fourths", "eighths"}),
-    counts={_word(n): n for n in range(1, 100)},
+    counts=MappingProxyType({_word(n): n for n in range(1, 100)}),
     large_stems=frozenset({"hundred", "thousand"}),
 )
 

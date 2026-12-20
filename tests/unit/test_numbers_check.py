@@ -1,4 +1,6 @@
 """The numbers check: a translation writes the values its original writes, and no others (D3)."""
+from types import MappingProxyType
+
 import pytest
 
 from recipeparser.core.convention import UNKNOWN, Convention
@@ -125,6 +127,13 @@ def test_new_language_entries(lang):
     assert words.plural_fractions <= set(words.fractions)
     assert words.tens <= set(words.cardinals)
     assert set(words.counts.values()) <= set(range(1, 100))
+
+
+@pytest.mark.parametrize("lang", sorted(NUMBER_WORDS))
+def test_every_word_table_is_read_only(lang):
+    words = NUMBER_WORDS[lang]
+    for table in (words.cardinals, words.fractions, words.counts):
+        assert isinstance(table, MappingProxyType)
 
 
 @pytest.mark.parametrize("empty", [None, "", []])
