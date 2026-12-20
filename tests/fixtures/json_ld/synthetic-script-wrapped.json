@@ -1,0 +1,37 @@
+
+  <SCRIPT TYPE="Application/LD+JSON">
+[
+  {
+    "@context": {
+      "schema": "http://schema.org/",
+      "rdfs": "http://www.w3.org/2000/01/rdf-schema#"
+    },
+    "@graph": [
+      {
+        "@type": "rdfs:Class",
+        "@id": "schema:RecipeIngredientGroup",
+        "rdfs:label": "RecipeIngredientGroup"
+      }
+    ]
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "Recipe",
+    "name": "Synthetic Courgette Loaf",
+    "description": "A synthetic test recipe in the shape of JSON-LD copied from a page's source.",
+    "prepTime": "PT20M",
+    "cookTime": "PT50M",
+    "recipeYield": "1 loaf",
+    "image": "loaf.jpg",
+    "recipeIngredient": [
+      "2 courgettes, grated",
+      "2 eggs",
+      "200 g self-raising flour",
+      {
+        "@type": "RecipeIngredientGroup"
+      }
+    ],
+    "recipeInstructions": "Heat the oven to 180 C. Mix everything in a bowl. Bake in a loaf tin for fifty minutes."
+  }
+]
+  </SCRIPT>

@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.67.2] — 2026-12-20
+
+A recipe file copied with its `<script>` tag still on imports.
+
+### 🔧 Changed
+- **`JsonLdReader` reads a `.json` or `.jsonld` file that holds the JSON-LD inside its `<script type="application/ld+json">` tag**, as a cook gets when copying it from a page's source (owner ruling 2026-12-20, after a public test file was refused as "is not readable JSON."). A file that opens with `<` is read as the link path reads a page: every JSON-LD script, a broken one skipped, through `url.json_ld_script_documents` (split out of the page walk, which now uses it too). Markup with no readable JSON-LD script still fails with "is not readable JSON." No change to which files are recognised: a `.html` upload is refused as before.
+
+**Deploy notes:** deploy the API.
+
+---
+
 ## [9.67.1] — 2026-12-20
 
 RecipeParser reads a Crouton export and a shared Crouton recipe.

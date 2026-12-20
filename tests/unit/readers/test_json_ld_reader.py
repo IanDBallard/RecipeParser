@@ -116,6 +116,49 @@ def test_not_utf8(tmp_path: Path) -> None:
         JsonLdReader().read(str(path))
 
 
+def _script(data: Any) -> str:
+    return f'<script type="application/ld+json">\n{json.dumps(data)}\n</script>'
+
+
+def test_script_wrapped_file_is_read(tmp_path: Path) -> None:
+    """JSON-LD copied from a page's source with its <script> tag still on (owner ruling 2026-12-20)."""
+    path = tmp_path / "copied.json"
+    path.write_text("\n  " + _script([{"@context": {"schema": "http://schema.org/"}}, _recipe("Wrapped")]) + "\n",
+                    encoding="utf-8")
+    chunks = JsonLdReader().read(str(path))
+    assert [c.label for c in chunks] == ["Wrapped"]
+    assert chunks[0].input_type is InputType.JSON_LD
+    assert "1 thing" in chunks[0].text
+
+
+def test_script_wrapped_fixture() -> None:
+    """A vocabulary object beside the Recipe, an object among the ingredients, steps as one string,
+    and an upper-case type attribute with whitespace around the tag."""
+    [chunk] = JsonLdReader().read(str(FIXTURES / "synthetic-script-wrapped.json"))
+    assert chunk.label == "Synthetic Courgette Loaf"
+    assert (chunk.meta.prep_time, chunk.meta.cook_time) == ("20 min", "50 min")
+    assert "- 200 g self-raising flour" in chunk.text
+    assert "RecipeIngredientGroup" not in chunk.text
+    assert "Bake in a loaf tin" in chunk.text
+
+
+def test_every_script_block_is_read_and_a_broken_one_skipped(tmp_path: Path) -> None:
+    path = tmp_path / "copied.jsonld"
+    path.write_text(_script(_recipe("One")) + '\n<script type="application/ld+json">{broken</script>\n'
+                    + _script({"@graph": [_recipe("Two")]}), encoding="utf-8")
+    assert [c.label for c in JsonLdReader().read(str(path))] == ["One", "Two"]
+
+
+@pytest.mark.parametrize("text", ['<script type="application/ld+json">{broken</script>',
+                                  "<html><body><p>Pie</p></body></html>",
+                                  '<script type="text/javascript">var r = {"@type": "Recipe"};</script>'])
+def test_markup_without_a_readable_json_ld_script_is_not_readable(tmp_path: Path, text: str) -> None:
+    path = tmp_path / "copied.json"
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(JsonLdExtractionError, match="is not readable JSON."):
+        JsonLdReader().read(str(path))
+
+
 def test_bom_is_read(tmp_path: Path) -> None:
     path = tmp_path / "bom.json"
     path.write_bytes(b"\xef\xbb\xbf" + json.dumps(_recipe("Bommed")).encode("utf-8"))

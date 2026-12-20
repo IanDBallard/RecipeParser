@@ -2,7 +2,9 @@
 json_ld.py — Reader for schema.org Recipe JSON-LD files.
 
 A ``.json`` or ``.jsonld`` file holds one Recipe object, an array of them, or a
-document whose ``@graph`` (or nesting) carries Recipe nodes beside other types. Each
+document whose ``@graph`` (or nesting) carries Recipe nodes beside other types, either
+as plain JSON or inside the ``<script type="application/ld+json">`` tags it was copied
+from. Each
 Recipe node is read as the page reader reads one, through ``recipe_json_ld_to_text``,
 and goes through the full pipeline as InputType.JSON_LD.
 
@@ -24,6 +26,7 @@ from recipeparser.io.readers._recipe_text import source_citation
 from recipeparser.io.readers.url import (
     has_recipe_text,
     json_ld_recipes,
+    json_ld_script_documents,
     json_ld_times,
     recipe_json_ld_to_text,
     recipe_name,
@@ -61,6 +64,22 @@ def _node_chunk(node: Dict[str, Any]) -> Chunk:
     )
 
 
+def _document(text: str) -> Any:
+    """The file's JSON-LD: the JSON itself, or the JSON-LD scripts of markup copied from a page.
+
+    A cook who copies a recipe's JSON-LD from a page's source often takes its
+    ``<script type="application/ld+json">`` tag with it (owner ruling 2026-12-20), so a file
+    that opens with ``<`` is read as the page reader reads a page: every JSON-LD script, a
+    broken one skipped. Markup with no readable JSON-LD script is not readable JSON.
+    """
+    if not text.lstrip().startswith("<"):
+        return json.loads(text)
+    documents = list(json_ld_script_documents(text))
+    if not documents:
+        raise json.JSONDecodeError("no readable JSON-LD script", text, 0)
+    return documents
+
+
 class JsonLdReader(RecipeReader):
     """Reads a schema.org Recipe JSON-LD file into one chunk per Recipe node."""
 
@@ -71,7 +90,7 @@ class JsonLdReader(RecipeReader):
         if len(data) > _MAX_BYTES:
             raise JsonLdExtractionError(f"is larger than {_MAX_BYTES // 1_000_000} MB.")
         try:
-            document = json.loads(data.decode("utf-8-sig"))
+            document = _document(data.decode("utf-8-sig"))
         except (json.JSONDecodeError, UnicodeDecodeError, RecursionError) as exc:
             raise JsonLdExtractionError("is not readable JSON.") from exc
 
