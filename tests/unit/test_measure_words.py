@@ -424,3 +424,24 @@ def test_a_later_english_thousand_is_still_a_thousand() -> None:
 def test_the_extra_reads_under_the_convention() -> None:
     # "1 can, plus 1,5" of 2.5: the leading 1 covers what stands before the extra.
     assert measure_words._one_covers("1 can (400 g), plus 1,5", 1, 2.5, Convention("de", None)) > 0
+
+
+@pytest.mark.parametrize("space", [" ", "\u00a0", "\u202f"])
+def test_a_french_space_group_is_one_figure(space: str) -> None:
+    fr = Convention("fr", None)
+    figure = f"1{space}500"
+    assert measure_words.read_second_measure(f"2 cups ({figure} g) farine", "cups", 2, fr) == (1500, "g", None)
+    assert measure_words.read_second_measure(f"2 x {figure} g boîtes", None, 2, fr) == (1500, "g", "each")
+
+
+@pytest.mark.parametrize("apostrophe", ["'", "\u2019"])
+def test_a_swiss_apostrophe_group_is_one_figure(apostrophe: str) -> None:
+    ch = Convention("de", "CH")
+    figure = f"1{apostrophe}500"
+    assert measure_words.read_second_measure(f"2 cups ({figure} g) flour", "cups", 2, ch) == (1500, "g", None)
+    assert measure_words.read_second_measure(f"3 Hühner, {figure} g each", None, 3, ch) == (1500, "g", "each")
+
+
+@pytest.mark.parametrize("conv", [Convention("en", None), Convention("fr", None)])
+def test_a_mixed_number_still_reads(conv: Convention) -> None:
+    assert measure_words.read_second_measure("1 1/2 cups (350 g) flour", "cups", 1.5, conv) == (350, "g", None)

@@ -421,3 +421,18 @@ def test_a_german_grouped_thousand_in_a_second_measure_is_stored_whole(text, amo
     english = _line(text.replace("1.500", "1,500"), amount, unit)
     work_out(english, _BASE)
     assert (english.also_amount, english.also_unit) == (1500, "g")
+
+
+@pytest.mark.parametrize(
+    "text, conv",
+    [
+        ("2 cups (1\u202f500 g) farine", Convention("fr", None)),
+        ("2 cups (1 500 g) farine", Convention("fr", None)),
+        ("2 cups (1'500 g) flour", Convention("de", "CH")),
+        ("2 cups (1\u2019500 g) flour", Convention("de", "CH")),
+    ],
+)
+def test_a_space_or_apostrophe_grouped_thousand_is_stored_whole(text, conv):
+    line = _line(text, 2, "cups")
+    work_out(line, conv)
+    assert (line.also_amount, line.also_unit) == (1500, "g")

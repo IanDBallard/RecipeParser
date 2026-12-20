@@ -417,12 +417,16 @@ def _measured(unit: Optional[str]) -> Optional[str]:
 
 
 def _figure_value(num: str, conv: Convention) -> Optional[float]:
-    """A figure of ``_FIGURE_NUM`` by value, read under ``conv``; None for a zero denominator or two figures."""
+    """
+    A figure of ``_FIGURE_NUM`` or of ``_sizes(conv)`` by value, read under ``conv``; None for a zero denominator or
+    two figures. Every figure ``convention.figure_pattern`` matches ("1,5", "1.500", "1 500" in French, "1'500" in
+    Swiss German) is read by ``convention.figures``; only a mixed number or a fraction reaches ``_size_value``.
+    """
     num = re.sub(r"\s+(?:and|&)\s+", " ", num)
     glyph = re.fullmatch(rf"(\d*)\s*([{_GLYPH}])", num)
     if glyph:
         return float(glyph.group(1) or 0) + unicodedata.numeric(glyph.group(2))
-    if re.fullmatch(_POINTED, num):
+    if re.fullmatch(figure_pattern(conv), num):
         read = figures(num, conv)
         return read[0][0] if len(read) == 1 else None
     try:
