@@ -186,8 +186,8 @@ def json_ld_recipes(data: Any) -> Iterator[Dict[str, Any]]:
             yield node
 
 
-def _json_ld_recipes(html: str) -> Iterator[Dict[str, Any]]:
-    """Every schema.org Recipe a page declares in its JSON-LD scripts, in order.
+def json_ld_script_documents(html: str) -> Iterator[Any]:
+    """The parsed document of every JSON-LD script in a page or fragment, in order.
 
     A script that is not valid JSON is skipped, not raised: some sites ship one
     broken block beside the good one.
@@ -196,9 +196,14 @@ def _json_ld_recipes(html: str) -> Iterator[Dict[str, Any]]:
     for script in soup.find_all("script", attrs={"type": re.compile(r"ld\+json", re.IGNORECASE)}):
         raw = script.string or script.get_text() or ""
         try:
-            data = json.loads(raw, strict=False)
+            yield json.loads(raw, strict=False)
         except ValueError:
             continue
+
+
+def _json_ld_recipes(html: str) -> Iterator[Dict[str, Any]]:
+    """Every schema.org Recipe a page declares in its JSON-LD scripts, in order."""
+    for data in json_ld_script_documents(html):
         yield from json_ld_recipes(data)
 
 
