@@ -59,7 +59,7 @@ def _make_ingest_response(title: str = "Test Recipe") -> IngestResponse:
         tokenized_directions=[
             TokenizedDirection(step=1, kind="step", text="Mix {{ing_01|1.5 cups flour}}.")
         ],
-        embedding=FAKE_EMBEDDING,
+        embedding=FAKE_EMBEDDING, language="en", source_region=None,
     )
 
 
@@ -173,7 +173,7 @@ class TestPipelineRun:
 
     def test_empty_chunks_returns_empty_list(self):
         pipeline = _make_pipeline()
-        results = pipeline.run([])
+        results = pipeline.run([], base_language="en")
         assert results == []
 
     def test_skips_failed_chunk_and_continues(self):
@@ -195,7 +195,7 @@ class TestPipelineRun:
         with patch(_PATCH_EXTRACT, side_effect=RuntimeError("boom")), \
              patch(_PATCH_ASSEMBLE, return_value=good_response):
             pipeline = _make_pipeline()
-            results = pipeline.run([chunk_bad, chunk_good])
+            results = pipeline.run([chunk_bad, chunk_good], base_language="en")
 
         # The bad chunk is skipped; the good chunk succeeds.
         assert len(results) == 1
@@ -226,7 +226,7 @@ class TestPipelineRun:
             _make_ingest_response("R2"),
         ]):
             pipeline = _make_pipeline()
-            pipeline.run([chunk1, chunk2], on_progress=_on_progress)
+            pipeline.run([chunk1, chunk2], on_progress=_on_progress, base_language="en")
 
         assert len(progress_calls) == 2
         # total must always be 2
@@ -262,7 +262,7 @@ class TestPipelineRun:
 
         with patch(_PATCH_ASSEMBLE, side_effect=_counting_assemble):
             pipeline = _make_pipeline(controller=controller)
-            results = pipeline.run(chunks)
+            results = pipeline.run(chunks, base_language="en")
 
         # Fewer than all 10 chunks should have been processed
         assert len(results) < 10
@@ -293,7 +293,7 @@ class TestPipelineRun:
 
         with patch(_PATCH_ASSEMBLE, side_effect=_cancel_on_first):
             pipeline = _make_pipeline(controller=controller)
-            pipeline.run(chunks)
+            pipeline.run(chunks, base_language="en")
 
         # The controller must have wound down to IDLE, not be stuck in CANCELLING.
         assert controller.status == PipelineStatus.IDLE, (
@@ -323,7 +323,7 @@ class TestPipelineRun:
 
         with patch(_PATCH_ASSEMBLE, side_effect=_cancel_on_first):
             pipeline = _make_pipeline(controller=controller)
-            pipeline.run(chunks)
+            pipeline.run(chunks, base_language="en")
 
         assert controller.status == PipelineStatus.IDLE
         assert controller.cancel_requested is True
@@ -340,7 +340,7 @@ class TestPipelineRun:
         ]
         with patch(_PATCH_ASSEMBLE, side_effect=lambda *a, **k: _make_ingest_response("Recipe 0")):
             pipeline = _make_pipeline(controller=controller)
-            pipeline.run(chunks)
+            pipeline.run(chunks, base_language="en")
 
         assert controller.cancel_requested is False
 
@@ -367,7 +367,7 @@ class TestPipelineRun:
             pipeline = _make_pipeline(controller=controller)
             results = pipeline.run(
                 chunks,
-                on_skip=lambda chunk, reason, index: skips.append(reason),
+                on_skip=lambda chunk, reason, index: skips.append(reason), base_language="en",
             )
 
         assert len(results) < 10
@@ -395,7 +395,7 @@ def test_skip_reason_chunk_runs_no_stage_and_reports_skip():
     returned = pipeline.run(
         [_skip_chunk()],
         on_result=lambda r, _ai: results_seen.append(r),
-        on_skip=lambda chunk, reason, index: skips_seen.append((reason, index)),
+        on_skip=lambda chunk, reason, index: skips_seen.append((reason, index)), base_language="en",
     )
 
     assert skips_seen == [("Bad Cake: the Cayenne data in this entry could not be read", 0)]
@@ -426,7 +426,7 @@ def test_on_result_fires_per_recipe_and_on_skip_names_the_failed_chunk():
     with patch.object(
         RecipePipeline,
         "_process_chunk",
-        side_effect=lambda chunk, stages: (
+        side_effect=lambda chunk, stages, base_language: (
             ChunkResult([_make_ingest_response("Good One")], [], losses=[[]])
             if chunk.text == "good" else _raise(RuntimeError("boom"))
         ),
@@ -434,7 +434,7 @@ def test_on_result_fires_per_recipe_and_on_skip_names_the_failed_chunk():
         returned = pipeline.run(
             [good, bad],
             on_result=lambda r, _ai: results_seen.append(r),
-            on_skip=lambda chunk, reason, index: skips_seen.append((chunk.label, reason, index)),
+            on_skip=lambda chunk, reason, index: skips_seen.append((chunk.label, reason, index)), base_language="en",
         )
 
     assert [r.title for r in results_seen] == ["Good One"]
@@ -454,9 +454,10 @@ def test_a_raising_on_result_does_not_abort_the_run():
     with patch.object(
         RecipePipeline,
         "_process_chunk",
-        side_effect=lambda chunk, stages: ChunkResult([_make_ingest_response(chunk.text)], [], losses=[[]]),
+        side_effect=lambda chunk, *_: ChunkResult([_make_ingest_response(chunk.text)], [], losses=[[]]),
     ):
-        returned = pipeline.run(chunks, on_result=lambda _r, _ai: (_ for _ in ()).throw(RuntimeError("write failed")))
+        returned = pipeline.run(chunks, on_result=lambda _r, _ai: (_ for _ in ()).throw(RuntimeError("write failed")),
+            base_language="en")
 
     assert len(returned) == 3
 
@@ -473,7 +474,7 @@ def test_a_chunk_result_with_results_but_no_loss_list_fails_loud_and_writes_noth
     ):
         _make_pipeline().run(
             [chunk], on_result=lambda r, _ai: written.append(r),
-            on_skip=lambda *a: skipped.append(a),
+            on_skip=lambda *a: skipped.append(a), base_language="en",
         )
 
     assert written == []
@@ -497,7 +498,7 @@ def test_on_skip_reports_submission_position_not_completion_order():
     ]
     skips_seen: List[tuple] = []
 
-    def _side_effect(chunk, stages):
+    def _side_effect(chunk, stages, base_language):
         if chunk.text == "bad-1":
             raise RuntimeError("boom")
         # Slow successes finish after the fast failure, so completion order
@@ -510,7 +511,7 @@ def test_on_skip_reports_submission_position_not_completion_order():
     with patch.object(RecipePipeline, "_process_chunk", side_effect=_side_effect):
         pipeline.run(
             chunks,
-            on_skip=lambda chunk, reason, index: skips_seen.append((reason, index)),
+            on_skip=lambda chunk, reason, index: skips_seen.append((reason, index)), base_language="en",
         )
 
     assert len(skips_seen) == 1
@@ -571,7 +572,7 @@ def test_chunk_image_bytes_are_stored_and_the_url_reaches_the_recipe():
 
     pipeline = _make_pipeline(image_store=store)
     with patch(_PATCH_ASSEMBLE, side_effect=_assemble_reflecting_image_url):
-        results = pipeline.run([chunk])
+        results = pipeline.run([chunk], base_language="en")
 
     assert store.calls == [b"\xff\xd8jpegbytes"]
     assert chunk.image_url == "https://example.test/stored.jpg"
@@ -592,7 +593,7 @@ def test_a_failed_upload_still_yields_the_recipe():
 
     pipeline = _make_pipeline(image_store=store)
     with patch(_PATCH_ASSEMBLE, side_effect=_assemble_reflecting_image_url):
-        results = pipeline.run([chunk])
+        results = pipeline.run([chunk], base_language="en")
 
     assert len(results) == 1
     assert chunk.image_url is None
@@ -630,7 +631,7 @@ def test_a_legacy_paprika_chunks_meta_reaches_assemble():
          patch(_PATCH_REFINE, return_value=_make_refinement("Pie")), \
          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING), \
          patch(_PATCH_ASSEMBLE, side_effect=_assemble_capturing_meta):
-        pipeline.run([chunk])
+        pipeline.run([chunk], base_language="en")
 
     assert _CAPTURED_META["meta"] is meta
 
@@ -657,7 +658,7 @@ def test_flow_b_restores_the_six_metadata_fields():
 
     # The real assemble(), not a stand-in: the point is that the six survive the
     # last hop into the IngestResponse, and a stand-in would prove nothing about it.
-    result = _make_pipeline().run([chunk])[0]
+    result = _make_pipeline().run([chunk], base_language="en")[0]
 
     assert result.source == "Bon Appetit"
     assert result.notes == "Chill the dough."
@@ -691,7 +692,7 @@ def test_a_restored_cayenne_export_carries_its_citation_columns_back_in():
 
     # The real assemble(): the point is that the columns survive into the
     # IngestResponse via the real ASSEMBLE-only fast path, not a stand-in's echo.
-    result = _make_pipeline().run([chunk])[0]
+    result = _make_pipeline().run([chunk], base_language="en")[0]
 
     assert (result.source_kind, result.source_key, result.source_title, result.source_author) == (
         "book", "italian food", "Italian Food", "Elizabeth David")
@@ -713,7 +714,7 @@ def test_a_restored_export_with_no_source_kind_yields_no_citation():
         pre_parsed_embedding=FAKE_EMBEDDING,
     )
 
-    result = _make_pipeline().run([chunk])[0]
+    result = _make_pipeline().run([chunk], base_language="en")[0]
 
     assert (result.source_kind, result.source_key, result.source_title, result.source_author) == (
         None, None, None, None)
@@ -748,7 +749,7 @@ def test_pipeline_resolves_the_chunk_citation_with_the_models_stated_source():
     ], [])), \
          patch(_PATCH_REFINE, return_value=_make_refinement("Tomato Soup")), \
          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
-        [result] = pipeline.run([chunk])
+        [result] = pipeline.run([chunk], base_language="en")
 
     assert (result.source_kind, result.source_key, result.source_title, result.source_author) == (
         "web", "cooking.nytimes.com", "NYT Cooking", "Melissa Clark")
@@ -769,7 +770,7 @@ def test_refine_is_called_with_the_chunks_source_host():
     ], [])), \
          patch(_PATCH_REFINE, return_value=_make_refinement("Scones")) as mock_refine, \
          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
-        pipeline.run([chunk])
+        pipeline.run([chunk], base_language="en")
 
     assert mock_refine.call_args.kwargs["source_host"] == "taste.com.au"
 
@@ -783,7 +784,7 @@ def test_refine_is_called_with_no_host_when_the_chunk_has_no_source_url():
     ], [])), \
          patch(_PATCH_REFINE, return_value=_make_refinement("Scones")) as mock_refine, \
          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
-        pipeline.run([chunk])
+        pipeline.run([chunk], base_language="en")
 
     assert mock_refine.call_args.kwargs["source_host"] is None
 
@@ -799,7 +800,7 @@ def test_refine_is_handed_the_limiter_for_its_retries():
     ], [])), \
          patch(_PATCH_REFINE, return_value=_make_refinement("Scones")) as mock_refine, \
          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
-        pipeline.run([chunk])
+        pipeline.run([chunk], base_language="en")
 
     assert mock_refine.call_args.kwargs["limiter"] is pipeline._limiter
 
@@ -812,7 +813,7 @@ def test_extract_takes_its_limiter_slots_itself():
 
     pipeline = _make_pipeline()
     with patch(_PATCH_EXTRACT, return_value=Extraction([], [])) as mock_extract:
-        pipeline.run([chunk])
+        pipeline.run([chunk], base_language="en")
 
     assert mock_extract.call_args.kwargs["limiter"] is pipeline._limiter
     assert pipeline._limiter.current_window_count == 0
@@ -834,7 +835,7 @@ def test_a_worker_timeouterror_is_reported_accurately_not_as_a_segment_timeout()
 
     with patch(_PATCH_EXTRACT, side_effect=TimeoutError("upstream read timed out")):
         pipeline = _make_pipeline()
-        pipeline.run([chunk], on_skip=lambda *args: skips.append(args))
+        pipeline.run([chunk], on_skip=lambda *args: skips.append(args), base_language="en")
 
     assert len(skips) == 1, f"expected exactly one skip, got {skips}"
     reason = " ".join(str(a) for a in skips[0])
@@ -855,7 +856,7 @@ def _run_book_chunk(chunk: Chunk, extractions, store: Optional[ImageStore] = Non
     with patch(_PATCH_EXTRACT, return_value=Extraction(extractions, [])), \
          patch(_PATCH_REFINE, side_effect=lambda raw, **_: _make_refinement(raw.name)), \
          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
-        return sorted(pipeline.run([chunk]), key=lambda r: r.title)
+        return sorted(pipeline.run([chunk], base_language="en"), key=lambda r: r.title)
 
 
 def _book_chunk() -> Chunk:
@@ -923,7 +924,8 @@ def test_a_rewritten_recipe_is_reported_by_name_and_its_neighbours_kept():
             [RecipeExtraction(name="Kept", ingredients=["x"], directions=["y"])], ["Carbonara"])), \
          patch(_PATCH_REFINE, return_value=_make_refinement("Kept")), \
          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
-        results = pipeline.run([chunk], on_skip=lambda c, reason, index: skips_seen.append((reason, index)))
+        results = pipeline.run([chunk], on_skip=lambda c, reason, index: skips_seen.append((reason, index)),
+            base_language="en")
     assert [r.title for r in results] == ["Kept"]
     assert skips_seen == [("ingredient lines did not match the source: Carbonara", 0)]
 
@@ -935,7 +937,8 @@ def _run_extracted(input_type: InputType, recipes: List[RecipeExtraction]) -> Tu
          patch(_PATCH_REFINE, side_effect=lambda raw, **_kwargs: _make_refinement(raw.name)), \
          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
         results = _make_pipeline().run(
-            [Chunk(text="the text", input_type=input_type)], on_skip=lambda c, reason, index: skips_seen.append(reason)
+            [Chunk(text="the text", input_type=input_type)], on_skip=lambda c, reason, index: skips_seen.append(reason),
+                base_language="en"
         )
     return [r.title for r in results], skips_seen
 
@@ -968,7 +971,8 @@ def test_a_rewritten_title_is_reported_even_when_a_later_stage_fails_the_chunk()
     with patch(_PATCH_EXTRACT, return_value=Extraction(
             [RecipeExtraction(name="Kept", ingredients=["x"], directions=["y"])], ["Carbonara"])), \
          patch(_PATCH_REFINE, side_effect=RuntimeError("refine boom")):
-        results = pipeline.run([chunk], on_skip=lambda c, reason, index: skips_seen.append((reason, index)))
+        results = pipeline.run([chunk], on_skip=lambda c, reason, index: skips_seen.append((reason, index)),
+            base_language="en")
     assert results == []
     assert ("ingredient lines did not match the source: Carbonara", 0) in skips_seen
     # The failed recipe is named, now that it no longer takes its chunk with it (#149).
@@ -1027,7 +1031,7 @@ def _tag_run(n: int, *, source: Optional[CategorySource] = None, tagger: Optiona
     with patch(_PATCH_EXTRACT, side_effect=lambda chunk_text, **_: Extraction([_named(chunk_text, None)], [])), \
          patch(_PATCH_REFINE, side_effect=lambda raw, **_: _make_refinement(raw.name)), \
          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
-        results = pipeline.run(chunks, **run_kwargs)
+        results = pipeline.run(chunks, **run_kwargs, base_language="en")
     return results, tagger
 
 
@@ -1038,7 +1042,7 @@ def test_refine_is_asked_for_no_tags():
     with patch(_PATCH_EXTRACT, return_value=Extraction([_named("Green Curry", None)], [])), \
          patch(_PATCH_REFINE, return_value=_make_refinement("Green Curry")) as refine, \
          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
-        pipeline.run([Chunk(text="Green curry ...", input_type=InputType.URL)])
+        pipeline.run([Chunk(text="Green curry ...", input_type=InputType.URL)], base_language="en")
     assert "user_axes" not in refine.call_args.kwargs
     assert "parents" not in refine.call_args.kwargs
 
@@ -1096,7 +1100,7 @@ def test_a_batch_is_tagged_in_source_order_whatever_order_its_chunks_finish():
     with patch(_PATCH_EXTRACT, side_effect=extract), \
          patch(_PATCH_REFINE, side_effect=lambda raw, **_: _make_refinement(raw.name)), \
          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
-        pipeline.run(chunks)
+        pipeline.run(chunks, base_language="en")
     assert finished[-1] == "recipe 0"
     assert tagger.calls[0][0] == ["recipe 0", "recipe 1", "recipe 2"]
 
@@ -1154,7 +1158,7 @@ def test_a_cayenne_restore_is_never_queued_for_tags():
     chunk = Chunk(text="", input_type=InputType.PAPRIKA_CAYENNE, pre_parsed=restored,
                   pre_parsed_embedding=FAKE_EMBEDDING)
     with patch(_PATCH_ASSEMBLE, return_value=restored):
-        results = pipeline.run([chunk])
+        results = pipeline.run([chunk], base_language="en")
     assert tagger.calls == []
     assert results[0].grid_categories == {"Cuisine": ["Thai"]}
 
@@ -1199,7 +1203,7 @@ def _restore_chunk(**over) -> Chunk:
 
 def test_restore_keeps_title_and_uom():
     chunk = _restore_chunk(source_uom_system_detected="UK", source_uom_system_evidence="caster sugar")
-    result = _make_pipeline()._process_chunk(chunk, ["ASSEMBLE"]).results[0]
+    result = _make_pipeline()._process_chunk(chunk, ["ASSEMBLE"], "en").results[0]
     assert result.title == "grandma's best scones"
     assert result.source_uom_system_detected == "UK"
     assert result.source_uom_system_evidence == "caster sugar"
@@ -1207,7 +1211,7 @@ def test_restore_keeps_title_and_uom():
 
 def test_restore_carries_both_used_as_values():
     chunk = _restore_chunk(used_as="component", used_as_detected="dish")
-    result = _make_pipeline()._process_chunk(chunk, ["ASSEMBLE"]).results[0]
+    result = _make_pipeline()._process_chunk(chunk, ["ASSEMBLE"], "en").results[0]
     assert (result.used_as, result.used_as_detected) == ("component", "dish")
 
 
@@ -1215,7 +1219,7 @@ def test_restore_keeps_title_on_the_embed_path_too():
     chunk = _restore_chunk(source_uom_system_detected="UK")
     chunk.pre_parsed_embedding = None
     with patch("recipeparser.core.pipeline.embed", return_value=FAKE_EMBEDDING):
-        result = _make_pipeline()._process_chunk(chunk, ["EMBED", "ASSEMBLE"]).results[0]
+        result = _make_pipeline()._process_chunk(chunk, ["EMBED", "ASSEMBLE"], "en").results[0]
     assert result.title == "grandma's best scones"
     assert result.source_uom_system_detected == "UK"
 
@@ -1226,7 +1230,7 @@ def test_restore_carries_restore_fields_and_spans():
         servings_min=10, servings_max=12, servings_note="cakes", base_servings=10,
         prep_min_minutes=30, prep_max_minutes=45, prep_note="overnight",
     )
-    r = _make_pipeline()._process_chunk(chunk, ["ASSEMBLE"]).results[0]
+    r = _make_pipeline()._process_chunk(chunk, ["ASSEMBLE"], "en").results[0]
     assert (r.is_favourite, r.source_uom_system, r.image_source, r.stale) == (True, "UK", "generated", True)
     assert (r.servings_min, r.servings_max, r.servings_note, r.base_servings) == (10, 12, "cakes", 10)
     assert (r.prep_min_minutes, r.prep_max_minutes, r.prep_note) == (30, 45, "overnight")
@@ -1237,14 +1241,14 @@ _NINE_INCH = [{"id": "pan_01", "raw": "one 9-inch pan", "family": "round-cake", 
 def test_restore_carries_servings_source():
     chunk = _restore_chunk(servings_min=1, servings_max=1, servings_note="9-inch pan", base_servings=12,
                            servings_source="tin")
-    r = _make_pipeline()._process_chunk(chunk, ["ASSEMBLE"]).results[0]
+    r = _make_pipeline()._process_chunk(chunk, ["ASSEMBLE"], "en").results[0]
     assert (r.base_servings, r.servings_source) == (12, "tin")
 
 
 def test_restore_carries_a_null_servings_source_as_null():
     chunk = _restore_chunk(servings_min=1, servings_max=1, servings_note="9-inch pan", base_servings=1,
                            servings_source=None, pans=_NINE_INCH, bake_type="butter-cake")
-    r = _make_pipeline()._process_chunk(chunk, ["ASSEMBLE"]).results[0]
+    r = _make_pipeline()._process_chunk(chunk, ["ASSEMBLE"], "en").results[0]
     assert (r.base_servings, r.servings_source) == (1, None)
 
 
@@ -1254,7 +1258,7 @@ def test_restore_without_servings_source_uses_the_tin_table():
 
     chunk = _restore_chunk(servings_min=None, servings_max=None, servings_note="one 9-inch pan", base_servings=1,
                            pans=_NINE_INCH, bake_type="butter-cake")
-    r = _make_pipeline()._process_chunk(chunk, ["ASSEMBLE"]).results[0]
+    r = _make_pipeline()._process_chunk(chunk, ["ASSEMBLE"], "en").results[0]
     want = estimate_from_tins([RecipePan.model_validate(p) for p in _NINE_INCH], "butter-cake")
     assert want is not None and want > 1
     assert (r.base_servings, r.servings_source) == (want, "tin")
@@ -1266,7 +1270,7 @@ def test_restore_without_servings_source_never_asks_the_model():
     chunk.pre_parsed_embedding = None
     pipeline = _make_pipeline()
     with patch("recipeparser.core.pipeline.embed", return_value=FAKE_EMBEDDING):
-        r = pipeline._process_chunk(chunk, ["EMBED", "ASSEMBLE"]).results[0]
+        r = pipeline._process_chunk(chunk, ["EMBED", "ASSEMBLE"], "en").results[0]
     assert (r.base_servings, r.servings_source) == (8, None)
     assert pipeline._client.mock_calls == []
 
@@ -1301,7 +1305,7 @@ def test_restore_without_photo_data_copies_bucket_picture():
     store = _FakeImageStore()
     chunk = _restore_chunk(image_url=_OLD_BUCKET_URL)
     skipped: list = []
-    results = _restore_pipeline(_picture_client(), store).run([chunk], on_skip=skipped.append)
+    results = _restore_pipeline(_picture_client(), store).run([chunk], on_skip=skipped.append, base_language="en")
     assert store.calls == [b"picbytes"]
     assert results[0].image_url == "https://example.test/stored.jpg"
     assert skipped == []
@@ -1315,7 +1319,7 @@ def test_restore_picture_copy_failure_drops_old_url(caplog):
     skipped: list = []
     with caplog.at_level(logging.WARNING):
         results = _restore_pipeline(_picture_client(error=RuntimeError("gone")), store).run(
-            [chunk], on_skip=skipped.append)
+            [chunk], on_skip=skipped.append, base_language="en")
     assert len(results) == 1
     assert results[0].image_url is None
     assert results[0].image_source is None
@@ -1336,7 +1340,7 @@ def test_a_failed_bucket_download_counts_as_a_lost_picture(client_kwargs, reason
     chunk = _restore_chunk(image_url=_OLD_BUCKET_URL)
     lost: List[tuple] = []
     results = _restore_pipeline(_picture_client(**client_kwargs), store).run(
-        [chunk], on_picture_lost=lost.append)
+        [chunk], on_picture_lost=lost.append, base_language="en")
     assert len(results) == 1 and results[0].image_url is None
     assert store.calls == []
     assert len(lost) == 1 and reason_word in lost[0].reason
@@ -1350,7 +1354,7 @@ def test_a_cancel_during_a_bucket_download_stops_the_chunk_and_is_not_a_lost_pic
     skipped: list = []
     results = _restore_pipeline(_picture_client(error=JobCancelledError()), store).run(
         [chunk], on_skip=lambda *a: skipped.append(a),
-        on_picture_lost=lost.append)
+        on_picture_lost=lost.append, base_language="en")
     assert results == [] and lost == [] and skipped == []
 
 
@@ -1360,7 +1364,7 @@ def test_a_used_up_quota_during_a_bucket_download_stops_the_run_and_is_not_a_los
     lost: List[tuple] = []
     with pytest.raises(DailyQuotaExhaustedError):
         _restore_pipeline(_picture_client(error=DailyQuotaExhaustedError()), store).run(
-            [chunk], on_picture_lost=lost.append)
+            [chunk], on_picture_lost=lost.append, base_language="en")
     assert lost == []
 
 
@@ -1386,7 +1390,8 @@ def test_a_restore_tried_twice_reports_its_settled_picture_loss_once(client_kwar
 
     lost: List = []
     with patch(_PATCH_EMBED, side_effect=embed):
-        results = _restore_pipeline(_picture_client(**client_kwargs), store).run([chunk], on_picture_lost=lost.append)
+        results = _restore_pipeline(_picture_client(**client_kwargs), store).run([chunk], on_picture_lost=lost.append,
+            base_language="en")
     assert len(results) == 1 and results[0].image_url is None and len(embeds) == 2
     assert [(n.label, n.code) for n in lost] == [("grandma's best scones", code)]
 
@@ -1395,7 +1400,7 @@ def test_restore_keeps_a_foreign_image_url():
     store = _FakeImageStore()
     client = _picture_client()
     chunk = _restore_chunk(image_url="https://example.com/p.jpg")
-    results = _restore_pipeline(client, store).run([chunk])
+    results = _restore_pipeline(client, store).run([chunk], base_language="en")
     assert results[0].image_url == "https://example.com/p.jpg"
     client.storage.from_.assert_not_called()
 
@@ -1405,7 +1410,7 @@ def test_restore_with_embedded_bytes_does_not_download():
     client = _picture_client()
     chunk = _restore_chunk(image_url=_OLD_BUCKET_URL)
     chunk.image_bytes = b"embedded"
-    results = _restore_pipeline(client, store).run([chunk])
+    results = _restore_pipeline(client, store).run([chunk], base_language="en")
     assert store.calls == [b"embedded"]
     client.storage.from_.assert_not_called()
     assert results[0].image_url == "https://example.test/stored.jpg"
@@ -1429,7 +1434,7 @@ def _run_full_pipeline(chunk: Chunk) -> dict:
          patch(_PATCH_REFINE, return_value=_make_refinement("Pie")), \
          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING), \
          patch(_PATCH_ASSEMBLE, side_effect=_assemble_capturing_all):
-        pipeline.run([chunk])
+        pipeline.run([chunk], base_language="en")
     return {"assemble": dict(_CAPTURED_ASSEMBLE), "plain_text_mode": extract.call_args.kwargs["plain_text_mode"]}
 
 
@@ -1483,7 +1488,8 @@ def test_one_failed_recipe_costs_only_that_recipe_not_its_chunk():
 
     pipeline = _make_pipeline()
     with patch(_PATCH_EXTRACT, return_value=_three_recipes()),          patch(_PATCH_REFINE, side_effect=refine),          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
-        results = pipeline.run([_book_chunk()], on_skip=lambda c, reason, index: skips.append(reason))
+        results = pipeline.run([_book_chunk()], on_skip=lambda c, reason, index: skips.append(reason),
+            base_language="en")
 
     assert [r.title for r in results] == ["Pakoras", "Bhajis"]
     assert calls["Wings"] == 2, "a failed recipe is tried once more before it is given up"
@@ -1501,7 +1507,7 @@ def test_a_recipe_that_fails_once_is_kept_on_its_second_try_in_source_order():
 
     pipeline = _make_pipeline()
     with patch(_PATCH_EXTRACT, return_value=_three_recipes()),          patch(_PATCH_REFINE, side_effect=refine),          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
-        results = pipeline.run([_book_chunk()])
+        results = pipeline.run([_book_chunk()], base_language="en")
 
     assert [r.title for r in results] == ["Pakoras", "Wings", "Bhajis"]
 
@@ -1525,7 +1531,7 @@ def test_a_chunk_lost_to_a_503_is_tried_again_after_the_others():
         results = pipeline.run(
             [first, second],
             on_skip=lambda c, reason, index: skips.append(reason),
-            on_progress=lambda stage, done, total: progress.append((done, total)),
+            on_progress=lambda stage, done, total: progress.append((done, total)), base_language="en",
         )
 
     assert sorted(r.title for r in results) == ["First", "Second"]
@@ -1539,7 +1545,8 @@ def test_a_chunk_that_fails_its_second_try_too_is_reported_once():
     skips: List[tuple] = []
     pipeline = _make_pipeline()
     with patch(_PATCH_EXTRACT, side_effect=_server_503()) as extract:
-        results = pipeline.run([chunk], on_skip=lambda c, reason, index: skips.append((reason, index)))
+        results = pipeline.run([chunk], on_skip=lambda c, reason, index: skips.append((reason, index)),
+            base_language="en")
 
     assert results == []
     assert extract.call_count == 2
@@ -1551,7 +1558,7 @@ def test_a_chunk_that_fails_for_another_reason_is_not_tried_again():
     chunk = Chunk(text="only", input_type=InputType.EPUB)
     pipeline = _make_pipeline()
     with patch(_PATCH_EXTRACT, side_effect=ValueError("bad key")) as extract:
-        assert pipeline.run([chunk]) == []
+        assert pipeline.run([chunk], base_language="en") == []
     assert extract.call_count == 1
 
 
@@ -1567,7 +1574,7 @@ def test_the_summary_counts_the_chunks_that_failed(caplog):
 
     pipeline = _make_pipeline()
     with caplog.at_level("INFO", logger="recipeparser.core.pipeline"),          patch(_PATCH_EXTRACT, side_effect=extract),          patch(_PATCH_REFINE, side_effect=lambda raw, **_: _make_refinement(raw.name)),          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
-        pipeline.run([good, bad])
+        pipeline.run([good, bad], base_language="en")
 
     summary = [r.getMessage() for r in caplog.records if "finished" in r.getMessage()][-1]
     assert "1/2 chunks succeeded" in summary
@@ -1606,7 +1613,7 @@ def test_a_used_up_daily_quota_stops_the_run_and_keeps_what_was_done():
          patch(_PATCH_REFINE, side_effect=lambda raw, **_: _make_refinement(raw.name)), \
          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING), \
          pytest.raises(DailyQuotaExhaustedError):
-        pipeline.run(chunks, on_result=lambda r, _ai: seen.append(r.title))
+        pipeline.run(chunks, on_result=lambda r, _ai: seen.append(r.title), base_language="en")
 
     assert seen == ["First"], "the recipe finished before the quota ran out reached on_result"
     assert extracted.count("quota") == 1, "no second pass for a quota that resets in hours"
@@ -1627,7 +1634,7 @@ def test_a_daily_quota_inside_refine_is_not_retried_as_a_recipe_failure():
          patch(_PATCH_REFINE, side_effect=refine), \
          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING), \
          pytest.raises(DailyQuotaExhaustedError):
-        pipeline.run([_book_chunk()])
+        pipeline.run([_book_chunk()], base_language="en")
 
     assert refine_calls == ["Pakoras"]
 
@@ -1657,7 +1664,7 @@ def test_categories_that_cannot_load_fail_the_run_before_any_chunk():
     )
     seen: List[IngestResponse] = []
     with patch(_PATCH_EXTRACT) as extract, pytest.raises(CategoryLoadError):
-        pipeline.run([_book_chunk()], on_result=lambda r, _ai: seen.append(r))
+        pipeline.run([_book_chunk()], on_result=lambda r, _ai: seen.append(r), base_language="en")
     extract.assert_not_called()
     assert seen == []
 
@@ -1666,7 +1673,8 @@ def test_categories_that_cannot_load_fail_the_run_before_any_chunk():
 def test_a_restore_chunk_without_pre_parsed_is_reported_as_a_skip(embedding):
     chunk = Chunk(text="", input_type=InputType.PAPRIKA_CAYENNE, label="Scones", pre_parsed_embedding=embedding)
     skipped: List[tuple] = []
-    results = _make_pipeline().run([chunk], on_skip=lambda c, reason, i: skipped.append((c.label, reason, i)))
+    results = _make_pipeline().run([chunk], on_skip=lambda c, reason, i: skipped.append((c.label, reason, i)),
+        base_language="en")
     assert results == []
     assert len(skipped) == 1
     label, reason, index = skipped[0]
@@ -1700,7 +1708,7 @@ def test_a_storage_failure_keeps_the_recipe_and_reports_the_lost_picture():
         results = _make_pipeline(image_store=store).run(
             [chunk],
             on_skip=lambda *a: skipped.append(a),
-            on_picture_lost=lost.append,
+            on_picture_lost=lost.append, base_language="en",
         )
     assert store.calls == [b"bytes"]
     assert len(results) == 1 and results[0].image_url is None
@@ -1716,7 +1724,7 @@ def test_a_storage_failure_for_a_book_photo_keeps_the_recipe_and_reports_it():
     with patch(_PATCH_EXTRACT, return_value=Extraction([_named("A", "a.jpg")], [])), \
          patch(_PATCH_REFINE, side_effect=lambda raw, **_: _make_refinement(raw.name)), \
          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
-        results = pipeline.run([_book_chunk()], on_picture_lost=lost.append)
+        results = pipeline.run([_book_chunk()], on_picture_lost=lost.append, base_language="en")
     assert [r.title for r in results] == ["A"]
     assert results[0].image_url is None
     assert [(n.label, n.code) for n in lost] == [("A", "not_stored")] and "storage is down" in lost[0].reason
@@ -1727,7 +1735,7 @@ def test_a_storage_failure_for_a_restore_bucket_picture_drops_it_and_reports_it(
     chunk = _restore_chunk(image_url=_OLD_BUCKET_URL)
     lost: List[tuple] = []
     results = _restore_pipeline(_picture_client(), store).run(
-        [chunk], on_picture_lost=lost.append)
+        [chunk], on_picture_lost=lost.append, base_language="en")
     assert len(results) == 1 and results[0].image_url is None
     assert len(lost) == 1 and lost[0].code == "not_stored" and "storage is down" in lost[0].reason
 
@@ -1752,7 +1760,7 @@ def test_only_the_kept_attempt_of_a_recipe_reports_its_lost_picture():
          patch(_PATCH_REFINE, side_effect=lambda raw, **_: _make_refinement(raw.name)), \
          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING), \
          patch(_PATCH_ASSEMBLE, side_effect=assemble):
-        results = pipeline.run([_book_chunk()], on_picture_lost=lost.append)
+        results = pipeline.run([_book_chunk()], on_picture_lost=lost.append, base_language="en")
     assert len(results) == 1 and len(assembled) == 2
     assert store.calls == [b"A-bytes", b"A-bytes"], "both attempts tried to store the picture"
     assert [(n.label, n.code) for n in lost] == [("A", "not_stored")], "one loss, the kept attempt's"
@@ -1775,7 +1783,7 @@ def test_a_chunk_tried_twice_reports_only_the_second_passes_chunk_picture_loss()
     with patch(_PATCH_EXTRACT, side_effect=extract), \
          patch(_PATCH_REFINE, side_effect=lambda raw, **_: _make_refinement(raw.name)), \
          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
-        results = pipeline.run([chunk], on_picture_lost=lost.append)
+        results = pipeline.run([chunk], on_picture_lost=lost.append, base_language="en")
     assert len(results) == 1 and len(calls) == 2
     assert [(n.label, n.code) for n in lost] == [("R", "not_stored")]
 
@@ -1787,7 +1795,7 @@ def _run_two_lost_book_pictures(on_result) -> List:
     with patch(_PATCH_EXTRACT, return_value=Extraction([_named("A", "a.jpg"), _named("B", "b.png")], [])), \
          patch(_PATCH_REFINE, side_effect=lambda raw, **_: _make_refinement(raw.name)), \
          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
-        pipeline.run([_book_chunk()], on_result=on_result, on_picture_lost=lost.append)
+        pipeline.run([_book_chunk()], on_result=on_result, on_picture_lost=lost.append, base_language="en")
     return lost
 
 
@@ -1814,7 +1822,7 @@ def _run_chunk_picture_loss(on_result) -> List:
     with patch(_PATCH_EXTRACT, return_value=Extraction([_named("R1", None), _named("R2", None)], [])), \
          patch(_PATCH_REFINE, side_effect=lambda raw, **_: _make_refinement(raw.name)), \
          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
-        pipeline.run([chunk], on_result=on_result, on_picture_lost=lost.append)
+        pipeline.run([chunk], on_result=on_result, on_picture_lost=lost.append, base_language="en")
     return lost
 
 
@@ -1841,7 +1849,8 @@ def test_a_result_without_aligned_losses_reports_none_and_does_not_fail():
                       return_value=ChunkResult(
                           [_make_ingest_response("A"), _make_ingest_response("B")], [], losses=[[], []])):
         results = pipeline.run([Chunk(text="t", input_type=InputType.URL)],
-                               on_result=lambda r, _ai: written.append(r.title), on_picture_lost=lost.append)
+                               on_result=lambda r, _ai: written.append(r.title), on_picture_lost=lost.append,
+                                   base_language="en")
     assert len(results) == 2 and written == ["A", "B"] and lost == []
 
 
@@ -1873,6 +1882,6 @@ def test_a_component_is_not_asked_for_the_axes_the_source_skips():
                               category_source=_Skipping(), rpm=9999, categorize_fn=tagger, concurrency=1)
     with patch(_PATCH_EXTRACT, return_value=Extraction([_named("Crust", None)], [])), \
          patch(_PATCH_REFINE, side_effect=refined), patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
-        results = pipeline.run([Chunk(text="Crust", input_type=InputType.URL)])
+        results = pipeline.run([Chunk(text="Crust", input_type=InputType.URL)], base_language="en")
     assert [next(iter(axes)) for _t, axes, _p in tagger.calls] == ["Protein"]
     assert results[0].grid_categories == {"Protein": ["Chicken"]}

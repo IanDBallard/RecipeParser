@@ -21,12 +21,18 @@ HTTP proxy: in production the owner's Raspberry Pi, so the page is fetched from
 a home connection rather than the VM's Google Cloud address, which Dotdash
 Meredith answers with 402. A proxy that cannot be reached is skipped.
 
+A page read directly states its language where it gives one (its Recipe's schema.org
+``inLanguage``, else its ``<html lang>``), and the chunk carries it (foreign-language
+recipes D1). Jina's markdown carries no language, so a page read through Jina states
+none and the pipeline detects it. The direct fetch asks for the page in the job's base
+language, as the cook's own browser would (D3).
+
 This reader is intentionally thin — all AI work happens downstream in the
 pipeline stages.
 
 Usage::
 
-    reader = UrlReader()
+    reader = UrlReader(base_language)
     chunks = reader.read("https://www.seriouseats.com/some-recipe")
     # → [Chunk(text="...", input_type=InputType.URL, source_url="https://...",
     #          citation=Citation("web", "seriouseats.com", "seriouseats.com", None))]
@@ -34,20 +40,21 @@ Usage::
 
 from __future__ import annotations
 
-import functools
 import html as html_mod
 import json
 import logging
 import re
 import time
 from dataclasses import dataclass
-from typing import Any, Dict, Iterator, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, NamedTuple, Optional, Tuple
 from urllib.parse import parse_qs, unquote, urljoin, urlparse
 
 import requests  # type: ignore[import-untyped]
 from bs4 import BeautifulSoup  # type: ignore[import-untyped]
 
 from recipeparser.core.citation import host_of, web_citation
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE
+from recipeparser.core.language import parse_language_tag
 from recipeparser.core.models import Chunk, InputType
 from recipeparser.io.readers import RecipeReader
 from recipeparser.io.readers._recipe_text import iso_duration_words
@@ -109,6 +116,17 @@ class PageMeta:
     prep_time: Optional[str] = None
     cook_time: Optional[str] = None
     total_time: Optional[str] = None
+    # The language and region the page states for itself (stated_language_of_html); None for none.
+    stated_language: Optional[str] = None
+    stated_region: Optional[str] = None
+
+
+class _Read(NamedTuple):
+    """One reading of a page: its text, and the language and region it states (None through Jina)."""
+
+    text: str
+    stated_language: Optional[str] = None
+    stated_region: Optional[str] = None
 
 
 _CHALLENGE_TITLE_RE = re.compile(r"^Title:\s*Just a moment", re.IGNORECASE)
@@ -403,10 +421,38 @@ def page_meta_from_html(html: str) -> PageMeta:
     description = next((tags[k] for k in _DESCRIPTION_KEYS if k in tags), None)
     recipe = _page_recipe(html)
     prep, cook, total = json_ld_times(recipe)
+    language, region = stated_language_of_html(html, recipe)
     return PageMeta(
         image_url=image, description=description, images=_json_ld_images(recipe),
         prep_time=prep, cook_time=cook, total_time=total,
+        stated_language=language, stated_region=region,
     )
+
+
+_HTML_LANG_RE = re.compile(r"<html\b[^>]*?\s(?:xml:)?lang\s*=\s*[\"']?([^\"'\s>]*)", re.IGNORECASE)
+
+
+def json_ld_language(recipe: Optional[Dict[str, Any]]) -> Tuple[Optional[str], Optional[str]]:
+    """The language and region a schema.org node's ``inLanguage`` states: a BCP 47 tag, or a Language
+    object's ``alternateName`` (its code); the first of a list. (None, None) when it states none."""
+    value = recipe.get("inLanguage") if recipe else None
+    if isinstance(value, list):
+        value = value[0] if value else None
+    if isinstance(value, dict):
+        value = value.get("alternateName")
+    return parse_language_tag(value)
+
+
+def stated_language_of_html(
+    html: str, recipe: Optional[Dict[str, Any]] = None
+) -> Tuple[Optional[str], Optional[str]]:
+    """The language and region a page states: its Recipe's ``inLanguage`` (``recipe``, the page's JSON-LD
+    Recipe when given), else the document's own ``<html lang>``. (None, None) when it states neither."""
+    stated = json_ld_language(recipe)
+    if stated[0] is not None:
+        return stated
+    match = _HTML_LANG_RE.search(html)
+    return parse_language_tag(match.group(1)) if match else (None, None)
 
 
 def _srcset_largest(srcset: str) -> Optional[str]:
@@ -577,10 +623,12 @@ class UrlReader(RecipeReader):
     a single Chunk with ``InputType.URL``.
 
     Args:
+        base_language: The job's base language (ISO 639-1): the direct fetch asks for the page in it.
         timeout: HTTP request timeout in seconds (default: 30).
     """
 
-    def __init__(self, timeout: int = _REQUEST_TIMEOUT) -> None:
+    def __init__(self, base_language: str, timeout: int = _REQUEST_TIMEOUT) -> None:
+        self.base_language = base_language
         self.timeout = timeout
 
     def read(self, source: str) -> List[Chunk]:
@@ -597,6 +645,7 @@ class UrlReader(RecipeReader):
             - ``input_type``: ``InputType.URL``
             - ``source_url``: The original (non-proxied) URL.
             - ``citation``: a ``web_citation`` of the URL (host-derived key and title)
+            - ``stated_language``, ``stated_region``: what the page states, when it was read directly
 
         Raises:
             UrlFetchError: Jina failed — a non-2xx status, a timeout, any other
@@ -613,14 +662,14 @@ class UrlReader(RecipeReader):
         from recipeparser.exceptions import SiteRefusedError, UrlFetchError
 
         try:
-            text = self._read_via_jina(source)
-            if is_short_page(text):
-                text = self._read_short_page_again(source, text)
+            read = _Read(self._read_via_jina(source))
+            if is_short_page(read.text):
+                read = self._read_short_page_again(source, read)
         except UrlFetchError as jina_error:
             # Best effort: whatever goes wrong in the fallback — a refusal, or a bug in
             # parsing some site's HTML — the job reports a sentence, never a traceback's.
             try:
-                text = self._read_directly(source)
+                read = self._read_directly(source)
             except SiteRefusedError as refusal:
                 log.warning(
                     "UrlReader: %s refused both Jina (%s) and the direct fetch (%s)", source, jina_error, refusal
@@ -631,15 +680,17 @@ class UrlReader(RecipeReader):
                 raise jina_error from jina_error.__cause__
             log.warning(
                 "UrlReader: Jina failed for %s (%s) — read %d chars from the page directly.",
-                source, jina_error, len(text),
+                source, jina_error, len(read.text),
             )
 
         return [
             Chunk(
-                text=text,
+                text=read.text,
                 input_type=InputType.URL,
                 source_url=source,
                 citation=web_citation(source),
+                stated_language=read.stated_language,
+                stated_region=read.stated_region,
             )
         ]
 
@@ -681,7 +732,7 @@ class UrlReader(RecipeReader):
         log.info("UrlReader: received %d chars for %s", len(text), source)
         return text
 
-    def _read_short_page_again(self, source: str, first: str) -> str:
+    def _read_short_page_again(self, source: str, first: _Read) -> _Read:
         """The longest of ``first``, a fresh Jina read and the direct fetch, stopping at a full page.
 
         The second read skips Jina's stored copy, which would be the same short page.
@@ -692,35 +743,44 @@ class UrlReader(RecipeReader):
 
         log.warning(
             "UrlReader: only %d chars for %s, reading it again. They start: %.*r",
-            len(first), source, _SHORT_PAGE_LOG_CHARS, first,
+            len(first.text), source, _SHORT_PAGE_LOG_CHARS, first.text,
         )
         time.sleep(SHORT_PAGE_PAUSE)
         best = first
-        for read in (functools.partial(self._read_via_jina, fresh=True), self._read_directly):
+        def fresh_jina(url: str) -> _Read:
+            return _Read(self._read_via_jina(url, fresh=True))
+
+        for read in (fresh_jina, self._read_directly):
             try:
-                best = max(best, read(source), key=len)
+                best = max(best, read(source), key=lambda r: len(r.text))
             except (UrlFetchError, requests.RequestException, ValueError) as exc:
                 log.warning("UrlReader: reading %s again failed: %r", source, exc)
-            if not is_short_page(best):
+            if not is_short_page(best.text):
                 break
         return best
 
-    def _read_directly(self, source: str) -> str:
-        """The page fetched with a browser user-agent, read from its Recipe JSON-LD or visible text."""
+    def _read_directly(self, source: str) -> _Read:
+        """The page fetched with a browser user-agent, read from its Recipe JSON-LD or visible text,
+        with the language it states."""
         from recipeparser.exceptions import UrlFetchError
 
-        text = page_text_from_html(fetch_page_html(source, self.timeout))
+        html = fetch_page_html(source, self.timeout, base_language=self.base_language)
+        text = page_text_from_html(html)
         if not text.strip():
             raise UrlFetchError("contains no readable text.")
-        return text
+        return _Read(text, *stated_language_of_html(html, _page_recipe(html)))
 
 
-def fetch_page_html(source: str, timeout: float, *, total: Optional[float] = None) -> str:
+def fetch_page_html(
+    source: str, timeout: float, *, total: Optional[float] = None, base_language: str = DEFAULT_BASE_LANGUAGE
+) -> str:
     """The page's HTML, fetched directly with a browser user-agent, or the error saying why not.
 
     The URL reader's direct fetch, shared with the recipe check of the look and the find (Cayenne F-866),
     built on ``page_get``: ``timeout`` bounds the connect and each read, ``total`` the whole read
     (``page_get``'s default, three read timeouts, when None).
+    The page is asked for in ``base_language``: the URL import's job's; the look and the find, the
+    base language of ``core.convention``.
 
     Raises ``UrlFetchError`` (an unsafe address, a network failure or timeout, too many redirects,
     a body over 10 MB, an error status, not a web page) or ``SiteRefusedError`` (a refusing status or a bot-protection
@@ -728,7 +788,7 @@ def fetch_page_html(source: str, timeout: float, *, total: Optional[float] = Non
     """
     from recipeparser.exceptions import SiteRefusedError, UrlFetchError
 
-    response = page_get(source, timeout=timeout, max_bytes=MAX_PAGE_BYTES, total=total)
+    response = page_get(source, timeout=timeout, max_bytes=MAX_PAGE_BYTES, total=total, base_language=base_language)
     url = response.url
     if is_cloudflare_challenge(response.headers):
         raise SiteRefusedError(

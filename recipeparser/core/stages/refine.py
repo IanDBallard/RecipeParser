@@ -11,7 +11,7 @@ import logging
 import re
 from typing import Any, Dict, List, Optional, Set
 
-from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention
+from recipeparser.core.convention import Convention
 from recipeparser.core.count_tokens import measure_value
 from recipeparser.core.fat_tokens import (
     TEMP_PREFIX,
@@ -562,6 +562,7 @@ def refine(
     raw: RecipeExtraction,
     client: Any,
     *,
+    conv: Convention,
     source_host: Optional[str] = None,
     limiter: Optional[GlobalRateLimiter] = None,
 ) -> CayenneRefinement:
@@ -583,6 +584,8 @@ def refine(
     Args:
         raw:               The RecipeExtraction from the EXTRACT stage.
         client:            An initialised ``google.genai.Client`` instance.
+        conv:              The recipe's chunk's convention (core.language): its
+                           lines' words are read under it to work out the measures.
         source_host:       The recipe's source host (core.citation.host_of), or None
                            for pasted text and books. Shown to the model and accepted
                            as detection evidence only when given.
@@ -645,8 +648,6 @@ def refine(
     _repair_token_ids(result)
     _reread_shifted_tokens(result)
     _restore_dropped_counts(result)
-    # The recipe's language does not reach REFINE yet: its figures are read under the base language.
-    conv = Convention(DEFAULT_BASE_LANGUAGE, None)
     summed = _sum_extra_amounts(result, conv)
     _validate_fat_tokens(result)
     _check_mentions(result)

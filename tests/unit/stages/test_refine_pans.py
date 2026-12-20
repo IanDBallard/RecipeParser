@@ -3,6 +3,7 @@
 import logging
 from unittest.mock import MagicMock, patch
 
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention
 from recipeparser.models import (
     CayenneRefinement,
     PanDims,
@@ -11,6 +12,8 @@ from recipeparser.models import (
     StructuredIngredient,
     TokenizedDirection,
 )
+
+_BASE = Convention(DEFAULT_BASE_LANGUAGE, None)
 
 RAW = RecipeExtraction(
     name="Sponge",
@@ -45,7 +48,7 @@ def _run(steps, pans=(), headings=(), **kw):
         **kw,
     )
     with patch("recipeparser.core.stages.refine.refine_recipe_for_cayenne", return_value=refinement):
-        return refine(RAW, client=MagicMock())
+        return refine(RAW, client=MagicMock(), conv=_BASE)
 
 
 def test_a_sized_tin_its_token_and_the_bake_are_kept():

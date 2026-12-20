@@ -16,6 +16,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from syrupy.assertion import SnapshotAssertion
 
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention
 from recipeparser.models import (
     CayenneRefinement,
     RecipeExtraction,
@@ -23,6 +24,8 @@ from recipeparser.models import (
     StructuredIngredient,
     TokenizedDirection,
 )
+
+_BASE = Convention(DEFAULT_BASE_LANGUAGE, None)
 
 
 # ---------------------------------------------------------------------------
@@ -78,7 +81,7 @@ def test_extract_output_shape(snapshot: SnapshotAssertion) -> None:
     raw = _make_raw_recipe()
     mock_result = RecipeList(recipes=[raw])
     with patch("recipeparser.core.stages.extract.extract_recipes", return_value=mock_result):
-        result = extract("Some text about cooking: 1.5 cups flour.", client=MagicMock())
+        result = extract("Some text about cooking: 1.5 cups flour.", client=MagicMock(), conv=_BASE)
 
     # Serialize to dict for stable snapshot comparison
     serialized = [r.model_dump() for r in result.recipes]
@@ -99,7 +102,7 @@ def test_refine_output_shape(snapshot: SnapshotAssertion) -> None:
         "recipeparser.core.stages.refine.refine_recipe_for_cayenne",
         return_value=refinement,
     ):
-        result = refine(raw, client=MagicMock())
+        result = refine(raw, client=MagicMock(), conv=_BASE)
 
     assert result.model_dump() == snapshot
 
@@ -147,7 +150,7 @@ def test_assemble_output_shape(snapshot: SnapshotAssertion) -> None:
         embedding=embedding,
         source_url="https://example.com/cake",
         image_url=None,
-        grid_categories=grid,
+        grid_categories=grid, language="en", stated_region=None,
     )
 
     # Exclude the full embedding from the snapshot (covered by embed snapshot)

@@ -181,7 +181,7 @@ def _run(fixture: str, golden_client, store: Optional[ImageStore]):
         rpm=9999,
         image_store=store,
     )
-    return pipeline.run(_read(fixture))
+    return pipeline.run(_read(fixture), base_language="en")
 
 
 def _params():
@@ -268,7 +268,7 @@ def test_a_stored_image_survives_the_cayenne_round_trip(golden_client, tmp_path)
         category_source=_FixedAxesSource(),
         rpm=9999,
         image_store=store,
-    ).run(chunks)
+    ).run(chunks, base_language="en")
     assert [r.image_url for r in again] == [first[0].image_url]
 
 

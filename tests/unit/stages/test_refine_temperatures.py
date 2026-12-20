@@ -2,7 +2,10 @@
 import logging
 from unittest.mock import MagicMock, patch
 
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention
 from recipeparser.models import CayenneRefinement, RecipeExtraction, StructuredIngredient, TokenizedDirection
+
+_BASE = Convention(DEFAULT_BASE_LANGUAGE, None)
 
 RAW = RecipeExtraction(
     name="Roast", ingredients=["1 cup flour"],
@@ -19,7 +22,7 @@ def _run(steps):
         tokenized_directions=[TokenizedDirection(step=n, kind="step", text=t) for n, t in enumerate(steps, 1)],
     )
     with patch("recipeparser.core.stages.refine.refine_recipe_for_cayenne", return_value=refinement):
-        return refine(RAW, client=MagicMock())
+        return refine(RAW, client=MagicMock(), conv=_BASE)
 
 
 # Review focus 4: a temperature token must not reach _validate_fat_tokens as an unknown ingredient.
@@ -71,7 +74,7 @@ def _run_with(raw_steps, steps, pans=()):
         tokenized_directions=[TokenizedDirection(step=n, kind="step", text=t) for n, t in enumerate(steps, 1)],
     )
     with patch("recipeparser.core.stages.refine.refine_recipe_for_cayenne", return_value=refinement):
-        return refine(raw, client=MagicMock())
+        return refine(raw, client=MagicMock(), conv=_BASE)
 
 
 def test_words_whose_figure_is_not_the_value_are_unwrapped():
@@ -107,7 +110,7 @@ def test_a_bare_figure_takes_in_its_unit_words_and_a_range_end_is_unwrapped():
         ],
     )
     with patch("recipeparser.core.stages.refine.refine_recipe_for_cayenne", return_value=refinement):
-        result = refine(raw, client=MagicMock())
+        result = refine(raw, client=MagicMock(), conv=_BASE)
     assert result.tokenized_directions[0].text == "Heat oven to {{temp:350F,oven|350 degrees}}."
     # The range end is unwrapped; the finder then tags the whole range (temperature ranges P2).
     assert result.tokenized_directions[1].text == "Heat to {{temp:500F-550F|500 to 550°F}}."
@@ -122,7 +125,7 @@ def test_a_range_token_survives_refine():
             TokenizedDirection(step=1, kind="step", text="Roast until it reads {{temp:155F-160F,core|155–160°F}}.")],
     )
     with patch("recipeparser.core.stages.refine.refine_recipe_for_cayenne", return_value=refinement):
-        result = refine(raw, client=MagicMock())
+        result = refine(raw, client=MagicMock(), conv=_BASE)
     assert result.tokenized_directions[0].text == "Roast until it reads {{temp:155F-160F,core|155–160°F}}."
 
 

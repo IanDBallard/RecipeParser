@@ -109,6 +109,7 @@ def run_cli_pipeline(
     rpm: Optional[int] = None,
     verbose: bool = True,
     controller: Optional[PipelineController] = None,
+    base_language: str,
 ) -> str:
     """
     Process a single EPUB or PDF cookbook and write a .paprikarecipes archive.
@@ -127,6 +128,8 @@ def run_cli_pipeline(
         rpm:                Optional RPM cap for the GlobalRateLimiter.
         verbose:            If True, print per-chunk progress to stdout.
         controller:         Optional PipelineController for Pause/Cancel (GUI use).
+        base_language:      The cook's base language (ISO 639-1): a chunk whose language
+                            cannot be detected has its figures read under it.
 
     Returns:
         The absolute path to the written .paprikarecipes archive.
@@ -237,7 +240,9 @@ def run_cli_pipeline(
     quota_wait.install(quota_wait.QuotaWait(on_pause=_on_quota_pause))
     try:
         results = _run_stoppably(
-            lambda: pipeline.run(chunks, on_progress=_on_progress, on_result=_on_result),
+            lambda: pipeline.run(
+                chunks, on_progress=_on_progress, on_result=_on_result, base_language=base_language
+            ),
             _on_stop,
         )
     except Exception as exc:

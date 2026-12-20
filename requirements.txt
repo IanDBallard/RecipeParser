@@ -48,6 +48,7 @@ psutil==7.2.2
 psycopg==3.3.9
 psycopg-binary==3.3.9 ; implementation_name != 'pypy'
 psycopg-pool==3.3.3
+py3langid==0.4.0
 pyasn1==0.6.5
 pyasn1-modules==0.4.2
 pycparser==3.12 ; implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'

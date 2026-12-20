@@ -543,7 +543,8 @@ def test_a_recipe_with_a_refused_line_is_skipped_and_listed(monkeypatch):
     def _recipe(title: str, **facts: Any) -> IngestResponse:
         line = StructuredIngredient(id="ing_01", kind="ingredient", amount=1, unit="cup", name="flour",
                                     fallback_string="1 cup flour", line_index=0, **facts)
-        return IngestResponse(title=title, structured_ingredients=[line], tokenized_directions=[], embedding=[0.0])
+        return IngestResponse(title=title, structured_ingredients=[line], tokenized_directions=[], embedding=[0.0],
+            language="en", source_region=None)
 
     sink = JobSink(job_id="j", user_id="u", category_ids={}, now=lambda: "fixed-ts")
     with patch("recipeparser.io.writers.supabase.httpx.post", return_value=MagicMock(status_code=201)) as post:

@@ -41,6 +41,7 @@ from recipeparser.adapters.page_fetch import (
 from recipeparser.core import job_signal, quota_wait
 from recipeparser.core.citation import host_of, web_citation
 from recipeparser.core.clock import utc_timestamp
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE
 from recipeparser.core.fsm import PipelineController, PipelineStatus
 from recipeparser.core.models import Chunk, InputType
 from recipeparser.core.picture_check import MAX_PICTURE_CANDIDATES, AskFood
@@ -309,6 +310,8 @@ class IngestJobs:
             stored_image_url: Optional[str] = None
 
             page_meta = PageMeta(None, None)
+            fetched_language: Optional[str] = None
+            fetched_region: Optional[str] = None
             if url:
                 # The page's own address from here on, so the recipe names its site and not share.google.
                 source_url = page_url = await asyncio.to_thread(resolve_share_link, url)
@@ -318,8 +321,9 @@ class IngestJobs:
                 # until 2026-09-28, and #54's reader fix was dead code here until #55 copied it
                 # (RecipeParser#57, Fix Roadmap F-014). The reader is synchronous, so it runs in
                 # a thread.
-                [fetched] = await asyncio.to_thread(UrlReader().read, page_url)
+                [fetched] = await asyncio.to_thread(UrlReader(DEFAULT_BASE_LANGUAGE).read, page_url)
                 markdown_text = fetched.text
+                fetched_language, fetched_region = fetched.stated_language, fetched.stated_region
                 # The page's own head first (og:image, the description), the
                 # scraper's markdown second: the markdown dropped both on the
                 # NYT page of 2026-09-12 and offered a logo instead.
@@ -373,6 +377,9 @@ class IngestJobs:
                     image_url=stored_image_url,
                     citation=web_citation(source_url) if source_url else None,
                     meta=url_source_meta(page_meta),
+                    # What the page states: its direct read's, else its head's (foreign-language D1).
+                    stated_language=fetched_language or page_meta.stated_language,
+                    stated_region=fetched_region if fetched_language else page_meta.stated_region,
                 )
             ]
             return client, chunks
@@ -545,6 +552,8 @@ class IngestJobs:
                         on_tags=sink.on_tags,
                         on_tag_failed=sink.on_tag_failed,
                         on_picture_lost=sink.on_picture_lost,
+                        # profiles.base_language does not exist yet: a later PR reads the job owner's.
+                        base_language=DEFAULT_BASE_LANGUAGE,
                     )
                 )
                 stopped = controller.cancel_requested or signal.cancelled

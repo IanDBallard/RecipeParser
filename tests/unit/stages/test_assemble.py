@@ -18,7 +18,8 @@ def _refined() -> CayenneRefinement:
 
 def _assemble(**kwargs):
     return assemble(
-        recipe=_refined(), embedding=[0.0] * 1536, source_url=None, image_url=None, grid_categories={}, **kwargs
+        recipe=_refined(), embedding=[0.0] * 1536, source_url=None, image_url=None, grid_categories={}, **kwargs,
+            language="en", stated_region=None
     )
 
 
@@ -140,7 +141,8 @@ def test_assemble_carries_the_tins_bake_type_and_bake_step():
     refined.pans = [RecipePan(id="pan_01", raw="a 20 cm tin", shape="round", family="round-cake")]
     refined.bake_type = "sponge"
     refined.bake_step = 0
-    r = assemble(recipe=refined, embedding=[0.0] * 1536, source_url=None, image_url=None, grid_categories={})
+    r = assemble(recipe=refined, embedding=[0.0] * 1536, source_url=None, image_url=None, grid_categories={},
+        language="en", stated_region=None)
     assert r.pans == refined.pans
     assert (r.bake_type, r.bake_step) == ("sponge", 0)
 
@@ -173,10 +175,11 @@ def test_assemble_carries_the_detected_used_as_and_a_restores_statement():
 
     refined = _refined()
     refined.used_as_detected = "dish"
-    fresh = assemble(recipe=refined, embedding=[0.0] * 1536, source_url=None, image_url=None, grid_categories={})
+    fresh = assemble(recipe=refined, embedding=[0.0] * 1536, source_url=None, image_url=None, grid_categories={},
+        language="en", stated_region=None)
     assert (fresh.used_as_detected, fresh.used_as) == ("dish", None)
     restored = assemble(recipe=refined, embedding=[0.0] * 1536, source_url=None, image_url=None, grid_categories={},
-                        restore=RestoreFields(used_as="component"))
+                        restore=RestoreFields(used_as="component"), language="en", stated_region=None)
     assert (restored.used_as_detected, restored.used_as) == ("dish", "component")
 
 
@@ -195,7 +198,7 @@ def test_assemble_a_bake_with_a_tin_takes_the_tin():
     refined.pans = [RecipePan(id="pan_01", raw="two 20 cm tins", count=2, family="round-cake", dims_mm={"d": 200})]
     refined.bake_type = "butter-cake"
     r = assemble(recipe=refined, embedding=[0.0] * 1536, source_url=None, image_url=None, grid_categories={},
-                 servings_text="Makes one cake")
+                 servings_text="Makes one cake", language="en", stated_region=None)
     assert (r.base_servings, r.servings_source) == (8, "tin")
 
 
@@ -204,7 +207,7 @@ def test_assemble_a_bake_of_one_without_a_tin_takes_the_models_estimate_not_the_
     refined = _refined()
     refined.base_servings = 10
     r = assemble(recipe=refined, embedding=[0.0] * 1536, source_url=None, image_url=None, grid_categories={},
-                 servings_text="1 cake")
+                 servings_text="1 cake", language="en", stated_region=None)
     assert (r.base_servings, r.servings_source) == (10, "estimated")
     assert r.servings_min == 1
 
@@ -215,7 +218,7 @@ def test_assemble_a_bake_of_one_with_no_tin_and_no_estimate_leaves_base_servings
     refined = _refined()
     refined.base_servings = None
     r = assemble(recipe=refined, embedding=[0.0] * 1536, source_url=None, image_url=None, grid_categories={},
-                 servings_text="1 cake")
+                 servings_text="1 cake", language="en", stated_region=None)
     assert (r.base_servings, r.servings_source) == (None, None)
     assert r.servings_min == 1
 
@@ -240,7 +243,8 @@ def test_assemble_wraps_the_counts_the_method_writes():
         ],
     )
     r = assemble(recipe=recipe, embedding=[0.0] * 1536, source_url=None, image_url=None, grid_categories={},
-                 servings_text="Yields one 9-inch-square pan of brownies", direction_steps=["Stir in all four of the eggs.", "Cut into 16 squares."])
+                 servings_text="Yields one 9-inch-square pan of brownies", direction_steps=["Stir in all four of the eggs.", "Cut into 16 squares."],
+                     language="en", stated_region=None)
     assert [d.text for d in r.tokenized_directions] == [
         "Stir in all {{ing_01|four|4}} of the {{ing_01|eggs|none}}.",
         "Cut into {{yield:16|16}} squares.",
@@ -253,7 +257,8 @@ def test_assemble_carries_the_checked_yield_to_the_row():
         "kind": "pieces", "container": None, "area": None,
         "pieces": {"count": 8, "noun": "roll", "weight_g": 90, "diameter_mm": None}, "edited": False,
     }
-    r = assemble(recipe=refined, embedding=[0.0] * 1536, source_url=None, image_url=None, grid_categories={})
+    r = assemble(recipe=refined, embedding=[0.0] * 1536, source_url=None, image_url=None, grid_categories={},
+        language="en", stated_region=None)
     assert r.yield_spec == refined.yield_checked
 
 
@@ -263,7 +268,7 @@ def test_assemble_carries_restore_list_paths_and_keeps_them_out_of_tags():
     r = assemble(
         recipe=_refined(), embedding=[0.0] * 1536, source_url=None, image_url=None,
         grid_categories={"Course": ["Dessert"]},
-        restore=RestoreFields(list_paths=(("Weekday Bakes",),)),
+        restore=RestoreFields(list_paths=(("Weekday Bakes",),)), language="en", stated_region=None,
     )
     assert r.list_paths == [["Weekday Bakes"]]
     assert "Weekday Bakes" not in r.categories

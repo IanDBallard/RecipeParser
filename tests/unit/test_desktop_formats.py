@@ -40,5 +40,5 @@ def test_cli_pdf_has_no_model_client(tmp_path):
     with patch("recipeparser.io.formats.PdfReader") as pdf:
         pdf.return_value.read.return_value = []
         with pytest.raises(RuntimeError, match="no chunks"):
-            run_cli_pipeline(str(book), str(tmp_path), client=MagicMock())
+            run_cli_pipeline(str(book), str(tmp_path), client=MagicMock(), base_language="en")
     assert pdf.call_args.kwargs == {"client": None}

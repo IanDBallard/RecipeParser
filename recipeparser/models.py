@@ -635,6 +635,11 @@ class Photo(NamedTuple):
 class IngestResponse(CayenneRecipe):
     """Final envelope for the /ingest endpoint."""
     embedding: List[float]
+    # The recipe's language as stated or detected (ISO 639-1), "und" when undetermined, and the
+    # region of its original text (foreign-language recipes D1, core.language). Not written to
+    # the row yet: the columns arrive with a later Cayenne migration.
+    language: str
+    source_region: Optional[str]
     # The photo's bytes, for a writer that embeds them (a Paprika archive).
     # Private so they never reach an API response, a model_dump or a
     # _cayenne_meta: the durable reference is image_url.

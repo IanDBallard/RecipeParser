@@ -81,7 +81,7 @@ def _make_recipe(
         grid_categories={"Cuisine": ["Italian"]},
         structured_ingredients=[ing],
         tokenized_directions=[direction],
-        embedding=_make_embedding(),
+        embedding=_make_embedding(), language="en", source_region=None,
     )
 
 

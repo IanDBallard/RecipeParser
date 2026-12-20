@@ -771,12 +771,14 @@ class ParseFrame(ctk.CTkFrame):
                 from google import genai
 
                 from recipeparser.adapters.cli import run_cli_pipeline
+                from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE
                 client = genai.Client(api_key=api_key)
                 result_path = run_cli_pipeline(
                     book_path, output, client,
                     concurrency=concurrency_val,
                     rpm=rpm_val,
                     controller=self._controller,
+                    base_language=DEFAULT_BASE_LANGUAGE,
                 )
             except Exception as exc:
                 self._log_queue.put(f"ERROR: {exc}")

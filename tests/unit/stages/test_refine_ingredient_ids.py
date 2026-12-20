@@ -9,12 +9,15 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention
 from recipeparser.models import (
     CayenneRefinement,
     RecipeExtraction,
     StructuredIngredient,
     TokenizedDirection,
 )
+
+_BASE = Convention(DEFAULT_BASE_LANGUAGE, None)
 
 RAW = RecipeExtraction(name="Cake", ingredients=["1 cup flour", "1 cup sugar", "2 eggs"], directions=["Mix."])
 
@@ -35,7 +38,7 @@ def _refinement(ids, step_text="Mix.") -> CayenneRefinement:
 def _run(refinement):
     from recipeparser.core.stages.refine import refine
     with patch("recipeparser.core.stages.refine.refine_recipe_for_cayenne", return_value=refinement):
-        return refine(RAW, client=MagicMock())
+        return refine(RAW, client=MagicMock(), conv=_BASE)
 
 
 def _ids(result):

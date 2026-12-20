@@ -331,7 +331,7 @@ def test_a_cancel_between_chunks_keeps_what_was_written_and_skips_nothing():
             patch("recipeparser.core.pipeline.refine", return_value=MagicMock()), \
             patch("recipeparser.core.pipeline.embed", return_value=[0.1]), \
             patch("recipeparser.core.pipeline.assemble", side_effect=lambda **k: MagicMock()):
-        _pipeline().run(chunks, on_result=_on_result, on_skip=lambda *a: skipped.append(a))
+        _pipeline().run(chunks, on_result=_on_result, on_skip=lambda *a: skipped.append(a), base_language="en")
 
     assert len(written) == 1, "the recipe written before the cancel stays; none after it"
     assert skipped == [], "a chunk stopped by the cancel is not a skipped chunk"
@@ -353,7 +353,8 @@ def test_a_cancel_between_stages_stops_the_chunk_before_its_next_stage():
     with job_signal.active(signal), \
             patch("recipeparser.core.pipeline.extract", side_effect=_extract), \
             patch("recipeparser.core.pipeline.refine") as refine:
-        _pipeline().run([Chunk(text="t", input_type=InputType.URL)], on_skip=lambda *a: skipped.append(a))
+        _pipeline().run([Chunk(text="t", input_type=InputType.URL)], on_skip=lambda *a: skipped.append(a),
+            base_language="en")
 
     refine.assert_not_called()
     assert skipped == []

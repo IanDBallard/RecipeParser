@@ -29,14 +29,14 @@ class TestRunCliPipelineValidation:
         epub = tmp_path / "book.epub"
         epub.write_bytes(b"PK")
         with pytest.raises(ValueError, match="client"):
-            run_cli_pipeline(str(epub), str(tmp_path), client=None)
+            run_cli_pipeline(str(epub), str(tmp_path), client=None, base_language="en")
 
     def test_raises_for_unsupported_extension(self, tmp_path):
         from recipeparser.adapters.cli import run_cli_pipeline
         txt = tmp_path / "book.txt"
         txt.write_text("hello")
         with pytest.raises(UnsupportedUploadError, match="unsupported file type"):
-            run_cli_pipeline(str(txt), str(tmp_path), client=MagicMock())
+            run_cli_pipeline(str(txt), str(tmp_path), client=MagicMock(), base_language="en")
 
     def test_raises_when_reader_returns_no_chunks(self, tmp_path):
         from recipeparser.adapters.cli import run_cli_pipeline
@@ -45,7 +45,7 @@ class TestRunCliPipelineValidation:
         with patch("recipeparser.io.formats.EpubReader") as MockReader:
             MockReader.return_value.read.return_value = []
             with pytest.raises(RuntimeError, match="no chunks"):
-                run_cli_pipeline(str(epub), str(tmp_path), client=MagicMock())
+                run_cli_pipeline(str(epub), str(tmp_path), client=MagicMock(), base_language="en")
 
     def test_raises_when_pipeline_returns_no_results(self, tmp_path):
         from recipeparser.adapters.cli import run_cli_pipeline
@@ -56,7 +56,7 @@ class TestRunCliPipelineValidation:
             MockReader.return_value.read.return_value = [MagicMock()]
             MockPipeline.return_value.run.return_value = []
             with pytest.raises(RuntimeError, match="no results"):
-                run_cli_pipeline(str(epub), str(tmp_path), client=MagicMock())
+                run_cli_pipeline(str(epub), str(tmp_path), client=MagicMock(), base_language="en")
 
 
 # ---------------------------------------------------------------------------
@@ -82,7 +82,7 @@ class TestRunCliPipelineHappyPath:
              patch("recipeparser.adapters.cli.YamlCategorySource"):
             MockReader.return_value.read.return_value = [MagicMock()]
             MockPipeline.return_value.run.return_value = [fake_result]
-            out = run_cli_pipeline(str(book), str(tmp_path), client=MagicMock(), **kwargs)
+            out = run_cli_pipeline(str(book), str(tmp_path), client=MagicMock(), **kwargs, base_language="en")
             return out, MockPipeline, MockWriter, MockReader
 
     def test_returns_output_path_string(self, tmp_path):
@@ -150,7 +150,7 @@ class TestRunCliPipelineHappyPath:
              patch("recipeparser.adapters.cli.YamlCategorySource"):
             MockReader.return_value.read.return_value = [MagicMock()]
             MockPipeline.return_value.run.return_value = [_make_fake_result()]
-            run_cli_pipeline(str(book), str(tmp_path), client=MagicMock())
+            run_cli_pipeline(str(book), str(tmp_path), client=MagicMock(), base_language="en")
             run_call_kwargs = MockPipeline.return_value.run.call_args.kwargs
             assert "on_progress" in run_call_kwargs
             assert callable(run_call_kwargs["on_progress"])
@@ -173,7 +173,7 @@ def _partial_run(tmp_path, run_side_effect, **kwargs):
         MockReader.return_value.read.return_value = [MagicMock()]
         MockPipeline.return_value.run.side_effect = run_side_effect
         try:
-            out = run_cli_pipeline(str(book), str(tmp_path), client=MagicMock(), **kwargs)
+            out = run_cli_pipeline(str(book), str(tmp_path), client=MagicMock(), **kwargs, base_language="en")
             return out, MockWriter, None
         except BaseException as exc:  # noqa: BLE001 - the test inspects what escaped
             return None, MockWriter, exc

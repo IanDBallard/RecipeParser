@@ -34,6 +34,7 @@
       '1.5 cups flour',
     ]),
     'is_favourite': None,
+    'language': 'en',
     'list_paths': list([
     ]),
     'notes': None,
@@ -53,6 +54,7 @@
     'source_author': None,
     'source_key': None,
     'source_kind': None,
+    'source_region': None,
     'source_title': None,
     'source_uom_system': None,
     'source_uom_system_detected': None,

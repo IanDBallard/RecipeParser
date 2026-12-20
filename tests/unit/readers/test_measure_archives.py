@@ -499,7 +499,7 @@ def _import(chunk: Chunk) -> tuple:
         client=_NoAiClient(), controller=PipelineController(), category_source=MagicMock(), rpm=9999,
     )
     with patch("recipeparser.io.writers.supabase.httpx.post", return_value=MagicMock(status_code=201)) as post:
-        pipeline.run([chunk], on_result=sink.on_result, on_skip=sink.on_skip)
+        pipeline.run([chunk], on_result=sink.on_result, on_skip=sink.on_skip, base_language="en")
     return sink, [c.kwargs["json"] for c in post.call_args_list]
 
 

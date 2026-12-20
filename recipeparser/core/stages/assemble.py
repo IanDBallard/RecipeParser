@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional
 from recipeparser.core.citation import Citation
 from recipeparser.core.count_tokens import scalable_counts, yield_numbers
 from recipeparser.core.durations import duration_columns, parse_duration
+from recipeparser.core.language import source_region
 from recipeparser.core.models import RestoreFields, SourceMeta
 from recipeparser.core.regen import raw_lines_from_derived
 from recipeparser.core.servings import Servings, servings_for_recipe
@@ -39,6 +40,9 @@ def assemble(
     notes: Optional[str] = None,
     spans: Optional[Dict[str, Any]] = None,
     restore: Optional[RestoreFields] = None,
+    *,
+    language: str,
+    stated_region: Optional[str],
 ) -> IngestResponse:
     """
     Assemble the final IngestResponse from stage outputs.
@@ -90,6 +94,11 @@ def assemble(
         restore:          What a Cayenne export carries beyond a normal ingest
                           (favourite, chosen measures, picture origin, stale);
                           copied onto the response.
+        language:         The chunk's language, stated or detected (core.language), ``und``
+                          when undetermined.
+        stated_region:    The region the source stated with its language, or None. With none,
+                          ``source_region`` is the country the measuring system names: the
+                          restore's chosen one, else the one REFINE detected (D1).
 
     Returns:
         A fully-populated ``IngestResponse`` ready for persistence.
@@ -143,8 +152,12 @@ def assemble(
             yield_numbers(sv.base, cols["servings_min"], cols["servings_max"], cols["servings_note"]),
         )
 
+    uom_system = (restore.source_uom_system if restore is not None else None) or recipe.source_uom_system_detected
+
     result = IngestResponse(
         title=recipe.title,
+        language=language,
+        source_region=source_region(stated_region, uom_system),
         prep_time=prep_time,
         cook_time=cook_time,
         # Null stays null: the spec's parse failure, picked up by the next backfill. Never the

@@ -13,7 +13,7 @@ No imports from recipeparser.io or recipeparser.adapters are permitted here.
 import logging
 from typing import Any, List, NamedTuple, Optional
 
-from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention
+from recipeparser.core.convention import Convention
 from recipeparser.core.numbers import unmatched_numbers
 from recipeparser.core.rate_limiter import GlobalRateLimiter
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
@@ -55,6 +55,7 @@ def extract(
     chunk_text: str,
     client: Any,
     *,
+    conv: Convention,
     plain_text_mode: bool = False,
     limiter: Optional[GlobalRateLimiter] = None,
 ) -> Extraction:
@@ -64,6 +65,8 @@ def extract(
     Args:
         chunk_text:      The raw text to process.  Must be non-empty.
         client:          An initialised ``google.genai.Client`` instance.
+        conv:            The chunk's convention (core.language): the source's
+                         figures and the model's are read under it for the number check.
         plain_text_mode: When True, uses the simpler ``extract_recipe_from_text``
                          prompt (suited for pasted/Paprika text rather than
                          EPUB/PDF book chunks).
@@ -98,9 +101,6 @@ def extract(
         # The table prompt re-lays a table out and is told to add no value, so a number it wrote
         # counts as the writer's: the source is both texts.
         source_text = f"{source_text}\n{chunk_text}"
-
-    # The chunk's language does not reach EXTRACT yet: its figures are read under the base language.
-    conv = Convention(DEFAULT_BASE_LANGUAGE, None)
 
     def clean(recipe: RecipeExtraction) -> bool:
         return not unmatched_numbers(source_text, recipe.ingredients, conv)

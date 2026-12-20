@@ -13,9 +13,12 @@ from typing import Any, Dict, List, Optional
 import pytest
 
 from recipeparser import gemini
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention
 from recipeparser.core.measure_facts import due, dump_lines, read_archive_line
 from recipeparser.core.stages.refine import refine
 from recipeparser.models import MEASURE_FIELDS, CayenneRefinement, RecipeExtraction
+
+_BASE = Convention(DEFAULT_BASE_LANGUAGE, None)
 
 NOTHING = dict.fromkeys(MEASURE_FIELDS)
 
@@ -46,7 +49,7 @@ def _raw(*lines: str) -> RecipeExtraction:
 
 def _refined(*rows: Dict[str, Any]) -> CayenneRefinement:
     """The lines as stored, so that every one of them passes the serialiser too."""
-    refined = refine(_raw(*(r["fallback_string"] for r in rows)), _Client(*rows))
+    refined = refine(_raw(*(r["fallback_string"] for r in rows)), _Client(*rows), conv=_BASE)
     dump_lines(refined.structured_ingredients)
     return refined
 
@@ -69,7 +72,7 @@ def _also(amount: float, unit: str, each: Optional[str] = None) -> Dict[str, Any
 def test_refine_sends_the_plain_prompt_and_schema(host: Optional[str]) -> None:
     client = _Client(_row("1 cup flour", 1, "cup"))
     raw = _raw("1 cup flour")
-    refine(raw, client, source_host=host)
+    refine(raw, client, source_host=host, conv=_BASE)
     (sent,) = client.sent
     assert sent["contents"] == gemini.build_refine_prompt(raw, host)
     assert sent["config"]["response_json_schema"] == gemini.refine_json_schema()

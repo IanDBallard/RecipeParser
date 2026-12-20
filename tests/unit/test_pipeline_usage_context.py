@@ -39,37 +39,37 @@ def _recipe(title: str) -> IngestResponse:
     return IngestResponse(
         title=title, prep_time=None, cook_time=None, base_servings=4, source_url=None,
         image_url=None, categories=[], grid_categories={}, structured_ingredients=[],
-        tokenized_directions=[], embedding=[0.1] * 1536,
+        tokenized_directions=[], embedding=[0.1] * 1536, language="en", source_region=None,
     )
 
 
 def test_worker_threads_see_the_callers_context(monkeypatch) -> None:
     seen = []
 
-    def fake_process_chunk(chunk, stages):
+    def fake_process_chunk(chunk, stages, base_language):
         seen.append(usage.ai_context.get())
         return ChunkResult([], [])
 
     p = _pipeline(monkeypatch, ["EXTRACT", "REFINE"], fake_process_chunk)
     chunks = [Chunk(text=f"c{i}", input_type=InputType.URL) for i in range(5)]
     with usage.attributed("u1", "import", "j1", get_client=lambda: None) as ctx:
-        p.run(chunks, user_id="u1")
+        p.run(chunks, user_id="u1", base_language="en")
     assert len(seen) == 5
     assert all(s is ctx for s in seen)
 
 
 def test_on_result_says_whether_ai_made_the_recipe(monkeypatch) -> None:
-    def fake_process_chunk(chunk, stages):
+    def fake_process_chunk(chunk, stages, base_language):
         return ChunkResult([_recipe("A"), _recipe("B")], [], losses=[[], []])
 
     chunk = Chunk(text="x", input_type=InputType.URL)
 
     got = []
     p = _pipeline(monkeypatch, ["ASSEMBLE"], fake_process_chunk)
-    p.run([chunk], on_result=lambda r, ai: got.append((r.title, ai)))
+    p.run([chunk], on_result=lambda r, ai: got.append((r.title, ai)), base_language="en")
     assert got == [("A", False), ("B", False)]
 
     got = []
     p = _pipeline(monkeypatch, ["EXTRACT", "REFINE"], fake_process_chunk)
-    p.run([chunk], on_result=lambda r, ai: got.append((r.title, ai)))
+    p.run([chunk], on_result=lambda r, ai: got.append((r.title, ai)), base_language="en")
     assert got == [("A", True), ("B", True)]

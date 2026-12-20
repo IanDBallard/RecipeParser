@@ -7,7 +7,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention
 from recipeparser.models import CayenneRefinement, RecipeExtraction, StructuredIngredient, TokenizedDirection
+
+_BASE = Convention(DEFAULT_BASE_LANGUAGE, None)
 
 RAW = RecipeExtraction(name="Wings", ingredients=["1 kg wings", "2 tbsp oil"], directions=["Toss the wings in the oil."])
 WINGS = StructuredIngredient(id="ing_01", kind="ingredient", amount=1, unit="kg", name="wings",
@@ -23,7 +26,7 @@ def _refine(step: str):
         tokenized_directions=[TokenizedDirection(step=1, kind="step", text=step)],
     )
     with patch("recipeparser.core.stages.refine.refine_recipe_for_cayenne", return_value=refinement):
-        return refine(RAW, client=MagicMock())
+        return refine(RAW, client=MagicMock(), conv=_BASE)
 
 
 def test_an_unpadded_id_is_read_as_the_padded_ingredient():

@@ -15,12 +15,13 @@ import ipaddress
 import logging
 import os
 import socket
-from typing import Any, Optional
+from typing import Any, Dict, Optional
 from urllib.parse import urljoin, urlparse
 
 import requests  # type: ignore[import-untyped]
 import urllib3
 
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE
 from recipeparser.io.readers.fetch_watchdog import Watchdog, WatchedAdapter
 
 log = logging.getLogger(__name__)
@@ -32,13 +33,19 @@ PAGE_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/128.0 Safari/537.36"
 )
-_PAGE_HEADERS = {
-    "User-Agent": PAGE_USER_AGENT,
-    "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
-    "Accept-Language": "en-US,en;q=0.9",
-}
-#: The page fetch's headers, for the URL import's page-meta GET (adapters/api.py), which goes the same way.
-PAGE_HEADERS = _PAGE_HEADERS
+
+
+def page_headers(base_language: str) -> Dict[str, str]:
+    """A page fetch's headers: a browser's, asking for the page in ``base_language`` as the cook's own browser would.
+
+    The language is the job's base language (foreign-language recipes D3), so no rule names one.
+    """
+    return {
+        "User-Agent": PAGE_USER_AGENT,
+        "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": base_language,
+    }
+
 
 # An HTTP proxy the page fetches (never Jina's) leave through, e.g. "http://100.70.123.60:8888".
 # On the production VM it is the owner's Raspberry Pi on the tailnet, so a page is fetched
@@ -138,7 +145,9 @@ def resolve_share_link(url: str, timeout: float = _SHARE_LINK_TIMEOUT) -> str:
                 return target
             if not _resolves_to_public(urlparse(target).hostname or ""):
                 break
-            response = requests.get(target, headers=_PAGE_HEADERS, timeout=timeout, allow_redirects=False)
+            response = requests.get(
+                target, headers=page_headers(DEFAULT_BASE_LANGUAGE), timeout=timeout, allow_redirects=False
+            )
             location = response.headers.get("location")
             if not location:
                 break
@@ -150,7 +159,12 @@ def resolve_share_link(url: str, timeout: float = _SHARE_LINK_TIMEOUT) -> str:
 
 
 def page_get(
-    url: str, *, timeout: float, max_bytes: Optional[int] = None, total: Optional[float] = None
+    url: str,
+    *,
+    timeout: float,
+    max_bytes: Optional[int] = None,
+    total: Optional[float] = None,
+    base_language: str = DEFAULT_BASE_LANGUAGE,
 ) -> requests.Response:
     """One guarded GET of a page, with its body read; the one place a page is fetched (Cayenne F-1080).
 
@@ -171,9 +185,14 @@ def page_get(
     response is returned whatever its status, its content read and its connection closed: checking
     the status, the content type and the body is the caller's job.
 
+    The page is asked for in ``base_language`` (``page_headers``): the URL import passes its job's;
+    every other fetch (a picture, the page's meta, the search's recipe check) the base language of
+    ``core.convention``.
+
     Raises ``UrlFetchError`` (not a public web address, a timeout or the budget spent, a network
     failure, a body past ``max_bytes``, too many redirects).
     """
+    headers = page_headers(base_language)
     watch = Watchdog(3 * timeout if total is None else total)
     try:
         with requests.Session() as session:
@@ -186,10 +205,10 @@ def page_get(
             proxy = page_fetch_proxy()
             if proxy:
                 try:
-                    return _page_get(session, url, proxy, timeout, max_bytes, watch)
+                    return _page_get(session, url, proxy, timeout, max_bytes, watch, headers)
                 except (requests.exceptions.ProxyError, requests.exceptions.ConnectTimeout) as exc:
                     log.warning("UrlReader: page proxy %s failed (%r) — fetching %s without it.", proxy, exc, url)
-            return _page_get(session, url, None, timeout, max_bytes, watch)
+            return _page_get(session, url, None, timeout, max_bytes, watch, headers)
     finally:
         watch.stop()
 
@@ -201,6 +220,7 @@ def _page_get(
     timeout_s: float,
     max_bytes: Optional[int],
     watch: Watchdog,
+    headers: Dict[str, str],
 ) -> requests.Response:
     """``page_get``'s hop loop on ``session``, through ``proxy`` when one is given, by ``watch``'s deadline.
 
@@ -223,7 +243,7 @@ def _page_get(
         response = None
         try:
             response = session.get(
-                url, headers=_PAGE_HEADERS, timeout=timeout, allow_redirects=False, proxies=proxies, stream=True
+                url, headers=headers, timeout=timeout, allow_redirects=False, proxies=proxies, stream=True
             )
             location = response.headers.get("location") if response.status_code in (301, 302, 303, 307, 308) else None
             if location:

@@ -17,6 +17,7 @@ from lxml import etree  # type: ignore[import-untyped]
 
 from recipeparser.config import MAX_CHUNK_CHARS, MIN_PHOTO_BYTES
 from recipeparser.core.citation import Citation, book_citation
+from recipeparser.core.language import parse_language_tag
 from recipeparser.core.models import Chunk, InputType
 from recipeparser.io.readers import RecipeReader
 from recipeparser.io.readers.photo_check import keep_as_photo
@@ -70,6 +71,7 @@ class EpubReader(RecipeReader):
     - ``input_type``: InputType.EPUB
     - ``source_url``: None (a book has no URL)
     - ``citation``: the book's title and author, from EPUB DC metadata
+    - ``stated_language``, ``stated_region``: the book's ``dc:language``, when it states one
     - ``images``: the bytes of every photo the text marks, keyed by filename
 
     Images are extracted to a temporary directory that is gone once read()
@@ -97,7 +99,7 @@ class EpubReader(RecipeReader):
         # Lazy: book_images imports is_recipe_candidate from this module.
         from recipeparser.io.readers.book_images import images_named_in, inject_hero_markers  # noqa: PLC0415
 
-        citation, image_dir, _qualifying, raw_chunks = load_epub(source, output_dir)
+        citation, (language, region), image_dir, _qualifying, raw_chunks = load_epub(source, output_dir)
 
         # A photo-only chapter's image moves onto the chapter after it before
         # the filter below drops the photo-only one.
@@ -122,6 +124,8 @@ class EpubReader(RecipeReader):
                 citation=citation,
                 label=None,
                 images=images_named_in(part, image_dir),
+                stated_language=language,
+                stated_region=region,
             )
             for text in candidate_chunks
             for part in split_large_chunk(text)
@@ -192,19 +196,22 @@ def _open_book(epub_path: str) -> epub.EpubBook:
         raise EpubExtractionError("could not be opened as an EPUB.") from e
 
 
-def load_epub(epub_path: str, output_dir: str) -> Tuple[Citation, str, Set[str], List[str]]:
+def load_epub(
+    epub_path: str, output_dir: str
+) -> Tuple[Citation, Tuple[Optional[str], Optional[str]], str, Set[str], List[str]]:
     """
-    Load an EPUB and return the standard book-loader tuple.
+    Load an EPUB and return the book-loader tuple, with the language the book states.
 
     Returns:
-        (citation, image_dir, qualifying_images, raw_chunks)
+        (citation, (language, region), image_dir, qualifying_images, raw_chunks)
     """
     book = _open_book(epub_path)
     citation = get_book_citation(book)
+    stated = get_book_language(book)
     image_dir, qualifying_images = extract_all_images(book, output_dir)
     raw_chunks = extract_chapters_with_image_markers(book, qualifying_images)
     _assert_readable(raw_chunks)
-    return citation, image_dir, qualifying_images, raw_chunks
+    return citation, stated, image_dir, qualifying_images, raw_chunks
 
 
 def extract_all_images(book: epub.EpubBook, output_dir: str) -> Tuple[str, Set[str]]:
@@ -422,6 +429,12 @@ def get_book_citation(book: epub.EpubBook) -> Citation:
         return str(vals[0][0]).strip() if vals else ""
 
     return book_citation(_first("title"), _first("creator"))
+
+
+def get_book_language(book: epub.EpubBook) -> Tuple[Optional[str], Optional[str]]:
+    """The language and region the book's first ``dc:language`` states (foreign-language D1); (None, None) for none."""
+    vals = book.get_metadata("DC", "language")
+    return parse_language_tag(str(vals[0][0])) if vals else (None, None)
 
 
 def extract_text_from_epub(epub_path: str) -> str:

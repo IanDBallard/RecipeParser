@@ -50,8 +50,9 @@ from recipeparser.adapters.page_fetch import (  # noqa: E402
 from recipeparser.adapters.recipe_images_api import _select_picture_type, _versioned  # noqa: E402
 from recipeparser.adapters.upload_rules import too_large_sentence  # noqa: E402
 from recipeparser.config import MAX_UPLOAD_BYTES  # noqa: E402
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE  # noqa: E402
 from recipeparser.core.fsm import PipelineController, PipelineStatus  # noqa: E402
-from recipeparser.io.readers.guarded_fetch import PAGE_HEADERS  # noqa: E402
+from recipeparser.io.readers.guarded_fetch import page_headers  # noqa: E402
 from recipeparser.io.readers.url import PageMeta  # noqa: E402
 from recipeparser.io.writers.image_store import SupabaseImageStore  # noqa: E402
 from tests.goldens.paths import corpus_path  # noqa: E402
@@ -1049,7 +1050,7 @@ class TestFetchPageMeta:
     def test_the_get_carries_the_page_fetchs_browser_headers(self) -> None:
         calls: list = []
         self._run("https://example.com/recipe", self._get(calls, self._Resp(self._HERO)))
-        assert calls[0][2] == PAGE_HEADERS
+        assert calls[0][2] == page_headers(DEFAULT_BASE_LANGUAGE)
 
     def test_the_get_is_capped_as_the_page_read_is(self) -> None:
         get = MagicMock(return_value=self._Resp(self._HERO))

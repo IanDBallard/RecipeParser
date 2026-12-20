@@ -58,12 +58,12 @@ def _chunks_for(fixture: str, monkeypatch):
 def _refined(fixture: str, client, monkeypatch):
     """Every recipe of a fixture that needs no table normalisation, through EXTRACT and REFINE."""
     return [
-        refine(raw=raw, client=client)
+        refine(raw=raw, client=client, conv=_BASE)
         for chunk in _chunks_for(fixture, monkeypatch)
         for raw in extract(
             chunk_text=chunk.text,
             client=client,
-            plain_text_mode=chunk.input_type == InputType.PAPRIKA_LEGACY,
+            plain_text_mode=chunk.input_type == InputType.PAPRIKA_LEGACY, conv=_BASE,
         ).recipes
     ]
 
@@ -125,12 +125,12 @@ def test_stage_golden(fixture, golden_client, snapshot: SnapshotAssertion, monke
         extractions = extract(
             chunk_text=text,
             client=client,
-            plain_text_mode=chunk.input_type == InputType.PAPRIKA_LEGACY,
+            plain_text_mode=chunk.input_type == InputType.PAPRIKA_LEGACY, conv=_BASE,
         ).recipes
         for raw in extractions:
             refined = refine(
                 raw=raw,
-                client=client,
+                client=client, conv=_BASE,
             )
             rendered.append(
                 {
@@ -222,8 +222,8 @@ def test_refine_carries_no_tags_even_from_a_recording_that_has_them(golden_clien
     """
     client = golden_client("dual-units.epub")
     for chunk in EpubReader().read(str(corpus_path("dual-units.epub"))):
-        for raw in extract(chunk_text=chunk.text, client=client).recipes:
-            assert refine(raw=raw, client=client).grid_categories == {}
+        for raw in extract(chunk_text=chunk.text, client=client, conv=_BASE).recipes:
+            assert refine(raw=raw, client=client, conv=_BASE).grid_categories == {}
 
 
 @pytest.mark.filterwarnings(
@@ -254,12 +254,12 @@ def test_refine_keeps_the_phase_headings_extraction_produced(golden_client):
         text = chunk.text
         if gemini.needs_table_normalisation(text):
             text = gemini.normalise_baker_table(text, client)
-        for raw in extract(chunk_text=text, client=client, plain_text_mode=False).recipes:
+        for raw in extract(chunk_text=text, client=client, plain_text_mode=False, conv=_BASE).recipes:
             if not any("phase" in item.lower() for item in raw.ingredients + raw.directions):
                 continue  # not the multi-phase recipe
             refined = refine(
                 raw=raw,
-                client=client,
+                client=client, conv=_BASE,
             )
             lines = [i.fallback_string for i in refined.structured_ingredients]
             lines += [d.text for d in refined.tokenized_directions]
@@ -290,11 +290,11 @@ def test_an_australian_recipe_is_detected_as_au_on_its_own_evidence(golden_clien
     raws = extract(
         chunk_text=chunks[0].text,
         client=client,
-        plain_text_mode=chunks[0].input_type == InputType.PAPRIKA_LEGACY,
+        plain_text_mode=chunks[0].input_type == InputType.PAPRIKA_LEGACY, conv=_BASE,
     ).recipes
     assert [raw.name for raw in raws] == ["Lamington Slice"]
 
-    refined = refine(raw=raws[0], client=client)
+    refined = refine(raw=raws[0], client=client, conv=_BASE)
 
     assert refined.source_uom_system_detected == "AU"
     assert refined.source_uom_system_evidence
@@ -314,7 +314,7 @@ def test_an_imperial_recipe_is_stored_as_written_and_detected_as_imperial(golden
     raws = extract(
         chunk_text=chunks[0].text,
         client=client,
-        plain_text_mode=chunks[0].input_type == InputType.PAPRIKA_LEGACY,
+        plain_text_mode=chunks[0].input_type == InputType.PAPRIKA_LEGACY, conv=_BASE,
     ).recipes
     assert [raw.name for raw in raws] == ["Imperial Measures"]
     assert raws[0].ingredients == [
@@ -323,7 +323,7 @@ def test_an_imperial_recipe_is_stored_as_written_and_detected_as_imperial(golden
         "1 stone potatoes", "2 drams saffron",
     ]
 
-    refined = refine(raw=raws[0], client=client)
+    refined = refine(raw=raws[0], client=client, conv=_BASE)
 
     assert refined.source_uom_system_detected == "Imperial"
     assert refined.source_uom_system_evidence
@@ -347,8 +347,8 @@ def test_refine_wraps_every_temperature_in_a_temp_token(golden_client, monkeypat
     client = golden_client(fixture)
     chunks = _chunks_for(fixture, monkeypatch)
     raws = extract(chunk_text=chunks[0].text, client=client,
-                   plain_text_mode=chunks[0].input_type == InputType.PAPRIKA_LEGACY).recipes
-    refined = refine(raw=raws[0], client=client)
+                   plain_text_mode=chunks[0].input_type == InputType.PAPRIKA_LEGACY, conv=_BASE).recipes
+    refined = refine(raw=raws[0], client=client, conv=_BASE)
 
     temps = {m.group(2): parse_temp_value(m.group(1)[len("temp:"):])
              for d in refined.tokenized_directions for m in TOKEN_RE.finditer(d.text) if is_temp_id(m.group(1))}

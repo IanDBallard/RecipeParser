@@ -25,6 +25,7 @@ from recipeparser.io.readers import RecipeReader
 from recipeparser.io.readers._recipe_text import source_citation
 from recipeparser.io.readers.url import (
     has_recipe_text,
+    json_ld_language,
     json_ld_recipes,
     json_ld_script_documents,
     json_ld_times,
@@ -54,6 +55,7 @@ def _node_chunk(node: Dict[str, Any]) -> Chunk:
     url = url.strip() if isinstance(url, str) else ""
     source_url = url if url.lower().startswith(("http://", "https://")) else None
     prep, cook, total = json_ld_times(node)
+    language, region = json_ld_language(node)  # the node's inLanguage, when it states one (D1)
     return Chunk(
         text=recipe_json_ld_to_text(node),
         input_type=InputType.JSON_LD,
@@ -61,6 +63,8 @@ def _node_chunk(node: Dict[str, Any]) -> Chunk:
         citation=source_citation(None, source_url),
         label=label,
         meta=SourceMeta(prep_time=prep, cook_time=cook, total_time=total),
+        stated_language=language,
+        stated_region=region,
     )
 
 

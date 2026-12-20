@@ -2,12 +2,15 @@
 import logging
 from unittest.mock import MagicMock, patch
 
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention
 from recipeparser.models import (
     CayenneRefinement,
     RecipeExtraction,
     StructuredIngredient,
     TokenizedDirection,
 )
+
+_BASE = Convention(DEFAULT_BASE_LANGUAGE, None)
 
 
 def _raw(n_lines: int) -> RecipeExtraction:
@@ -37,7 +40,7 @@ def _refinement(indices):
 def _run(raw, refinement):
     from recipeparser.core.stages.refine import refine
     with patch("recipeparser.core.stages.refine.refine_recipe_for_cayenne", return_value=refinement):
-        return refine(raw, client=MagicMock())
+        return refine(raw, client=MagicMock(), conv=_BASE)
 
 
 def test_line_index_defaults_to_none():

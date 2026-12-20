@@ -1,9 +1,12 @@
 """REFINE stores every title in house title case (the title-case titles ruling, 2026-10-03)."""
 from unittest.mock import MagicMock, patch
 
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention
 from recipeparser.core.pipeline import _pre_parsed_to_refinement
 from recipeparser.core.stages.refine import refine
 from recipeparser.models import CayenneRecipe, CayenneRefinement, RecipeExtraction, TokenizedDirection
+
+_BASE = Convention(DEFAULT_BASE_LANGUAGE, None)
 
 _PATCH = "recipeparser.core.stages.refine.refine_recipe_for_cayenne"
 
@@ -19,13 +22,13 @@ def _refinement(title: str) -> CayenneRefinement:
 
 def test_an_all_caps_title_is_stored_in_title_case():
     with patch(_PATCH, return_value=_refinement("CHICKEN TIKKA MASALA")):
-        result = refine(RAW, client=MagicMock())
+        result = refine(RAW, client=MagicMock(), conv=_BASE)
     assert result.title == "Chicken Tikka Masala"
 
 
 def test_a_mixed_case_title_is_normalised_too():
     with patch(_PATCH, return_value=_refinement("chicken tikka Masala with BBQ naan")):
-        result = refine(RAW, client=MagicMock())
+        result = refine(RAW, client=MagicMock(), conv=_BASE)
     assert result.title == "Chicken Tikka Masala with BBQ Naan"
 
 

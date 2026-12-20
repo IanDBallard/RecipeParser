@@ -149,7 +149,7 @@ def test_e2e_golden(fixture, golden_client, tmp_path, update_goldens):
     )
     results = pipeline.run(
         _read(fixture),
-        on_progress=lambda stage, done, total: progress.append((stage, done, total)),
+        on_progress=lambda stage, done, total: progress.append((stage, done, total)), base_language="en",
     )
     assert results, f"{fixture} produced no recipes"
     assert progress, "on_progress never fired"
@@ -211,7 +211,7 @@ def test_the_result_is_the_same_at_pool_size_one(fixture, golden_client, update_
             concurrency=concurrency,
             rpm=9999,
         )
-        results = pipeline.run(_read(fixture))
+        results = pipeline.run(_read(fixture), base_language="en")
         return [_normalise(r.model_dump()) for r in sorted(results, key=lambda r: r.title)]
 
     assert _run(1) == _run(MAX_CONCURRENT_API_CALLS)
@@ -251,7 +251,7 @@ def test_the_cayenne_archive_round_trips_back_through_the_reader(golden_client, 
         concurrency=MAX_CONCURRENT_API_CALLS,
         rpm=9999,
     )
-    results = pipeline.run(_read("dual-units.epub"))
+    results = pipeline.run(_read("dual-units.epub"), base_language="en")
     out = tmp_path / "roundtrip.paprikarecipes"
     CayenneZipWriter(out).write(results)
 

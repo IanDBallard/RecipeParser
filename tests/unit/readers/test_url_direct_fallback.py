@@ -100,7 +100,7 @@ def public_dns() -> Any:
 def test_a_jina_refusal_falls_back_to_the_pages_own_recipe_json_ld(public_dns: Any) -> None:
     responses = [_jina_refusal(451), _page(_html_with_json_ld(_SERIOUS_EATS_LD))]
     with page_gets(side_effect=responses) as mock_get:
-        [chunk] = UrlReader().read(SOURCE)
+        [chunk] = UrlReader("en").read(SOURCE)
 
     assert chunk.source_url == SOURCE
     assert chunk.text == (
@@ -134,7 +134,7 @@ def test_a_page_without_json_ld_falls_back_to_its_article_text(public_dns: Any) 
         "<footer>Copyright</footer></body></html>"
     )
     with page_gets(side_effect=[_jina_refusal(), _page(html)]):
-        [chunk] = UrlReader().read(SOURCE)
+        [chunk] = UrlReader("en").read(SOURCE)
     assert chunk.text == "Black Bean Soup\n2 cans black beans"
 
 
@@ -153,7 +153,7 @@ def test_redirects_are_followed_by_hand(public_dns: Any) -> None:
     final = _page(_html_with_json_ld(_SERIOUS_EATS_LD))
     hop = _page("", status=301, location="/recipes/black-bean-soup")
     with page_gets(side_effect=[_jina_refusal(), hop, final]) as mock_get:
-        [chunk] = UrlReader().read(SOURCE)
+        [chunk] = UrlReader("en").read(SOURCE)
     assert chunk.text.startswith("# 5-Ingredient Black Bean Soup")
     assert mock_get.call_args_list[2].args == ("https://www.seriouseats.com/recipes/black-bean-soup",)
 
@@ -168,7 +168,7 @@ def test_a_site_that_refuses_the_direct_fetch_is_named_with_what_to_do(public_dn
         side_effect=[_jina_refusal(451), _page("Payment Required", status=status, content_type="text/plain")],
     ):
         with pytest.raises(SiteRefusedError) as excinfo:
-            UrlReader().read(SOURCE)
+            UrlReader("en").read(SOURCE)
     assert isinstance(excinfo.value, UrlFetchError)
     assert str(excinfo.value) == f"refuses automated readers (HTTP {status}). {_PASTE}"
 
@@ -180,7 +180,7 @@ def test_a_refusal_carries_the_host_that_refused(public_dns: Any) -> None:
     refusal.url = cookies
     with page_gets(side_effect=[_jina_refusal(451), refusal]):
         with pytest.raises(SiteRefusedError) as excinfo:
-            UrlReader().read(cookies)
+            UrlReader("en").read(cookies)
     assert excinfo.value.host == "allrecipes.com"
 
 
@@ -192,7 +192,7 @@ def test_a_challenge_page_jina_rendered_is_a_refusal_too(public_dns: Any) -> Non
         side_effect=[challenge, _page("Not Found", status=404)],
     ):
         with pytest.raises(SiteRefusedError) as excinfo:
-            UrlReader().read(SOURCE)
+            UrlReader("en").read(SOURCE)
     assert excinfo.value.host == "seriouseats.com"
     assert str(excinfo.value) == f"is blocked by the site's bot-protection challenge page. {_PASTE}"
 
@@ -201,7 +201,7 @@ def test_any_other_direct_failure_reports_jinas_failure(public_dns: Any) -> None
         side_effect=[_jina_refusal(451), _page("Not Found", status=404)],
     ):
         with pytest.raises(UrlFetchError) as excinfo:
-            UrlReader().read(SOURCE)
+            UrlReader("en").read(SOURCE)
     assert not isinstance(excinfo.value, SiteRefusedError)
     assert str(excinfo.value) == "could not be fetched (HTTP 451)."
 
@@ -210,7 +210,7 @@ def test_a_bug_in_the_fallback_still_reports_jinas_failure(public_dns: Any) -> N
     with page_gets(side_effect=[_jina_refusal(451), _page("<html>")]), \
          patch("recipeparser.io.readers.url.page_text_from_html", side_effect=RuntimeError("parser bug")):
         with pytest.raises(UrlFetchError) as excinfo:
-            UrlReader().read(SOURCE)
+            UrlReader("en").read(SOURCE)
     assert str(excinfo.value) == "could not be fetched (HTTP 451)."
 
 
@@ -218,7 +218,7 @@ def test_a_direct_challenge_page_is_not_read_as_a_recipe(public_dns: Any) -> Non
     challenge = "<html><head><title>Just a moment...</title></head><body>Checking your browser</body></html>"
     with page_gets(side_effect=[_jina_refusal(), _page(challenge)]):
         with pytest.raises(SiteRefusedError) as excinfo:
-            UrlReader().read(SOURCE)
+            UrlReader("en").read(SOURCE)
     assert str(excinfo.value) == f"is blocked by the site's bot-protection challenge page. {_PASTE}"
 
 
@@ -258,7 +258,7 @@ def test_a_perimeterx_wall_jina_rendered_is_a_refusal(public_dns: Any) -> None:
         side_effect=[wall, _page("Not Found", status=404)],
     ):
         with pytest.raises(SiteRefusedError) as excinfo:
-            UrlReader().read("https://www.thekitchn.com/french-country-pot-roast-recipe-23847407")
+            UrlReader("en").read("https://www.thekitchn.com/french-country-pot-roast-recipe-23847407")
     assert excinfo.value.host == "thekitchn.com"
     assert str(excinfo.value) == f"is blocked by the site's bot-protection challenge page. {_PASTE}"
 
@@ -267,7 +267,7 @@ def test_a_perimeterx_wall_served_as_a_200_is_not_read_as_a_recipe(public_dns: A
     """The same wall fetched directly, should a site ever serve it with a 200."""
     with page_gets(side_effect=[_jina_refusal(), _page(_PERIMETERX_HTML)]):
         with pytest.raises(SiteRefusedError) as excinfo:
-            UrlReader().read(SOURCE)
+            UrlReader("en").read(SOURCE)
     assert str(excinfo.value) == f"is blocked by the site's bot-protection challenge page. {_PASTE}"
 
 
@@ -285,7 +285,7 @@ def test_a_recipe_page_that_mentions_a_captcha_is_still_read(public_dns: Any) ->
     )
     article.raise_for_status.return_value = None
     with page_gets(return_value=article):
-        [chunk] = UrlReader().read("https://example.com/pot-roast")
+        [chunk] = UrlReader("en").read("https://example.com/pot-roast")
     assert "beef chuck" in chunk.text
 
 
@@ -296,7 +296,7 @@ def test_a_recipe_page_that_mentions_a_captcha_is_still_read(public_dns: Any) ->
 def test_a_private_address_is_never_fetched_directly(url: str) -> None:
     with page_gets(side_effect=[_jina_refusal()]) as mock_get:
         with pytest.raises(UrlFetchError):
-            UrlReader().read(url)
+            UrlReader("en").read(url)
     assert mock_get.call_count == 1  # Jina only
 
 
@@ -306,7 +306,7 @@ def test_a_redirect_to_a_private_address_is_not_followed() -> None:
     with patch("recipeparser.io.readers.guarded_fetch._resolves_to_public", side_effect=public), \
          page_gets(side_effect=[_jina_refusal(), hop]) as mock_get:
         with pytest.raises(UrlFetchError):
-            UrlReader().read(SOURCE)
+            UrlReader("en").read(SOURCE)
     assert mock_get.call_count == 2  # Jina, then the first hop; never 10.0.0.5
 
 
@@ -345,7 +345,7 @@ def test_with_no_proxy_set_the_direct_fetch_goes_out_as_before(public_dns: Any, 
     monkeypatch.delenv("PAGE_FETCH_PROXY", raising=False)
     responses = [_jina_refusal(451), _page(_html_with_json_ld(_SERIOUS_EATS_LD))]
     with page_gets(side_effect=responses) as mock_get:
-        UrlReader().read(SOURCE)
+        UrlReader("en").read(SOURCE)
     assert mock_get.call_args_list[1].kwargs.get("proxies") is None
 
 
@@ -353,7 +353,7 @@ def test_the_direct_fetch_goes_through_the_proxy_and_jina_does_not(public_dns: A
     monkeypatch.setenv("PAGE_FETCH_PROXY", _PROXY)
     responses = [_jina_refusal(451), _page(_html_with_json_ld(_SERIOUS_EATS_LD))]
     with page_gets(side_effect=responses) as mock_get:
-        [chunk] = UrlReader().read(SOURCE)
+        [chunk] = UrlReader("en").read(SOURCE)
     assert chunk.text.startswith("# 5-Ingredient Black Bean Soup")
     jina_call, direct_call = mock_get.call_args_list
     assert jina_call.kwargs.get("proxies") is None
@@ -365,7 +365,7 @@ def test_every_redirect_hop_goes_through_the_proxy(public_dns: Any, monkeypatch:
     hop = _page("", status=301, location="https://www.seriouseats.com/final")
     responses = [_jina_refusal(451), hop, _page(_html_with_json_ld(_SERIOUS_EATS_LD))]
     with page_gets(side_effect=responses) as mock_get:
-        UrlReader().read(SOURCE)
+        UrlReader("en").read(SOURCE)
     assert [c.kwargs["proxies"] for c in mock_get.call_args_list[1:]] == [{"http": _PROXY, "https": _PROXY}] * 2
 
 
@@ -378,7 +378,7 @@ def test_a_proxy_that_cannot_be_reached_falls_back_to_fetching_without_it(public
         _page(_html_with_json_ld(_SERIOUS_EATS_LD)),
     ]
     with page_gets(side_effect=responses) as mock_get:
-        [chunk] = UrlReader().read(SOURCE)
+        [chunk] = UrlReader("en").read(SOURCE)
     assert chunk.text.startswith("# 5-Ingredient Black Bean Soup")
     assert mock_get.call_args_list[2].kwargs.get("proxies") is None
 
@@ -388,7 +388,7 @@ def test_a_dead_proxy_and_a_refusing_site_still_name_the_site(public_dns: Any, m
     responses = [_jina_refusal(451), requests.exceptions.ProxyError("down"), _page("Payment Required", status=402)]
     with page_gets(side_effect=responses):
         with pytest.raises(SiteRefusedError) as excinfo:
-            UrlReader().read(SOURCE)
+            UrlReader("en").read(SOURCE)
     assert str(excinfo.value) == f"refuses automated readers (HTTP 402). {_PASTE}"
 
 
@@ -396,7 +396,7 @@ def test_a_blank_proxy_setting_is_no_proxy(public_dns: Any, monkeypatch: Any) ->
     monkeypatch.setenv("PAGE_FETCH_PROXY", "   ")
     responses = [_jina_refusal(451), _page(_html_with_json_ld(_SERIOUS_EATS_LD))]
     with page_gets(side_effect=responses) as mock_get:
-        UrlReader().read(SOURCE)
+        UrlReader("en").read(SOURCE)
     assert mock_get.call_args_list[1].kwargs.get("proxies") is None
 
 
@@ -406,7 +406,7 @@ def test_a_cloudflare_challenge_header_is_a_challenge_whatever_the_page_is_title
     page.headers["cf-mitigated"] = "challenge"
     with page_gets(side_effect=[_jina_refusal(451), page]):
         with pytest.raises(SiteRefusedError) as excinfo:
-            UrlReader().read(SOURCE)
+            UrlReader("en").read(SOURCE)
     assert str(excinfo.value) == f"is blocked by the site's bot-protection challenge page. {_PASTE}"
 
 
@@ -415,7 +415,7 @@ def test_a_challenge_header_on_a_200_is_never_read_as_a_recipe(public_dns: Any) 
     page.headers["cf-mitigated"] = "challenge"
     with page_gets(side_effect=[_jina_refusal(451), page]):
         with pytest.raises(SiteRefusedError):
-            UrlReader().read(SOURCE)
+            UrlReader("en").read(SOURCE)
 
 
 # ---------------------------------------------------------------------------
