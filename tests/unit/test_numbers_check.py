@@ -275,3 +275,54 @@ def test_a_glued_number_the_table_misses_refuses_its_column(conv, original, chan
 ])
 def test_a_word_holding_a_stem_but_no_number_is_not_refused(conv, text):
     assert numbers_refused({"notes": text}, {"notes": text}, conv, conv) == []
+
+
+# Fix round 3: only a horizontal space joins; a hyphen joins only between two letters; "e" glues and "ue" folds.
+@pytest.mark.parametrize("original, conv, translation, tconv", [
+    ("Four à deux cents\nVingt minutes", FR, "Oven 220 minutes", EN),
+    ("Pour cent\n\nDeux heures", FR, "For 102 hours", EN),
+    ("Horno a doscientos\nVeinte minutos", ES, "Oven 220 minutes", EN),
+    ("Oven two hundred\ntwenty minutes", EN, "forno duecentoventi minuti", IT),
+    ("zweihundert\nzwanzig Minuten", DE, "duecentoventi minuti", IT),
+    ("mille\tdeux", FR, "1002", EN),
+    ("Pour cent\u2028deux heures", FR, "For 102 hours", EN),
+    ("Pour cent\u2029deux heures", FR, "For 102 hours", EN),
+    ("Pour cent\r\ndeux heures", FR, "For 102 hours", EN),
+    ("four à deux cents - vingt minutes", FR, "oven 220 minutes", EN),
+    ("four à deux cents -vingt minutes", FR, "oven 220 minutes", EN),
+    ("four à deux cents- vingt minutes", FR, "oven 220 minutes", EN),
+    ("Pour quatre\n- cent grammes", FR, "For 400 grams", EN),
+])
+def test_only_a_horizontal_space_or_a_hyphen_between_letters_joins(original, conv, translation, tconv):
+    assert numbers_refused({"notes": original}, {"notes": translation}, conv, tconv) == ["notes"]
+    assert numbers_refused({DS: [original]}, {DS: [translation]}, conv, tconv) == [DS]
+
+
+@pytest.mark.parametrize("original, translation", [
+    ("Four à deux cents\nVingt minutes", "Oven 200\n20 minutes"),
+    ("deux\u00a0cent\u202fcinquante", "250"),
+    ("quatre-vingt-dix", "90"),
+    ("quatre\u2010vingt\u2011dix", "90"),
+])
+def test_a_line_break_parts_and_a_horizontal_space_joins(original, translation):
+    assert numbers_refused({"notes": original}, {"notes": translation}, FR, EN) == []
+    assert numbers_refused({DS: ["x", original]}, {DS: ["x", translation]}, FR, EN) == []
+
+
+@pytest.mark.parametrize("conv, words, value", [
+    (IT, "duemilaeuno", "2001"), (IT, "centoeuno", "101"), (IT, "milleeuno", "1001"),
+    (DE, "fuenf", "5"), (DE, "zwoelf", "12"), (DE, "fuenfzig", "50"), (DE, "fuenfhundert", "500"),
+    (DE, "zwoelfhundert", "1200"), (DE, "dreissig", "30"), (DE, "haelfte", "0.5"),
+])
+def test_italian_e_glue_and_german_transliteration(conv, words, value):
+    assert numbers_refused({"notes": f"{words} g"}, {"notes": f"{value} g"}, conv, EN) == []
+
+
+def test_a_transliterated_hundred_against_an_e_glued_thousand_is_refused():
+    assert numbers_refused({"notes": "fuenfhundert g"}, {"notes": "duemilaeuno g"}, DE, IT) == ["notes"]
+
+
+def test_a_german_glued_one_reads_as_ein_or_eins():
+    assert numbers_refused({"notes": "hundertein g"}, {"notes": "tausendein g"}, DE, DE) == ["notes"]
+    for words, value in (("hundertein", "101"), ("tausendein", "1001"), ("zweitausendein", "2001")):
+        assert numbers_refused({"notes": f"{words} g"}, {"notes": f"{value} g"}, DE, EN) == []

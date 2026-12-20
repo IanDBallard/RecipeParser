@@ -23,9 +23,13 @@ TRANSLATABLE: tuple[str, ...] = ("en", "fr", "de", "it", "es")
 
 # Whole words, letters in any script; a hyphen parts words, so "vingt-cinq" and "vingt cinq" read alike.
 _WORD = re.compile(r"[^\W\d_]+")
-# What ends a run of words that may make one number: anything but letters, whitespace and a hyphen. "deux cents.
-# Vingt minutes" writes 200 and 20, never 220; "cent, deux heures" 100 and 2.
-_RUN_BREAK = re.compile(r"[^\w\s\-\u2010\u2011]|[\d_]")
+# The horizontal spaces (Unicode Zs): the only whitespace that joins words into one number.
+_SPACES = "\u0020\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000"
+# A hyphen between two letters, with no space on either side ("quatre-vingt-dix"): it joins, as a space.
+_JOINING_HYPHEN = re.compile(r"(?<=[^\W\d_])[-\u2010\u2011](?=[^\W\d_])")
+# What ends a run of words that may make one number: anything but letters and horizontal spaces, once a joining
+# hyphen is a space. "deux cents. Vingt", "deux cents\nVingt" and "deux cents - vingt" write 200 and 20, never 220.
+_RUN_BREAK = re.compile(rf"[^\w{_SPACES}]|[\d_]")
 
 
 def translatable(language: str) -> bool:
@@ -89,9 +93,11 @@ def _word_values(text: str, language: str) -> List[float]:
     """
     Every number ``text`` spells in ``language``, one value each: the longest phrase wins ("quatre-vingt-dix" is 90
     alone, never 4, 20 and 10), and a cardinal reads with the words that make one number with it (``_cardinal_at``).
-    Only words parted by whitespace or a hyphen make one number: any other mark, or a figure, ends it.
+    Only words parted by horizontal spaces, or by a hyphen between two letters, make one number: a line break, a
+    tab, a spaced hyphen, any other mark, or a figure, ends it.
     """
-    return [v for run in _RUN_BREAK.split(text) for v in _run_values(_words(run), language)]
+    runs = _RUN_BREAK.split(_JOINING_HYPHEN.sub(" ", text))
+    return [v for run in runs for v in _run_values(_words(run), language)]
 
 
 def _run_values(words: List[str], language: str) -> List[float]:

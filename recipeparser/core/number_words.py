@@ -68,14 +68,30 @@ def _fold(word: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", word) if not unicodedata.combining(c)).replace("ß", "ss")
 
 
+_TRANSLITERATED = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss"})
+
+
+def _spellings(word: str) -> set[str]:
+    """``word`` as written, folded, and with its umlauts written out ("fünf", "funf", "fuenf")."""
+    return {word, _fold(word), word.translate(_TRANSLITERATED)}
+
+
 def _folded(table: dict[str, _V]) -> dict[str, _V]:
-    """``table`` with every word's folded spelling beside it. A folded spelling never takes another word's value."""
+    """
+    ``table`` with every word's other spellings beside it (``_spellings``). Another spelling never takes another
+    word's value: one that would raises ValueError.
+    """
     folded = dict(table)
     for word, value in table.items():
-        other = folded.setdefault(_fold(word), value)
-        if other != value:
-            raise ValueError(f"{_fold(word)!r} folds {word!r} onto another value: {other} and {value}")
+        for spelling in _spellings(word):
+            other = folded.setdefault(spelling, value)
+            if other != value:
+                raise ValueError(f"{spelling!r} spells {word!r} onto another value: {other} and {value}")
     return folded
+
+
+def _all_spellings(words: set[str]) -> frozenset[str]:
+    return frozenset(spelling for word in words for spelling in _spellings(word))
 
 
 def _entry(
@@ -90,20 +106,23 @@ def _entry(
     return LanguageWords(
         cardinals=MappingProxyType(cardinals),
         fractions=MappingProxyType(_folded(fractions)),
-        tens=frozenset({*tens, *map(_fold, tens)}),
-        plural_fractions=frozenset({*plural_fractions, *map(_fold, plural_fractions)}),
+        tens=_all_spellings(tens),
+        plural_fractions=_all_spellings(plural_fractions),
         counts=MappingProxyType({w: n for w, n in cardinals.items() if 1 <= n <= 99}),
-        large_stems=frozenset({*large_stems, *map(_fold, large_stems)}),
+        large_stems=_all_spellings(large_stems),
         joiners=joiners,
     )
 
 
-def _glued(heads: dict[int, list[str]], below: dict[int, list[str]], elide: bool = False) -> dict[str, int]:
+def _glued(
+    heads: dict[int, list[str]], below: dict[int, list[str]], elide: bool = False, joiner: str = "",
+) -> dict[str, int]:
     """
     Every one-word number a language glues from ``heads`` (each round hundred's or thousand's spellings) and
     ``below`` (the spellings of each smaller number): "zweihundertfünfzig", "centocinquanta", "tremilacinquecento".
-    ``elide`` drops a head's last vowel before a vowel too, as Italian does ("centottanta" beside "centoottanta").
-    A spelling generated twice with two values raises ValueError.
+    ``elide`` drops a head's last vowel before a vowel too, as Italian does ("centottanta" beside "centoottanta");
+    ``joiner`` also glues a head to a number below a hundred through it ("duemilaeuno", "centoeuno"). A spelling
+    generated twice with two values raises ValueError.
     """
     words: dict[str, int] = {}
 
@@ -119,6 +138,8 @@ def _glued(heads: dict[int, list[str]], below: dict[int, list[str]], elide: bool
                     add(head + tail, h + n)
                     if elide and tail[0] in "aeiou":
                         add(head[:-1] + tail, h + n)
+                    if joiner and n < 100:
+                        add(head + joiner + tail, h + n)
     return words
 
 
@@ -195,13 +216,14 @@ def _de(n: int) -> str:
     return _DE_TENS[n // 10] if unit == 0 else ("ein" if unit == 1 else _DE_ONES[unit]) + "und" + _DE_TENS[n // 10]
 
 
-_DE_BELOW_100 = {n: [_de(n)] for n in range(1, 100)}
+_DE_BELOW_100 = {1: ["eins", "ein"], **{n: [_de(n)] for n in range(2, 100)}}  # "hunderteins" and "hundertein"
 _DE_HUNDREDS = _glued(
-    {100 * h: (["hundert", "einhundert"] if h == 1 else [_DE_ONES[h] + "hundert"]) for h in range(1, 10)},
+    # 1100 to 1900 also as "elfhundert" to "neunzehnhundert"
+    {100 * h: (["hundert", "einhundert"] if h == 1 else [_DE_ONES[h] + "hundert"]) for h in range(1, 20)},
     _DE_BELOW_100)
 _DE_THOUSANDS = _glued(
     {1000 * t: (["tausend", "eintausend"] if t == 1 else [_DE_ONES[t] + "tausend"]) for t in range(1, 10)},
-    {**_DE_BELOW_100, **_by_value(_DE_HUNDREDS)})
+    {**_DE_BELOW_100, **{n: w for n, w in _by_value(_DE_HUNDREDS).items() if n < 1000}})
 _DE = _entry(
     # "dreissig", the Swiss spelling with no ß, is its folded spelling
     cardinals={**{_de(n): n for n in range(100)}, **_DE_HUNDREDS, **_DE_THOUSANDS},
@@ -237,9 +259,9 @@ def _it(n: int) -> list[str]:
 
 _IT_BELOW_100 = {1: ["uno"], **{n: _it(n) for n in range(2, 100)}}
 _IT_HUNDREDS = _glued({100 * h: ["cento" if h == 1 else _IT_ONES[h] + "cento"] for h in range(1, 10)},
-                      _IT_BELOW_100, elide=True)
+                      _IT_BELOW_100, elide=True, joiner="e")
 _IT_THOUSANDS = _glued({1000 * t: ["mille" if t == 1 else _IT_ONES[t] + "mila"] for t in range(1, 10)},
-                       {**_IT_BELOW_100, **_by_value(_IT_HUNDREDS)})
+                       {**_IT_BELOW_100, **_by_value(_IT_HUNDREDS)}, joiner="e")
 _IT = _entry(
     cardinals={**{f: n for n in (0, *range(2, 100)) for f in _it(n)}, **_IT_HUNDREDS, **_IT_THOUSANDS},
     # "mezz'ora": the elided "mezzo" before a vowel, read as a word of its own
@@ -248,6 +270,7 @@ _IT = _entry(
     tens=set(_IT_TENS[2:]),
     plural_fractions={"terzi", "quarti", "ottavi"},
     large_stems={"cento", "mille", "mila"},
+    joiners=frozenset({"e"}),
 )
 
 _ES_ONES = [
