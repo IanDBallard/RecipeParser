@@ -15,6 +15,7 @@ from enum import Enum
 from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 
 from recipeparser.core.citation import Citation
+from recipeparser.core.picture_loss import LostPicture
 
 if TYPE_CHECKING:
     # Avoid circular imports at runtime; only used for type hints.
@@ -209,6 +210,11 @@ class Chunk:
         metadata, a URL's host, a Paprika entry's source. None when only the
         text can say (pasted text), in which case assemble() takes the model's
         stated source. Books no longer put "Title — Author" in source_url.
+    settled_picture_loss:
+        Set by the pipeline when a restore's bucket picture was lost and its old
+        address dropped: a second pass over the chunk cannot copy it again, but
+        its recipe still goes without it, so that attempt notes the same loss
+        (Cayenne F-1081). None for every chunk that lost no such picture.
     """
 
     text: str
@@ -225,3 +231,4 @@ class Chunk:
     meta: Optional[SourceMeta] = None
     skip_reason: Optional[str] = None
     restore: Optional[RestoreFields] = None
+    settled_picture_loss: Optional[LostPicture] = None

@@ -140,13 +140,21 @@ class RecipePictures:
 
         A storage failure costs the recipe its picture, never the recipe (ImageStore port).
         """
+        url, loss = self._put(data, content_type, label)
+        if loss is not None:
+            self._note_lost(*loss)
+        return url
+
+    def _put(
+        self, data: bytes, content_type: str, label: Optional[str]
+    ) -> Tuple[Optional[str], Optional[LostPicture]]:
+        """Store one picture: its URL, or None and the loss (not yet noted) when storage refuses it."""
         assert self._image_store is not None
         try:
-            return self._image_store.put(data, str(uuid.uuid4()), content_type)
+            return self._image_store.put(data, str(uuid.uuid4()), content_type), None
         except ImageStoreError as exc:
             log.error("The picture for %r could not be stored: %s", label, exc)
-            self._note_lost(label, "not_stored", f"the picture could not be stored: {exc}")
-            return None
+            return None, LostPicture(label, "not_stored", f"the picture could not be stored: {exc}")
 
     def _restore_bucket_picture(self, chunk: Chunk) -> None:
         """Make a Cayenne restore's bucket picture its own, or drop the address (R1).
@@ -154,7 +162,14 @@ class RecipePictures:
         The export names the old account's object; it is downloaded and stored again unless
         the chunk already carries bytes.  If that fails the recipe goes without a picture:
         the old address dies with the old account, so it is never kept.
+
+        The loss is kept on the chunk (``settled_picture_loss``) as well as noted: once the old
+        address is dropped, a second pass over the chunk has nothing left to copy, and its attempt
+        notes the same loss again, since its recipe too goes without the picture (Cayenne F-1081).
         """
+        if chunk.settled_picture_loss is not None:
+            self._note_lost(*chunk.settled_picture_loss)
+            return
         source = self._picture_source
         pr = chunk.pre_parsed
         if source is None or pr is None or chunk.input_type != InputType.PAPRIKA_CAYENNE:
@@ -163,14 +178,18 @@ class RecipePictures:
         if not old_url or not source.owns(old_url):
             return
         if not chunk.image_url and not chunk.image_bytes and self._image_store is not None:
+            loss: Optional[LostPicture] = None
             try:
                 got = source.download(old_url)
             except ImageStoreError as exc:  # the download failed: recipe kept, loss reported via on_picture_lost
                 log.warning("restore: could not copy the picture %s (%s).", old_url, exc)
-                self._note_lost(chunk_name(chunk), "not_copied", f"the picture could not be copied: {exc}")
+                loss = LostPicture(chunk_name(chunk), "not_copied", f"the picture could not be copied: {exc}")
                 got = None
             if got is not None:
-                chunk.image_url = self._store(got[0], got[1], chunk_name(chunk))
+                chunk.image_url, loss = self._put(got[0], got[1], chunk_name(chunk))
+            if loss is not None:
+                chunk.settled_picture_loss = loss
+                self._note_lost(*loss)
         if not chunk.image_url:
             log.warning("restore: the recipe %r goes without its picture.", chunk.label or pr.title)
             pr.image_url = None

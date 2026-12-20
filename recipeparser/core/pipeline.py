@@ -20,7 +20,7 @@ import contextvars
 import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
+from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 from recipeparser.core import job_signal
 from recipeparser.core.citation import Citation, host_of, resolve_citation
@@ -57,13 +57,13 @@ class ChunkResult(NamedTuple):
 
     ``losses`` holds, aligned with ``results``, the pictures each recipe's kept attempt lost;
     ``chunk_losses`` the pictures the chunk itself lost before its stages (Cayenne F-1081).
-    The defaults are never mutated: every result that carries losses is built with its own lists.
+    The defaults are empty tuples, so no chunk's result can share a list with another's.
     """
 
     results: List[IngestResponse]
     skipped: List[str]
-    losses: List[List[LostPicture]] = []
-    chunk_losses: List[LostPicture] = []
+    losses: Sequence[Sequence[LostPicture]] = ()
+    chunk_losses: Sequence[LostPicture] = ()
 
 
 class _QuotaStopped(Exception):

@@ -1343,6 +1343,33 @@ def test_a_used_up_quota_during_a_bucket_download_stops_the_run_and_is_not_a_los
     assert lost == []
 
 
+@pytest.mark.parametrize("client_kwargs, broken_store, code", [
+    ({"error": RuntimeError("bucket gone")}, False, "not_copied"),
+    ({}, True, "not_stored"),
+])
+def test_a_restore_tried_twice_reports_its_settled_picture_loss_once(client_kwargs, broken_store, code):
+    """The first pass settles the loss and drops the old address; the second must still report it (F-1081).
+
+    EMBED's 503 sends the chunk to the second pass, whose prepare_chunk finds no address left to copy.
+    """
+    store = _BrokenImageStore() if broken_store else _FakeImageStore()
+    chunk = _restore_chunk(image_url=_OLD_BUCKET_URL)
+    chunk.pre_parsed_embedding = None  # EMBED + ASSEMBLE
+    embeds: List[int] = []
+
+    def embed(**_):
+        embeds.append(1)
+        if len(embeds) == 1:
+            raise _server_503()
+        return FAKE_EMBEDDING
+
+    lost: List = []
+    with patch(_PATCH_EMBED, side_effect=embed):
+        results = _restore_pipeline(_picture_client(**client_kwargs), store).run([chunk], on_picture_lost=lost.append)
+    assert len(results) == 1 and results[0].image_url is None and len(embeds) == 2
+    assert [(n.label, n.code) for n in lost] == [("grandma's best scones", code)]
+
+
 def test_restore_keeps_a_foreign_image_url():
     store = _FakeImageStore()
     client = _picture_client()

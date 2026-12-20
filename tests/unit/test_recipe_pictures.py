@@ -116,6 +116,26 @@ def test_a_restore_copy_that_fails_notes_not_copied_with_the_chunks_name():
     assert chunk.pre_parsed.image_url is None
 
 
+def test_a_restore_prepared_again_notes_its_settled_loss_again_in_the_new_attempt():
+    # The first attempt dropped the old address; a second attempt (the pipeline's second pass)
+    # cannot copy again, but its recipe is still written without the picture (F-1081).
+    class _Source:
+        def owns(self, url):
+            return True
+
+        def download(self, url):
+            raise ImageStoreError("bucket gone")
+
+    chunk = _restore_chunk(image_url=_OLD_BUCKET_URL)
+    pictures = _pictures(image_store=_FakeImageStore(), picture_source=_Source())
+    with pictures.collecting() as first:
+        pictures.prepare_chunk(chunk)
+    with pictures.collecting() as second:
+        pictures.prepare_chunk(chunk)
+    assert [n.code for n in first] == ["not_copied"]
+    assert second == first and second is not first
+
+
 def test_two_attempts_on_two_threads_keep_their_own_lists():
     # The pipeline runs each worker under contextvars.copy_context().run; two attempts running
     # at once must never see each other's notes.
