@@ -4,7 +4,7 @@ Custom exceptions for the recipeparser package.
 Library consumers can catch these programmatically; the CLI catches them and
 prints a friendly message without a traceback.
 """
-from typing import Optional
+from typing import Literal, Optional
 
 
 class RecipeParserError(Exception):
@@ -80,7 +80,15 @@ class CroutonExtractionError(UnreadableInputError):
 class UrlFetchError(UnreadableInputError):
     """Raised when a page cannot be fetched, fetched but holds no text, or
     fetched but is a bot-protection challenge page rather than the article.
+
+    ``kind`` says which of two causes a lost picture's code needs to tell apart, so the code
+    never comes from the message's words (Cayenne F-1081): ``timed_out`` (the fetch's time was
+    spent), ``too_large`` (the body passed its byte cap), else ``other``.
     """
+
+    def __init__(self, message: str, kind: Literal["timed_out", "too_large", "other"] = "other") -> None:
+        super().__init__(message)
+        self.kind = kind
 
 
 class SiteRefusedError(UrlFetchError):

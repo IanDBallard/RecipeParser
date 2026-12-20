@@ -239,10 +239,10 @@ def _page_get(
             if proxy:
                 raise
             if isinstance(exc, requests.Timeout):
-                raise UrlFetchError("did not respond in time.") from exc
+                raise UrlFetchError("did not respond in time.", kind="timed_out") from exc
             raise UrlFetchError(f"could not be fetched: {exc}") from exc
         except requests.Timeout as exc:
-            raise UrlFetchError("did not respond in time.") from exc
+            raise UrlFetchError("did not respond in time.", kind="timed_out") from exc
         except requests.RequestException as exc:
             watch.check()
             raise UrlFetchError(f"could not be fetched: {exc}") from exc
@@ -274,11 +274,11 @@ def _read_body(response: requests.Response, max_bytes: Optional[int], watch: Wat
                 break
             sent.extend(chunk)
             if max_bytes is not None and len(sent) > max_bytes:
-                raise UrlFetchError(f"is larger than {max_bytes // 1_000_000} MB.")
+                raise UrlFetchError(f"is larger than {max_bytes // 1_000_000} MB.", kind="too_large")
         watch.check()  # a socket the watchdog shut may end a body with no length as if it were whole
         body = _decoded(bytes(sent), response.headers.get("content-encoding"), max_bytes)
     except urllib3.exceptions.ReadTimeoutError as exc:
-        raise UrlFetchError("did not respond in time.") from exc
+        raise UrlFetchError("did not respond in time.", kind="timed_out") from exc
     except urllib3.exceptions.HTTPError as exc:
         watch.check()
         raise UrlFetchError(f"could not be fetched: {exc}") from exc
@@ -299,5 +299,5 @@ def _decoded(sent: bytes, encoding: Optional[str], max_bytes: Optional[int]) -> 
     while chunk := stream.read(_BODY_READ_BYTES):
         body.extend(chunk)
         if max_bytes is not None and len(body) > max_bytes:
-            raise UrlFetchError(f"is larger than {max_bytes // 1_000_000} MB.")
+            raise UrlFetchError(f"is larger than {max_bytes // 1_000_000} MB.", kind="too_large")
     return bytes(body)

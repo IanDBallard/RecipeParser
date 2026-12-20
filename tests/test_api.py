@@ -223,7 +223,7 @@ class TestPostJobs:
                    new=AsyncMock(return_value=PageMeta(None, None))), \
              patch(
                  "recipeparser.adapters.ingest_jobs.upload_image_to_storage",
-                 new=AsyncMock(return_value=NotDownloaded("is not a picture")),
+                 new=AsyncMock(return_value=NotDownloaded("is not a picture", "not_a_picture")),
              ), \
              TestClient(app, raise_server_exceptions=False) as tc:
             resp = tc.post("/jobs", json={"url": "https://example.com/recipe"})
@@ -1905,7 +1905,7 @@ class TestPagePictures:
     def test_get_502_when_every_candidate_fails(self, client: TestClient) -> None:
         html = _page("/a.jpg", "/b.jpg")
         with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value=html), \
-             patch(_FETCH_PICTURE, side_effect=PictureFetchError("could not be downloaded: 403")) as fetch:
+             patch(_FETCH_PICTURE, side_effect=PictureFetchError("could not be downloaded: 403", "refused")) as fetch:
             resp = self._get(client)
         assert resp.status_code == 502
         assert resp.json() == {"detail": _NO_PAGE_PICTURES}
@@ -1928,7 +1928,7 @@ class TestPagePictures:
 
         async def fetch(url: str, *, timeout: float, total: float) -> tuple[bytes, str]:
             if url.endswith("gone.jpg"):
-                raise PictureFetchError("could not be downloaded: 404")
+                raise PictureFetchError("could not be downloaded: 404", "not_found")
             if url.endswith("broken.jpg"):
                 return b"not a picture at all", "image/jpeg"
             return _picture(800, 600), "image/png"
@@ -2065,7 +2065,7 @@ class TestPagePictures:
 
     def test_post_502_when_the_picture_cannot_be_had(self, client: TestClient) -> None:
         token = sign(token_key(), recipe_id=_RECIPE_ID, user_id=_COOK, url="https://site.test/a.jpg", now=_time.time())
-        for outcome in (PictureFetchError("could not be downloaded: 404"), (b"not a picture", "image/jpeg")):
+        for outcome in (PictureFetchError("could not be downloaded: 404", "not_found"), (b"not a picture", "image/jpeg")):
             mock = {"side_effect": outcome} if isinstance(outcome, Exception) else {"return_value": outcome}
             with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_FETCH_PICTURE, **mock):
                 resp = self._post(client, token)

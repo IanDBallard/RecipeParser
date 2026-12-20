@@ -24,6 +24,7 @@ from recipeparser.core.picture_check import (
     check_picture,
     picture_header,
 )
+from recipeparser.core.picture_loss import PictureLossCode, code_for_status
 from recipeparser.exceptions import UrlFetchError
 from recipeparser.io.readers import _pictures
 from recipeparser.io.readers.guarded_fetch import page_get
@@ -94,11 +95,15 @@ def html_to_text(markdown: str) -> str:
 
 
 class PictureFetchError(Exception):
-    """A picture that could not be had: ``reason`` completes "the picture ..." ("could not be downloaded: 403")."""
+    """A picture that could not be had: ``reason`` completes "the picture ..." ("could not be downloaded: 403").
 
-    def __init__(self, reason: str) -> None:
+    ``code`` is the typed cause the job row carries (Cayenne F-1081), set where the cause is known.
+    """
+
+    def __init__(self, reason: str, code: PictureLossCode) -> None:
         super().__init__(reason)
         self.reason = reason
+        self.code = code
 
 
 @dataclass(frozen=True)
@@ -114,12 +119,18 @@ class Refused:
 
     reason: str
 
+    @property
+    def code(self) -> PictureLossCode:
+        """The food check's refusal is always ``not_food`` (Cayenne F-1081)."""
+        return "not_food"
+
 
 @dataclass(frozen=True)
 class NotDownloaded:
-    """The picture could not be downloaded, or is not a picture; ``reason`` is the fetch's."""
+    """The picture could not be downloaded, or is not a picture; ``reason`` is the fetch's, ``code`` its typed cause."""
 
     reason: str
+    code: PictureLossCode
 
 
 PictureOutcome = Union[Stored, Refused, NotDownloaded]
@@ -129,16 +140,20 @@ def _fetch_picture_sync(image_url: str, timeout: float, total: Optional[float]) 
     try:
         response = page_get(image_url, timeout=timeout, max_bytes=_pictures.MAX_PICTURE_BYTES, total=total)
     except UrlFetchError as exc:
-        raise PictureFetchError(str(exc).rstrip(".")) from exc
+        # The code comes from the error's kind, never from its message text (Cayenne F-1081).
+        code: PictureLossCode = exc.kind if exc.kind in ("timed_out", "too_large") else "other"
+        raise PictureFetchError(str(exc).rstrip("."), code) from exc
     if response.status_code >= 400:
-        raise PictureFetchError(f"could not be downloaded: {response.status_code}")
+        raise PictureFetchError(
+            f"could not be downloaded: {response.status_code}", code_for_status(response.status_code)
+        )
     data = response.content
     try:
         width, height = picture_header(data)
     except PictureDecodeError as exc:
-        raise PictureFetchError(f"is {exc.reason}") from exc
+        raise PictureFetchError(f"is {exc.reason}", "not_a_picture") from exc
     if width * height > MAX_PICTURE_PIXELS:
-        raise PictureFetchError("is too large")
+        raise PictureFetchError("is too large", "too_large")
     content_type = response.headers.get("content-type", "image/jpeg").split(";")[0].strip()
     return data, content_type
 
@@ -175,7 +190,7 @@ async def upload_image_to_storage(
         data, content_type = await fetch_picture(image_url)
     except PictureFetchError as exc:
         logger.info("Could not get %s for recipe %s: %s.", image_url, recipe_id, exc.reason)
-        return NotDownloaded(exc.reason)
+        return NotDownloaded(exc.reason, exc.code)
     if ask_food is not None:
         verdict = await asyncio.to_thread(check_picture, data, content_type, ask_food)
         if not verdict.keep:

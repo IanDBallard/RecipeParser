@@ -131,10 +131,10 @@ def test_a_picture_that_cannot_be_fetched_is_neither_checked_nor_stored():
     store, patched = _store()
     ask = _ask("dish")
     with patched, patch.object(
-        page_fetch_mod, "fetch_picture", new=AsyncMock(side_effect=PictureFetchError("could not be downloaded: 404"))
+        page_fetch_mod, "fetch_picture", new=AsyncMock(side_effect=PictureFetchError("could not be downloaded: 404", "not_found"))
     ):
         outcome = asyncio.run(upload_image_to_storage("https://x.test/gone.jpg", "rid", ask))
-    assert outcome == NotDownloaded("could not be downloaded: 404")
+    assert outcome == NotDownloaded("could not be downloaded: 404", "not_found")
     assert ask.seen == []  # type: ignore[attr-defined]
     store.return_value.put.assert_not_called()
 
@@ -180,7 +180,7 @@ def test_no_candidate_that_is_food_is_a_recipe_without_a_picture_not_a_failed_jo
          page_gets(return_value=_Resp()), \
          patch.object(ingest_jobs, "fetch_page_meta", new=AsyncMock(return_value=PageMeta(None, None))), \
          patch.object(
-             ingest_jobs, "upload_image_to_storage", new=AsyncMock(return_value=NotDownloaded("is not a picture"))
+             ingest_jobs, "upload_image_to_storage", new=AsyncMock(return_value=NotDownloaded("is not a picture", "not_a_picture"))
          ), \
          TestClient(app, raise_server_exceptions=False) as tc:
         _drain(tc, {"url": "https://www.epicurious.test/recipes/duck"})
