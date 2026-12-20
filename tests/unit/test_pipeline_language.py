@@ -105,6 +105,25 @@ def test_a_german_chunk_read_under_english_would_drop_its_line():
     assert skips == ["ingredient lines did not match the source: Apfelkuchen vom Blech"]
 
 
+def test_an_english_chunk_read_under_german_would_drop_its_line():
+    """The mirror control: stated German, "1,500 g" reads 1.5 and the model's 1500 matches nothing."""
+    out, _refine, skips = _run([
+        Chunk(text=ENGLISH_RECIPE_WITH_1_500_G, input_type=InputType.PAPRIKA_LEGACY, stated_language="de"),
+    ])
+    assert out == []
+    assert skips == ["ingredient lines did not match the source: Apple traybake"]
+
+
+def test_a_chunk_stating_a_language_with_no_convention_is_detected_not_dropped():
+    """A page's lang="zz" states nothing: the chunk is detected, read and kept."""
+    out, refine, skips = _run([
+        Chunk(text=ENGLISH_RECIPE_WITH_1_500_G, input_type=InputType.URL, stated_language="zz", stated_region="ZZ"),
+    ])
+    assert skips == []
+    assert [(r.language, r.source_region) for r in out] == [("en", "GB")]
+    assert refine.call_args.kwargs["conv"] == Convention("en", None)
+
+
 def test_a_stated_language_and_region_win_and_ride_the_result():
     out, refine, _skips = _run([
         Chunk(text=ENGLISH_RECIPE_WITH_1_500_G, input_type=InputType.URL, stated_language="en", stated_region="AU"),

@@ -5,6 +5,7 @@ from typing import Optional
 
 import pytest
 
+from recipeparser.core import language
 from recipeparser.core.convention import Convention
 from recipeparser.core.language import (
     UNDETERMINED,
@@ -89,6 +90,10 @@ def test_und_has_no_region_even_where_the_base_language_reads():
         ("EN", ("en", None)),
         (" fr-FR ", ("fr", "FR")),
         ("zh-Hant-TW", ("zh", "TW")),
+        ("en-u-ca-gregory", ("en", None)),  # an extension, not a region
+        ("de-1996", ("de", None)),
+        ("zz", (None, None)),  # two letters CLDR does not know: detection decides
+        ("ge-DE", (None, None)),
         ("es-419", ("es", None)),
         ("gsw-CH", (None, None)),  # not ISO 639-1: detection decides
         ("x-klingon", (None, None)),
@@ -99,3 +104,30 @@ def test_und_has_no_region_even_where_the_base_language_reads():
 )
 def test_parse_language_tag(tag, expected):
     assert parse_language_tag(tag) == expected
+
+
+class _Says:
+    """A detector that answers ``code`` at ``probability`` whatever the text."""
+
+    def __init__(self, code: str, probability: float) -> None:
+        self.answer = (code, probability)
+
+    def classify(self, _text: str):
+        return self.answer
+
+
+@pytest.mark.parametrize("code", ["yue", "zxx", "gom", "tl"])  # not ISO 639-1, or one CLDR lacks
+def test_a_detected_language_with_no_convention_is_und(monkeypatch, code):
+    monkeypatch.setattr(language, "_detector", lambda: _Says(code, 0.99))
+    assert detect_language(ENGLISH_RECIPE) == "und"
+
+
+def test_a_confident_readable_answer_is_kept(monkeypatch):
+    monkeypatch.setattr(language, "_detector", lambda: _Says("de", 0.99))
+    assert detect_language(ENGLISH_RECIPE) == "de"
+
+
+@pytest.mark.parametrize("stated", ["zz", "ge", "gsw"])
+def test_a_stated_language_with_no_convention_lets_detection_decide(stated):
+    said = chunk_language(chunk(text=ENGLISH_RECIPE, stated_language=stated, stated_region="CH"))
+    assert said == ChunkLanguage("en", None)

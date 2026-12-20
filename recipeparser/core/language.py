@@ -14,6 +14,7 @@ import re
 import threading
 from typing import NamedTuple, Optional, Tuple
 
+from babel import localedata
 from py3langid.langid import MODEL_FILE, LanguageIdentifier
 
 from recipeparser.core.convention import Convention
@@ -30,8 +31,8 @@ _MIN_LETTERS = 20
 # The country each measuring system names (D1). EU and Imperial name no one country.
 _UOM_REGIONS = {"US": "US", "UK": "GB", "AU": "AU"}
 
-_PRIMARY = re.compile(r"[a-z]{2}")
-_REGION = re.compile(r"[a-z]{2}")
+_TWO_LETTERS = re.compile(r"[a-z]{2}")
+_SCRIPT = re.compile(r"[a-z]{4}")
 
 _lock = threading.Lock()
 _identifier: Optional[LanguageIdentifier] = None
@@ -53,33 +54,57 @@ def _detector() -> LanguageIdentifier:
         return _identifier
 
 
+def is_readable_language(code: str) -> bool:
+    """Whether ``code`` is a two-letter (ISO 639-1) language CLDR knows, so its figures can be read (core.convention).
+
+    py3langid also answers codes that are not ISO 639-1 (``zxx``, ``yue``, ``gom`` …) and one CLDR lacks
+    (``tl``); a page may state any two letters (``zz``). None of those has a convention to read under.
+    """
+    return bool(_TWO_LETTERS.fullmatch(code)) and localedata.exists(code)
+
+
 def detect_language(text: str) -> str:
-    """The ISO 639-1 language of ``text``, or ``und`` when it is too short or the detector is unsure."""
+    """The ISO 639-1 language of ``text``, or ``und`` when it is too short, the detector is unsure, or its
+    answer is not a language ``is_readable_language`` accepts.
+
+    The answer is filtered after classifying rather than the identifier restricted with ``set_languages``:
+    restricting renormalises the probability over the remaining classes, so a text in an excluded language
+    could pass the threshold as its nearest readable neighbour.
+    """
     if sum(ch.isalpha() for ch in text) < _MIN_LETTERS:
         return UNDETERMINED
     code, probability = _detector().classify(text)
-    return str(code) if float(probability) >= _MIN_PROBABILITY else UNDETERMINED
+    if float(probability) < _MIN_PROBABILITY or not is_readable_language(str(code)):
+        return UNDETERMINED
+    return str(code)
 
 
 def parse_language_tag(tag: object) -> Tuple[Optional[str], Optional[str]]:
     """The ISO 639-1 language and ISO 3166-1 region a BCP 47 tag states: ``de-CH`` gives ``("de", "CH")``.
 
-    A script subtag is passed over (``zh-Hant-TW``); a numeric region (``es-419``) names no country, so it
-    gives none. A tag whose language is not a two-letter code (``gsw``, ``x-klingon``), or anything that
-    is not a string, states nothing: detection decides.
+    The region is the subtag after the language, or after a script subtag (``zh-Hant-TW``); a numeric
+    region (``es-419``) names no country, and an extension (``en-u-ca-gregory``) is no region, so they
+    give none. A tag whose language is not one ``is_readable_language`` accepts (``gsw``, ``x-klingon``,
+    ``zz``), or anything that is not a string, states nothing: detection decides.
     """
     if not isinstance(tag, str):
         return None, None
     parts = tag.strip().replace("_", "-").lower().split("-")
-    if not _PRIMARY.fullmatch(parts[0]):
+    if not is_readable_language(parts[0]):
         return None, None
-    region = next((p.upper() for p in parts[1:] if _REGION.fullmatch(p)), None)
+    rest = parts[1:]
+    if rest and _SCRIPT.fullmatch(rest[0]):
+        rest = rest[1:]
+    region = rest[0].upper() if rest and _TWO_LETTERS.fullmatch(rest[0]) else None
     return parts[0], region
 
 
 def chunk_language(chunk: Chunk) -> ChunkLanguage:
-    """The language the chunk's source states, with its region; else the one detected on its text, with none."""
-    if chunk.stated_language:
+    """The language the chunk's source states, with its region; else the one detected on its text, with none.
+
+    A stated language with no convention to read under (``is_readable_language``) states nothing.
+    """
+    if chunk.stated_language and is_readable_language(chunk.stated_language):
         return ChunkLanguage(chunk.stated_language, chunk.stated_region)
     return ChunkLanguage(detect_language(chunk.text), None)
 

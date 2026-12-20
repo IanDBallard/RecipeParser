@@ -241,3 +241,15 @@ def test_the_archive_readers_second_measure_is_settled_as_a_new_imports() -> Non
         each = {**_row("2 plums (90 g each), plus 1 to serve", amount, None), **NOTHING}
         read, _ = read_archive_line(each)
         assert [read[f] for f in ("also_amount", "also_unit", "also_each")] == [90, "g", "each"]
+
+
+_GERMAN = Convention("de", None)
+
+
+@pytest.mark.parametrize(("conv", "amount"), [(_GERMAN, 3000.0), (_BASE, 1500.0)])
+def test_a_plus_amount_is_read_under_the_chunks_convention(conv: Convention, amount: float) -> None:
+    """REFINE's own reading of "plus" (not mocked): in German "1.500 g" is 1500 g, so the line holds 3000 g;
+    in English "1.500" is 1.5, which the model's 1500 does not lead with, so the amount stays."""
+    line = "1.500 g Mehl, plus 1.500 g zum Bestäuben"
+    refined = refine(_raw(line), _Client(_row(line, 1500, "g")), conv=conv)
+    assert refined.structured_ingredients[0].amount == amount
