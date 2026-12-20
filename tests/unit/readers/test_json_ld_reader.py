@@ -131,6 +131,17 @@ def test_script_wrapped_file_is_read(tmp_path: Path) -> None:
     assert "1 thing" in chunks[0].text
 
 
+def test_script_wrapped_fixture() -> None:
+    """A vocabulary object beside the Recipe, an object among the ingredients, steps as one string,
+    and an upper-case type attribute with whitespace around the tag."""
+    [chunk] = JsonLdReader().read(str(FIXTURES / "synthetic-script-wrapped.json"))
+    assert chunk.label == "Synthetic Courgette Loaf"
+    assert (chunk.meta.prep_time, chunk.meta.cook_time) == ("20 min", "50 min")
+    assert "- 200 g self-raising flour" in chunk.text
+    assert "RecipeIngredientGroup" not in chunk.text
+    assert "Bake in a loaf tin" in chunk.text
+
+
 def test_every_script_block_is_read_and_a_broken_one_skipped(tmp_path: Path) -> None:
     path = tmp_path / "copied.jsonld"
     path.write_text(_script(_recipe("One")) + '\n<script type="application/ld+json">{broken</script>\n'
