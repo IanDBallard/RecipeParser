@@ -123,7 +123,7 @@ def _size_num(conv: Convention) -> str:
     """
     A size's figure as ``conv`` writes it, read by ``_figure_value``. Where the decimal mark is the point and the
     group the comma (English), it is today's ``NUMBER``: a comma group is never read here, so "1,150 g each" is not
-    "150 g each" (the figure after a comma is read by ``_WRITTEN``). Elsewhere it is ``convention.figure_pattern``:
+    "150 g each" (the figure after a comma is read by ``_later``). Elsewhere it is ``convention.figure_pattern``:
     German "(1.500 g)" is 1500 g and "2 x 1,5 kg" 1.5 kg.
     """
     if separators(conv) == (".", ","):
@@ -327,26 +327,43 @@ def _a_range_gap(after: str, unit: str) -> bool:
 # ---------------------------------------------------------------------------
 
 _GLYPH = "¼-¾⅐-⅞"
-# One figure with its commas and points ("1,500", "1.500", "1,5"), read under the line's convention (``_figure_value``).
-_POINTED = r"\d+(?:[.,]\d+)*"
-#: A figure: a mixed number, a fraction, a figure with its commas and points, and a fraction glyph alone or after a
-#: whole ("½", "5 ½", "3½").
-_FIGURE_NUM = rf"\d+\s+(?:and|&)\s+\d+/\d+|\d+\s*[{_GLYPH}]|\d+\s+\d+/\d+|\d+/\d+|{_POINTED}|[{_GLYPH}]"
 #: Never the end of a longer figure: "1,150", "1.5", ". 6", "1/2" ("cup/240 g" is a figure after a slash).
 _FIGURE_STARTS = r"(?<![\d.,⁄])(?<!\d/)(?<![\s(\[]\.\s)"
-_ANY_FIGURE = re.compile(rf"{_FIGURE_STARTS}(?:{_FIGURE_NUM})")
 _HOW_FULL = (
     r"(?:(?:loosely|lightly|firmly|well|tightly)\s+)?"
     r"(?:heap(?:ing|ed)|packed|level|scant|generous|rounded|pressed[\s-]down)"
 )
-#: A weight or volume a line writes: "240 g", "5 ½ oz", "⅓ packed cup", "15-ounce" (``joined``), "250g".
-_WRITTEN = re.compile(
-    rf"{_FIGURE_STARTS}(?P<num>{_FIGURE_NUM})\s*(?P<joined>-)?\s*(?:{_HOW_FULL}\s+)?"
-    rf"(?P<word>(?:{_MEASURE_WORD})(?![^\W\d_])\.?)",
-    re.IGNORECASE,
-)
-#: A weight or volume straight after a comma, with no "each" in its part: another ingredient ("1 egg, ⅛ tsp salt").
-_ANOTHER_INGREDIENT = re.compile(rf",\s*(?:and\s+)?{_WRITTEN.pattern}(?![^,;]*\beach\b)", re.IGNORECASE)
+
+
+class _LaterPatterns(NamedTuple):
+    """The patterns of a line's later figures, as one convention writes them."""
+
+    any_figure: "re.Pattern[str]"  #: any figure, never the end of a longer one
+    #: A weight or volume a line writes: "240 g", "5 ½ oz", "⅓ packed cup", "15-ounce" (``joined``), "250g".
+    written: "re.Pattern[str]"
+    #: A weight or volume straight after a comma, with no "each" in its part: another ingredient ("1 egg, ⅛ tsp salt").
+    another_ingredient: "re.Pattern[str]"
+
+
+@lru_cache(maxsize=None)
+def _later(conv: Convention) -> _LaterPatterns:
+    """
+    A later figure as ``conv`` writes it: a mixed number, a fraction, a figure of ``convention.figure_pattern``
+    ("1,500", "1.500", "1,5", and French "1 500" or Swiss "1'500"), and a fraction glyph alone or after a whole ("½",
+    "5 ½", "3½"); each read by ``_figure_value``. Under English the figure is today's, commas and points only.
+    """
+    num = rf"\d+\s+(?:and|&)\s+\d+/\d+|\d+\s*[{_GLYPH}]|\d+\s+\d+/\d+|\d+/\d+|{figure_pattern(conv)}|[{_GLYPH}]"
+    written = re.compile(
+        rf"{_FIGURE_STARTS}(?P<num>{num})\s*(?P<joined>-)?\s*(?:{_HOW_FULL}\s+)?"
+        rf"(?P<word>(?:{_MEASURE_WORD})(?![^\W\d_])\.?)",
+        re.IGNORECASE,
+    )
+    return _LaterPatterns(
+        any_figure=re.compile(rf"{_FIGURE_STARTS}(?:{num})"),
+        written=written,
+        another_ingredient=re.compile(rf",\s*(?:and\s+)?{written.pattern}(?![^,;]*\beach\b)", re.IGNORECASE),
+    )
+
 _METRIC = re.compile(
     r"g|gm|gms|grams?|kg|kgs|kilos?|kilograms?|ml|mls|millilit(?:er|re)s?|l|lit(?:er|re)s?|cl|dl"
     r"|(?:centi|deci)lit(?:er|re)s?",
@@ -418,7 +435,7 @@ def _measured(unit: Optional[str]) -> Optional[str]:
 
 def _figure_value(num: str, conv: Convention) -> Optional[float]:
     """
-    A figure of ``_FIGURE_NUM`` or of ``_sizes(conv)`` by value, read under ``conv``; None for a zero denominator or
+    A figure of ``_later(conv)`` or of ``_sizes(conv)`` by value, read under ``conv``; None for a zero denominator or
     two figures. Every figure ``convention.figure_pattern`` matches ("1,5", "1.500", "1 500" in French, "1'500" in
     Swiss German) is read by ``convention.figures``; only a mixed number or a fraction reaches ``_size_value``.
     """
@@ -463,10 +480,11 @@ def _bracket_of(line: str, at: int) -> Optional[Tuple[int, int]]:
     return opens[-1], end
 
 
-def _a_list(inside: str) -> bool:
+def _a_list(inside: str, conv: Convention) -> bool:
     """Whether a bracket lists the measures of other things: "(1 cup flour, 1 tsp baking powder)"."""
-    parts = [p for p in re.split(r"[,;]|\band\b", inside) if _WRITTEN.search(p)]
-    return sum(1 for p in parts if set(_letters(_WRITTEN.sub(" ", p))) - _SIZE_TALK) > 1
+    written = _later(conv).written
+    parts = [p for p in re.split(r"[,;]|\band\b", inside) if written.search(p)]
+    return sum(1 for p in parts if set(_letters(written.sub(" ", p))) - _SIZE_TALK) > 1
 
 
 #: A count of pieces to a weight: "21/25 count", "31/40 size", "51 to 60 size". Prawns are sold so, as prepared.
@@ -542,7 +560,8 @@ def _scan(reading: "_Reading", unit: Optional[str], amount: float) -> _Scan:
     line = reading.line
     lead = _LEADING_ANY_CASE.match(line)
     lead_end = lead.end() if lead else 0
-    written, own_end = list(_WRITTEN.finditer(line)), 0
+    later = _later(reading.conv)
+    written, own_end = list(later.written.finditer(line)), 0
     if not reading.counted:
         own_end = lead_end
         first = written[0] if written else None
@@ -566,7 +585,7 @@ def _scan(reading: "_Reading", unit: Optional[str], amount: float) -> _Scan:
         # A count line whose unit is a measure with a fullness word ("1/2 packed cup/100 g"): that is its own figure.
         own_end, written = written[0].end(), written[1:]
     written = [m for m in written if m.group("word").lower() != "c"]
-    return _Scan(line, written, list(_ANY_FIGURE.finditer(line)), own_end, lead_end)
+    return _Scan(line, written, list(later.any_figure.finditer(line)), own_end, lead_end)
 
 
 def _runs_on(line: str, words: str, m: "re.Match[str]") -> bool:
@@ -622,7 +641,7 @@ def _a_total(line: str, m: "re.Match[str]", value: float, closes: int, conv: Con
     if not _SAID_TOTAL.search(tail):
         return False
     own = _unit_words(m.group("word"))
-    for w in _WRITTEN.finditer(tail):
+    for w in _later(conv).written.finditer(tail):
         if _unit_words(w.group("word")) == own and not _close(_figure_value(w.group("num"), conv), value):
             return False
     return True
@@ -650,7 +669,7 @@ def _in_a_bracket(
     if not reading.counted and _after_another_food(line, scan.lead_end, bracket[0]):
         return None
     outside = line[: bracket[0]] + line[bracket[1] + 1 :]
-    if _a_list(inside) or _another_state(inside, outside) or (reading.counted and _A_PART.search(inside)):
+    if _a_list(inside, reading.conv) or _another_state(inside, outside) or (reading.counted and _A_PART.search(inside)):
         return None
     if m.group("joined") and not reading.counted:
         return None  # a container's size: "2 cups (one 15-ounce can)"
@@ -778,7 +797,7 @@ def _in_two_units(reading: _Reading, unit: Optional[str]) -> Optional[float]:
     if reading.counted:
         return None
     lead = _LEADING_ANY_CASE.match(reading.line)
-    written = list(_WRITTEN.finditer(reading.line))
+    written = list(_later(reading.conv).written.finditer(reading.line))
     if lead is None or len(written) < 2 or written[0].start() >= lead.end():
         return None
     first, second = written[:2]
@@ -804,10 +823,10 @@ def _today_refused(reading: _Reading, unit: Optional[str]) -> bool:
     found_at += [
         m.start() for m in _sizes(conv).each_outside.finditer(line) if _figure_value(m.group("num"), conv) == value
     ]
-    count = _ANY_FIGURE.search(reading.line)
+    count = _later(conv).any_figure.search(reading.line)
     if found_at and count is not None and _A_PART.search(reading.line, count.end(), min(found_at)):
         return True  # a part named after the count is not the counted food; "zest of 1 lime (…)" names its food
-    other = _ANOTHER_INGREDIENT.search(reading.line)
+    other = _later(conv).another_ingredient.search(reading.line)
     return other is not None and (not found_at or min(found_at) > other.start())
 
 

@@ -445,3 +445,35 @@ def test_a_swiss_apostrophe_group_is_one_figure(apostrophe: str) -> None:
 @pytest.mark.parametrize("conv", [Convention("en", None), Convention("fr", None)])
 def test_a_mixed_number_still_reads(conv: Convention) -> None:
     assert measure_words.read_second_measure("1 1/2 cups (350 g) flour", "cups", 1.5, conv) == (350, "g", None)
+
+
+@pytest.mark.parametrize("space", [" ", "\u00a0", "\u202f"])
+def test_a_later_french_space_group_is_one_figure(space: str) -> None:
+    fr = Convention("fr", None)
+    line = f"2 cups flour (1{space}500 g)"
+    assert measure_words.read_second_measure(line, "cups", 2, fr) == (1500, "g", None)
+
+
+@pytest.mark.parametrize("apostrophe", ["'", "\u2019"])
+def test_a_later_swiss_apostrophe_group_is_one_figure(apostrophe: str) -> None:
+    ch = Convention("de", "CH")
+    line = f"2 cups flour (1{apostrophe}500 g)"
+    assert measure_words.read_second_measure(line, "cups", 2, ch) == (1500, "g", None)
+
+
+def test_a_later_german_point_group_stays_one_figure() -> None:
+    de = Convention("de", None)
+    assert measure_words.read_second_measure("2 cups flour (1.500 g)", "cups", 2, de) == (1500, "g", None)
+
+
+def test_the_later_figure_patterns_are_unchanged_in_english() -> None:
+    """English reads later figures with today's patterns, character for character."""
+    glyph = "¼-¾⅐-⅞"
+    pointed = r"\d+(?:[.,]\d+)*"
+    figure_num = rf"\d+\s+(?:and|&)\s+\d+/\d+|\d+\s*[{glyph}]|\d+\s+\d+/\d+|\d+/\d+|{pointed}|[{glyph}]"
+    starts = r"(?<![\d.,⁄])(?<!\d/)(?<![\s(\[]\.\s)"
+    for conv in (_BASE, Convention("en", "GB"), Convention("en", "US")):
+        later = measure_words._later(conv)
+        assert later.any_figure.pattern == rf"{starts}(?:{figure_num})"
+        assert later.written.pattern.startswith(rf"{starts}(?P<num>{figure_num})\s*(?P<joined>-)?")
+        assert later.another_ingredient.pattern == rf",\s*(?:and\s+)?{later.written.pattern}(?![^,;]*\beach\b)"
