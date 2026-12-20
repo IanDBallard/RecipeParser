@@ -145,8 +145,9 @@ def build_router(
     ) -> AsyncJobResponse:
         """Fire-and-forget file upload ingestion job.
 
-        Accepts PDF, EPUB, .paprikarecipes, .melarecipes / .melarecipe, .zip (Recipe Keeper) or a photo
-        (JPEG or PNG), or a .json / .jsonld file of schema.org Recipe JSON-LD.
+        Accepts PDF, EPUB, .paprikarecipes, .melarecipes / .melarecipe, .zip (Recipe Keeper or
+        Copy Me That) or a photo (JPEG or PNG), or a .json / .jsonld file of schema.org Recipe
+        JSON-LD.
         Routes to the correct reader via ``formats.recognise()``; a .zip is identified by
         what is inside it (``formats.identify_zip()``) once it is saved.  Returns 202 +
         ``{ job_id }`` immediately.
@@ -191,7 +192,7 @@ def build_router(
             # A Paprika or Mela library export is exempt: it is a whole library with its photos, not a
             # single item, and its reader takes one entry at a time, bounding each. One shared Mela
             # recipe (.melarecipe) is a single item and keeps the ceiling (owner ruling 2026-11-18).
-            # A Recipe Keeper export is a whole library too (Recipe Keeper import design 5.2).
+            # A Recipe Keeper or Copy Me That export is a whole library too (Recipe Keeper import design 5.2).
             if not kind.library and size > MAX_UPLOAD_BYTES:
                 os.unlink(tmp_path)
                 raise HTTPException(

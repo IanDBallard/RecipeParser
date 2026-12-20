@@ -1,8 +1,10 @@
 """recipe_text and source_citation: the chunk text and citation every library reader builds."""
 from __future__ import annotations
 
+import pytest
+
 from recipeparser.core.citation import classify_source, web_citation
-from recipeparser.io.readers._recipe_text import recipe_text, source_citation
+from recipeparser.io.readers._recipe_text import UNTITLED, entry_directions, is_web_link, recipe_text, source_citation
 
 
 def test_recipe_text_without_facts_is_title_ingredients_directions():
@@ -47,3 +49,24 @@ def test_iso_duration_words():
     assert iso_duration_words("PT0S") == ""
     assert iso_duration_words("15 mins") == "15 mins"
     assert iso_duration_words(None) == ""
+
+
+def test_untitled():
+    assert UNTITLED == "Untitled recipe"
+
+
+@pytest.mark.parametrize("text, web", [("http://a", True), ("HTTPS://a", True), ("https://", True),
+    ("ftp://a", False), ("httpx://a", False), ("", False), ("mela://x", False), ("www.a.com", False)])
+def test_is_web_link(text, web):
+    assert is_web_link(text) is web
+
+
+@pytest.mark.parametrize("ing, dirs, notes, out", [
+    ("", "", "", None),            # nothing: skip
+    ("", "", "n", "n"),            # notes-only: notes stand in
+    ("i", "", "n", ""),            # ingredients, no steps: empty directions, not a skip
+    ("", "d", "n", "d"),
+    ("i", "d", "", "d"),
+])
+def test_entry_directions(ing, dirs, notes, out):
+    assert entry_directions(ing, dirs, notes) == out

@@ -370,7 +370,7 @@ class IngestJobs:
                 #   IMAGE               → full pipeline (EXTRACT→…→ASSEMBLE)
                 #   PAPRIKA_LEGACY      → full pipeline (EXTRACT→…→ASSEMBLE)
                 #   MELA                → full pipeline (EXTRACT→…→ASSEMBLE)
-                #   RECIPE_KEEPER       → full pipeline (EXTRACT→…→ASSEMBLE)
+                #   RECIPE_KEEPER, COPY_ME_THAT → full pipeline (EXTRACT→…→ASSEMBLE)
                 #   PLAN_TO_EAT         → full pipeline (EXTRACT→…→ASSEMBLE)
                 #   JSON_LD             → full pipeline (EXTRACT→…→ASSEMBLE)
                 #   PAPRIKA_CAYENNE + embedding  → ASSEMBLE only ($0)

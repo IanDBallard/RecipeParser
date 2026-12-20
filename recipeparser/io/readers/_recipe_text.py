@@ -12,6 +12,24 @@ from typing import Optional, Sequence, Tuple
 
 from recipeparser.core.citation import Citation, classify_source, web_citation
 
+UNTITLED = "Untitled recipe"
+
+
+def is_web_link(text: str) -> bool:
+    """True for text that starts with an http:// or https:// scheme, whatever its case."""
+    return text.lower().startswith(("http://", "https://"))
+
+
+def entry_directions(ingredients: str, directions: str, notes: str) -> Optional[str]:
+    """The directions text a library entry hands the extractor, or None when it has no recipe text.
+
+    A notes-only entry (the whole recipe typed into Notes) sends the notes as its directions;
+    an entry with ingredients but no steps sends empty directions and is not skipped.
+    """
+    if not (ingredients or directions or notes):
+        return None
+    return directions if (ingredients or directions) else notes
+
 
 def recipe_text(
     title: str,

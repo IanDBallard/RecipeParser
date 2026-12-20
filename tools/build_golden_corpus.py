@@ -988,6 +988,7 @@ def main() -> int:
     parser.add_argument("--all", action="store_true", help="Fetch Gutenberg, then build everything.")
     parser.add_argument("--mela", action="store_true", help="Build only banana-bread.melarecipes (needs network).")
     parser.add_argument("--recipe-keeper", action="store_true", help="Build only recipe-keeper.zip (no network).")
+    parser.add_argument("--copy-me-that", action="store_true", help="Build only copy-me-that.zip (no network).")
     args = parser.parse_args()
 
     CORPUS.mkdir(parents=True, exist_ok=True)
@@ -998,6 +999,10 @@ def main() -> int:
         return 0
     if args.recipe_keeper:
         build_recipe_keeper()
+        return 0
+    if args.copy_me_that:
+        from tools.build_copy_me_that_fixture import build as build_copy_me_that
+        build_copy_me_that()
         return 0
 
     if args.all:
@@ -1026,6 +1031,8 @@ def main() -> int:
     build_counted_sizes()
     build_mela_banana_bread()
     build_recipe_keeper()
+    from tools.build_copy_me_that_fixture import build as build_copy_me_that
+    build_copy_me_that()
     pages_file.unlink()
 
     total = sum(p.stat().st_size for p in CORPUS.iterdir())

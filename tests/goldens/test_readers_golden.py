@@ -14,6 +14,7 @@ import pytest
 
 from recipeparser.core.models import Chunk
 from recipeparser.exceptions import PdfExtractionError
+from recipeparser.io.readers.copy_me_that import CopyMeThatReader
 from recipeparser.io.readers.epub import EpubReader, load_epub
 from recipeparser.io.readers.mela import MelaReader
 from recipeparser.io.readers.paprika import PaprikaReader
@@ -215,3 +216,35 @@ def test_the_recipe_keeper_fixture_really_carries_its_shapes():
     assert lemon.restore is not None and lemon.restore.is_favourite
     assert lemon.restore.list_paths == (("Weekday Bakes",),)
     assert soup.image_bytes is None and soup.meta.prep_time is None
+
+
+def test_copy_me_that_reader_golden(update_goldens):
+    chunks = CopyMeThatReader().read(str(corpus_path("copy-me-that.zip")))
+    _assert_golden(
+        "copy-me-that.zip",
+        {
+            "chunks": [
+                {
+                    **_chunk_to_dict(c),
+                    "skip_reason": c.skip_reason,
+                    "meta": None if c.meta is None else dataclasses.asdict(c.meta),
+                    "is_favourite": bool(c.restore and c.restore.is_favourite),
+                    "list_paths": [list(p) for p in c.restore.list_paths] if c.restore else [],
+                }
+                for c in chunks
+            ],
+            "qualifying_images": [],
+        },
+        update_goldens,
+    )
+
+
+def test_the_copy_me_that_fixture_really_carries_its_shapes():
+    """Guards the fixture itself."""
+    chunks = CopyMeThatReader().read(str(corpus_path("copy-me-that.zip")))
+    assert len(chunks) == 8 and [c.skip_reason is not None for c in chunks].count(True) == 1
+    soup, rice, *_ = chunks
+    assert soup.image_bytes and soup.restore.is_favourite and soup.restore.list_paths == (("Dinner",), ("Soup",))
+    assert rice.image_bytes is None
+    assert chunks[5].label == "Untitled recipe" and chunks[5].image_bytes
+    assert chunks[7].source_url == "https://example.com/recipe-details/123"

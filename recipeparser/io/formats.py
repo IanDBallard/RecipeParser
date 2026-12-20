@@ -8,14 +8,17 @@ and content types it covers. Nothing else restates them; §5.8's checklist is ho
 from __future__ import annotations
 
 import json
+import re
 import sys
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Optional, Sequence
 
 from recipeparser.exceptions import UnknownReaderError, UnsupportedUploadError
-from recipeparser.io.readers import RecipeReader, json_ld, mela, paprika, plan_to_eat, recipe_keeper
+from recipeparser.io.readers import RecipeReader, copy_me_that, json_ld, mela, paprika, plan_to_eat, recipe_keeper
+from recipeparser.io.readers._html_library import export_head
+from recipeparser.io.readers.copy_me_that import CopyMeThatReader
 from recipeparser.io.readers.epub import EpubReader
 from recipeparser.io.readers.image import ImageReader
 from recipeparser.io.readers.json_ld import JsonLdReader
@@ -23,11 +26,9 @@ from recipeparser.io.readers.mela import MelaReader
 from recipeparser.io.readers.paprika import PaprikaReader
 from recipeparser.io.readers.pdf import PdfReader
 from recipeparser.io.readers.plan_to_eat import PlanToEatReader
-from recipeparser.io.readers.recipe_keeper import RecipeKeeperReader, find_export_root
+from recipeparser.io.readers.recipe_keeper import RecipeKeeperReader
 
 ZIP_EXTENSION = ".zip"
-# How far into recipes.html the Recipe Keeper marker must appear (Recipe Keeper import design 5.2).
-_ZIP_SNIFF_BYTES = 65_536
 
 
 class _LookInside:
@@ -98,16 +99,34 @@ def _make_json_ld(client: Any) -> RecipeReader:
     return JsonLdReader()
 
 
+def _make_copy_me_that(client: Any) -> RecipeReader:
+    return CopyMeThatReader()
+
+
+# The ``recipe-details`` class every Recipe Keeper recipe carries, found as a class attribute's token.
+_RECIPE_KEEPER_HEAD = re.compile(
+    rb"""(?<![\w-])(?i:class)\s*=\s*["']?(?:[^"'>]*\s)?"""
+    + re.escape(recipe_keeper.DETAILS_CLASS.encode())
+    + rb"""(?=["'\s>])"""
+)
+
+
 def _is_recipe_keeper(zf: zipfile.ZipFile) -> bool:
     """A Recipe Keeper export has ``recipes.html`` at its root, or in one top-level folder, and that
-    file's first 64 KB names the ``recipe-details`` class every recipe carries."""
-    names = zf.namelist()
-    root = find_export_root(names)
-    if root is None:
-        return False
-    html = next(n for n in names if n.startswith(root) and n[len(root):].lower() == recipe_keeper.HTML_NAME)
-    with zf.open(html) as fh:
-        return recipe_keeper.DETAILS_CLASS.encode() in fh.read(_ZIP_SNIFF_BYTES)
+    file's first 64 KB holds a ``class`` attribute naming the ``recipe-details`` class every recipe carries."""
+    head = export_head(zf)
+    return head is not None and bool(_RECIPE_KEEPER_HEAD.search(head))
+
+
+# The ``id`` attribute every Copy Me That recipe's ingredient or instruction list carries.
+_COPY_ME_THAT_HEAD = re.compile(rb"""(?<![\w-])id\s*=\s*["']?recipe(?:Ingredients|Instructions)\b""", re.I)
+
+
+def _is_copy_me_that(zf: zipfile.ZipFile) -> bool:
+    """A Copy Me That export has ``recipes.html`` at its root, or in one top-level folder, and that
+    file's first 64 KB holds an ``id`` attribute naming ``recipeIngredients`` or ``recipeInstructions``."""
+    head = export_head(zf)
+    return head is not None and bool(_COPY_ME_THAT_HEAD.search(head))
 
 
 KINDS: tuple[ImportKind, ...] = (
@@ -169,13 +188,33 @@ KINDS: tuple[ImportKind, ...] = (
         extensions=(".json", ".jsonld"), content_types=("application/ld+json",),
         reader="json_ld", make_reader=_make_json_ld,
     ),
+    ImportKind(
+        id="copy_me_that", label=copy_me_that.LABEL, arrives="file",
+        zip_marker=_is_copy_me_that,
+        reader="copy_me_that", make_reader=_make_copy_me_that,
+        library=True,
+    ),
 )
+
+
+def _join_or(names: Sequence[str]) -> str:
+    """``A``, ``A or B`` or ``A, B or C``."""
+    if len(names) < 2:
+        return "".join(names)
+    return f"{', '.join(names[:-1])} or {names[-1]}"
+
+
+def zip_label() -> str:
+    """The zip kinds' names for the refusal sentence: each label minus " export", joined, then " export"."""
+    names = [k.label.removesuffix(" export") for k in KINDS if k.zip_marker is not None]
+    return _join_or(names) + " export"
+
 
 _HEIC_SENTENCE = "Cayenne can't read HEIC photos yet. Share it as a JPEG instead."
 # The installed PyMuPDF (1.27.2) fails at fitz.open() on a real WebP file, so a
 # WebP upload is refused plainly rather than silently becoming a failed job.
 _WEBP_SENTENCE = "Cayenne can't read WebP photos yet. Share it as a JPEG instead."
-_ZIP_SENTENCE = "Cayenne can read a .zip only when it is a Recipe Keeper export."
+_ZIP_SENTENCE = f"Cayenne can read a .zip only when it is a {zip_label()}."
 # A word-processor or plain-text document: nothing here reads one, but the cook has two ways
 # in that work today, so the refusal names them rather than stopping (Cayenne F-253).
 _DOCUMENT_INSTEAD = "Save it as a PDF, or copy the recipe's text and paste it here."
@@ -276,6 +315,7 @@ def formats_document() -> dict:
     """The registry as data: what Cayenne's copy of the file holds. No reader internals."""
     return {
         "zip_extension": ZIP_EXTENSION,
+        "zip_label": zip_label(),
         "kinds": [
             {
                 "id": k.id,
