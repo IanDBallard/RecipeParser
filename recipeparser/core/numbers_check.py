@@ -2,7 +2,7 @@
 recipeparser/core/numbers_check.py — the numbers check of a translation, and the languages translated (D3).
 
 Column by column, every value the translation writes must be one the original writes, and every value the
-original writes must appear in the translation; figures and number words count on both sides, each side read
+original writes must appear in the translation, as often; figures and number words count on both sides, each side read
 under its own convention. The check refuses and never repairs. It reads exactly, one value per number written,
 apart from ``unmatched_numbers``' reader, which over-counts on purpose. Pure: no I/O.
 """
@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter
 from functools import lru_cache
-from typing import Any, Callable, Dict, FrozenSet, List, Sequence, Tuple
+from typing import Any, Callable, Dict, FrozenSet, List, Optional, Sequence, Tuple
 
 from recipeparser.core.convention import Convention
 from recipeparser.core.number_words import NUMBER_WORDS
-from recipeparser.core.numbers import exact_figure_values, present_values, writes_decimal_comma
+from recipeparser.core.numbers import counted_values, exact_figure_values, writes_decimal_comma
 
 #: The languages a recipe is translated from and to: one configuration list (Claude's call; the owner can change it).
 TRANSLATABLE: tuple[str, ...] = ("en", "fr", "de", "it", "es")
@@ -46,33 +47,62 @@ def _phrases(language: str) -> Tuple[Dict[str, float], FrozenSet[str], int]:
     return table, frozenset(cardinals), max(len(p.split()) for p in table)
 
 
-def _word_values(text: str, language: str) -> List[float]:
+def _phrase_at(words: List[str], i: int, language: str) -> Optional[Tuple[str, int]]:
+    """The longest phrase of ``language``'s table that starts at ``words[i]``, and where it ends; else None."""
+    table, _, longest = _phrases(language)
+    for size in range(min(longest, len(words) - i), 0, -1):
+        phrase = " ".join(words[i:i + size])
+        if phrase in table:
+            return phrase, i + size
+    return None
+
+
+def _cardinal_at(words: List[str], i: int, language: str) -> Optional[Tuple[float, int]]:
     """
-    Every number ``text`` spells in ``language``, one value each: the longest phrase wins ("quatre-vingt-dix"
-    is 90 alone, never 4, 20 and 10), a cardinal before a plural fraction is their product ("tre quarti" 3/4), and a
-    cardinal below a hundred before the word for a hundred or a thousand is their product ("deux cents" 200).
+    The whole number the words from ``words[i]`` spell, and where it ends; None where they start with no cardinal.
+    A cardinal before a plural fraction is their product ("tre quarti" 3/4); a number before the word for a hundred
+    or a thousand, smaller than it, is their product ("deux cents" 200, "dos mil" 2000); and a round hundred or
+    thousand takes the smaller number that follows as its sum ("trois cent cinquante" 350, "mil quinientos" 1500).
     """
     lang = NUMBER_WORDS[language]
-    table, cardinals, longest = _phrases(language)
+    table, cardinals, _ = _phrases(language)
+    found = _phrase_at(words, i, language)
+    if found is None or found[0] not in cardinals:
+        return None
+    phrase, i = found
+    value = table[phrase]
+    if i < len(words) and words[i] in lang.plural_fractions:
+        return value * lang.fractions[words[i]], i + 1
+    while i < len(words) and lang.cardinals.get(words[i]) in (100, 1000) and value < lang.cardinals[words[i]]:
+        value, i = value * lang.cardinals[words[i]], i + 1
+    if value >= 100 and value % 100 == 0:
+        rest = _cardinal_at(words, i, language)
+        if rest is not None and rest[0] == int(rest[0]) and rest[0] < (1000 if value % 1000 == 0 else 100):
+            value, i = value + rest[0], rest[1]
+    return value, i
+
+
+def _word_values(text: str, language: str) -> List[float]:
+    """
+    Every number ``text`` spells in ``language``, one value each: the longest phrase wins ("quatre-vingt-dix" is 90
+    alone, never 4, 20 and 10), and a cardinal reads with the words that make one number with it (``_cardinal_at``).
+    """
+    table, _, _ = _phrases(language)
     words = _words(text)
     values: List[float] = []
     i = 0
     while i < len(words):
-        for size in range(min(longest, len(words) - i), 0, -1):
-            phrase = " ".join(words[i:i + size])
-            if phrase in table:
-                break
-        else:
+        cardinal = _cardinal_at(words, i, language)
+        if cardinal is not None:
+            values.append(cardinal[0])
+            i = cardinal[1]
+            continue
+        found = _phrase_at(words, i, language)
+        if found is None:
             i += 1
             continue
-        value, i = table[phrase], i + size
-        following = words[i] if i < len(words) else ""
-        if phrase in cardinals:
-            if following in lang.plural_fractions:
-                value, i = value * lang.fractions[following], i + 1
-            elif value < 100 and following in lang.cardinals and lang.cardinals[following] in (100, 1000):
-                value, i = value * lang.cardinals[following], i + 1
-        values.append(value)
+        values.append(table[found[0]])
+        i = found[1]
     return values
 
 
@@ -108,9 +138,11 @@ def numbers_refused(
 ) -> List[str]:
     """
     The source-text columns whose values differ either way between ``original`` (read under ``src``) and
-    ``translation`` (read under ``dst``), in the original's order. Each item of a list column is read alone, so no
-    two items join into one number. Columns that differ between the two raise ValueError, as does a convention with
-    no language or no number words: the caller hands over the same source-text columns on both sides.
+    ``translation`` (read under ``dst``), in the original's order. A column's values are counted: "2 eggs, 2 yolks"
+    is not the original's "2 uova, 3 tuorli" though every value is present on both sides. Each item of a list
+    column is read alone, so no two items join into one number. Columns that differ between the two raise
+    ValueError, as does a convention with no language or no number words: the caller hands over the same
+    source-text columns on both sides.
     """
     if set(original) != set(translation):
         raise ValueError(f"the columns differ: {sorted(original)} against {sorted(translation)}")
@@ -119,8 +151,8 @@ def numbers_refused(
     read_ours, read_theirs = _side_reader(ours, src), _side_reader(theirs, dst)
     refused: List[str] = []
     for column in original:
-        written = {v for text in ours[column] for v in present_values(text, src, read_ours)}
-        translated = {v for text in theirs[column] for v in present_values(text, dst, read_theirs)}
+        written = sum((counted_values(text, src, read_ours) for text in ours[column]), Counter())
+        translated = sum((counted_values(text, dst, read_theirs) for text in theirs[column]), Counter())
         if written != translated:
             refused.append(column)
     return refused

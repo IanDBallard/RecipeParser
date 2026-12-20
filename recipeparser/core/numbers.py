@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections import Counter
 from functools import lru_cache
 from typing import Callable, Iterable, List, Set, Tuple
 
@@ -220,6 +221,14 @@ Reader = Callable[[str, Convention], Iterable[float]]
 def present_values(text: str, conv: Convention, reader: Reader) -> Set[float]:
     """Every value ``reader`` reads in ``text`` under ``conv``, to four places: what a presence check compares."""
     return {round(v, 4) for v in reader(text, conv) if not math.isnan(v)}
+
+
+def counted_values(text: str, conv: Convention, reader: Reader) -> "Counter[float]":
+    """
+    Every value ``reader`` reads in ``text`` under ``conv``, to four places, with how often it is read: what the
+    numbers check compares, where ``present_values`` gives a presence check only whether each value is there.
+    """
+    return Counter(round(v, 4) for v in reader(text, conv) if not math.isnan(v))
 
 
 def unmatched_numbers(source_text: str, lines: Iterable[str], conv: Convention = UNKNOWN) -> List[str]:

@@ -142,3 +142,78 @@ def test_an_empty_column_against_figures_is_refused_either_way(empty):
 def test_a_missing_key_still_raises_beside_a_null_column():
     with pytest.raises(ValueError):
         numbers_refused({"notes": None, "title": "x"}, {"title": "x"}, IT, EN)
+
+
+# Fix round 1: one-word hundreds and thousands, and hundreds followed by tens.
+_TWO_HUNDREDS = ["200 g flour", "200 ml milk"]
+
+
+@pytest.mark.parametrize("conv, changed, same", [
+    (DE, ["200 g Mehl", "dreihundert ml Milch"], ["200 g Mehl", "zweihundert ml Milch"]),
+    (IT, ["200 g farina", "trecento ml latte"], ["200 g farina", "duecento ml latte"]),
+    (ES, ["200 g harina", "quinientos ml leche"], ["200 g harina", "doscientos ml leche"]),
+    (ES, ["200 g harina", "trescientas ml leche"], ["200 g harina", "doscientas ml leche"]),
+])
+def test_a_one_word_hundred_is_read(conv, changed, same):
+    assert numbers_refused({IL: _TWO_HUNDREDS}, {IL: changed}, EN, conv) == [IL]
+    assert numbers_refused({IL: _TWO_HUNDREDS}, {IL: same}, EN, conv) == []
+
+
+@pytest.mark.parametrize("conv, words, value", [
+    (DE, "hundertfünfzig", "150"), (DE, "einhundertfünfzig", "150"), (DE, "zweihundertfünfzig", "250"),
+    (DE, "neunhundertneunundneunzig", "999"), (DE, "zweitausend", "2000"), (DE, "dreihunderteins", "301"),
+    (IT, "centocinquanta", "150"), (IT, "duecentocinquanta", "250"), (IT, "centottanta", "180"),
+    (IT, "duemila", "2000"), (IT, "novemila", "9000"),
+    (ES, "doscientos cincuenta", "250"), (ES, "ciento veinte", "120"), (ES, "dos mil", "2000"),
+    (ES, "mil quinientos", "1500"), (ES, "setecientos", "700"), (ES, "novecientas", "900"),
+    (FR, "trois cent cinquante", "350"), (FR, "deux cents", "200"), (FR, "mille deux cents", "1200"),
+    (FR, "cent vingt et un", "121"), (EN, "two hundred fifty", "250"),
+])
+def test_hundreds_and_thousands_read_whole(conv, words, value):
+    assert numbers_refused({"notes": f"{words} g"}, {"notes": f"{value} g"}, conv, EN) == []
+    assert numbers_refused({"notes": f"{words} g"}, {"notes": f"{int(value) + 1} g"}, conv, EN) == ["notes"]
+
+
+def test_hundreds_and_tens_are_one_value_not_two():
+    refused = numbers_refused({"notes": "trois cent cinquante grammes"}, {"notes": "300 and 50 grams"}, FR, EN)
+    assert refused == ["notes"]
+
+
+def test_mezz_ora_is_half_an_hour():
+    assert numbers_refused({"notes": "cuocere mezz'ora"}, {"notes": "cook an hour"}, IT, EN) == ["notes"]
+    assert numbers_refused({"notes": "cuocere mezz'ora"}, {"notes": "cook half an hour"}, IT, EN) == []
+
+
+@pytest.mark.parametrize("words, value", [("zweieinhalb", "2.5"), ("dreieinhalb", "3.5"), ("neuneinhalb", "9.5")])
+def test_german_and_a_half(words, value):
+    assert numbers_refused({"notes": f"{words} Tassen"}, {"notes": f"{value} cups"}, DE, EN) == []
+    assert numbers_refused({"notes": f"{words} Tassen"}, {"notes": f"{value[0]} cups"}, DE, EN) == ["notes"]
+
+
+def test_values_are_counted_not_only_present():
+    original = {IL: ["2 uova", "3 tuorli", "3 tazze"]}
+    assert numbers_refused(original, {IL: ["2 eggs", "2 yolks", "3 cups"]}, IT, EN) == [IL]
+    assert numbers_refused(original, {IL: ["2 eggs", "3 yolks", "3 cups"]}, IT, EN) == []
+    assert numbers_refused({"notes": "2"}, {"notes": "2 2"}, IT, EN) == ["notes"]
+
+
+@pytest.mark.parametrize("conv, folded, value", [
+    (ES, "veintidos", "22"), (ES, "dieciseis", "16"), (FR, "zero", "0"), (DE, "funfundzwanzig", "25"),
+    (DE, "zwolf", "12"), (IT, "ventitre", "23"),
+])
+def test_accent_folded_words_are_read(conv, folded, value):
+    assert numbers_refused({"notes": f"{folded} minutes"}, {"notes": f"{value} minutes"}, conv, EN) == []
+
+
+@pytest.mark.parametrize("conv, folded", [(FR, "moitie"), (DE, "halfte"), (IT, "meta")])
+def test_accent_folded_fractions_are_read(conv, folded):
+    assert numbers_refused({"notes": folded}, {"notes": "half"}, conv, EN) == []
+
+
+@pytest.mark.parametrize("conv, words, value", [
+    (FR, "soixante-dix-sept", "77"), (FR, "quatre-vingt-dix-sept", "97"), (FR, "soixante et onze", "71"),
+    (FR, "quatre-vingts", "80"), (FR, "quatre-vingt-un", "81"), (FR, "nonante-neuf", "99"),
+    (IT, "ventuno", "21"), (IT, "trentotto", "38"), (ES, "veintiuno", "21"), (ES, "veintiún", "21"),
+])
+def test_more_compounds(conv, words, value):
+    assert numbers_refused({"notes": f"{words} g"}, {"notes": f"{value} g"}, conv, EN) == []

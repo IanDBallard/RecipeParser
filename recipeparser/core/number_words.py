@@ -7,9 +7,12 @@ ninety-nine that ``count_tokens`` wraps (Cayenne's domain/countWords.ts spells t
 """
 from __future__ import annotations
 
+import unicodedata
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Mapping
+from typing import Mapping, TypeVar
+
+_V = TypeVar("_V", int, float)
 
 _ONES = [
     "", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
@@ -55,17 +58,54 @@ _EN = LanguageWords(
 
 
 
+def _fold(word: str) -> str:
+    """``word`` with its accents dropped and "ß" as "ss", as a writer or a model without them spells it."""
+    return "".join(c for c in unicodedata.normalize("NFD", word) if not unicodedata.combining(c)).replace("ß", "ss")
+
+
+def _folded(table: dict[str, _V]) -> dict[str, _V]:
+    """``table`` with every word's folded spelling beside it. A folded spelling never takes another word's value."""
+    folded = dict(table)
+    for word, value in table.items():
+        other = folded.setdefault(_fold(word), value)
+        if other != value:
+            raise ValueError(f"{_fold(word)!r} folds {word!r} onto another value: {other} and {value}")
+    return folded
+
+
 def _entry(
     cardinals: dict[str, int], fractions: dict[str, float], tens: set[str], plural_fractions: set[str],
 ) -> LanguageWords:
-    """A language's entry: its counts are its cardinals from one to ninety-nine."""
+    """
+    A language's entry, every word also in its folded spelling ("veintidos", "dreissig", "moitie"): its counts are
+    its cardinals from one to ninety-nine.
+    """
+    cardinals = _folded(cardinals)
     return LanguageWords(
         cardinals=MappingProxyType(cardinals),
-        fractions=MappingProxyType(fractions),
-        tens=frozenset(tens),
-        plural_fractions=frozenset(plural_fractions),
+        fractions=MappingProxyType(_folded(fractions)),
+        tens=frozenset({*tens, *map(_fold, tens)}),
+        plural_fractions=frozenset({*plural_fractions, *map(_fold, plural_fractions)}),
         counts=MappingProxyType({w: n for w, n in cardinals.items() if 1 <= n <= 99}),
     )
+
+
+def _glued(hundreds: dict[int, list[str]], below: dict[int, list[str]], elide: bool = False) -> dict[str, int]:
+    """
+    Every one-word number from a hundred to 999 a language glues from ``hundreds`` (each hundred's spellings) and
+    ``below`` (each of 1 to 99's): "zweihundertfünfzig", "centocinquanta". ``elide`` drops a hundred's last vowel
+    before a vowel too, as Italian does ("centottanta" beside "centoottanta").
+    """
+    words: dict[str, int] = {}
+    for h, heads in hundreds.items():
+        for head in heads:
+            words[head] = h
+            for n, tails in below.items():
+                for tail in tails:
+                    words[head + tail] = h + n
+                    if elide and tail[0] in "aeiou":
+                        words[head[:-1] + tail] = h + n
+    return words
 
 
 # The other translatable languages (D3), a starting table the builder tunes against a corpus of translated
@@ -132,15 +172,15 @@ def _de(n: int) -> str:
     return _DE_TENS[n // 10] if unit == 0 else ("ein" if unit == 1 else _DE_ONES[unit]) + "und" + _DE_TENS[n // 10]
 
 
-_DE_CARDINALS = {_de(n): n for n in range(100)}
+_DE_HEADS = {100 * h: (["hundert", "einhundert"] if h == 1 else [_DE_ONES[h] + "hundert"]) for h in range(1, 10)}
 _DE = _entry(
-    # "dreissig": the Swiss spelling, with no ß
-    cardinals={**_DE_CARDINALS, **{w.replace("ß", "ss"): n for w, n in _DE_CARDINALS.items() if "ß" in w},
-               "hundert": 100, "tausend": 1000},
+    # "dreissig", the Swiss spelling with no ß, is its folded spelling
+    cardinals={**{_de(n): n for n in range(100)}, **_glued(_DE_HEADS, {n: [_de(n)] for n in range(1, 100)}),
+               "tausend": 1000, "eintausend": 1000, **{_DE_ONES[n] + "tausend": n * 1000 for n in range(2, 10)}},
     fractions={"halb": 1 / 2, "halbe": 1 / 2, "halben": 1 / 2, "halber": 1 / 2, "halbes": 1 / 2, "hälfte": 1 / 2,
                "drittel": 1 / 3, "viertel": 1 / 4, "achtel": 1 / 8, "dreiviertel": 3 / 4,
-               "anderthalb": 3 / 2, "eineinhalb": 3 / 2},
-    tens=set(_DE_TENS[2:]) | {"dreissig"},
+               "anderthalb": 3 / 2, "eineinhalb": 3 / 2, **{_DE_ONES[n] + "einhalb": n + 1 / 2 for n in range(2, 10)}},
+    tens=set(_DE_TENS[2:]),
     plural_fractions={"drittel", "viertel", "achtel"},
 )
 
@@ -165,9 +205,13 @@ def _it(n: int) -> list[str]:
     return [tens + _IT_ONES[unit]]
 
 
+_IT_HEADS = {100 * h: ["cento" if h == 1 else _IT_ONES[h] + "cento"] for h in range(1, 10)}
 _IT = _entry(
-    cardinals={**{f: n for n in (0, *range(2, 100)) for f in _it(n)}, "cento": 100, "mille": 1000},
-    fractions={"mezzo": 1 / 2, "mezza": 1 / 2, "mezzi": 1 / 2, "mezze": 1 / 2, "metà": 1 / 2,
+    cardinals={**{f: n for n in (0, *range(2, 100)) for f in _it(n)},
+               **_glued(_IT_HEADS, {1: ["uno"], **{n: _it(n) for n in range(2, 100)}}, elide=True),
+               "mille": 1000, **{_IT_ONES[n] + "mila": n * 1000 for n in range(2, 10)}},
+    # "mezz'ora": the elided "mezzo" before a vowel, read as a word of its own
+    fractions={"mezzo": 1 / 2, "mezz": 1 / 2, "mezza": 1 / 2, "mezzi": 1 / 2, "mezze": 1 / 2, "metà": 1 / 2,
                "terzo": 1 / 3, "terzi": 1 / 3, "quarto": 1 / 4, "quarti": 1 / 4, "ottavo": 1 / 8, "ottavi": 1 / 8},
     tens=set(_IT_TENS[2:]),
     plural_fractions={"terzi", "quarti", "ottavi"},
@@ -194,8 +238,12 @@ def _es(n: int) -> list[str]:
     return [f"{tens} y {_ES_ONES[unit]}"]
 
 
+_ES_HUNDREDS = {200: "doscientos", 300: "trescientos", 400: "cuatrocientos", 500: "quinientos", 600: "seiscientos",
+                700: "setecientos", 800: "ochocientos", 900: "novecientos"}
 _ES = _entry(
-    cardinals={**{f: n for n in range(100) for f in _es(n)}, "cien": 100, "ciento": 100, "mil": 1000},
+    # A hundred and its tens are separate words ("doscientos cincuenta"): the numbers check sums them.
+    cardinals={**{f: n for n in range(100) for f in _es(n)}, "cien": 100, "ciento": 100, "mil": 1000,
+               **{w: n for n, w in _ES_HUNDREDS.items()}, **{w[:-2] + "as": n for n, w in _ES_HUNDREDS.items()}},
     fractions={"medio": 1 / 2, "media": 1 / 2, "medios": 1 / 2, "medias": 1 / 2, "mitad": 1 / 2,
                "tercio": 1 / 3, "tercios": 1 / 3, "cuarto": 1 / 4, "cuartos": 1 / 4, "octavo": 1 / 8, "octavos": 1 / 8},
     tens={"veinte", *_ES_TENS[3:]},
