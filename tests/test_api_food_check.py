@@ -36,8 +36,8 @@ from recipeparser.adapters.page_fetch import (  # noqa: E402
 )
 from recipeparser.core.picture_check import MAX_PICTURE_CANDIDATES, FoodVerdict  # noqa: E402
 from recipeparser.io.readers.url import PageMeta  # noqa: E402
-from tests.queued_ingest import QueuedIngests  # noqa: E402
 from tests.page_gets import page_gets  # noqa: E402
+from tests.queued_ingest import QueuedIngests  # noqa: E402
 from tests.test_api import _patch_pipeline_and_writer  # noqa: E402
 
 _QUEUED = QueuedIngests()
@@ -276,7 +276,7 @@ def test_a_refused_download_is_reported_lost():
 
 def test_a_malformed_redirect_is_a_lost_picture_not_a_failed_job():
     """A picture whose redirect names no address ("http://[bad/x") is lost; the recipe is kept."""
-    from recipeparser.io.readers import url as url_mod
+    from recipeparser.io.readers import guarded_fetch
 
     class _Everywhere(_Resp):
         """Jina's answer, and every picture GET's: a redirect to a malformed address."""
@@ -287,9 +287,9 @@ def test_a_malformed_redirect_is_a_lost_picture_not_a_failed_job():
         def close(self) -> None:
             return None
 
-    with patch.object(url_mod, "_resolves_to_public", return_value=True):
+    with patch.object(guarded_fetch, "_resolves_to_public", return_value=True):
         run = _run_url_job(
-            PageMeta("https://cdn.site.test/og.jpg", None), page_get_answer=url_mod.page_get, jina=_Everywhere(),
+            PageMeta("https://cdn.site.test/og.jpg", None), page_get_answer=guarded_fetch.page_get, jina=_Everywhere(),
         )
     run.assert_called_once()
     assert run.call_args.args[0][0].image_url is None
@@ -393,7 +393,7 @@ def test_fetch_picture_goes_through_page_get():
     hop.status_code = 302
     hop.headers["location"] = "http://127.0.0.1/secret.jpg"
     hop.raw = _raw(b"")
-    with patch("recipeparser.io.readers.url._resolves_to_public", return_value=True), \
+    with patch("recipeparser.io.readers.guarded_fetch._resolves_to_public", return_value=True), \
          page_gets(side_effect=[hop]) as get:
         with pytest.raises(PictureFetchError) as excinfo:
             asyncio.run(fetch_picture("https://x.test/a.jpg"))
@@ -416,7 +416,7 @@ def test_fetch_picture_reads_a_capped_body_on_a_real_response():
     real.status_code = 200
     real.headers["content-type"] = "image/jpeg"
     real.raw = _raw(data)
-    with patch("recipeparser.io.readers.url._resolves_to_public", return_value=True), \
+    with patch("recipeparser.io.readers.guarded_fetch._resolves_to_public", return_value=True), \
          page_gets(return_value=real):
         assert asyncio.run(fetch_picture("https://x.test/a.jpg")) == (data, "image/jpeg")
 
@@ -427,7 +427,7 @@ def test_an_oversize_download_says_exactly_how_large_is_too_large():
     real = requests.Response()
     real.status_code = 200
     real.raw = _raw(b"x" * 15_000_001)
-    with patch("recipeparser.io.readers.url._resolves_to_public", return_value=True), \
+    with patch("recipeparser.io.readers.guarded_fetch._resolves_to_public", return_value=True), \
          page_gets(return_value=real):
         with pytest.raises(PictureFetchError) as excinfo:
             asyncio.run(fetch_picture("https://x.test/a.jpg"))

@@ -26,11 +26,11 @@ from recipeparser.core.picture_check import (
 )
 from recipeparser.exceptions import UrlFetchError
 from recipeparser.io.readers import _pictures
+from recipeparser.io.readers.guarded_fetch import page_get
 from recipeparser.io.readers.url import (
     MAX_PAGE_BYTES,
     PageMeta,
     looks_like_badge,
-    page_get,
     page_meta_from_html,
 )
 from recipeparser.io.writers.image_store import SupabaseImageStore

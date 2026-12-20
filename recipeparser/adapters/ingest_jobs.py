@@ -58,7 +58,8 @@ from recipeparser.exceptions import (
 from recipeparser.io import formats
 from recipeparser.io.category_sources.restore_paths import clean_path, ensure_category_paths, restore_grid
 from recipeparser.io.category_sources.supabase_source import SupabaseCategorySource
-from recipeparser.io.readers.url import PASTE_INSTEAD, PageMeta, UrlReader, is_short_page, resolve_share_link
+from recipeparser.io.readers.guarded_fetch import resolve_share_link
+from recipeparser.io.readers.url import PASTE_INSTEAD, PageMeta, UrlReader, is_short_page
 from recipeparser.io.writers.image_store import SupabaseImageStore
 from recipeparser.io.writers.supabase import _get_creds, write_recipe_to_supabase
 

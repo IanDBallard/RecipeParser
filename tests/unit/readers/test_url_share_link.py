@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 import requests
 
-from recipeparser.io.readers.url import resolve_share_link
+from recipeparser.io.readers.guarded_fetch import resolve_share_link
 from tests.page_gets import page_gets
 
 SHARE = "https://share.google/WkQsSAC4225RZFcFz"
@@ -16,7 +16,7 @@ PAGE = "https://www.allrecipes.com/recipe/218562/super-easy-chicken-and-dumpling
 
 @pytest.fixture(autouse=True)
 def public_dns() -> Any:
-    with patch("recipeparser.io.readers.url._resolves_to_public", return_value=True):
+    with patch("recipeparser.io.readers.guarded_fetch._resolves_to_public", return_value=True):
         yield
 
 

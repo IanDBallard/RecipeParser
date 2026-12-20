@@ -11,7 +11,7 @@ import requests
 import urllib3
 
 from recipeparser.exceptions import UrlFetchError
-from recipeparser.io.readers.url import page_get
+from recipeparser.io.readers.guarded_fetch import page_get
 from tests.page_gets import page_gets
 
 _PROXY = "http://100.70.123.60:8888"
@@ -39,7 +39,7 @@ class _Response:
 @pytest.fixture(autouse=True)
 def _no_proxy_and_public_dns(monkeypatch: Any) -> Iterator[None]:
     monkeypatch.delenv("PAGE_FETCH_PROXY", raising=False)
-    with patch("recipeparser.io.readers.url._resolves_to_public", return_value=True):
+    with patch("recipeparser.io.readers.guarded_fetch._resolves_to_public", return_value=True):
         yield
 
 
@@ -150,7 +150,7 @@ def test_a_drip_fed_body_is_given_up_at_the_budget() -> None:
 
     url = _drip_server(body_length=100, pause_s=0.5)
     started = time.monotonic()
-    with patch("recipeparser.io.readers.url.is_unsafe_fetch_target", return_value=False):
+    with patch("recipeparser.io.readers.guarded_fetch.is_unsafe_fetch_target", return_value=False):
         with pytest.raises(UrlFetchError) as excinfo:
             page_get(url, timeout=1, max_bytes=15_000_000, total=2)
     elapsed = time.monotonic() - started
@@ -267,7 +267,7 @@ def test_headers_sent_a_byte_at_a_time_are_given_up_at_the_budget() -> None:
 
     url = _header_drip_server() + "/p.png"
     started = time.monotonic()
-    with patch("recipeparser.io.readers.url.is_unsafe_fetch_target", return_value=False):
+    with patch("recipeparser.io.readers.guarded_fetch.is_unsafe_fetch_target", return_value=False):
         with pytest.raises(UrlFetchError) as excinfo:
             page_get(url, timeout=1, max_bytes=15_000_000, total=2)
     assert str(excinfo.value) == "did not respond in time."
@@ -279,7 +279,7 @@ def test_headers_sent_slowly_through_the_proxy_are_given_up_at_the_budget(monkey
 
     monkeypatch.setenv("PAGE_FETCH_PROXY", _header_drip_server())
     started = time.monotonic()
-    with patch("recipeparser.io.readers.url.is_unsafe_fetch_target", return_value=False):
+    with patch("recipeparser.io.readers.guarded_fetch.is_unsafe_fetch_target", return_value=False):
         with pytest.raises(UrlFetchError) as excinfo:
             page_get("http://site.test/p.png", timeout=1, total=2)
     assert str(excinfo.value) == "did not respond in time."
@@ -306,7 +306,7 @@ def test_a_fetch_leaves_no_thread_behind() -> None:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         url = f"http://127.0.0.1:{server.server_address[1]}/p"
-        with patch("recipeparser.io.readers.url.is_unsafe_fetch_target", return_value=False):
+        with patch("recipeparser.io.readers.guarded_fetch.is_unsafe_fetch_target", return_value=False):
             page_get(url, timeout=5)  # warm: the server's own handler thread comes and goes
             before = {t.ident for t in threading.enumerate() if isinstance(t, threading.Timer)}
             assert page_get(url, timeout=5).content == b"ok"
@@ -379,7 +379,7 @@ def test_a_connect_that_ends_after_the_deadline_is_given_up() -> None:
         return real(address, *args, **kwargs)
 
     started = time.monotonic()
-    with patch("recipeparser.io.readers.url.is_unsafe_fetch_target", return_value=False), \
+    with patch("recipeparser.io.readers.guarded_fetch.is_unsafe_fetch_target", return_value=False), \
          patch("urllib3.connection.connection.create_connection", slow_to_drip):
         with pytest.raises(UrlFetchError) as excinfo:
             page_get(f"http://127.0.0.1:{first}/r", timeout=1, total=2)
@@ -400,7 +400,7 @@ def test_a_slow_name_lookup_in_the_connect_is_given_up_when_it_ends() -> None:
         return real(*args, **kwargs)
 
     started = time.monotonic()
-    with patch("recipeparser.io.readers.url.is_unsafe_fetch_target", return_value=False), \
+    with patch("recipeparser.io.readers.guarded_fetch.is_unsafe_fetch_target", return_value=False), \
          patch("urllib3.connection.connection.create_connection", slow_lookup):
         with pytest.raises(UrlFetchError) as excinfo:
             page_get(f"http://127.0.0.1:{drip}/p", timeout=1, total=2)
@@ -437,7 +437,7 @@ def test_a_cookie_set_on_one_hop_is_not_sent_on_the_next() -> None:
     server = ThreadingHTTPServer(("127.0.0.1", 0), _Consent)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        with patch("recipeparser.io.readers.url.is_unsafe_fetch_target", return_value=False):
+        with patch("recipeparser.io.readers.guarded_fetch.is_unsafe_fetch_target", return_value=False):
             page_get(f"http://127.0.0.1:{server.server_address[1]}/a", timeout=5)
     finally:
         server.shutdown()

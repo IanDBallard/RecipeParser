@@ -10,11 +10,12 @@ from __future__ import annotations
 import io
 import logging
 from typing import Any, List
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 import urllib3
 
+from recipeparser.io.readers import guarded_fetch
 from recipeparser.io.readers import url as url_module
 from recipeparser.io.readers.url import SHORT_PAGE_CHARS, UrlReader
 from tests.page_gets import page_gets
@@ -37,8 +38,8 @@ def _page(html: str, status: int = 200) -> MagicMock:
 def pauses(monkeypatch: pytest.MonkeyPatch) -> List[float]:
     waited: List[float] = []
     monkeypatch.setattr(url_module.time, "sleep", waited.append)
-    monkeypatch.setattr(url_module, "_resolves_to_public", lambda host: True)
-    monkeypatch.delenv(url_module.PAGE_FETCH_PROXY_ENV, raising=False)
+    monkeypatch.setattr(guarded_fetch, "_resolves_to_public", lambda host: True)
+    monkeypatch.delenv(guarded_fetch.PAGE_FETCH_PROXY_ENV, raising=False)
     return waited
 
 

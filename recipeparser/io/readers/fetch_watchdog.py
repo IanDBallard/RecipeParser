@@ -1,4 +1,4 @@
-"""The watchdog that holds ``page_get`` (``io/readers/url.py``) to its wall-clock budget (Cayenne F-1080).
+"""The watchdog that holds ``page_get`` (``io/readers/guarded_fetch.py``) to its wall-clock budget (Cayenne F-1080).
 
 ``requests`` blocks until a reply's headers have all arrived, and a read timeout bounds each read, not
 the reply: headers or a body sent a byte at a time hold a GET for as long as the sender likes. The

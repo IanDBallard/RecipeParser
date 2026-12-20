@@ -51,7 +51,8 @@ from recipeparser.adapters.recipe_images_api import _select_picture_type, _versi
 from recipeparser.adapters.upload_rules import too_large_sentence  # noqa: E402
 from recipeparser.config import MAX_UPLOAD_BYTES  # noqa: E402
 from recipeparser.core.fsm import PipelineController, PipelineStatus  # noqa: E402
-from recipeparser.io.readers.url import PAGE_HEADERS, PageMeta  # noqa: E402
+from recipeparser.io.readers.guarded_fetch import PAGE_HEADERS  # noqa: E402
+from recipeparser.io.readers.url import PageMeta  # noqa: E402
 from recipeparser.io.writers.image_store import SupabaseImageStore  # noqa: E402
 from tests.goldens.paths import corpus_path  # noqa: E402
 from tests.page_gets import page_gets  # noqa: E402
@@ -1033,7 +1034,7 @@ class TestFetchPageMeta:
 
     def _run(self, url: str, get: Any) -> PageMeta:
         with page_gets(get), patch(
-            "recipeparser.io.readers.url._resolves_to_public", return_value=True
+            "recipeparser.io.readers.guarded_fetch._resolves_to_public", return_value=True
         ):
             return asyncio.run(fetch_page_meta(url))
 
@@ -1731,7 +1732,7 @@ class TestUnreadableInputMessages:
 
         with stack, \
              page_gets(side_effect=[jina, site]), \
-             patch("recipeparser.io.readers.url._resolves_to_public", return_value=True), \
+             patch("recipeparser.io.readers.guarded_fetch._resolves_to_public", return_value=True), \
              TestClient(app, raise_server_exceptions=False) as tc:
             resp = tc.post("/jobs", json={"url": "https://example.com/soup"})
             assert resp.status_code == 202
@@ -1951,7 +1952,10 @@ class TestPagePictures:
         monkeypatch.setenv("PAGE_FETCH_PROXY", "http://100.70.123.60:8888")
         hop = MagicMock(status_code=302, headers={"location": "http://10.0.0.1/soup.jpg"})
         with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value=_page("/a.jpg")), \
-             patch("recipeparser.io.readers.url._resolves_to_public", side_effect=lambda host: host != "10.0.0.1"), \
+             patch(
+                 "recipeparser.io.readers.guarded_fetch._resolves_to_public",
+                 side_effect=lambda host: host != "10.0.0.1",
+             ), \
              page_gets(
                    side_effect=[requests.exceptions.ProxyError("proxy down"), hop]) as get:
             resp = self._get(client)
@@ -1973,7 +1977,7 @@ class TestPagePictures:
 
         with patch(_SERVICE_CLIENT, return_value=_page_client()), \
              patch(_PAGE_HTML, return_value=_page("/bad.jpg", "/ok.jpg")), \
-             patch("recipeparser.io.readers.url._resolves_to_public", return_value=True), \
+             patch("recipeparser.io.readers.guarded_fetch._resolves_to_public", return_value=True), \
              page_gets(side_effect=get):
             resp = self._get(client)
         assert resp.status_code == 200
