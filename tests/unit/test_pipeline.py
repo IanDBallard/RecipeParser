@@ -427,7 +427,8 @@ def test_on_result_fires_per_recipe_and_on_skip_names_the_failed_chunk():
         RecipePipeline,
         "_process_chunk",
         side_effect=lambda chunk, stages: (
-            ChunkResult([_make_ingest_response("Good One")], []) if chunk.text == "good" else _raise(RuntimeError("boom"))
+            ChunkResult([_make_ingest_response("Good One")], [], losses=[[]])
+            if chunk.text == "good" else _raise(RuntimeError("boom"))
         ),
     ):
         returned = pipeline.run(
@@ -453,11 +454,31 @@ def test_a_raising_on_result_does_not_abort_the_run():
     with patch.object(
         RecipePipeline,
         "_process_chunk",
-        side_effect=lambda chunk, stages: ChunkResult([_make_ingest_response(chunk.text)], []),
+        side_effect=lambda chunk, stages: ChunkResult([_make_ingest_response(chunk.text)], [], losses=[[]]),
     ):
         returned = pipeline.run(chunks, on_result=lambda _r, _ai: (_ for _ in ()).throw(RuntimeError("write failed")))
 
     assert len(returned) == 3
+
+
+def test_a_chunk_result_with_results_but_no_loss_list_fails_loud_and_writes_nothing():
+    """F-1081: a missing loss list must not read as "no losses"; the chunk fails and is reported."""
+    written: list = []
+    skipped: list = []
+    chunk = Chunk(text="c", input_type=InputType.URL)
+
+    with patch.object(
+        RecipePipeline, "_process_chunk",
+        return_value=ChunkResult([_make_ingest_response("A")], []),
+    ):
+        _make_pipeline().run(
+            [chunk], on_result=lambda r, _ai: written.append(r),
+            on_skip=lambda *a: skipped.append(a),
+        )
+
+    assert written == []
+    assert len(skipped) == 1
+    assert "must be aligned" in str(skipped[0])
 
 
 def test_on_skip_reports_submission_position_not_completion_order():
@@ -483,7 +504,7 @@ def test_on_skip_reports_submission_position_not_completion_order():
         # is [bad-1, slow-good-0, slow-good-2] while submission order is
         # [slow-good-0, bad-1, slow-good-2].
         time.sleep(0.2)
-        return ChunkResult([_make_ingest_response(chunk.text)], [])
+        return ChunkResult([_make_ingest_response(chunk.text)], [], losses=[[]])
 
     pipeline = _make_pipeline()
     with patch.object(RecipePipeline, "_process_chunk", side_effect=_side_effect):
@@ -1817,7 +1838,8 @@ def test_a_result_without_aligned_losses_reports_none_and_does_not_fail():
     written: List[str] = []
     pipeline = _make_pipeline()
     with patch.object(RecipePipeline, "_process_chunk",
-                      return_value=ChunkResult([_make_ingest_response("A"), _make_ingest_response("B")], [])):
+                      return_value=ChunkResult(
+                          [_make_ingest_response("A"), _make_ingest_response("B")], [], losses=[[], []])):
         results = pipeline.run([Chunk(text="t", input_type=InputType.URL)],
                                on_result=lambda r, _ai: written.append(r.title), on_picture_lost=lost.append)
     assert len(results) == 2 and written == ["A", "B"] and lost == []

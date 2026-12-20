@@ -95,8 +95,8 @@ class JobSink:
         # Category links the writer could not make for a recipe it DID write
         # (Fix Roadmap F-115, 2026-09-29): {"label", "category_id", "reason"};
         # an axis TAG could not ask ({"label", "axis", "reason"}); a recipe whose
-        # tag write failed outright ({"label", "reason"}); and a picture the
-        # recipe is kept without (no longer here: see pictures_lost below).
+        # tag write failed outright ({"label", "reason"}). A picture a recipe is
+        # kept without is not listed here: pictures_lost, below, holds it.
         # Deliberately not in `skipped`: the client reads every entry there as a
         # section that produced no recipe ("1 section produced no recipe", "1
         # missed"), which a recipe that lost one tag is not. No column the
@@ -348,7 +348,7 @@ class JobSink:
     # ── internals ─────────────────────────────────────────────────────────────
 
     def _refuse(self, label: Optional[str], entry: Dict[str, Any]) -> None:
-        """Count one refused link (or lost tag write or picture); list it while under the cap."""
+        """Count one refused link (or lost tag write); list it while under the cap."""
         self.refused_link_count += 1
         if len(self.refused_links) < SKIPPED_LIST_CAP:
             self.refused_links.append({"label": label, **entry})

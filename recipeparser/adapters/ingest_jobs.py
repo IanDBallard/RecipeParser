@@ -203,13 +203,15 @@ def create_restore_categories(user_id: str, chunks: List[Chunk]) -> Dict[str, Li
 def hand_over_url_losses(sink: JobSink, losses: List[LostPicture]) -> None:
     """Report a URL import's read-time lost pictures, only if a recipe was written (Cayenne F-1081, G4).
 
-    Called just before each finalize. The list is emptied either way, so a later finalize of
-    the same job (the error path after a success finalize raised) carries no second copy.
+    Called just before each finalize. The list is emptied either way, and before anything is
+    reported, so a later finalize of the same job (the error path after a success finalize
+    raised, or after on_picture_lost itself raised) carries no second copy.
     """
-    if sink.recipe_count >= 1:
-        for loss in losses:
-            sink.on_picture_lost(loss)
+    handing_over = list(losses)
     losses.clear()
+    if sink.recipe_count >= 1:
+        for loss in handing_over:
+            sink.on_picture_lost(loss)
 
 
 def reporting_deep_paths(
@@ -545,11 +547,6 @@ class IngestJobs:
                         on_picture_lost=sink.on_picture_lost,
                     )
                 )
-                logger.info(
-                    "Job %s completed — %d recipe(s), %d skipped, %d refused link(s) or lost tag write(s), "
-                    "%d picture(s) lost.",
-                    job_id, sink.recipe_count, sink.skipped_count, sink.refused_link_count, sink.pictures_lost_count,
-                )
                 stopped = controller.cancel_requested or signal.cancelled
                 if (
                     url_host and not stopped and sink.recipe_count == 0 and sink.skipped_count == 0
@@ -557,6 +554,12 @@ class IngestJobs:
                 ):
                     raise UrlFetchError(f"came back almost empty. {PASTE_INSTEAD}")
                 hand_over_url_losses(sink, pictures_lost or [])
+                # After the hand-over, so a URL job's lost page picture is in the count (F-1081).
+                logger.info(
+                    "Job %s completed — %d recipe(s), %d skipped, %d refused link(s) or lost tag write(s), "
+                    "%d picture(s) lost.",
+                    job_id, sink.recipe_count, sink.skipped_count, sink.refused_link_count, sink.pictures_lost_count,
+                )
                 await asyncio.to_thread(
                     self._job_rows.finalize,
                     job_id,

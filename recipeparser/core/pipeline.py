@@ -401,6 +401,12 @@ class RecipePipeline:
                         # on shutdown regardless. The real bound is per call, in
                         # gemini._call_with_retry's HTTP timeout.
                         outcome = future.result()
+                        # A missing loss list would read as "no losses": fail loud instead (F-1081).
+                        if outcome.results and len(outcome.losses) != len(outcome.results):
+                            raise RuntimeError(
+                                f"ChunkResult carries {len(outcome.results)} result(s) but "
+                                f"{len(outcome.losses)} loss list(s); they must be aligned (Cayenne F-1081)."
+                            )
                         all_results.extend(outcome.results)
                         # A Cayenne restore carries its own categories and never passes REFINE.
                         needs_tags = "REFINE" in self._get_stages(chunk)
@@ -420,10 +426,8 @@ class RecipePipeline:
                                     _report_skip(chunk, "result callback failed", index)
                                     continue  # not written, so nothing to tag
                             # Written: only now are its lost pictures news (Cayenne F-1081, G4).
-                            # A position past the end of losses lost nothing.
                             any_written = True
-                            if position < len(outcome.losses):
-                                lost_here.extend(outcome.losses[position])
+                            lost_here.extend(outcome.losses[position])
                             if needs_tags:
                                 tag_queue.append((index, position, result))
                         if any_written:
