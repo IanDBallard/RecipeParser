@@ -20,14 +20,14 @@ def test_no_extension_or_content_type_is_claimed_twice():
 def test_ids_in_order():
     assert [k.id for k in formats.KINDS] == ["link", "text", "photo", "epub", "pdf", "paprika",
                                              "mela_library", "mela_recipe", "recipe_keeper", "plan_to_eat",
-                                             "json_ld", "copy_me_that"]
+                                             "json_ld", "copy_me_that", "crouton_recipe", "crouton"]
 
 
 @pytest.mark.parametrize("tag, cls", [("pdf", "PdfReader"), ("epub", "EpubReader"), ("image", "ImageReader"),
                                       ("paprika", "PaprikaReader"), ("mela", "MelaReader"),
                                       ("recipe_keeper", "RecipeKeeperReader"),
                                       ("plan_to_eat", "PlanToEatReader"), ("json_ld", "JsonLdReader"),
-                                      ("copy_me_that", "CopyMeThatReader")])
+                                      ("copy_me_that", "CopyMeThatReader"), ("crouton", "CroutonReader")])
 def test_every_stored_tag_resolves(tag, cls):
     with patch(f"recipeparser.io.formats.{cls}") as reader:
         assert formats.reader_for(tag, sentinel.client) is reader.return_value
@@ -35,6 +35,10 @@ def test_every_stored_tag_resolves(tag, cls):
 
 def test_mela_kinds_share_one_tag():
     assert {k.reader for k in formats.KINDS if k.id.startswith("mela")} == {"mela"}
+
+
+def test_crouton_kinds_share_one_tag():
+    assert {k.reader for k in formats.KINDS if k.id.startswith("crouton")} == {"crouton"}
 
 
 def test_unknown_tag_is_loud():
@@ -63,7 +67,8 @@ def test_upload_suffixes_are_todays():
 
 
 def test_libraries_are_todays():
-    assert {k.id for k in formats.KINDS if k.library} == {"paprika", "mela_library", "recipe_keeper", "copy_me_that"}
+    assert {k.id for k in formats.KINDS if k.library} == {
+        "paprika", "mela_library", "recipe_keeper", "copy_me_that", "crouton"}
 
 
 def test_kinds_for_keeps_registry_order():
@@ -74,6 +79,11 @@ def test_kinds_for_keeps_registry_order():
 # Review Focus
 def test_upper_case_extension():
     assert formats.recognise("MENU.PDF", "").id == "pdf"
+
+
+def test_crumb_is_recognised_in_any_case():
+    assert formats.recognise("Pancakes.crumb", "").id == "crouton_recipe"
+    assert formats.recognise("PANCAKES.CRUMB", "").id == "crouton_recipe"
 
 
 def test_name_that_is_only_an_extension():
@@ -100,7 +110,7 @@ def test_bad_zips_get_the_zip_sentence(tmp_path):
     with zipfile.ZipFile(unmarked, "w") as zf:
         zf.writestr("recipes.html", "<html></html>")
     for path in (truncated, unmarked):
-        with pytest.raises(UnsupportedUploadError, match="Copy Me That export"):
+        with pytest.raises(UnsupportedUploadError, match="Copy Me That or Crouton export"):
             formats.identify_zip(str(path))
 
 

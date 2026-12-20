@@ -12,10 +12,11 @@ from recipeparser.io import formats
 from recipeparser.io.readers._html_library import export_head
 from tests.goldens.paths import corpus_path
 
-_ZIP_KIND_IDS = ["recipe_keeper", "copy_me_that"]
+_ZIP_KIND_IDS = ["recipe_keeper", "copy_me_that", "crouton"]
 _FIXTURES = {
     "recipe_keeper": corpus_path("recipe-keeper.zip"),
     "copy_me_that": corpus_path("copy-me-that.zip"),
+    "crouton": corpus_path("crouton.zip"),
 }
 _CMT_BODY = b'<ul id="recipeIngredients"><li>1 egg</li></ul><div id="recipeInstructions"></div>'
 _RK_BODY = b'<div class="recipe-details"></div>'
@@ -45,7 +46,7 @@ def test_zip_kinds_order():
 
 
 def test_zip_label():
-    assert formats.zip_label() == "Recipe Keeper or Copy Me That export"
+    assert formats.zip_label() == "Recipe Keeper, Copy Me That or Crouton export"
 
 
 def test_join_or():
@@ -127,4 +128,28 @@ def test_neither_marker_gets_the_new_sentence(tmp_path):
     with pytest.raises(UnsupportedUploadError) as err:
         formats.identify_zip(path)
     assert str(err.value) == f"Cayenne can read a .zip only when it is a {formats.zip_label()}."
-    assert str(err.value) == "Cayenne can read a .zip only when it is a Recipe Keeper or Copy Me That export."
+    assert str(err.value) == "Cayenne can read a .zip only when it is a Recipe Keeper, Copy Me That or Crouton export."
+
+
+def test_crouton_claims_a_zip_of_crumbs(tmp_path):
+    path = _zip(tmp_path, {"Pancakes.crumb": b"{}", "Folder/Soup.CRUMB": b"{}"})
+    assert formats.identify_zip(path).id == "crouton"
+
+
+def test_crumb_markers_skip_junk_members(tmp_path):
+    from recipeparser.exceptions import UnsupportedUploadError
+
+    path = _zip(tmp_path, {"__MACOSX/Pancakes.crumb": b"", "._Soup.crumb": b"", "dir.crumb/": b"", "a.jpg": b""})
+    with pytest.raises(UnsupportedUploadError) as err:
+        formats.identify_zip(path)
+    assert str(err.value) == "Cayenne can read a .zip only when it is a Recipe Keeper, Copy Me That or Crouton export."
+
+
+def test_recipe_keeper_with_a_crumb_is_recipe_keeper(tmp_path):
+    path = _zip(tmp_path, {"recipes.html": _RK_BODY, "Pancakes.crumb": b"{}"})
+    assert formats.identify_zip(path).id == "recipe_keeper"
+
+
+def test_copy_me_that_with_a_crumb_is_copy_me_that(tmp_path):
+    path = _zip(tmp_path, {"recipes.html": _CMT_BODY, "Pancakes.crumb": b"{}"})
+    assert formats.identify_zip(path).id == "copy_me_that"

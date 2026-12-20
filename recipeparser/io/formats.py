@@ -16,9 +16,19 @@ from pathlib import Path
 from typing import Any, Callable, Optional, Sequence
 
 from recipeparser.exceptions import UnknownReaderError, UnsupportedUploadError
-from recipeparser.io.readers import RecipeReader, copy_me_that, json_ld, mela, paprika, plan_to_eat, recipe_keeper
+from recipeparser.io.readers import (
+    RecipeReader,
+    copy_me_that,
+    crouton,
+    json_ld,
+    mela,
+    paprika,
+    plan_to_eat,
+    recipe_keeper,
+)
 from recipeparser.io.readers._html_library import export_head
 from recipeparser.io.readers.copy_me_that import CopyMeThatReader
+from recipeparser.io.readers.crouton import CroutonReader
 from recipeparser.io.readers.epub import EpubReader
 from recipeparser.io.readers.image import ImageReader
 from recipeparser.io.readers.json_ld import JsonLdReader
@@ -103,6 +113,10 @@ def _make_copy_me_that(client: Any) -> RecipeReader:
     return CopyMeThatReader()
 
 
+def _make_crouton(client: Any) -> RecipeReader:
+    return CroutonReader()
+
+
 # The ``recipe-details`` class every Recipe Keeper recipe carries, found as a class attribute's token.
 _RECIPE_KEEPER_HEAD = re.compile(
     rb"""(?<![\w-])(?i:class)\s*=\s*["']?(?:[^"'>]*\s)?"""
@@ -127,6 +141,11 @@ def _is_copy_me_that(zf: zipfile.ZipFile) -> bool:
     file's first 64 KB holds an ``id`` attribute naming ``recipeIngredients`` or ``recipeInstructions``."""
     head = export_head(zf)
     return head is not None and bool(_COPY_ME_THAT_HEAD.search(head))
+
+
+def _is_crouton(zf: zipfile.ZipFile) -> bool:
+    """A Crouton export holds at least one ``.crumb`` member by the reader's rules; member names only, no bytes."""
+    return any(crouton.is_crumb_member(n) for n in zf.namelist())
 
 
 KINDS: tuple[ImportKind, ...] = (
@@ -192,6 +211,18 @@ KINDS: tuple[ImportKind, ...] = (
         id="copy_me_that", label=copy_me_that.LABEL, arrives="file",
         zip_marker=_is_copy_me_that,
         reader="copy_me_that", make_reader=_make_copy_me_that,
+        library=True,
+    ),
+    ImportKind(
+        id="crouton_recipe", label=crouton.ENTRY_LABEL, arrives="file",
+        extensions=(crouton.ENTRY_SUFFIX,),
+        reader="crouton", make_reader=_make_crouton,
+        desktop_type="application/json",
+    ),
+    ImportKind(
+        id="crouton", label=crouton.LABEL, arrives="file",
+        zip_marker=_is_crouton,
+        reader="crouton", make_reader=_make_crouton,
         library=True,
     ),
 )

@@ -989,10 +989,14 @@ def main() -> int:
     parser.add_argument("--mela", action="store_true", help="Build only banana-bread.melarecipes (needs network).")
     parser.add_argument("--recipe-keeper", action="store_true", help="Build only recipe-keeper.zip (no network).")
     parser.add_argument("--copy-me-that", action="store_true", help="Build only copy-me-that.zip (no network).")
+    parser.add_argument("--crouton", action="store_true", help="Build only crouton.zip and crouton.crumb (no network).")
     args = parser.parse_args()
 
     CORPUS.mkdir(parents=True, exist_ok=True)
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+    # A sibling module: this file is past the size ceiling, so the Crouton builders live apart.
+    from tools.crouton_corpus import build_crouton, build_crouton_single
 
     if args.mela:
         build_mela_banana_bread()
@@ -1003,6 +1007,10 @@ def main() -> int:
     if args.copy_me_that:
         from tools.build_copy_me_that_fixture import build as build_copy_me_that
         build_copy_me_that()
+        return 0
+    if args.crouton:
+        build_crouton()
+        build_crouton_single()
         return 0
 
     if args.all:
@@ -1033,6 +1041,8 @@ def main() -> int:
     build_recipe_keeper()
     from tools.build_copy_me_that_fixture import build as build_copy_me_that
     build_copy_me_that()
+    build_crouton()
+    build_crouton_single()
     pages_file.unlink()
 
     total = sum(p.stat().st_size for p in CORPUS.iterdir())

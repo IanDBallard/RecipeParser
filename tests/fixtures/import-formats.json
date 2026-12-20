@@ -186,6 +186,34 @@
         "api"
       ],
       "zip": true
+    },
+    {
+      "arrives": "file",
+      "content_types": [],
+      "desktop_type": "application/json",
+      "extensions": [
+        ".crumb"
+      ],
+      "id": "crouton_recipe",
+      "label": "Crouton recipe",
+      "library": false,
+      "surfaces": [
+        "api"
+      ],
+      "zip": false
+    },
+    {
+      "arrives": "file",
+      "content_types": [],
+      "desktop_type": null,
+      "extensions": [],
+      "id": "crouton",
+      "label": "Crouton export",
+      "library": true,
+      "surfaces": [
+        "api"
+      ],
+      "zip": true
     }
   ],
   "refusals": [
@@ -235,8 +263,8 @@
       "id": "document"
     },
     {
-      "by_content_type": "Cayenne can read a .zip only when it is a Recipe Keeper or Copy Me That export.",
-      "by_extension": "Cayenne can read a .zip only when it is a Recipe Keeper or Copy Me That export.",
+      "by_content_type": "Cayenne can read a .zip only when it is a Recipe Keeper, Copy Me That or Crouton export.",
+      "by_extension": "Cayenne can read a .zip only when it is a Recipe Keeper, Copy Me That or Crouton export.",
       "content_types": [],
       "extensions": [],
       "id": "zip_unknown"
@@ -257,5 +285,5 @@
     }
   ],
   "zip_extension": ".zip",
-  "zip_label": "Recipe Keeper or Copy Me That export"
+  "zip_label": "Recipe Keeper, Copy Me That or Crouton export"
 }

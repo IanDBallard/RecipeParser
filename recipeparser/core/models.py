@@ -57,6 +57,9 @@ class InputType(Enum):
     COPY_ME_THAT = "COPY_ME_THAT"
     """One recipe from a Copy Me That export (.zip) — requires full pipeline."""
 
+    CROUTON = "CROUTON"
+    """One recipe from a Crouton export (.crumb or a .zip of them) — requires full pipeline."""
+
     @property
     def plain_text(self) -> bool:
         """True when the chunk is plain typed text, so the extractor reads it in plain-text mode.
@@ -70,6 +73,7 @@ class InputType(Enum):
             InputType.PLAN_TO_EAT,
             InputType.JSON_LD,
             InputType.COPY_ME_THAT,
+            InputType.CROUTON,
         )
 
 

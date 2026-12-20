@@ -15,6 +15,7 @@ import pytest
 from recipeparser.core.models import Chunk
 from recipeparser.exceptions import PdfExtractionError
 from recipeparser.io.readers.copy_me_that import CopyMeThatReader
+from recipeparser.io.readers.crouton import CroutonReader
 from recipeparser.io.readers.epub import EpubReader, load_epub
 from recipeparser.io.readers.mela import MelaReader
 from recipeparser.io.readers.paprika import PaprikaReader
@@ -248,3 +249,32 @@ def test_the_copy_me_that_fixture_really_carries_its_shapes():
     assert rice.image_bytes is None
     assert chunks[5].label == "Untitled recipe" and chunks[5].image_bytes
     assert chunks[7].source_url == "https://example.com/recipe-details/123"
+
+
+def test_crouton_reader_golden(update_goldens):
+    chunks = CroutonReader().read(str(corpus_path("crouton.zip")))
+    _assert_golden(
+        "crouton.zip",
+        {
+            "chunks": [
+                {
+                    **_chunk_to_dict(c),
+                    "skip_reason": c.skip_reason,
+                    "meta": None if c.meta is None else dataclasses.asdict(c.meta),
+                }
+                for c in chunks
+            ],
+            "qualifying_images": [],
+        },
+        update_goldens,
+    )
+
+
+def test_the_crouton_fixture_carries_a_picture_and_a_heading():
+    """Guards the fixtures themselves."""
+    full, *_ = CroutonReader().read(str(corpus_path("crouton.zip")))
+    assert full.image_bytes and full.image_content_type == "image/png", "crouton.zip lost its PNG"
+    assert "For the stew" in full.text.splitlines(), "crouton.zip lost its ingredient heading"
+    assert "Preparing the base" in full.text, "crouton.zip lost its step heading"
+    single, = CroutonReader().read(str(corpus_path("crouton.crumb")))
+    assert single.image_bytes and single.image_content_type == "image/jpeg", "crouton.crumb lost its JPEG"
