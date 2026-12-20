@@ -125,3 +125,20 @@ def test_new_language_entries(lang):
     assert words.plural_fractions <= set(words.fractions)
     assert words.tens <= set(words.cardinals)
     assert set(words.counts.values()) <= set(range(1, 100))
+
+
+@pytest.mark.parametrize("empty", [None, "", []])
+@pytest.mark.parametrize("other", [None, "", []])
+def test_null_empty_string_and_empty_list_write_no_values_alike(empty, other):
+    assert numbers_refused({"notes": empty, "title": "2 uova"}, {"notes": other, "title": "2 eggs"}, IT, EN) == []
+
+
+@pytest.mark.parametrize("empty", [None, "", []])
+def test_an_empty_column_against_figures_is_refused_either_way(empty):
+    assert numbers_refused({"notes": empty}, {"notes": "bake 20 minutes"}, IT, EN) == ["notes"]
+    assert numbers_refused({"notes": "cuocere 20 minuti"}, {"notes": empty}, IT, EN) == ["notes"]
+
+
+def test_a_missing_key_still_raises_beside_a_null_column():
+    with pytest.raises(ValueError):
+        numbers_refused({"notes": None, "title": "x"}, {"title": "x"}, IT, EN)

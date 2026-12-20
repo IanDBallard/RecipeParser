@@ -77,7 +77,12 @@ def _word_values(text: str, language: str) -> List[float]:
 
 
 def _column_texts(column: str, value: Any) -> Sequence[str]:
-    """A column's texts: a string is one, a list of strings each of its items. Any other value raises TypeError."""
+    """
+    A column's texts: a string is one, a list of strings each of its items, and None none (a null column writes no
+    values, as "" and [] do). Any other value raises TypeError.
+    """
+    if value is None:
+        return []
     if isinstance(value, str):
         return [value]
     if isinstance(value, list) and all(isinstance(item, str) for item in value):
