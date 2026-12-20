@@ -2065,7 +2065,10 @@ class TestPagePictures:
 
     def test_post_502_when_the_picture_cannot_be_had(self, client: TestClient) -> None:
         token = sign(token_key(), recipe_id=_RECIPE_ID, user_id=_COOK, url="https://site.test/a.jpg", now=_time.time())
-        for outcome in (PictureFetchError("could not be downloaded: 404", "not_found"), (b"not a picture", "image/jpeg")):
+        for outcome in (
+            PictureFetchError("could not be downloaded: 404", "not_found"),
+            (b"not a picture", "image/jpeg"),
+        ):
             mock = {"side_effect": outcome} if isinstance(outcome, Exception) else {"return_value": outcome}
             with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_FETCH_PICTURE, **mock):
                 resp = self._post(client, token)
