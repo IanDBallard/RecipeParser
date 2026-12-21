@@ -34,7 +34,7 @@ jobs:
         with:
           python-version-file: .python-version
       # The version ruff resolves to locally (pyproject.toml allows >=0.4).
-      - run: pip install "ruff==0.15.8"
+      - run: pip install "ruff==0.17.8"
       - run: ruff check recipeparser
       - run: python scripts/ci/ruff_changed_lines.py --base "origin/${{ github.base_ref }}"
 
@@ -46,6 +46,6 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version-file: .python-version
-      - run: pip install "uv==0.11.32" "deptry==0.25.1"
+      - run: pip install "uv==0.14.0" "deptry==0.25.1"
       - run: python scripts/ci/lock_requirements.py --check
       - run: deptry recipeparser
