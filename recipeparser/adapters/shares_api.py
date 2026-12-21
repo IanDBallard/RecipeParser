@@ -29,6 +29,7 @@ from recipeparser.adapters.error_log import error_name_and_frames
 from recipeparser.adapters.idempotency import HEADER as IDEMPOTENCY_HEADER
 from recipeparser.adapters.idempotency import IdempotencyCache
 from recipeparser.adapters.translate_api import TranslationCount, translation_count
+from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
 
 log = logging.getLogger(__name__)
 
@@ -150,6 +151,8 @@ def build_router(
             # recipe text, and a database error's message can quote it.
             log.error("Sharing function %s failed: %s", fn, error_name_and_frames(exc))
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=UNREACHABLE) from exc
+        except (JobCancelledError, DailyQuotaExhaustedError):
+            raise
         except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: transport or client failure: an outage, never a refusal
             log.error("Sharing function %s failed: %s", fn, error_name_and_frames(exc))
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=UNREACHABLE) from exc
@@ -178,7 +181,9 @@ def build_router(
         try:
             rows = (sb.table("recipe_shares").select("sender_id,recipient_id")
                     .eq("id", share_id).limit(1).execute().data or [])
-        except Exception as exc:  # noqa: BLE001
+        except (JobCancelledError, DailyQuotaExhaustedError):
+            raise
+        except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: transport or client failure: an outage, answered 503
             log.error("Could not read share %s after a refused transition: %s", share_id, error_name_and_frames(exc))
             return HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=UNREACHABLE)
         if not rows or rows[0].get(role) != user_id:
