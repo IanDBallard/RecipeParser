@@ -4,7 +4,8 @@ recipeparser/adapters/facts_worker.py — asks the AI's measure facts of recipes
 
 REFINE asks none, so every writer of a recipe's lines marks it facts_due when one has an amount and no
 answer. The queue is the recipes table: claim_due_facts hands back marked rows whose derived data is current,
-with their lines as stored. The lines that have an amount and no answer yet are asked through
+with their lines as stored and the language and region those are read under. The lines that have an amount
+and no answer yet are asked through
 core.stored_facts, and what core.measure_facts keeps of the answers is written into the null fields of
 those lines alone, with the state its reply gives a weight or volume line that has none.
 The write is guarded by body_rev, derived_rev, facts_due and the claim's own
@@ -33,6 +34,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Dict, Optional
 
 from recipeparser import gemini, usage
+from recipeparser.core.convention import claimed_convention
 from recipeparser.core.measure_facts import due_dicts, fill_dicts
 from recipeparser.core.stored_facts import BATCH, StoredLine, ask_lines, batches
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
@@ -132,7 +134,7 @@ class FactsWorker:
         lines = row["structured_ingredients"]
         if not isinstance(lines, list):
             raise TypeError(f"structured_ingredients must be a list, got {type(lines).__name__}")
-        rid = row["id"]
+        rid, conv = row["id"], claimed_convention(row)
         due = due_dicts(lines)
         if self._age(claimed) >= CLAIM_USABLE_SECONDS:  # nothing asked yet, so nothing is paid for twice
             self._release_claim(rid, row["facts_claimed_at"])
@@ -150,7 +152,7 @@ class FactsWorker:
             slowest = max(slowest, self._age(claimed) - started)
             empty = sum(not answer for answer in answers.values())
             answered, given_up = answered + len(answers) - empty, given_up + empty
-            filled = fill_dicts(filled, answers)
+            filled = fill_dicts(filled, answers, conv)
             if answers and n + 1 < len(parts):
                 if not self._write(row, claimed, {"structured_ingredients": filled}):
                     return wrote

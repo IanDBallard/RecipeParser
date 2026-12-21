@@ -318,3 +318,9 @@ def make_mock_client(return_value=None, side_effect=None):
     else:
         client.models.generate_content.return_value = return_value
     return client
+
+
+@pytest.fixture
+def owner_reads_english(monkeypatch):
+    """An import job's owner has English as their base language; for tests about the rest of the job."""
+    monkeypatch.setattr("recipeparser.adapters.ingest_jobs.read_base_language", lambda _sb, _user_id: "en")

@@ -30,7 +30,8 @@ def _sb(*, paused=False, row=None, consume=True):
     return sb
 
 
-ROW = {"recipes_processed": 10, "recipe_cap": 2000, "exempt": False}
+ROW = {"recipe_cap": 2000, "exempt": False, "allowance_left": 1990}
+EXEMPT = {"recipe_cap": 2000, "exempt": True, "allowance_left": None}
 
 
 def test_allows_when_not_paused_and_under_cap() -> None:
@@ -41,11 +42,11 @@ def test_paused_refuses_503_unless_exempt() -> None:
     with pytest.raises(HTTPException) as e:
         AiGate(lambda: _sb(paused=True, row=ROW)).check("u1")
     assert (e.value.status_code, e.value.detail) == (503, ai_gate.PAUSED_DETAIL)
-    AiGate(lambda: _sb(paused=True, row={**ROW, "exempt": True})).check("u1", imports=True)
+    AiGate(lambda: _sb(paused=True, row=EXEMPT)).check("u1", imports=True)
 
 
 def test_at_cap_refuses_imports_429_but_not_other_ai() -> None:
-    gate = AiGate(lambda: _sb(row={**ROW, "recipes_processed": 2000}))
+    gate = AiGate(lambda: _sb(row={**ROW, "allowance_left": 0}))
     with pytest.raises(HTTPException) as e:
         gate.check("u1", imports=True)
     assert (e.value.status_code, e.value.detail) == (429, "You've used all 2000 of your beta recipe imports.")
@@ -53,7 +54,7 @@ def test_at_cap_refuses_imports_429_but_not_other_ai() -> None:
 
 
 def test_exempt_passes_the_cap() -> None:
-    AiGate(lambda: _sb(row={**ROW, "recipes_processed": 5000, "exempt": True})).check("u1", imports=True)
+    AiGate(lambda: _sb(row=EXEMPT)).check("u1", imports=True)
 
 
 def test_missing_row_fails_closed_as_paused() -> None:
@@ -117,12 +118,12 @@ def test_a_settings_read_error_counts_as_paused() -> None:
 
 
 def test_exempt_passes_the_embed_check_while_paused() -> None:
-    AiGate(lambda: _sb(paused=True, row={**ROW, "exempt": True})).check("u1", embed=True)
+    AiGate(lambda: _sb(paused=True, row=EXEMPT)).check("u1", embed=True)
 
 
 def test_ai_allowed_matrix() -> None:
     assert AiGate(lambda: _sb(paused=False, row=ROW)).ai_allowed("u1") is True
-    assert AiGate(lambda: _sb(paused=True, row={**ROW, "exempt": True})).ai_allowed("u1") is True
+    assert AiGate(lambda: _sb(paused=True, row=EXEMPT)).ai_allowed("u1") is True
     assert AiGate(lambda: _sb(paused=True, row=ROW)).ai_allowed("u1") is False
     assert AiGate(lambda: _sb(paused=True, row=None)).ai_allowed("u1") is False
 
@@ -156,7 +157,7 @@ def test_a_raising_client_factory_fails_closed() -> None:
 
 
 def _search_gate(clock, *, paused=False, exempt=False):
-    return AiGate(lambda: _sb(paused=paused, row={**ROW, "exempt": exempt}), clock=clock)
+    return AiGate(lambda: _sb(paused=paused, row=EXEMPT if exempt else ROW), clock=clock)
 
 
 def test_search_allows_ten_an_hour_then_429() -> None:
@@ -370,3 +371,41 @@ def test_paused_refuses_help() -> None:
     with pytest.raises(HTTPException) as e:
         _search_gate(_Clock(), paused=True).check("u1", limit="help")
     assert (e.value.status_code, e.value.detail) == (503, ai_gate.PAUSED_DETAIL)
+
+
+# --- the one allowance rule: allowance_left, a computed field ---
+
+
+def test_the_import_refusal_rests_on_allowance_left_alone() -> None:
+    """The database's answer decides, whatever the cap beside it says."""
+    AiGate(lambda: _sb(row={**ROW, "recipe_cap": 0, "allowance_left": 1})).check("u1", imports=True)
+    AiGate(lambda: _sb(row={**ROW, "recipe_cap": 0, "allowance_left": None})).check("u1", imports=True)
+    with pytest.raises(HTTPException) as e:
+        AiGate(lambda: _sb(row={**ROW, "allowance_left": 0})).check("u1", imports=True)
+    assert e.value.status_code == 429
+
+
+def test_the_allowance_read_asks_for_the_computed_field() -> None:
+    q = MagicMock()
+    sb = MagicMock()
+    sb.table.return_value = q
+    q.select.return_value.eq.return_value.limit.return_value.execute.return_value.data = [ROW]
+    row = AiGate(lambda: sb).allowance("u1")
+    assert row is not None and (row.recipe_cap, row.exempt, row.left) == (2000, False, 1990)
+    q.select.assert_called_once_with("recipe_cap,exempt,allowance_left")
+
+
+def test_a_row_without_the_computed_field_fails_closed() -> None:
+    with pytest.raises(HTTPException) as e:
+        AiGate(lambda: _sb(row={"recipe_cap": 2000, "exempt": False})).check("u1", imports=True)
+    assert e.value.status_code == 503
+
+
+def test_translate_has_its_own_windows_and_sentence() -> None:
+    gate = _search_gate(_Clock())
+    for _ in range(10):
+        gate.check("u1", limit="translate")
+    with pytest.raises(HTTPException) as e:
+        gate.check("u1", limit="translate")
+    assert (e.value.status_code, e.value.detail) == (429, "You can translate again in 60 minutes.")
+    gate.check("u1", limit="search")

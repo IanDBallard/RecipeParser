@@ -389,7 +389,7 @@ def _asked(fixture: str, client, monkeypatch):
         stored = dump_lines(refined.structured_ingredients)
         lines = [StoredLine(i, x.fallback_string, x.unit, x.amount) for i, x in due_dicts(stored).items()]
         assert 0 < len(lines) <= BATCH, "a recipe is one recorded call"
-        filled = fill_dicts(stored, ask_lines(lines, client))
+        filled = fill_dicts(stored, ask_lines(lines, client), _BASE)
         out.append((refined.title, stored, filled))
     return out
 

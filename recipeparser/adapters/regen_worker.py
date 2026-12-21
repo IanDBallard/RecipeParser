@@ -6,7 +6,8 @@ Stale rows (derived_rev < body_rev) are the queue.  Each poll claims up to
 writes the derived columns back guarded by body_rev.  A run that raises is
 recorded through the regen_failed RPC.  This is the only module that knows
 the table and RPC names.  The claim RPC returns source_url (Cayenne migration
-verbatim_ingestion) so REFINE sees the host.
+verbatim_ingestion) so REFINE sees the host, and the language and region the
+recipe's figures are read under (Cayenne migration recipe_originals).
 """
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ from typing import Any, Callable, Dict, List, Optional, Protocol, Sequence
 
 from recipeparser import usage
 from recipeparser.core.citation import host_of
+from recipeparser.core.convention import claimed_convention
 from recipeparser.core.count_tokens import yield_numbers
 from recipeparser.core.regen import build_extraction, build_update
 from recipeparser.core.stages.embed import embed
@@ -106,9 +108,11 @@ class RegenWorker:
         with usage.attributed(owner, "regen", get_client=self._usage_client):
             try:
                 rid, read_rev = row["id"], int(row["body_rev"])
+                conv = claimed_convention(row)
                 refinement = self._refine(
                     build_extraction(row),
                     self._client,
+                    conv=conv,
                     source_host=host_of(row["source_url"]) if row.get("source_url") else None,
                 )
                 vector = self._embed(recipe=refinement, client=self._client)
@@ -134,6 +138,7 @@ class RegenWorker:
                                        current.get("servings_max"), current.get("servings_note"))
                 payload = build_update(
                     refinement, vector, read_rev,
+                    conv=conv,
                     current_pans=current_pans if isinstance(current_pans, list) else None,
                     yields=yields,
                     current_yield=current_yield if isinstance(current_yield, dict) else None,

@@ -31,6 +31,7 @@ SEARCH_RATE_DETAIL = "You can search more deeply again in {when}."
 FIND_RATE_DETAIL = "You can search again in {when}."
 HELP_RATE_DETAIL = "You can ask Help again in {when}."
 PAGE_PICTURES_RATE_DETAIL = "You can look at the page's pictures again in {when}."
+TRANSLATE_RATE_DETAIL = "You can translate again in {when}."
 
 LIMIT_DETAIL: dict[LimitKind, str] = {
     "search": SEARCH_RATE_DETAIL,
@@ -38,6 +39,7 @@ LIMIT_DETAIL: dict[LimitKind, str] = {
     "help": HELP_RATE_DETAIL,
     "page_pictures": PAGE_PICTURES_RATE_DETAIL,
     "page_picture": PAGE_PICTURES_RATE_DETAIL,
+    "translate": TRANSLATE_RATE_DETAIL,
 }
 
 _HOUR = 3600.0
@@ -54,9 +56,9 @@ def search_when(seconds: float) -> str:
 
 @dataclass(frozen=True)
 class Allowance:
-    recipes_processed: int
     recipe_cap: int
     exempt: bool
+    left: Optional[int]  #: recipes left, never below 0; None when exempt (Cayenne's allowance_left, the one rule)
 
 
 class AiGate:
@@ -107,10 +109,10 @@ class AiGate:
     def allowance(self, user_id: str) -> Optional[Allowance]:
         sb = self._client()
         if sb is None:
-            return Allowance(0, 0, True)
+            return Allowance(0, True, None)
         rows = (
             sb.table("ai_allowance")
-            .select("recipes_processed,recipe_cap,exempt")
+            .select("recipe_cap,exempt,allowance_left")
             .eq("user_id", user_id)
             .limit(1)
             .execute()
@@ -121,7 +123,8 @@ class AiGate:
             log.error("ai_gate: no ai_allowance row for %s; refusing its AI work.", user_id)
             return None
         r = rows[0]
-        return Allowance(int(r["recipes_processed"]), int(r["recipe_cap"]), bool(r["exempt"]))
+        left = r["allowance_left"]
+        return Allowance(int(r["recipe_cap"]), bool(r["exempt"]), None if left is None else int(left))
 
     def ai_allowed(self, user_id: str) -> bool:
         """For the background workers: not paused, or the owner is exempt."""
@@ -151,7 +154,7 @@ class AiGate:
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=PAUSED_DETAIL)
         if not row.exempt and self.paused():
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=PAUSED_DETAIL)
-        if imports and not row.exempt and row.recipes_processed >= row.recipe_cap:
+        if imports and row.left == 0:
             raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail=CAP_DETAIL.format(cap=row.recipe_cap))
         if embed and not self.limits.embed_slot(user_id):
             raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail=EMBED_RATE_DETAIL)

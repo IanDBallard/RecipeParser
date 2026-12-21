@@ -136,9 +136,13 @@ class NotDownloaded:
 PictureOutcome = Union[Stored, Refused, NotDownloaded]
 
 
-def _fetch_picture_sync(image_url: str, timeout: float, total: Optional[float]) -> Tuple[bytes, str]:
+def _fetch_picture_sync(
+    image_url: str, timeout: float, total: Optional[float], base_language: str
+) -> Tuple[bytes, str]:
     try:
-        response = page_get(image_url, timeout=timeout, max_bytes=_pictures.MAX_PICTURE_BYTES, total=total)
+        response = page_get(
+            image_url, base_language=base_language, timeout=timeout, max_bytes=_pictures.MAX_PICTURE_BYTES, total=total
+        )
     except UrlFetchError as exc:
         # The code comes from the error's kind, never from its message text (Cayenne F-1081).
         code: PictureLossCode = exc.kind if exc.kind in ("timed_out", "too_large") else "other"
@@ -158,8 +162,11 @@ def _fetch_picture_sync(image_url: str, timeout: float, total: Optional[float]) 
     return data, content_type
 
 
-async def fetch_picture(image_url: str, *, timeout: float = 30, total: Optional[float] = None) -> Tuple[bytes, str]:
-    """The picture at *image_url* and its content type, downloaded the way the page was read.
+async def fetch_picture(
+    image_url: str, *, base_language: str, timeout: float = 30, total: Optional[float] = None
+) -> Tuple[bytes, str]:
+    """The picture at *image_url* and its content type, downloaded the way the page was read, in the
+    cook's ``base_language``.
 
     ``timeout`` is ``page_get``'s, per connect and per read: the import keeps 30 s, the editor's
     previews ask for less. ``total`` is ``page_get``'s wall-clock budget for the whole download: the
@@ -170,11 +177,11 @@ async def fetch_picture(image_url: str, *, timeout: float = 30, total: Optional[
     are refused. Raises PictureFetchError with the reason ("could not be downloaded: 403", "is larger
     than 15 MB", "is not a public web address", "is not a picture", "is too large").
     """
-    return await asyncio.to_thread(_fetch_picture_sync, image_url, timeout, total)
+    return await asyncio.to_thread(_fetch_picture_sync, image_url, timeout, total, base_language)
 
 
 async def upload_image_to_storage(
-    image_url: str, recipe_id: str, ask_food: Optional[AskFood] = None
+    image_url: str, recipe_id: str, ask_food: Optional[AskFood] = None, *, base_language: str
 ) -> PictureOutcome:
     """Download *image_url*, check it is food, and store it; say which of three happened.
 
@@ -187,7 +194,7 @@ async def upload_image_to_storage(
     without a picture, not a failed job.
     """
     try:
-        data, content_type = await fetch_picture(image_url)
+        data, content_type = await fetch_picture(image_url, base_language=base_language)
     except PictureFetchError as exc:
         logger.info("Could not get %s for recipe %s: %s.", image_url, recipe_id, exc.reason)
         return NotDownloaded(exc.reason, exc.code)
@@ -277,7 +284,7 @@ def page_pictures(
     return found[:limit]
 
 
-async def fetch_page_meta(url: str) -> PageMeta:
+async def fetch_page_meta(url: str, *, base_language: str) -> PageMeta:
     """The page's own <meta> tags — its hero image and its description.
 
     One GET of the page itself, with a browser user-agent (a bare client is
@@ -296,14 +303,14 @@ async def fetch_page_meta(url: str) -> PageMeta:
     try:
         # Inside the try: a malformed address ("http://[::1") raises in page_get's checks, and a
         # malformed or unsafe address is a page without meta, not a failed job.
-        return await asyncio.to_thread(_get_page_meta_sync, url)
+        return await asyncio.to_thread(_get_page_meta_sync, url, base_language)
     except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: a page without meta, never a failed job, logged  # fail-loud.quota-cancel-ok: an HTTP GET raises neither
         logger.info("Page meta unavailable for %s (%s) — falling back to the scraper's markdown.", url, exc)
         return PageMeta(None, None)
 
 
-def _get_page_meta_sync(url: str) -> PageMeta:
-    resp = page_get(url, timeout=15, max_bytes=MAX_PAGE_BYTES)
+def _get_page_meta_sync(url: str, base_language: str) -> PageMeta:
+    resp = page_get(url, base_language=base_language, timeout=15, max_bytes=MAX_PAGE_BYTES)
     resp.raise_for_status()
     ctype = resp.headers.get("content-type", "")
     if ctype and "html" not in ctype.lower():

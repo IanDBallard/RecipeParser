@@ -41,7 +41,8 @@ def _each(line: str, unit: Optional[str], amount: float, said: Any) -> Optional[
     """The each-or-total stored for a line REFINE has settled, once an answer says this of it."""
     settled = _line(line, amount, unit)
     measure_facts.work_out(settled, _BASE)
-    (filled,) = fill_dicts([settled.model_dump()], {0: gemini.read_measures({"measure_food": "x", "also_each": said})})
+    answer = gemini.read_measures({"measure_food": "x", "also_each": said})
+    (filled,) = fill_dicts([settled.model_dump()], {0: answer}, _BASE)
     return filled["also_each"]  # type: ignore[return-value]
 
 
@@ -324,7 +325,7 @@ def test_a_long_run_of_figures_with_fractions_is_read_at_once(figures: str, time
     assert also_measure(line, None, 1, _BASE) is None
     found = also_measure(line + "(400 g) tins", None, 1.5, _BASE)
     assert found is not None and found[:2] == (400, "g")
-    assert check_facts(line, None, 1, {"food": None}).food == normalise_food(line)
+    assert check_facts(line, None, 1, {"food": None}, _BASE).food == normalise_food(line)
     assert time.perf_counter() - start < 2
 
 
@@ -346,28 +347,28 @@ def test_a_second_measure_is_always_written(case: Dict[str, Any]) -> None:
 
 def test_facts_of_is_the_checks() -> None:
     raw = {"food": "chickens", "form": None, "also_each": "total", "g_per_ml": 1.0, "g_each": 2000}
-    assert facts_of("2 (5-pound) chickens", None, 2, raw) == LineFacts(
+    assert facts_of("2 (5-pound) chickens", None, 2, raw, _BASE) == LineFacts(
         food="chickens", form=None, g_per_ml=None, g_each=2000, also_each="total"
     )
 
 
 @pytest.mark.parametrize("amount", [None, 0])
 def test_no_density_without_an_amount(amount: Optional[float]) -> None:
-    assert facts_of("flour for dusting", "cup", amount, {"g_per_ml": 0.5}).g_per_ml is None
-    assert check_facts("flour for dusting", "cup", amount, {"g_per_ml": 0.5}).g_per_ml is None
+    assert facts_of("flour for dusting", "cup", amount, {"g_per_ml": 0.5}, _BASE).g_per_ml is None
+    assert check_facts("flour for dusting", "cup", amount, {"g_per_ml": 0.5}, _BASE).g_per_ml is None
 
 
 def test_the_food_falls_back_only_when_the_answer_named_it() -> None:
-    assert facts_of("1 cup sliced almonds", "cup", 1, {"g_per_ml": 0.4}).food is None
+    assert facts_of("1 cup sliced almonds", "cup", 1, {"g_per_ml": 0.4}, _BASE).food is None
     for empty in (None, "", "cashew"):
-        assert facts_of("1 cup sliced almonds", "cup", 1, {"food": empty}).food == "sliced almonds"
+        assert facts_of("1 cup sliced almonds", "cup", 1, {"food": empty}, _BASE).food == "sliced almonds"
 
 
 def test_an_answer_read_from_a_reply_keeps_that() -> None:
     answered = gemini.read_measures({"measure_food": "", "g_per_ml": 0.4})
     silent = gemini.read_measures({"g_per_ml": 0.4})
-    assert facts_of("1 cup sliced almonds", "cup", 1, answered).food == "sliced almonds"
-    assert facts_of("1 cup sliced almonds", "cup", 1, silent).food is None
+    assert facts_of("1 cup sliced almonds", "cup", 1, answered, _BASE).food == "sliced almonds"
+    assert facts_of("1 cup sliced almonds", "cup", 1, silent, _BASE).food is None
 
 
 @pytest.mark.parametrize(
@@ -425,7 +426,7 @@ def test_a_line_whose_answer_could_hold_no_food_is_not_due(text: str, unit: str,
     assert due([_line(text, 1, unit)]) is waits
     assert bool(due_dicts([stored])) is waits
     if not waits:
-        assert fill_dicts([stored], {0: ANSWERED}) == [stored]
+        assert fill_dicts([stored], {0: ANSWERED}, _BASE) == [stored]
 
 
 FACTS = LineFacts("limes", "large", None, 67.0, "total")
@@ -590,7 +591,7 @@ def test_fill_dicts_writes_the_answers_and_keeps_every_other_line_as_read() -> N
     lines = [_stored("2 cups flour", 2, "cup", measure_food="white flour", odd=1), _stored("1 cup flour", 1, "cup"),
              _stored("3 cups flour", 3, "cup")]
     before = json.loads(json.dumps(lines))
-    filled = fill_dicts(lines, {0: ANSWERED, 1: ANSWERED})
+    filled = fill_dicts(lines, {0: ANSWERED, 1: ANSWERED}, _BASE)
     assert filled == [before[0], {**before[1], "measure_food": "flour", "g_per_ml": 0.53}, before[2]]
     assert lines == before
 
@@ -601,30 +602,30 @@ def test_a_fact_the_serialiser_would_refuse_is_dropped_and_never_stored(monkeypa
     monkeypatch.setattr(measure_facts, "facts_of", lambda *a: bad)
     stored = _stored("1 cup flour", 1, "cup")
     bare = {k: v for k, v in stored.items() if k not in MEASURE_FIELDS}
-    assert fill_dicts([stored], {0: ANSWERED}) == [{**stored, "measure_food": "flour"}]
-    assert fill_dicts([bare], {0: ANSWERED}) == [{**bare, "measure_food": "flour"}]
+    assert fill_dicts([stored], {0: ANSWERED}, _BASE) == [{**stored, "measure_food": "flour"}]
+    assert fill_dicts([bare], {0: ANSWERED}, _BASE) == [{**bare, "measure_food": "flour"}]
 
 
 @pytest.mark.parametrize("ending", ["\x00", "\ud800"])
 def test_a_word_no_database_can_hold_is_never_stored(ending: str) -> None:
     stored = _stored("1 cup sifted flour", 1, "cup")
     answer = {**ANSWERED, "food": f"flour{ending}", "form": f"sifted{ending}"}
-    assert fill_dicts([stored], {0: answer}) == [{**stored, "measure_food": "sifted flour", "g_per_ml": 0.53}]
+    assert fill_dicts([stored], {0: answer}, _BASE) == [{**stored, "measure_food": "sifted flour", "g_per_ml": 0.53}]
 
 
 @pytest.mark.parametrize("answer", [{}, {"form": "x", "g_per_ml": None}])
 def test_a_line_answered_with_no_food_is_settled_and_never_filled_again(answer: Dict[str, object]) -> None:
     stored = _stored("1 cup flour", 1, "cup")
-    (settled,) = fill_dicts([stored], {0: answer})
+    (settled,) = fill_dicts([stored], {0: answer}, _BASE)
     assert settled == {**stored, "measure_food": ""}
     assert due_dicts([settled]) == {}
-    assert fill_dicts([settled], {0: ANSWERED}) == [settled]
+    assert fill_dicts([settled], {0: ANSWERED}, _BASE) == [settled]
 
 
 def test_a_second_measure_in_an_answer_is_never_stored() -> None:
     answer = {**ANSWERED, "also_amount": 125, "also_unit": "g"}
     stored = _stored("1 cup flour", 1, "cup")
-    assert fill_dicts([stored], {0: answer}) == [{**stored, "measure_food": "flour", "g_per_ml": 0.53}]
+    assert fill_dicts([stored], {0: answer}, _BASE) == [{**stored, "measure_food": "flour", "g_per_ml": 0.53}]
 
 
 def test_a_heading_has_no_second_measure_whatever_its_words_and_amount() -> None:
@@ -653,7 +654,7 @@ def _filled(line: str, amount: Optional[float], unit: Optional[str], **row: Any)
     """What is stored of a reply's row for a line REFINE has settled, by the code the worker runs."""
     settled = _line(line, amount, unit)
     measure_facts.work_out(settled, _BASE)
-    (filled,) = fill_dicts([settled.model_dump()], {0: gemini.read_measures(row)})
+    (filled,) = fill_dicts([settled.model_dump()], {0: gemini.read_measures(row)}, _BASE)
     dump_lines([StructuredIngredient.model_validate(filled)])
     return {f: filled[f] for f in MEASURE_FIELDS}
 
@@ -681,7 +682,7 @@ def test_a_rows_each_or_total_fills_a_null_refine_left_and_nothing_else() -> Non
     limes = _stored("2 limes (60 ml)", 2, None, also_amount=60, also_unit="ml")
     chickens = _stored("2 (5-pound) chickens", 2, None, also_amount=5, also_unit="pound", also_each="each")
     answer = gemini.read_measures({"measure_food": "x", "also_each": "total"})
-    assert [x["also_each"] for x in fill_dicts([limes, chickens], {0: answer, 1: answer})] == ["total", "each"]
+    assert [x["also_each"] for x in fill_dicts([limes, chickens], {0: answer, 1: answer}, _BASE)] == ["total", "each"]
 
 
 @pytest.mark.parametrize("said", ["each", "total", "unknown", None])
@@ -696,7 +697,7 @@ def test_a_rows_each_or_total_fills_a_null_refine_left_and_nothing_else() -> Non
 def test_the_worker_adds_no_second_measure(line: str, amount: float, unit: Any, said: Any) -> None:
     stored = _stored(line, amount, unit)
     answer = gemini.read_measures({"measure_food": "x", "also_each": said})
-    (filled,) = fill_dicts([stored], {0: answer})
+    (filled,) = fill_dicts([stored], {0: answer}, _BASE)
     assert [filled[name] for name in ("also_amount", "also_unit", "also_each")] == [None] * 3
     assert filled["measure_food"]
 
@@ -705,7 +706,7 @@ def test_the_worker_adds_no_second_measure(line: str, amount: float, unit: Any, 
 def test_the_worker_fills_a_stored_second_measures_null_each(stored: Any, each: str) -> None:
     line = _stored("2 (400 g) cans tomatoes", 2, "cans", also_amount=400, also_unit="g", also_each=stored)
     answer = gemini.read_measures({"measure_food": "tomatoes", "also_each": "each"})
-    assert fill_dicts([line], {0: answer}) == [{**line, "measure_food": "tomatoes", "also_each": each}]
+    assert fill_dicts([line], {0: answer}, _BASE) == [{**line, "measure_food": "tomatoes", "also_each": each}]
 
 
 @pytest.mark.parametrize("food", [None, "", "spelt", 7, ["flour"], "plain flour\x00"])
@@ -733,7 +734,7 @@ def test_a_fact_of_the_wrong_kind_is_dropped() -> None:
 
 def test_a_stored_fact_is_kept_as_read_whatever_it_is() -> None:
     stored = _stored("1 cup flour", 1, "cup", g_each=12)
-    assert fill_dicts([stored], {0: ANSWERED}) == [{**stored, "measure_food": "flour", "g_per_ml": 0.53}]
+    assert fill_dicts([stored], {0: ANSWERED}, _BASE) == [{**stored, "measure_food": "flour", "g_per_ml": 0.53}]
 
 
 def test_the_facts_worker_names_none_of_the_fields() -> None:

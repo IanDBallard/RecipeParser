@@ -19,6 +19,9 @@ from recipeparser.exceptions import JobCancelledError, SiteRefusedError
 from recipeparser.io.readers.url import PageMeta
 from tests.queued_ingest import QueuedIngests
 
+#: The job owner's language read is test_ingest_base_language.py's; here every owner's is English.
+pytestmark = pytest.mark.usefixtures("owner_reads_english")
+
 _QUEUED = QueuedIngests()
 
 NOW = datetime(2026, 11, 14, tzinfo=timezone.utc)
@@ -166,7 +169,7 @@ def test_a_url_read_loss_reaches_the_sink_once_even_when_the_success_finalize_is
     def _boom(host, refused):
         raise RuntimeError("refusal record down")
 
-    async def read():
+    async def read(_base_language):
         return MagicMock(), [_chunk("Soup " * 200)]
 
     _run(monkeypatch, read, "food52.com", recipes=1, payloads=payloads,
@@ -178,7 +181,7 @@ def test_a_url_read_loss_reaches_the_sink_once_even_when_the_success_finalize_is
 def test_a_url_read_loss_is_not_reported_when_no_recipe_was_written(monkeypatch):
     reported = _spy_on_picture_lost(monkeypatch)
 
-    async def read():
+    async def read(_base_language):
         return MagicMock(), [_chunk("Soup " * 200)]
 
     _run(monkeypatch, read, "food52.com", recipes=0, pictures_lost=[_READ_LOSS])
@@ -187,7 +190,7 @@ def test_a_url_read_loss_is_not_reported_when_no_recipe_was_written(monkeypatch)
 
 def test_the_completion_log_counts_a_url_read_loss(monkeypatch, caplog):
     """F-1081: the log line is written after the hand-over, so a lost page picture is counted."""
-    async def read():
+    async def read(_base_language):
         return MagicMock(), [_chunk("Soup " * 200)]
 
     with caplog.at_level("INFO", logger=ingest_jobs.logger.name):
@@ -199,7 +202,7 @@ def test_a_cancel_after_a_write_hands_the_url_loss_over_once_and_cancels_with_it
     reported = _spy_on_picture_lost(monkeypatch)
     payloads: List[dict] = []
 
-    async def read():
+    async def read(_base_language):
         return MagicMock(), [_chunk("Soup " * 200)]
 
     _run(monkeypatch, read, "food52.com", recipes=1, payloads=payloads,
@@ -211,7 +214,7 @@ def test_a_cancel_after_a_write_hands_the_url_loss_over_once_and_cancels_with_it
 def test_a_cancelled_payload_carries_pictures_lost(monkeypatch):
     payloads: List[dict] = []
 
-    async def read():
+    async def read(_base_language):
         return MagicMock(), [_chunk("Soup " * 200)]
 
     _run(monkeypatch, read, "food52.com", recipes=1, payloads=payloads,
@@ -223,7 +226,7 @@ def test_an_error_after_a_write_hands_the_url_loss_over_once_and_the_payload_car
     reported = _spy_on_picture_lost(monkeypatch)
     payloads: List[dict] = []
 
-    async def read():
+    async def read(_base_language):
         return MagicMock(), [_chunk("Soup " * 200)]
 
     _run(monkeypatch, read, "food52.com", recipes=1, payloads=payloads,
@@ -235,7 +238,7 @@ def test_an_error_after_a_write_hands_the_url_loss_over_once_and_the_payload_car
 def test_an_error_payload_carries_pictures_lost(monkeypatch):
     payloads: List[dict] = []
 
-    async def read():
+    async def read(_base_language):
         return MagicMock(), [_chunk("Soup " * 200)]
 
     _run(monkeypatch, read, "food52.com", recipes=1, payloads=payloads,
@@ -270,14 +273,14 @@ def test_hand_over_url_losses_reports_only_after_a_write_and_empties_the_list_ei
 
 
 def test_refusal_recorded_on_site_refused(monkeypatch):
-    async def read():
+    async def read(_base_language):
         raise SiteRefusedError("refused", host="nytimes.com")
 
     assert _run(monkeypatch, read, "nytimes.com") == [("nytimes.com", True)]
 
 
 def test_refusal_cleared_on_url_success(monkeypatch):
-    async def read():
+    async def read(_base_language):
         return MagicMock(), []
 
     assert _run(monkeypatch, read, "food52.com") == [("food52.com", False)]
@@ -295,15 +298,15 @@ def test_a_share_google_link_is_read_and_credited_as_the_page_it_points_to(monke
         read_urls.append(url)
         return [_chunk("Stew. " * 200)]
 
-    async def meta(url: str) -> PageMeta:
+    async def meta(url: str, *, base_language: str) -> PageMeta:
         read_urls.append(url)
         return PageMeta(None, None)
 
     monkeypatch.setattr(api._ingest, "_model_client", lambda: MagicMock())
     monkeypatch.setattr(ingest_jobs, "UrlReader", lambda _base_language: MagicMock(read=fetched))
     monkeypatch.setattr(ingest_jobs, "fetch_page_meta", meta)
-    monkeypatch.setattr(ingest_jobs, "resolve_share_link", lambda url: page)
-    _client, [chunk] = asyncio.run(api._ingest.build_read({"url": "https://share.google/abc"}, [])())
+    monkeypatch.setattr(ingest_jobs, "resolve_share_link", lambda url, *, base_language: page)
+    _client, [chunk] = asyncio.run(api._ingest.build_read({"url": "https://share.google/abc"}, [])("de"))
     assert read_urls == [page, page]
     assert chunk.source_url == page
     assert chunk.citation.title == "food52.com"
@@ -311,7 +314,7 @@ def test_a_share_google_link_is_read_and_credited_as_the_page_it_points_to(monke
 
 def test_a_url_job_that_found_nothing_does_not_clear(monkeypatch):
     """Cayenne F-914: a page with no recipe in it says nothing about the host serving us."""
-    async def read():
+    async def read(_base_language):
         return MagicMock(), [_chunk("A page about kitchens. " * 60)]
 
     payloads: List[dict] = []
@@ -321,7 +324,7 @@ def test_a_url_job_that_found_nothing_does_not_clear(monkeypatch):
 
 def test_a_url_job_whose_page_came_back_short_is_an_error(monkeypatch):
     """Cayenne F-914: umamigirl.com's 376 characters were reported as a page with no recipe."""
-    async def read():
+    async def read(_base_language):
         return MagicMock(), [_chunk("One moment, please.")]
 
     payloads: List[dict] = []
@@ -332,7 +335,7 @@ def test_a_url_job_whose_page_came_back_short_is_an_error(monkeypatch):
 
 
 def test_a_short_page_that_gave_a_recipe_is_not_an_error(monkeypatch):
-    async def read():
+    async def read(_base_language):
         return MagicMock(), [_chunk("Toast: bread, butter. Toast it.")]
 
     payloads: List[dict] = []
@@ -341,7 +344,7 @@ def test_a_short_page_that_gave_a_recipe_is_not_an_error(monkeypatch):
 
 
 def test_a_short_pasted_text_without_a_recipe_is_not_an_error(monkeypatch):
-    async def read():
+    async def read(_base_language):
         return MagicMock(), [_chunk("hello")]
 
     payloads: List[dict] = []
@@ -350,7 +353,7 @@ def test_a_short_pasted_text_without_a_recipe_is_not_an_error(monkeypatch):
 
 
 def test_text_job_with_source_url_does_not_clear(monkeypatch):
-    async def read():
+    async def read(_base_language):
         return MagicMock(), []
 
     assert _run(monkeypatch, read, None) == []
@@ -386,7 +389,7 @@ def test_jobs_source_url_sets_chunk(client, monkeypatch):
     captured: List[Any] = []
 
     async def fake_run(job_id, user_id, controller, read, *a, **k):
-        captured.append((await read(), k))
+        captured.append((await read("en"), k))
 
     fetched = MagicMock(side_effect=AssertionError("must not fetch"))
     monkeypatch.setattr(ingest_jobs, "UrlReader", lambda _base_language: MagicMock(read=fetched))

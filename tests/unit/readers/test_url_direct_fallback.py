@@ -429,7 +429,7 @@ def test_fetch_page_html_returns_the_page_and_uses_the_given_timeout(public_dns:
     monkeypatch.delenv("PAGE_FETCH_PROXY", raising=False)
     html = _html_with_json_ld(_SERIOUS_EATS_LD)
     with page_gets(side_effect=[_page(html)]) as mock_get:
-        assert fetch_page_html(SOURCE, 3.0) == html
+        assert fetch_page_html(SOURCE, 3.0, base_language="en") == html
     call = mock_get.call_args
     assert call.args == (SOURCE,)
     assert call.kwargs["timeout"] == 3.0
@@ -443,7 +443,7 @@ def test_fetch_page_html_refuses_a_page_over_10_mb(public_dns: Any, monkeypatch:
     huge = _page("x" * 11_000_000)
     with page_gets(side_effect=[huge]):
         with pytest.raises(UrlFetchError) as excinfo:
-            fetch_page_html(SOURCE, 3.0)
+            fetch_page_html(SOURCE, 3.0, base_language="en")
     assert str(excinfo.value) == "is larger than 10 MB."
 
 
@@ -452,7 +452,7 @@ def test_fetch_page_html_through_the_proxy_caps_the_connect_timeout(public_dns: 
 
     monkeypatch.setenv("PAGE_FETCH_PROXY", _PROXY)
     with page_gets(side_effect=[_page("<html></html>")]) as mock_get:
-        fetch_page_html(SOURCE, 3.0)
+        fetch_page_html(SOURCE, 3.0, base_language="en")
     assert mock_get.call_args.kwargs["timeout"] == (3.0, 3.0)
     assert mock_get.call_args.kwargs["proxies"] == {"http": _PROXY, "https": _PROXY}
 
@@ -463,10 +463,10 @@ def test_fetch_page_html_raises_for_a_refusal_and_an_error_status(public_dns: An
     monkeypatch.delenv("PAGE_FETCH_PROXY", raising=False)
     with page_gets(side_effect=[_page("x", status=402)]):
         with pytest.raises(SiteRefusedError):
-            fetch_page_html(SOURCE, 3.0)
+            fetch_page_html(SOURCE, 3.0, base_language="en")
     with page_gets(side_effect=[_page("x", status=500)]):
         with pytest.raises(UrlFetchError):
-            fetch_page_html(SOURCE, 3.0)
+            fetch_page_html(SOURCE, 3.0, base_language="en")
 
 
 # ── shared address space (100.64/10: CGNAT, the tailnet) is not public (Cayenne F-1080) ────────
@@ -490,7 +490,7 @@ def test_a_name_that_resolves_to_the_tailnet_is_refused_before_any_get(monkeypat
     with patch("recipeparser.io.readers.guarded_fetch.socket.getaddrinfo", return_value=answer), \
          page_gets() as get:
         with pytest.raises(UrlFetchError) as excinfo:
-            page_get("https://pi.example/a.jpg", timeout=5)
+            page_get("https://pi.example/a.jpg", timeout=5, base_language="en")
     assert str(excinfo.value) == "is not a public web address."
     get.assert_not_called()
 

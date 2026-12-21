@@ -23,7 +23,7 @@ from recipeparser.adapters.ai_gate import AiGate
 from recipeparser.adapters.ai_search import ai_db
 from recipeparser.adapters.ai_search.ai_db import QueryResult
 from recipeparser.adapters.brave import BraveError, BraveResult, BraveSearch
-from recipeparser.exceptions import UrlFetchError
+from recipeparser.exceptions import ProfileReadError, UrlFetchError
 
 MODEL = "claude-opus-5-5"
 SUB = "11111111-1111-1111-1111-111111111111"
@@ -101,13 +101,21 @@ def _supabase(*, paused: bool = False) -> MagicMock:
         data = (
             [{"paused": paused}]
             if name == "ai_settings"
-            else [{"recipes_processed": 0, "recipe_cap": 10, "exempt": False}]
+            else [{"recipe_cap": 10, "exempt": False, "allowance_left": 10}]
         )
         q.select.return_value.eq.return_value.limit.return_value.execute.return_value.data = data
         return q
 
     sb.table.side_effect = table
     return sb
+
+
+@pytest.fixture(autouse=True)
+def base_language(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    """The cook's profile answers German; its read is tested in test_profiles.py."""
+    read = MagicMock(return_value="de")
+    monkeypatch.setattr(search_api, "read_base_language", read)
+    return read
 
 
 _bearer = HTTPBearer(auto_error=False)
@@ -144,7 +152,7 @@ def _app(
             lambda: service,
             MODEL,
             lambda: state["brave"],
-            fetch_page=fetch or (lambda url, timeout: RECIPE),  # never the network
+            fetch_page=fetch or (lambda url, timeout, *, base_language: RECIPE),  # never the network
         )
     )
     return TestClient(app, raise_server_exceptions=False), state
@@ -323,7 +331,7 @@ def test_find_drops_pages_with_no_recipe_and_refills() -> None:
     tc, _ = _app(
         db=FakeDb(sites=[]),
         brave=FakeBrave(web=_web_results()),
-        fetch=lambda url, timeout: NO_RECIPE if url in bad else RECIPE,
+        fetch=lambda url, timeout, *, base_language: NO_RECIPE if url in bad else RECIPE,
     )
     assert [r["url"] for r in _post(tc).json()["web"]] == [WEB[1], WEB[3], WEB[4], WEB[5], WEB[6]]
 
@@ -332,14 +340,14 @@ def test_find_never_fetches_a_marked_page() -> None:
     calls: list[str] = []
     web = [BraveResult(url, "Pad Thai", has_recipe=True) for url in WEB]
     tc, _ = _app(
-        db=FakeDb(sites=[]), brave=FakeBrave(web=web), fetch=lambda url, timeout: calls.append(url) or RECIPE
+        db=FakeDb(sites=[]), brave=FakeBrave(web=web), fetch=lambda url, timeout, **_: calls.append(url) or RECIPE
     )
     assert len(_post(tc).json()["web"]) == 5
     assert calls == []
 
 
 def test_find_with_every_fetch_failing_still_answers() -> None:
-    def refuse(url: str, timeout: float) -> str:
+    def refuse(url: str, timeout: float, *, base_language: str) -> str:
         raise UrlFetchError("did not respond in time.")
 
     tc, _ = _app(fetch=refuse)
@@ -358,7 +366,7 @@ def test_find_with_only_roundups_is_an_empty_group() -> None:
 def test_find_fetches_a_page_in_both_groups_once_and_shows_it_once() -> None:
     calls: list[str] = []
     page = BraveResult(SE_1, "Pad Thai")
-    tc, _ = _app(brave=FakeBrave(sites=[page], web=[page]), fetch=lambda url, timeout: calls.append(url) or RECIPE)
+    tc, _ = _app(brave=FakeBrave(sites=[page], web=[page]), fetch=lambda url, timeout, **_: calls.append(url) or RECIPE)
     reply = _post(tc).json()
     assert calls == [SE_1]
     assert [r["url"] for r in reply["sites"]] == [SE_1]
@@ -370,7 +378,7 @@ def test_find_logs_its_counts_without_the_query_or_an_address(caplog: pytest.Log
     tc, _ = _app(
         db=FakeDb(sites=[]),
         brave=FakeBrave(web=web),
-        fetch=lambda url, timeout: NO_RECIPE if url == WEB[2] else RECIPE,
+        fetch=lambda url, timeout, *, base_language: NO_RECIPE if url == WEB[2] else RECIPE,
     )
     with caplog.at_level("INFO", logger="recipeparser"):
         _post(tc)
@@ -515,3 +523,19 @@ def test_find_strips_the_query() -> None:
     assert _post(tc, {"query": "  pad thai  "}).status_code == 200
     assert brave.queries == ["pad thai recipe"]
     assert search_api.FindRequest.model_validate({"query": " " + "x" * 120 + " "}).query == "x" * 120
+
+
+def test_find_asks_for_the_pages_in_the_cooks_base_language_read_once(base_language: MagicMock) -> None:
+    asked: list[str] = []
+    tc, _ = _app(fetch=lambda url, timeout, *, base_language: asked.append(base_language) or RECIPE)
+    assert _post(tc).status_code == 200
+    assert len(asked) > 1 and set(asked) == {"de"}
+    base_language.assert_called_once_with(None, PAYLOAD["sub"])
+
+
+def test_find_is_502_before_brave_is_asked_when_the_cooks_language_cannot_be_read(base_language: MagicMock) -> None:
+    base_language.side_effect = ProfileReadError()
+    tc, state = _app()
+    resp = _post(tc)
+    assert (resp.status_code, resp.json()["detail"]) == (502, search_api.FIND_FAILED_DETAIL)
+    assert state["brave"].queries == []

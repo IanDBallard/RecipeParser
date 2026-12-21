@@ -86,6 +86,8 @@ from recipeparser.adapters.ai_search.prompt import request_text, system_blocks
 from recipeparser.adapters.ai_search.recipe_pages import PageFetcher, PageVerdict, check_pages, keep_recipe_pages
 from recipeparser.adapters.ai_search.tools import ToolBox
 from recipeparser.adapters.brave import BraveError, BraveResult, BraveSearch, fit_sites
+from recipeparser.adapters.profiles import read_base_language
+from recipeparser.exceptions import ProfileReadError
 from recipeparser.io.readers.url import fetch_page_html
 
 logger = logging.getLogger(__name__)
@@ -528,6 +530,8 @@ def _look_work(
     try:
         with usage.attributed(sub, "search", get_client=get_service_client) as ctx:
             try:
+                # Before anything is paid for: the pages are asked for in the cook's base language.
+                base_language = read_base_language(get_service_client(), sub)
                 # The lane's sites are worked out once, from the refused set as it stands before the
                 # agent starts. Sites the sites look learns are refused mid-request (UnsearchableSites,
                 # then a retry) are not added: the lane's one request has already gone.
@@ -575,7 +579,9 @@ def _look_work(
                     if lane.future is not None and cancel.is_set():
                         raise AgentCancelled  # the cook left while the lane was awaited
                     links_offered = set(plain)
-                    checked = keep_recipe_pages([*checked, *plain], fetch=fetch_page)
+                    checked = keep_recipe_pages(
+                        [*checked, *plain], base_language=base_language, fetch=fetch_page
+                    )
                     if cancel.is_set():
                         raise AgentCancelled  # the cook left while the pages were read
                     link_count = sum(1 for c in checked if c in links_offered)
@@ -697,7 +703,8 @@ def _find_work(
     that cannot be read comes after the rest.
 
     Returns ``{"sites": [...], "web": [...], "sites_asked": bool}``; a group whose request failed is
-    empty. Raises 502 when every request sent failed. Each request sent is one ``ai_usage`` row."""
+    empty. Raises 502 when every request sent failed, or, before one is sent, when the cook's base
+    language cannot be read. Each request sent is one ``ai_usage`` row."""
     sub = str(claims.get("sub", ""))
     started = time.monotonic()
     sites_rows: list[dict[str, Any]] = []
@@ -706,6 +713,11 @@ def _find_work(
     verdicts: dict[str, PageVerdict] = {}
     try:
         with usage.attributed(sub, "search", get_client=get_service_client):
+            try:
+                base_language = read_base_language(get_service_client(), sub)
+            except ProfileReadError as exc:
+                logger.error("search find: the base language of user %s could not be read", sub, exc_info=True)
+                raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=FIND_FAILED_DETAIL) from exc
             cook = cook_sites(db, claims)
             cook_hosts = [host for host, _ in cook]
             sites_q = sites_query(body.query, cook_hosts)
@@ -745,7 +757,8 @@ def _find_work(
             )
             roundups = sites_list.roundups + web_list.roundups
             pages = to_check(sites_list.picks, web_list.picks)
-            verdicts = dict(zip([p.key for p in pages], check_pages([p.row.url for p in pages], fetch=fetch_page)))
+            checked = check_pages([p.row.url for p in pages], base_language=base_language, fetch=fetch_page)
+            verdicts = dict(zip([p.key for p in pages], checked))
             seen = set(exclude)
             picked_sites = settle(sites_list.picks, verdicts, seen=seen, limit=SITES_MAX)
             picked_web = settle(web_list.picks, verdicts, seen=seen, limit=WEB_MAX)

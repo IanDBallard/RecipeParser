@@ -35,6 +35,7 @@ sys.path.insert(0, str(ROOT))
 
 from recipeparser import gemini  # noqa: E402
 from recipeparser.config import GEMINI_MODEL  # noqa: E402
+from recipeparser.core.convention import Convention  # noqa: E402
 from recipeparser.core.measure_facts import check_facts  # noqa: E402
 from recipeparser.core.stored_facts import BATCH, PACKING, ask_batch, batches  # noqa: E402
 
@@ -251,7 +252,7 @@ def answers(record: Mapping[str, Any], asked: Sequence[Case]) -> Dict[int, float
             if not 0 <= n < len(batch["cases"]):
                 continue
             case = by_index[batch["cases"][n]]
-            facts = check_facts(case.line, case.unit, case.amount, raw)
+            facts = check_facts(case.line, case.unit, case.amount, raw, Convention("en", None))
             figure = facts.g_each if case.kind == "item" else facts.g_per_ml
             if figure is not None:
                 found[case.index] = figure

@@ -23,6 +23,20 @@ class ConfigurationError(RecipeParserError):
     """Raised when required configuration (e.g. API key) is missing or invalid."""
 
 
+class ProfileReadError(RecipeParserError):
+    """A cook's profile could not be read, so their base language is unknown.
+
+    The message is the sentence the cook sees; the cause is chained for the log.
+    """
+
+    def __init__(self) -> None:
+        super().__init__("Your language setting could not be read. Try again later.")
+
+
+class ClaimContractError(RecipeParserError):
+    """A row a claim function returned lacks what that function promises (a Cayenne migration out of step)."""
+
+
 class GeminiConnectionError(RecipeParserError):
     """Raised when the Gemini API is unreachable or returns an auth error."""
 

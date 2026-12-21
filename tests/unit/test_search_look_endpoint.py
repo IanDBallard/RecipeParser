@@ -31,7 +31,7 @@ from recipeparser.adapters.ai_search.ai_db import QueryResult
 from recipeparser.adapters.ai_search.links import look_links_query
 from recipeparser.adapters.ai_search.look import UNSEARCHABLE, WEB_BLOCK_REFUSED
 from recipeparser.adapters.brave import BraveError, BraveResult
-from recipeparser.exceptions import UrlFetchError
+from recipeparser.exceptions import ProfileReadError, UrlFetchError
 
 MODEL = "claude-opus-5-5"
 SUB = "11111111-1111-1111-1111-111111111111"
@@ -127,10 +127,12 @@ class FakePages:
     def __init__(self, pages: dict[str, Any] | None = None) -> None:
         self.pages = pages or {}
         self.fetched: list[str] = []
+        self.languages: set[str] = set()
         self._lock = threading.Lock()
 
-    def __call__(self, url: str, timeout: float) -> str:
+    def __call__(self, url: str, timeout: float, *, base_language: str) -> str:
         with self._lock:
+            self.languages.add(base_language)
             self.fetched.append(url)
         page = self.pages.get(url, RECIPE_PAGE)
         if isinstance(page, BaseException):
@@ -228,13 +230,21 @@ def _supabase(*, paused: bool = False) -> MagicMock:
         data = (
             [{"paused": paused}]
             if name == "ai_settings"
-            else [{"recipes_processed": 0, "recipe_cap": 10, "exempt": False}]
+            else [{"recipe_cap": 10, "exempt": False, "allowance_left": 10}]
         )
         q.select.return_value.eq.return_value.limit.return_value.execute.return_value.data = data
         return q
 
     sb.table.side_effect = table
     return sb
+
+
+@pytest.fixture(autouse=True)
+def base_language(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    """The cook's profile answers German; its read is tested in test_profiles.py."""
+    read = MagicMock(return_value="de")
+    monkeypatch.setattr(search_api, "read_base_language", read)
+    return read
 
 
 _bearer = HTTPBearer(auto_error=False)
@@ -1072,3 +1082,20 @@ def test_the_look_is_wired_to_the_url_readers_fetch_by_default() -> None:
 
     assert inspect.signature(search_api.look_stream).parameters["fetch_page"].default is fetch_page_html
     assert inspect.signature(search_api.build_router).parameters["fetch_page"].default is fetch_page_html
+
+
+def test_the_pages_are_asked_for_in_the_cooks_base_language_read_once(base_language: MagicMock) -> None:
+    pages = FakePages()
+    tc, _ = _app(fetch_page=pages)
+    assert _lines(_post(tc))[-1]["type"] == "candidates"
+    assert len(pages.fetched) > 1 and pages.languages == {"de"}
+    base_language.assert_called_once_with(None, PAYLOAD["sub"])
+
+
+def test_a_look_whose_cooks_language_cannot_be_read_fails_before_the_agent_runs(base_language: MagicMock) -> None:
+    base_language.side_effect = ProfileReadError()
+    client = FakeAnthropic([_found()])
+    tc, _ = _app(client=client)
+    (line,) = _lines(_post(tc))
+    assert (line["type"], line["detail"]) == ("error", search_api.FAILED_DETAIL)
+    assert client.calls == []

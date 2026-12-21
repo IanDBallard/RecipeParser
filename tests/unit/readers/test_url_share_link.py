@@ -26,7 +26,7 @@ def _hop(location: Optional[str]) -> MagicMock:
 
 def _resolve(url: str, hops: List[Any]) -> Any:
     with page_gets(side_effect=hops) as get:
-        return resolve_share_link(url), [call.args[0] for call in get.call_args_list]
+        return resolve_share_link(url, base_language="de"), [call.args[0] for call in get.call_args_list]
 
 
 def test_a_share_link_becomes_the_page_it_points_to_without_fetching_the_page() -> None:
@@ -47,3 +47,9 @@ def test_any_other_link_is_left_alone_and_not_fetched() -> None:
 def test_a_share_link_that_leads_nowhere_usable_is_kept_as_it_is(hops: List[Any]) -> None:
     resolved, _fetched = _resolve(SHARE, hops)
     assert resolved == SHARE
+
+
+def test_the_hops_are_asked_for_in_the_cooks_base_language() -> None:
+    with page_gets(side_effect=[_hop(GOOGLE), _hop(PAGE)]) as get:
+        resolve_share_link(SHARE, base_language="de")
+    assert [c.kwargs["headers"]["Accept-Language"] for c in get.call_args_list] == ["de", "de"]

@@ -2,8 +2,11 @@
 import asyncio
 import logging
 from typing import Any, Dict, List
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
+import pytest
+
+from recipeparser.core.convention import Convention
 from recipeparser.models import CayenneRefinement, RecipePan, StructuredIngredient, TokenizedDirection
 
 
@@ -59,7 +62,8 @@ class FakeSupabase:
 
 def _row(rev=3, rid="r1"):
     return {"id": rid, "user_id": "u1", "title": "Cake",
-            "ingredient_lines": ["1 cup flour"], "direction_steps": ["Mix."], "body_rev": rev}
+            "ingredient_lines": ["1 cup flour"], "direction_steps": ["Mix."], "body_rev": rev,
+            "language": "en", "region": None}
 
 
 def _refinement():
@@ -650,3 +654,54 @@ def test_every_worker_run_workers_drives_declares_keeps_loop_busy():
     assert declared == {"RegenWorker": False, "RecatWorker": True,
                         "ShareWorker": True, "MaintenanceWorker": False,
                         "EmbedWorker": False, "FactsWorker": False}
+
+
+# ── the claim's convention (foreign-language recipes D3) ─────────────────────
+
+
+def _german(line: str, amount: float, unit: str) -> CayenneRefinement:
+    return CayenneRefinement(
+        title="Brot", base_servings=4,
+        structured_ingredients=[StructuredIngredient(id="ing_01", kind="ingredient", name="Mehl", amount=amount,
+                                                     unit=unit, fallback_string=line, line_index=0)],
+        tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Mischen.")],
+    )
+
+
+@pytest.mark.parametrize(("language", "expected"), [("de", 1500.0), ("en", 1.5)])
+def test_a_rows_figures_are_read_under_its_own_language(language, expected):
+    """The real refine() with only its Gemini call replaced: "1.500 g" is 1500 g to a German reader."""
+    from recipeparser.core.stages.refine import refine
+
+    line = "2 cups (1.500 g) Mehl"
+    row = {**_row(), "ingredient_lines": [line], "direction_steps": ["Mischen."], "language": language}
+    fake = FakeSupabase(rpc_responses={"claim_stale_recipes": [row]}, responses={"recipes": [{"id": "r1"}]})
+    with patch("recipeparser.core.stages.refine.refine_recipe_for_cayenne", return_value=_german(line, 2.0, "cups")):
+        assert _worker(fake, refine_fn=refine).run_once() == 1
+    assert not any(n == "regen_failed" for n, _ in fake.rpcs)
+    (written,) = _ops(fake, "recipes")[0][0][1][0]["structured_ingredients"]
+    assert (written["also_amount"], written["also_unit"]) == (expected, "g")
+
+
+def test_refine_and_the_carried_facts_get_the_claims_language_and_region():
+    row = {**_row(), "language": "de", "region": "CH"}
+    fake = FakeSupabase(rpc_responses={"claim_stale_recipes": [row]}, responses={"recipes": [{"id": "r1"}]})
+    refine_fn = MagicMock(return_value=_refinement())
+    with patch("recipeparser.core.regen.carry_facts", side_effect=lambda fresh, stored, conv: list(fresh)) as carry:
+        _worker(fake, refine_fn=refine_fn).run_once()
+    assert refine_fn.call_args.kwargs["conv"] == carry.call_args.args[2] == Convention("de", "CH")
+
+
+@pytest.mark.parametrize("claim", [{"language": None}, {"language": ""}, "absent"])
+def test_a_claim_without_a_language_is_a_failure_and_costs_no_refine(claim):
+    row = _row()
+    if claim == "absent":
+        del row["language"]
+    else:
+        row.update(claim)
+    fake = FakeSupabase(rpc_responses={"claim_stale_recipes": [row]})
+    refine_fn = MagicMock()
+    _worker(fake, refine_fn=refine_fn).run_once()
+    refine_fn.assert_not_called()
+    assert [(n, p["p_id"]) for n, p in fake.rpcs if n == "regen_failed"] == [("regen_failed", "r1")]
+    assert _ops(fake, "recipes") == []

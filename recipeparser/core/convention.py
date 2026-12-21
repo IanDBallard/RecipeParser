@@ -11,12 +11,16 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from functools import lru_cache
+from typing import Any, Mapping
 
 from babel.core import UnknownLocaleError
 from babel.numbers import get_decimal_symbol, get_group_symbol
 
-# The first entry of the supported base-language list. A later PR replaces it with the job
-# owner's profiles.base_language.
+from recipeparser.exceptions import ClaimContractError
+
+# The base language where there is no account to ask: the CLI, the desktop app and the archive reader
+# (measure_facts._ARCHIVE). Work done for a signed-in cook takes theirs, profiles.base_language
+# (adapters/profiles.py), and never falls back to this one.
 DEFAULT_BASE_LANGUAGE = "en"
 
 _SPACES = " \u00a0\u202f"
@@ -38,6 +42,19 @@ class Convention:
 
 
 UNKNOWN = Convention(None, None)
+
+
+def claimed_convention(row: Mapping[str, Any]) -> Convention:
+    """
+    The convention a claimed recipes row is read under: the ``language`` and ``region`` that Cayenne's
+    claim_stale_recipes and claim_due_facts return. The region may be null. The language never is, an
+    undetermined one coming back as the owner's base language, so a row without one raises
+    ``ClaimContractError`` rather than being read as English.
+    """
+    language = row.get("language")
+    if not language:
+        raise ClaimContractError("the claimed row names no language to read its figures under")
+    return Convention(language, row["region"])
 
 
 def separators(conv: Convention) -> tuple[str, str]:
@@ -96,6 +113,18 @@ def figure_pattern(conv: Convention) -> str:
     if group not in (_SPACES, _APOSTROPHES):
         return r"\d+(?:[.,]\d+)*"
     return rf"\d+(?:[.,]\d+|[{re.escape(group)}]\d{{3}}(?![\d/]))*"
+
+
+def close_groups(text: str, conv: Convention) -> str:
+    """
+    ``text`` with its figures' digit groups closed up where ``conv`` parts them with a space or an apostrophe
+    ("1'500 g" is "1500 g" under Swiss German), for a reader whose own figure has no such separator. Under any
+    other convention, English among them, the text is as given.
+    """
+    group = _group_chars(separators(conv)[1])
+    if group not in (_SPACES, _APOSTROPHES):
+        return text
+    return re.sub(figure_pattern(conv), lambda m: re.sub(f"[{re.escape(group)}]", "", m[0]), text)
 
 
 def figures(token: str, conv: Convention, decimal_comma_seen: bool = False) -> tuple[tuple[float, ...], ...]:

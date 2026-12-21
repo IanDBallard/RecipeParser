@@ -1,12 +1,17 @@
 import asyncio
 import os
 
+import pytest
+
 from recipeparser.adapters.heavy_slot import heavy_slot
 from recipeparser.adapters.ingest_jobs import IngestJobs
 from recipeparser.adapters.ingest_liveness import INTERRUPTED_MESSAGE
 from recipeparser.adapters.job_records import JobRecords
 from recipeparser.core import quota_wait
 from recipeparser.usage import UsageContext
+
+#: The job owner's language read is test_ingest_base_language.py's; here every owner's is English.
+pytestmark = pytest.mark.usefixtures("owner_reads_english")
 
 
 class _Stop(asyncio.Event):
@@ -124,7 +129,7 @@ def test_run_clears_the_installed_policy_when_the_read_raises(monkeypatch):
         food_check_for=lambda _client: None,
     )
 
-    async def _read():
+    async def _read(_base_language):
         raise RuntimeError("stop")
 
     from recipeparser.core.fsm import PipelineController
@@ -376,7 +381,7 @@ def test_the_readers_unlink_of_an_upload_already_gone_does_not_raise(tmp_path, m
         picture_source=lambda: None, food_check_for=lambda _client: None, model_client=lambda: "client",
     )
     read = jobs.build_read({"path": upload.as_posix(), "filename": "book.pdf", "reader": "pdf"}, [])
-    assert asyncio.run(read()) == ("client", [])
+    assert asyncio.run(read("en")) == ("client", [])
     assert not upload.exists()
 
 

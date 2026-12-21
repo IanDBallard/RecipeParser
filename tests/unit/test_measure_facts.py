@@ -27,69 +27,70 @@ _BASE = Convention(DEFAULT_BASE_LANGUAGE, None)
 
 
 def test_density_kept_on_a_volume_line() -> None:
-    assert check_facts("1 cup flour", "cup", 1, {"g_per_ml": 0.53}).g_per_ml == 0.53
+    assert check_facts("1 cup flour", "cup", 1, {"g_per_ml": 0.53}, _BASE).g_per_ml == 0.53
 
 
 def test_density_kept_on_a_weight_line() -> None:
-    assert check_facts("120 g flour", "g", 120, {"g_per_ml": 0.53}).g_per_ml == 0.53
+    assert check_facts("120 g flour", "g", 120, {"g_per_ml": 0.53}, _BASE).g_per_ml == 0.53
 
 
 @pytest.mark.parametrize("bad", [0, -1, float("nan"), float("inf"), "heavy", 9.0, None, True])
 def test_a_bad_density_is_no_answer(bad: object) -> None:
-    assert check_facts("1 cup flour", "cup", 1, {"g_per_ml": bad}).g_per_ml is None
+    assert check_facts("1 cup flour", "cup", 1, {"g_per_ml": bad}, _BASE).g_per_ml is None
 
 
 @pytest.mark.parametrize("bad", [0, -1, float("nan"), float("inf"), "heavy", 20000.1, None, True])
 def test_a_bad_weight_of_one_is_no_answer(bad: object) -> None:
-    assert check_facts("2 onions", None, 2, {"g_each": bad}).g_each is None
+    assert check_facts("2 onions", None, 2, {"g_each": bad}, _BASE).g_each is None
 
 
 @pytest.mark.parametrize("edge", [0.02, 3.0])
 def test_a_density_at_the_edge_of_the_range_is_kept(edge: float) -> None:
-    assert check_facts("1 cup flour", "cup", 1, {"g_per_ml": edge}).g_per_ml == edge
+    assert check_facts("1 cup flour", "cup", 1, {"g_per_ml": edge}, _BASE).g_per_ml == edge
 
 
 def test_a_fact_of_the_wrong_kind_is_no_answer() -> None:
-    assert check_facts("2 onions", None, 2, {"g_per_ml": 1.0, "g_each": 110}) == LineFacts(
+    assert check_facts("2 onions", None, 2, {"g_per_ml": 1.0, "g_each": 110}, _BASE) == LineFacts(
         food="onions", form=None, g_per_ml=None, g_each=110, also_each=None
     )
-    assert check_facts("1 cup flour", "cup", 1, {"g_each": 110}).g_each is None
+    assert check_facts("1 cup flour", "cup", 1, {"g_each": 110}, _BASE).g_each is None
 
 
 def test_no_amount_no_fact() -> None:
-    assert check_facts("salt to taste", None, None, {"g_each": 5}).g_each is None
-    assert check_facts("salt to taste", None, 0, {"g_each": 5}).g_each is None
+    assert check_facts("salt to taste", None, None, {"g_each": 5}, _BASE).g_each is None
+    assert check_facts("salt to taste", None, 0, {"g_each": 5}, _BASE).g_each is None
 
 
 def test_food_must_be_the_lines_own_words() -> None:
-    assert check_facts("1 cup sliced almonds", "cup", 1, {"food": "Almond", "form": "sliced"}) == LineFacts(
+    assert check_facts("1 cup sliced almonds", "cup", 1, {"food": "Almond", "form": "sliced"}, _BASE) == LineFacts(
         "almond", "sliced", None, None, None
     )
-    assert check_facts("1 cup sliced almonds", "cup", 1, {"food": "cashew", "form": "ground"}).food == "sliced almonds"
-    assert check_facts("1 cup sliced almonds", "cup", 1, {"food": "almond", "form": "ground"}).form is None
+    wrong = {"food": "cashew", "form": "ground"}
+    assert check_facts("1 cup sliced almonds", "cup", 1, wrong, _BASE).food == "sliced almonds"
+    assert check_facts("1 cup sliced almonds", "cup", 1, {"food": "almond", "form": "ground"}, _BASE).form is None
 
 
 @pytest.mark.parametrize("other", ["ground almonds", "almond meal", "finely sliced almonds", "almond-ish"])
 def test_one_word_the_line_does_not_write_is_no_food_and_no_form(other: str) -> None:
-    facts = check_facts("1 cup sliced almonds", "cup", 1, {"food": other, "form": other})
+    facts = check_facts("1 cup sliced almonds", "cup", 1, {"food": other, "form": other}, _BASE)
     assert (facts.food, facts.form) == ("sliced almonds", None)
 
 
 @pytest.mark.parametrize(("line", "part"), [("1 cup cornflour", "corn"), ("1 cup buttermilk", "milk")])
 def test_part_of_a_word_is_not_a_word_of_the_line(line: str, part: str) -> None:
-    facts = check_facts(line, "cup", 1, {"food": part, "form": part})
+    facts = check_facts(line, "cup", 1, {"food": part, "form": part}, _BASE)
     assert (facts.food, facts.form) == (line.removeprefix("1 cup "), None)
 
 
 @pytest.mark.parametrize("line", ["", "  ", "\n\t"])
 def test_a_line_with_no_words_has_no_food(line: str) -> None:
-    assert check_facts(line, "cup", 1, {"food": None}).food is None
-    assert check_facts(line, "cup", 1, {"food": "flour"}).food is None
+    assert check_facts(line, "cup", 1, {"food": None}, _BASE).food is None
+    assert check_facts(line, "cup", 1, {"food": "flour"}, _BASE).food is None
 
 
 @pytest.mark.parametrize("bad", ["", "  ", "--", None, 3, ["almond"]])
 def test_a_food_that_is_no_word_falls_back_to_the_line(bad: object) -> None:
-    assert check_facts("1 cup sliced almonds", "cup", 1, {"food": bad}).food == "sliced almonds"
+    assert check_facts("1 cup sliced almonds", "cup", 1, {"food": bad}, _BASE).food == "sliced almonds"
 
 
 @pytest.mark.parametrize(
@@ -133,23 +134,23 @@ def test_a_food_that_is_no_word_falls_back_to_the_line(bad: object) -> None:
     ],
 )
 def test_the_fallback_is_the_line_without_its_figures_and_unit(line: str, unit: str | None, food: str) -> None:
-    assert check_facts(line, unit, 1, {}).food == food
+    assert check_facts(line, unit, 1, {}, _BASE).food == food
 
 
 @pytest.mark.parametrize("each", ["each", "total", "unknown"])
 def test_each_or_total_is_for_a_counted_line(each: str) -> None:
-    assert check_facts("2 (5-pound) chickens", None, 2, {"also_each": each}).also_each == each
-    assert check_facts("1 cup (120 g) flour", "cup", 1, {"also_each": each}).also_each is None
+    assert check_facts("2 (5-pound) chickens", None, 2, {"also_each": each}, _BASE).also_each == each
+    assert check_facts("1 cup (120 g) flour", "cup", 1, {"also_each": each}, _BASE).also_each is None
 
 
 @pytest.mark.parametrize("bad", ["both", "", 1, None])
 def test_any_other_word_for_each_or_total_is_no_answer(bad: object) -> None:
-    assert check_facts("2 (5-pound) chickens", None, 2, {"also_each": bad}).also_each is None
+    assert check_facts("2 (5-pound) chickens", None, 2, {"also_each": bad}, _BASE).also_each is None
 
 
 def test_figures_hold_four_significant_figures() -> None:
-    assert check_facts("1 cup flour", "cup", 1, {"g_per_ml": 0.5283561}).g_per_ml == 0.5284
-    assert check_facts("2 onions", None, 2, {"g_each": 1234.56}).g_each == 1235
+    assert check_facts("1 cup flour", "cup", 1, {"g_per_ml": 0.5283561}, _BASE).g_per_ml == 0.5284
+    assert check_facts("2 onions", None, 2, {"g_each": 1234.56}, _BASE).g_each == 1235
 
 
 def test_normalise_food_is_cayennes() -> None:
@@ -165,15 +166,15 @@ def test_line_kind(unit: str | None, kind: str | None) -> None:
 
 @pytest.mark.parametrize("huge", [10**400, -(10**400)])
 def test_a_figure_too_big_for_a_float_is_no_answer(huge: int) -> None:
-    assert check_facts("1 cup flour", "cup", 1, {"g_per_ml": huge}).g_per_ml is None
-    assert check_facts("2 onions", None, 2, {"g_each": huge}).g_each is None
+    assert check_facts("1 cup flour", "cup", 1, {"g_per_ml": huge}, _BASE).g_per_ml is None
+    assert check_facts("2 onions", None, 2, {"g_each": huge}, _BASE).g_each is None
 
 
 def test_a_figure_just_under_the_ranges_low_end_is_no_answer() -> None:
-    assert check_facts("1 cup flour", "cup", 1, {"g_per_ml": 0.019}).g_per_ml is None
-    assert check_facts("1 cup flour", "cup", 1, {"g_per_ml": 0.02}).g_per_ml == 0.02
-    assert check_facts("2 onions", None, 2, {"g_each": 0.009}).g_each is None
-    assert check_facts("2 onions", None, 2, {"g_each": 0.01}).g_each == 0.01
+    assert check_facts("1 cup flour", "cup", 1, {"g_per_ml": 0.019}, _BASE).g_per_ml is None
+    assert check_facts("1 cup flour", "cup", 1, {"g_per_ml": 0.02}, _BASE).g_per_ml == 0.02
+    assert check_facts("2 onions", None, 2, {"g_each": 0.009}, _BASE).g_each is None
+    assert check_facts("2 onions", None, 2, {"g_each": 0.01}, _BASE).g_each == 0.01
 
 
 # ---------------------------------------------------------------------------
@@ -385,12 +386,12 @@ def test_held_state_never_on_a_counted_line_a_known_state_or_another_word():
 
 def test_fill_dicts_writes_the_replys_state_into_a_due_line_with_none():
     lines = [_line("1 cup milk", 1, "cup").model_dump()]
-    out = fill_dicts(lines, {0: {"food": "milk", "g_per_ml": 1.03, "state": "liquid"}})
+    out = fill_dicts(lines, {0: {"food": "milk", "g_per_ml": 1.03, "state": "liquid"}}, _BASE)
     assert out[0]["state"] == "liquid"
 
 
 def test_fill_dicts_leaves_a_given_up_lines_state():
-    out = fill_dicts([_line("1 cup milk", 1, "cup").model_dump()], {0: {}})
+    out = fill_dicts([_line("1 cup milk", 1, "cup").model_dump()], {0: {}}, _BASE)
     assert out[0]["state"] is None and out[0]["measure_food"] == ""
 
 
@@ -436,3 +437,27 @@ def test_a_space_or_apostrophe_grouped_thousand_is_stored_whole(text, conv):
     line = _line(text, 2, "cups")
     work_out(line, conv)
     assert (line.also_amount, line.also_unit) == (1500, "g")
+
+
+@pytest.mark.parametrize(
+    ("line", "conv"),
+    [
+        ("1'500 g Mehl", Convention("de", "CH")),
+        ("1\u2019500 g Mehl", Convention("de", "CH")),
+        ("1 500 g Mehl", Convention("fr", None)),
+        ("1.500 g Mehl", Convention("de", None)),
+    ],
+)
+def test_a_lines_own_food_starts_after_its_whole_figure(line: str, conv: Convention) -> None:
+    """The fallback food is the line without its leading figure, as the recipe's convention writes one."""
+    assert check_facts(line, "g", 1500, {"food": "butter"}, conv).food == "mehl"
+
+
+def test_a_line_keeps_its_facts_when_only_its_grouped_amount_changed() -> None:
+    swiss, french = Convention("de", "CH"), Convention("fr", None)
+    stored = [_line("1'500 g Mehl", 1500, "g", measure_food="mehl", g_per_ml=0.5).model_dump()]
+    assert carry_facts([_line("1'600 g Mehl", 1600, "g")], stored, swiss)[0].g_per_ml == 0.5
+    stored = [_line("1 500 g farine", 1500, "g", measure_food="farine", g_per_ml=0.5).model_dump()]
+    assert carry_facts([_line("1 600 g farine", 1600, "g")], stored, french)[0].g_per_ml == 0.5
+    # Under English a space parts two figures, so the second is a size and the line is a new one.
+    assert carry_facts([_line("1 600 g farine", 1600, "g")], stored, _BASE)[0].g_per_ml is None

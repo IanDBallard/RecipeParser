@@ -38,10 +38,10 @@ from recipeparser.adapters.page_fetch import (
     upload_image_to_storage,
     url_source_meta,
 )
+from recipeparser.adapters.profiles import read_base_language
 from recipeparser.core import job_signal, quota_wait
 from recipeparser.core.citation import host_of, web_citation
 from recipeparser.core.clock import utc_timestamp
-from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE
 from recipeparser.core.fsm import PipelineController, PipelineStatus
 from recipeparser.core.models import Chunk, InputType
 from recipeparser.core.picture_check import MAX_PICTURE_CANDIDATES, AskFood
@@ -53,6 +53,7 @@ from recipeparser.exceptions import (
     DailyQuotaExhaustedError,
     ImageStoreError,
     JobCancelledError,
+    ProfileReadError,
     SiteRefusedError,
     UnreadableInputError,
     UrlFetchError,
@@ -67,6 +68,9 @@ from recipeparser.io.writers.supabase import _get_creds, write_recipe_to_supabas
 
 logger = logging.getLogger(__name__)
 
+#: A job's read: given its owner's base language, the Gemini client and the chunks.
+JobRead = Callable[[str], Awaitable[Tuple[Any, List[Chunk]]]]
+
 
 class AiRefusal(Exception):
     """The AI gate's refusal, carried to the job's error path with its sentence as the message."""
@@ -79,7 +83,9 @@ def job_error_message(name: Optional[str], exc: BaseException) -> str:
     so the two join as a sentence. Anything else keeps the "<name>: <error>"
     shape. A pasted-text job has no name and reports the error alone.
     """
-    if isinstance(exc, (AiRefusal, AIServiceTimeoutError, DailyQuotaExhaustedError, CategoryLoadError)):
+    if isinstance(
+        exc, (AiRefusal, AIServiceTimeoutError, DailyQuotaExhaustedError, CategoryLoadError, ProfileReadError)
+    ):
         # A sentence of its own, as the endpoint (or the vision OCR, or the quota stop, or the
         # category source) worded it for the cook.
         return str(exc)
@@ -288,7 +294,7 @@ class IngestJobs:
 
     def build_read(
         self, params: Dict[str, Any], pictures_lost: List[LostPicture],
-    ) -> Callable[[], Awaitable[Tuple[Any, List[Chunk]]]]:
+    ) -> JobRead:
         """The ``read`` a queued job runs: its row's ``params`` say what to read.
 
         A ``path`` is an upload (``filename`` and ``reader`` say how); otherwise ``url`` or
@@ -302,8 +308,8 @@ class IngestJobs:
     def _read_url_or_text(
         self, url: Optional[str], text: Optional[str], text_source_url: Optional[str],
         pictures_lost: List[LostPicture],
-    ) -> Callable[[], Awaitable[Tuple[Any, List[Chunk]]]]:
-        async def _read() -> Tuple[Any, List[Chunk]]:
+    ) -> JobRead:
+        async def _read(base_language: str) -> Tuple[Any, List[Chunk]]:
             client = self._model_client()
             source_text: str
             source_url: Optional[str] = text_source_url
@@ -314,20 +320,22 @@ class IngestJobs:
             fetched_region: Optional[str] = None
             if url:
                 # The page's own address from here on, so the recipe names its site and not share.google.
-                source_url = page_url = await asyncio.to_thread(resolve_share_link, url)
+                source_url = page_url = await asyncio.to_thread(
+                    resolve_share_link, url, base_language=base_language
+                )
                 # UrlReader is the one place that decides what a fetched URL means: the Jina
                 # fetch, its timeout, and every refusal (an HTTP error, a timeout, a blank page,
                 # a bot-protection challenge) as a UrlFetchError. This endpoint kept its own copy
                 # until 2026-09-28, and #54's reader fix was dead code here until #55 copied it
                 # (RecipeParser#57, Fix Roadmap F-014). The reader is synchronous, so it runs in
                 # a thread.
-                [fetched] = await asyncio.to_thread(UrlReader(DEFAULT_BASE_LANGUAGE).read, page_url)
+                [fetched] = await asyncio.to_thread(UrlReader(base_language).read, page_url)
                 markdown_text = fetched.text
                 fetched_language, fetched_region = fetched.stated_language, fetched.stated_region
                 # The page's own head first (og:image, the description), the
                 # scraper's markdown second: the markdown dropped both on the
                 # NYT page of 2026-09-12 and offered a logo instead.
-                page_meta = await fetch_page_meta(page_url)
+                page_meta = await fetch_page_meta(page_url, base_language=base_language)
                 # Tried in order, the first that is food stored (F-209): a page whose og:image
                 # is its logo or an advert falls through to the recipe's own photo.
                 recipe_id_for_img = str(uuid.uuid4())
@@ -337,7 +345,9 @@ class IngestJobs:
                 last_code: PictureLossCode = "other"  # the last refused or failed outcome's (F-1081)
                 for candidate in candidates:
                     try:
-                        outcome = await upload_image_to_storage(candidate, recipe_id_for_img, ask_food)
+                        outcome = await upload_image_to_storage(
+                            candidate, recipe_id_for_img, ask_food, base_language=base_language
+                        )
                     except ImageStoreError as exc:
                         # Storage itself refused: the next candidate would fare no better. The
                         # recipe goes without a picture and the job says so.
@@ -386,8 +396,8 @@ class IngestJobs:
 
         return _read
 
-    def _read_file(self, path: str, reader_tag: str) -> Callable[[], Awaitable[Tuple[Any, List[Chunk]]]]:
-        async def _read() -> Tuple[Any, List[Chunk]]:
+    def _read_file(self, path: str, reader_tag: str) -> JobRead:
+        async def _read(_base_language: str) -> Tuple[Any, List[Chunk]]:
             try:
                 client = self._model_client()
                 # Use the appropriate reader to produce List[Chunk].
@@ -450,7 +460,7 @@ class IngestJobs:
         job_id: str,
         user_id: str,
         controller: PipelineController,
-        read: Callable[[], Awaitable[Tuple[Any, List[Chunk]]]],
+        read: JobRead,
         failure_name: Optional[str],
         log_label: str,
         gate_after_read: bool = False,
@@ -458,6 +468,9 @@ class IngestJobs:
         pictures_lost: Optional[List[LostPicture]] = None,
     ) -> None:
         """Run one ingestion job to its end: the half ``POST /jobs`` and ``POST /jobs/file`` share.
+
+        The owner's base language is read first, once: ``read`` fetches in it, and the pipeline reads
+        the figures of a chunk whose own language is undetermined under it.
 
         ``read`` produces the Gemini client and the chunks, and is all that differs
         between a URL, a pasted text and a file. Everything after it is the same: the
@@ -489,7 +502,10 @@ class IngestJobs:
                 job_signal.active(signal):
             self._install_quota_wait(job_id)
             try:
-                client, chunks = await read()
+                base_language = await asyncio.to_thread(
+                    lambda: read_base_language(self._service_client(), user_id)
+                )
+                client, chunks = await read(base_language)
                 # The read can be most of a photo's job (its OCR is the read): stop here if it was
                 # cancelled meanwhile, before any recipe is written.
                 job_signal.checkpoint()
@@ -552,8 +568,7 @@ class IngestJobs:
                         on_tags=sink.on_tags,
                         on_tag_failed=sink.on_tag_failed,
                         on_picture_lost=sink.on_picture_lost,
-                        # profiles.base_language does not exist yet: a later PR reads the job owner's.
-                        base_language=DEFAULT_BASE_LANGUAGE,
+                        base_language=base_language,
                     )
                 )
                 stopped = controller.cancel_requested or signal.cancelled
@@ -740,9 +755,14 @@ class IngestJobs:
                        "updated_at": utc_timestamp()}),
             )
             return
-        await self.run(
-            job_id, user_id, controller, read, name, "Job",
-            gate_after_read=bool(params.get("gate_after_read")),
-            url_host=host_of(params["url"]) if params.get("url") else None,
-            pictures_lost=pictures,
-        )
+        try:
+            await self.run(
+                job_id, user_id, controller, read, name, "Job",
+                gate_after_read=bool(params.get("gate_after_read")),
+                url_host=host_of(params["url"]) if params.get("url") else None,
+                pictures_lost=pictures,
+            )
+        finally:
+            # The read removes the upload it has read; a job that ended before its read still has it.
+            if params.get("path"):
+                Path(params["path"]).unlink(missing_ok=True)

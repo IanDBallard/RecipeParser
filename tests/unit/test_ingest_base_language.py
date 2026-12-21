@@ -1,0 +1,121 @@
+"""An import job reads its owner's base language once, and fetches and parses under it (foreign-language recipes D3)."""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Any, Dict, List
+from unittest.mock import AsyncMock, MagicMock
+
+import httpx
+import pytest
+
+from recipeparser.adapters import ingest_jobs
+from recipeparser.adapters.ingest_jobs import IngestJobs
+from recipeparser.adapters.page_fetch import NotDownloaded
+from recipeparser.core.models import Chunk, InputType
+from recipeparser.io.readers.url import PageMeta
+
+PAGE = "https://example.de/brot"
+LANGUAGE_UNREAD = "Your language setting could not be read. Try again later."
+
+
+class _Profiles:
+    """A service client that answers only the ``profiles`` read, and counts it."""
+
+    def __init__(self, answer: Any) -> None:
+        self.answer, self.reads = answer, []
+
+    def table(self, name: str) -> Any:
+        assert name == "profiles"
+        query = MagicMock()
+
+        def _eq(column: str, value: str) -> Any:
+            self.reads.append((column, value))
+            return query
+
+        query.select.return_value = query
+        query.eq.side_effect = _eq
+        query.limit.return_value = query
+        if isinstance(self.answer, Exception):
+            query.execute.side_effect = self.answer
+        else:
+            query.execute.return_value.data = self.answer
+        return query
+
+
+class _Rows:
+    def __init__(self) -> None:
+        self.finalized: List[Dict[str, Any]] = []
+
+    def stage_callback(self, _job_id: str) -> Any:
+        return lambda *_a: None
+
+    def progress_writer(self, _job_id: str) -> Any:
+        return lambda *_a: None
+
+    def update_total_chunks(self, *_a: Any) -> None:
+        pass
+
+    def finalize(self, _job_id: str, payload: Dict[str, Any]) -> None:
+        self.finalized.append(payload)
+
+
+@pytest.fixture
+def pipeline(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
+    """The pipeline and everything round it that would need a database, replaced; its ``run`` calls are kept."""
+    monkeypatch.setattr(ingest_jobs, "create_restore_categories", lambda _user, _chunks: {})
+    monkeypatch.setattr(ingest_jobs, "SupabaseCategorySource", MagicMock())
+    monkeypatch.setattr(ingest_jobs, "SupabaseImageStore", MagicMock())
+    made = MagicMock()
+    monkeypatch.setattr(ingest_jobs, "RecipePipeline", made)
+    return made
+
+
+def _jobs(sb: Any, rows: _Rows) -> IngestJobs:
+    gate = MagicMock()
+    gate.allowance.return_value = None
+    return IngestJobs(
+        service_client=lambda: sb, ai_gate=lambda: gate, job_rows=rows,  # type: ignore[arg-type]
+        picture_source=lambda: None, food_check_for=lambda _client: MagicMock(), model_client=MagicMock,
+    )
+
+
+def _run(jobs: IngestJobs, params: Dict[str, Any]) -> None:
+    asyncio.run(jobs.run_claimed({"id": "job-1", "user_id": "cook-1", "params": params}))
+
+
+def test_a_url_import_fetches_and_parses_in_its_owners_base_language(
+    monkeypatch: pytest.MonkeyPatch, pipeline: MagicMock,
+) -> None:
+    page = Chunk(text="Mehl. " * 200, input_type=InputType.URL, source_url=PAGE)
+    reader = MagicMock()
+    reader.return_value.read.return_value = [page]
+    follow = MagicMock(return_value=PAGE)
+    meta = AsyncMock(return_value=PageMeta("https://example.de/brot.jpg", None))
+    upload = AsyncMock(return_value=NotDownloaded("is not a picture", "not_a_picture"))
+    monkeypatch.setattr(ingest_jobs, "UrlReader", reader)
+    monkeypatch.setattr(ingest_jobs, "resolve_share_link", follow)
+    monkeypatch.setattr(ingest_jobs, "fetch_page_meta", meta)
+    monkeypatch.setattr(ingest_jobs, "upload_image_to_storage", upload)
+    sb, rows = _Profiles([{"base_language": "de"}]), _Rows()
+    _run(_jobs(sb, rows), {"url": PAGE})
+    reader.assert_called_once_with("de")
+    assert [m.call_args.kwargs["base_language"] for m in (follow, meta, upload)] == ["de", "de", "de"]
+    assert pipeline.return_value.run.call_args.kwargs["base_language"] == "de"
+    assert sb.reads == [("id", "cook-1")]  # once in the whole job
+
+
+@pytest.mark.parametrize("answer", [[], httpx.ConnectError("down")], ids=["empty", "failed"])
+def test_an_import_whose_owners_language_cannot_be_read_fails_and_leaves_no_upload(
+    tmp_path: Any, pipeline: MagicMock, answer: Any,
+) -> None:
+    upload = tmp_path / "buch.pdf"
+    upload.write_bytes(b"%PDF")
+    rows = _Rows()
+    jobs = _jobs(_Profiles(answer), rows)
+    _run(jobs, {"path": upload.as_posix(), "filename": "buch.pdf", "reader": "pdf"})
+    (payload,) = rows.finalized
+    assert (payload["status"], payload["error_message"]) == ("error", LANGUAGE_UNREAD)
+    pipeline.return_value.run.assert_not_called()
+    assert not upload.exists()
+    assert jobs.active_jobs == {} and jobs.job_signals == {}
