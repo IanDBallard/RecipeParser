@@ -22,7 +22,18 @@ from functools import lru_cache
 from typing import Any, Dict, FrozenSet, List, Mapping, Optional, Sequence, Tuple, Union
 
 from recipeparser.core.convention import Convention
-from recipeparser.core.number_words import EXACT_WORDS, IDLE, NUMBER_WORDS, ExactWords
+from recipeparser.core.number_words import (
+    CUT_IN_FOUR,
+    CUT_IN_TWO,
+    DOUBT,
+    EXACT_WORDS,
+    IDLE,
+    MIDDLE,
+    NUMBER_WORDS,
+    ONE,
+    TWO,
+    ExactWords,
+)
 from recipeparser.core.numbers import exact_figures, writes_decimal_comma
 
 #: The languages a recipe is translated from and to: one configuration list (Claude's call; the owner can change it).
@@ -44,12 +55,17 @@ _TOKEN = re.compile(r"(?P<word>[^\W\d_]+)|(?P<joins>\s+|(?<=[^\W\d_])-(?=[^\W\d_
 _TWO_WORDS = re.compile(r"\b([^\W\d_]+)[ -](?=([^\W\d_]{4,})\b)")
 #: Stands in a line's tokens for a number written in figures.
 _FIGURE = "#"
-#: Marks a phrase a rewrite read ("§2": a cut in two; "§1": the middle; "§0": a phrase two readings fit).
-_TAGGED = "§"
 #: A value as the check counts it: an amount, or a cut into N, the Nth place or the middle, which only their like
 #: match. "Cut in
 #: two" never stands for "use half", nor "the third egg" for "a third of the egg".
 Value = Union[float, Tuple[str, int]]
+#: The marks a rewrite leaves (number_words), each one token: the figure it writes, or the value it reads as.
+_MARKED_FIGURES = {ONE.strip(): 1.0, TWO.strip(): 2.0}
+_MARKED: Dict[str, Optional[Value]] = {
+    DOUBT.strip(): None, MIDDLE.strip(): ("mid", 1), CUT_IN_TWO.strip(): ("cut", 2), CUT_IN_FOUR.strip(): ("cut", 4),
+}
+#: The private use area, where the marks are: a recipe's own such characters are removed before any rewrite.
+_PRIVATE = re.compile("[\ue000-\uf8ff]")
 _HALF, _QUARTER, _THREE_QUARTERS = 1 / 2, 1 / 4, 3 / 4
 #: Units too small to be halved in words: "200 g e mezza cipolla" is 200 and a half, never 200.5.
 _NEVER_HALVED = frozenset("g gram grams gramm gramme grammes grammi gramos ml cl".split())
@@ -137,6 +153,7 @@ class _Line:
     def __init__(self, text: str, conv: Convention, comma_seen: bool, lexicon: _Lexicon) -> None:
         self._lexicon = lexicon
         self._exact = lexicon.exact
+        text = _PRIVATE.sub(" ", text)
         for pattern, replacement in self._exact.rewrites:
             text = pattern.sub(replacement, text)
         text, figures = exact_figures(text, conv, comma_seen)
@@ -149,11 +166,9 @@ class _Line:
             self._tokens.append(_FIGURE)
             at = end
         self._add_words(text, at, len(text))
-        for k in range(len(self._tokens) - 1, 0, -1):
-            if self._tokens[k - 1] == _TAGGED and self._figures.get(k, [-1.0])[0] in (0, 1, 2, 3, 4):
-                self._tokens[k - 1:k + 1] = [f"{_TAGGED}{int(self._figures.pop(k)[0])}"]
-                self._figures = {(j - 1 if j > k else j): v for j, v in self._figures.items()}
-        self._cutting = any(word.startswith(self._exact.cutters) for word in self._tokens)
+        for k, token in enumerate(self._tokens):  # read only now, so that no figure beside it joined it
+            if token in _MARKED_FIGURES:
+                self._tokens[k], self._figures[k] = _FIGURE, [_MARKED_FIGURES[token]]
 
     def _add_words(self, text: str, start: int, end: int) -> None:
         for match in _TOKEN.finditer(text, start, end):
@@ -404,12 +419,26 @@ class _Line:
         part = self._lexicon.fractions.get(self._at(noun))
         if part is not None:  # "into two halves", "in quattro quarti", never "in tre quarti d'ora"
             return (cut, noun + 1) if math.isclose(part, 1 / value) else None
-        if noun != end or not self._cutting:
+        if noun != end or not self._cuts_near(i):
             return None
         after = self._at(end)
         if after in exact.cut_ends or (after == "l" and self._at(end + 1) == "'"):
             return cut, end
-        return (cut, end) if self._ends(end) and after not in ("-", "/", _FIGURE, _TAGGED) else None
+        return (cut, end) if self._ends(end) and after not in ("-", "/", _FIGURE) and after not in _MARKED else None
+
+    def _cuts_near(self, i: int) -> bool:
+        """
+        Whether a verb that cuts stands in the clause of token ``i``, between the marks or conjunctions around it:
+        "tagliatela in due", "in zwei teilen", never "tagliate le patate e servitele in due".
+        """
+        for step in (-1, 1):
+            k = i + step
+            while self._at(k) not in self._exact.conjunctions and (
+                    self._is_word(k) or k in self._figures or self._at(k) == "'"):
+                if self._exact.cutters.fullmatch(self._at(k)):
+                    return True
+                k += step
+        return False
 
     def _ordinal(self, i: int, reading: _Reading) -> Optional[Tuple[Value, int]]:
         """
@@ -470,10 +499,10 @@ class _Line:
         if len(self._figures.get(i, (0.0,))) != 1:
             return list(self._figures[i]), i + 1
         token = self._at(i)
-        if token.startswith(_TAGGED) and token[1:].isdigit():
-            reading.doubtful = reading.doubtful or token == f"{_TAGGED}0"
-            rank = int(token[1:])
-            return ([] if rank == 0 else [("mid", 1)] if rank == 1 else [("cut", rank)]), i + 1
+        if token in _MARKED:
+            marked = _MARKED[token]
+            reading.doubtful = reading.doubtful or marked is None
+            return ([] if marked is None else [marked]), i + 1
         if token in exact.splits:
             return [("cut", exact.splits[token])], i + 1
         cut = self._cut(i) or self._ordinal(i, reading)

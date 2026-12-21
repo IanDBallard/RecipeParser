@@ -10,7 +10,7 @@ import pytest
 from recipeparser.core.convention import Convention
 from recipeparser.core.number_words import EXACT_WORDS, NUMBER_WORDS
 from recipeparser.core.numbers import unmatched_numbers
-from recipeparser.core.numbers_check import numbers_refused
+from recipeparser.core.numbers_check import _fold, _lexicon, _Line, numbers_refused
 from tests.unit.numbers_corpus import CORPUS, LINES, STEPS, CorpusRecipe
 
 CONV = {lang: Convention(lang, None) for lang in ("en", "fr", "de", "it", "es")}
@@ -340,6 +340,25 @@ _FALSE_PASSES = [
     ("es", "en", "Pon al fuego medio de la leche.", "Put the milk on the heat."),
     # A name ends its phrase: "tres leches distintas" are three milks.
     ("es", "en", "Usa tres leches distintas.", "Use tres leches."),
+    # A mark joins no figure beside it: "à mi-cuisson 200" is no 2200, "al centro 1/2" no 1 1/2.
+    ("it", "en", "Mettete al centro 1/2 tazza di burro.", "Put 1 1/2 cups of butter in the bowl."),
+    ("fr", "en", "Ajoutez à mi-cuisson 1/2 verre d'eau.", "Add 2 1/2 glasses of water."),
+    ("fr", "en", "Ajoutez à mi-cuisson ½ verre d'eau.", "Add 2 1/2 glasses of water."),
+    ("fr", "en", "Ajoutez à mi-cuisson 200 g de crème.", "Add 2200 g of cream."),
+    ("fr", "en", "Versez au centre 250 ml de lait.", "Pour 1250 ml of milk."),
+    ("en", "it", "Put in the middle 1/2 cup of butter.", "Mettete 1 1/2 tazze di burro."),
+    ("en", "fr", "Pour into the centre 1/4 cup of cream.", "Versez 1 1/4 tasse de crème."),
+    ("en", "it", "Fill halfway 1/2 cup at a time.", "Riempite 2 1/2 tazze alla volta."),
+    ("de", "en", "In die Mitte 1/2 Tasse Milch geben.", "Add 1 1/2 cups of milk."),
+    ("es", "en", "Haz un hueco en el centro 1/2 taza de leche.", "Add 1 1/2 cups of milk."),
+    ("es", "en", "Rellena hasta la mitad 3/4 partes.", "Fill 2 3/4 parts."),
+    # A recipe's own "§" is a mark like any other.
+    ("de", "en", "Halbieren Sie die Zitronen.", "Cut the lemons § 2."),
+    ("it", "en", "Tagliate in 2.", "Cut § 2."),
+    # A verb that cuts is one of its listed forms, in the clause of the number: never a noun that shares its stem.
+    ("it", "en", "Cuocete le tagliatelle in due.", "Cook the tagliatelle in half."),
+    ("es", "en", "Usa una parte y sirve en dos.", "Use a part and halve it."),
+    ("it", "en", "Tagliate le patate e servitele in due.", "Cut the potatoes and halve them."),
 ]
 
 
@@ -374,10 +393,52 @@ def test_a_cut_a_place_or_the_middle_never_stands_for_an_amount(lang, to, origin
     ("fr", "en", "Comptez cent un grammes.", "Allow 101 grams."),
     ("fr", "en", "Cent un dalmatiens.", "101 dalmatians."),
     ("es", "en", "Pastel de tres leches.", "Tres leches cake."),
+    ("it", "en", "Mettete al centro 1/2 tazza di burro.", "Put 1/2 cup of butter in the middle."),
+    ("fr", "en", "Ajoutez à mi-cuisson 200 g de crème.", "Halfway through cooking, add 200 g of cream."),
+    ("fr", "en", "Ajoutez à mi-cuisson ½ verre d'eau.", "Halfway through cooking, add 1/2 glass of water."),
+    ("fr", "en", "Versez au centre 250 ml de lait.", "Pour 250 ml of milk into the centre."),
+    ("de", "en", "Nach § 2 der Verordnung 3 Eier.", "By regulation 2, 3 eggs."),
+    ("es", "en", "Pártelos en dos.", "Cut them in half."),
+    ("it", "en", "Tagliate l'arancia in 2.", "Cut the orange in half."),
+    ("es", "en", "Pon a fuego medio ½ taza de leche.", "Put ½ cup of milk over medium heat."),
 ])
 def test_a_faithful_cut_place_or_middle_passes(lang, to, original, translation):
     assert not _refused(lang, original, translation, to=to)
     assert not _refused(to, translation, original, to=lang)
+
+
+# Each mark a rewrite leaves, in each language, by each kind of figure.
+_MARKED_PHRASES = {
+    "en": ["halfway", "in the middle", "quarter them", "once or twice", "double the amount"],
+    "fr": ["à mi-cuisson", "au centre", "une des", "le double de"],
+    "de": ["zur Hälfte", "in die Mitte", "eine der", "die doppelte Menge", "doppelt so"],
+    "it": ["a metà", "al centro", "in mezzo.", "uno dei", "il doppio di"],
+    "es": ["a media cocción", "en el centro", "una de las", "el doble de"],
+}
+_FIGURES = ["1/2", "½", "200 g", "1,5", "2 200", "3"]
+
+
+def _read(lang: str, text: str):
+    reading = _Line(_fold(text), CONV[lang], False, _lexicon(lang)).read()
+    return reading.values, reading.doubtful
+
+
+@pytest.mark.parametrize("lang, phrase", [(lang, p) for lang, phrases in _MARKED_PHRASES.items() for p in phrases])
+@pytest.mark.parametrize("figure", _FIGURES)
+def test_a_mark_never_joins_the_figure_beside_it(lang, phrase, figure):
+    marked, alone = _read(lang, phrase), _read(lang, figure)
+    for text, parts in ((f"{phrase} {figure}", (marked, alone)), (f"{figure} {phrase}", (alone, marked))):
+        values, doubtful = _read(lang, text)
+        assert values == parts[0][0] + parts[1][0], text
+        assert doubtful == (parts[0][1] or parts[1][1]), text
+    assert marked != _read(lang, "zz"), phrase  # the phrase does leave a mark
+
+
+@pytest.mark.parametrize("lang", sorted(EXACT_WORDS))
+def test_no_rewrite_writes_a_digit(lang):
+    # A digit in a rewrite's output would join the figure beside it ("§2 200" read as 2200).
+    for pattern, replacement in EXACT_WORDS[lang].rewrites:
+        assert not re.search(r"(?<!\\)\d", replacement), pattern.pattern
 
 
 # ── what stays refused ──────────────────────────────────────────────────────────────────────────────────────────

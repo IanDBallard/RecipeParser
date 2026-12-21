@@ -336,7 +336,9 @@ class ExactWords:
     of_words: frozenset[str]  #: "of", "di": an ordinal before it is a part
     #: a word that cuts in two or four ("halve", "halbieren"): a division, never an amount
     splits: Mapping[str, int]
-    cutters: tuple[str, ...]  #: the stems of the verbs that cut ("tagli", "coup"): "in due" after one is a cut
+    #: the forms of the verbs that cut ("tagliate", "coupez"): "in due" after one is a cut. Listed forms, never a
+    #: stem, which nouns share ("tagliatelle", "parte").
+    cutters: "re.Pattern[str]"
     cut_ends: frozenset[str]  #: what may follow a cut's number ("in due e", "en deux les")
     plural_fractions: frozenset[str]  #: those of ``fractions`` a number may lead ("three fifths")
     groups: Mapping[str, int]  #: a word for a group, which a number or a half multiplies ("half a dozen" 6)
@@ -364,13 +366,21 @@ class ExactWords:
 
 #: Stands where a phrase that writes no number stood; it ends a run of words, so its neighbours never join.
 IDLE = " ; "
-#: Stands where a phrase cuts in two ("a metà", "in half"), or is halfway, which every language writes as such a cut.
-CUT_IN_TWO = " §2 "
+# The marks below are characters of the private use area, which no recipe holds (the check removes any it finds) and
+# the figure reader never reads: none is a digit, a sign or a space, so a mark ends every run of figures, and "à
+# mi-cuisson 1/2" or "au centre 2 200" never joins a mark to the figure beside it. The check reads each as a token.
+#: Stands where a phrase writes one without a figure ("une des", "eine der"): read as the figure 1.
+ONE = " \ue001 "
+#: Stands where a phrase writes two without a figure ("le double de", "die doppelte Menge"): read as the figure 2.
+TWO = " \ue002 "
 #: Stands where a phrase reads two ways, so that its column is refused.
-DOUBT = " §0 "
+DOUBT = " \ue010 "
 #: Stands where a phrase names the middle ("in mezzo alla farina", "au milieu"): a place, which only another middle
 #: matches, so that a half the translation puts there instead is caught.
-MIDDLE = " §1 "
+MIDDLE = " \ue011 "
+#: Stands where a phrase cuts in two ("a metà", "in half"), or is halfway, which every language writes as such a cut.
+CUT_IN_TWO = " \ue012 "
+CUT_IN_FOUR = " \ue014 "  #: where a phrase cuts in four ("quarter the onions")
 _END = r"(?=\s*(?:[^\w\s-]|$))"  # the end of the phrase: a mark, or the end of the line
 
 
@@ -395,7 +405,7 @@ def _exact(
     return ExactWords(
         cardinals=MappingProxyType(cardinals), fractions=MappingProxyType(fractions), plural_fractions=_set(plurals),
         groups=MappingProxyType(groups), percent=percent, half_takes_article=half_takes_article, rewrites=rewrites,
-        ordinals=MappingProxyType(ordinals), splits=MappingProxyType(splits), cutters=tuple(cutters.split()),
+        ordinals=MappingProxyType(ordinals), splits=MappingProxyType(splits), cutters=re.compile(cutters),
         **{name: _set(words) for name, words in sets.items()},
     )
 
@@ -413,7 +423,8 @@ _EXACT_EN = _exact(
                       10: "tenth"}),
     part_nouns="part", of_words="of",
     splits={"halve": 2, "halved": 2, "halving": 2, "quartered": 4, "quartering": 4},
-    cutters="cut slice divide split break tear chop fold",
+    cutters=r"cut|cuts|cutting|slice|sliced|slicing|divide|divides|divided|dividing|split|splits|splitting|break|"
+            r"breaks|breaking|broken|tear|tears|tearing|torn|chop|chops|chopped|chopping|fold|folds|folded|folding",
     cut_ends="and then the lengthwise lengthways crosswise crossways widthwise horizontally vertically",
     plurals="fifths sixths sevenths ninths tenths",
     groups={"dozen": 12},
@@ -427,7 +438,7 @@ _EXACT_EN = _exact(
         (r"\bfour-spice\b", IDLE),  # quatre-épices
         (r"\bthree kings?'?s? (?=cake\b|bread\b)", IDLE),  # Dreikönigskuchen
         (r"\bhalf[ -]moons?\b", IDLE),  # a shape
-        (r"\bonce (?=or twice\b)", "1 "),
+        (r"\bonce (?=or twice\b)", ONE),
         # "until twice its size" is "until doubled", which no language's reader counts. "Add twice its volume of
         # water" is an amount.
         (r"\b(until|till) ((?:it is |they are |it has |they have )?(?:about |almost |nearly |roughly )?)"
@@ -436,8 +447,9 @@ _EXACT_EN = _exact(
         (r"\bin half(?=\s*(?:[^\w\s-]|$)|\s+(?:and|then|or|again|lengthwise|lengthways|crosswise|crossways|"
          r"horizontally|vertically)\b)|\binto halves\b|\bhalfway\b|\bmidway\b|\bhalf[- ](?:fill|full|filled)\b",
          CUT_IN_TWO),
-        (r"(?<!\ba )(?<!\bone )(?<!\bthe )(?<!\beach )(?<!\bevery )\bquarter (?=the\b|them\b|it\b|each\b)", " §4 "),
-        (r"\bdouble (?=the (?:amount|quantity|weight)\b)", "2 "),
+        (r"(?<!\ba )(?<!\bone )(?<!\bthe )(?<!\beach )(?<!\bevery )\bquarter (?=the\b|them\b|it\b|each\b)",
+         CUT_IN_FOUR),
+        (r"\bdouble (?=the (?:amount|quantity|weight)\b)", TWO),
         (r"\b(?:middle|centre|center|centred|centered)\b", MIDDLE),
         (r"\bpound cakes?\b", IDLE),  # no pound
     ),
@@ -463,7 +475,8 @@ _EXACT_FR = _exact(
                       9: "neuvieme", 10: "dixieme"}),
     part_nouns="partie part", of_words="de d du des",
     splits={},
-    cutters="coup divis partag separ ouvr fend tranch pli",
+    cutters=r"(?:coup|divis|partag|separ|pli)(?:e|es|ez|er|ent|ons|ant|ee|ees)|tranch(?:ez|er|ons|ant|ee|ees)|"
+            r"ouvr(?:e|ez|ir|ons|ant)|ouverte?s?|fend(?:s|ez|re|ons|ant|u|ue|us|ues)",
     cut_ends="et puis le la les dans longitudinalement horizontalement",
     plurals="cinquiemes sixiemes septiemes neuviemes dixiemes",
     groups={"huitaine": 8, "dizaine": 10, "dizaines": 10, "douzaine": 12, "douzaines": 12, "quinzaine": 15,
@@ -482,13 +495,13 @@ _EXACT_FR = _exact(
         # "et demi-citron" opens the next food, where "et demi" alone ends the number before it.
         (r"\bet demi-(?=\w)", "et une demi-"),
         (r"\b(cuillere)(s?) a (?:soupe|cafe|the|dessert)\b", r"\1e\2"),
-        (r"\bune? (?=des\b|de (?:ces|mes|tes|ses|nos|vos|leurs)\b|d'entre\b)", "1 "),
+        (r"\bune? (?=des\b|de (?:ces|mes|tes|ses|nos|vos|leurs)\b|d'entre\b)", ONE),
         # New, not nine: only where no noun follows. "Le fouet neuf fois" is nine times.
         (r"\b(torchon|couteau|pinceau|bocal|moule|linge|chiffon|tamis|fouet) neuf"
          r"(?=\s*(?:[^\w\s-]|$)|\s+(?:et|ou|pour|avec|dans|sur|puis|que|qui)\b)", r"\1 ; "),
         (r"\bmilieu\b|\bcentre\b", MIDDLE),
         (r"\b(?:a )?mi-(?:cuisson|hauteur|parcours|chemin|temps)\b|\ba moitie\b(?! d)", CUT_IN_TWO),
-        (r"\ble double (?=d(?:e|u|es)\b|d')(?!d[eu] (?:son |leur )?(?:volume|taille)\b|de sa\b)", "2 "),
+        (r"\ble double (?=d(?:e|u|es)\b|d')(?!d[eu] (?:son |leur )?(?:volume|taille)\b|de sa\b)", TWO),
     ),
     articles="un une", definite="le la l les", amounts="heure minute litre kilo kilogramme livre",
     adjectives="autre bonne petite pleine grosse seule bon petit",
@@ -543,7 +556,9 @@ _EXACT_DE = _exact(
     splits=_folded({**{w: 2 for w in "halbieren halbiere halbiert halbierte halbierten halbierter halbiertes halbvoll "
                                     "halbhoch".split()},
                     **{w: 4 for w in "vierteln viertele geviertelt geviertelte geviertelten".split()}}),
-    cutters="schneid teil brech zerteil geschnitt geteilt halbier falt",
+    cutters=r"schneid(?:e|en|et|est)?|geschnitten(?:e[nmrs]?)?|(?:zer)?teil(?:e|en|t|st)|(?:zer)?geteilt(?:e[nmrs]?)?|"
+            r"zerteilt(?:e[nmrs]?)?|brech(?:e|en|t)|brich|gebrochen(?:e[nmrs]?)?|halbier(?:e|en|t)|"
+            r"halbiert(?:e[nmrs]?)?|falt(?:e|en|et)|gefaltet(?:e[nmrs]?)?",
     cut_ends="und dann den die das langs quer waagerecht schneiden teilen brechen",
     plurals="funftel fuenftel sechstel siebtel neuntel zehntel viertelstunden",
     groups={"dutzend": 12},
@@ -554,10 +569,10 @@ _EXACT_DE = _exact(
         (r"\b(gib|gebt|geben sie) acht(?=,? (?:dass|darauf|ob)\b)", r"\1 ; "),
         (r"\bin acht (?=nehmen\b|genommen\b)|\bausser acht\b", IDLE),
         (r"\beine?s? nach de[mr] ander\w+", IDLE),
-        (r"\beine[rs]? (?=(?:der|von|meiner|deiner|unserer|ihrer)\b)", "1 "),
-        (r"\bein(?:mal|-)? (?=(?:bis|oder) )", "1 "),
-        (r"\bdoppelt so\b", "2 ; "),
-        (r"\bdie doppelte (?=menge\b|anzahl\b)", "2 "),
+        (r"\beine[rs]? (?=(?:der|von|meiner|deiner|unserer|ihrer)\b)", ONE),
+        (r"\bein(?:mal|-)? (?=(?:bis|oder) )", ONE),
+        (r"\bdoppelt so\b", TWO + IDLE),
+        (r"\bdie doppelte (?=menge\b|anzahl\b)", TWO),
         (r"\bmitte\b|\bmittig\b", MIDDLE),  # not "mittlere", which is also medium heat
         (r"\bzur halfte\b|\bauf halber hohe\b|\bnach (?:der )?halfte der \w*zeit\b|\bnach halber \w*zeit\b",
          CUT_IN_TWO),
@@ -587,7 +602,8 @@ _EXACT_IT = _exact(
                       7: "settimo settima", 8: "ottavo ottava", 9: "nono nona", 10: "decimo decima"}),
     part_nouns="parte", of_words="di d del dello della dell dei degli delle",
     splits={w: 2 for w in "dimezzare dimezzate dimezzato dimezzata dimezzati dimezzatele".split()},
-    cutters="tagli divid spezz apri sezion pieg",
+    cutters=r"(?:tagli|divid|spezz|sezion|pieg)(?:a|are|ate|ato|ata|ati|ando|ere|ete|endo)(?:l[aeio]|ne|gli|glie)*|"
+            r"dividi|divis[oaie]|apr(?:i|ire|ite|endo)(?:l[aeio]|ne)*|apert[oaie]",
     cut_ends="e ed poi il lo la i gli le nel longitudinalmente orizzontalmente verticalmente",
     plurals="terze quarte quinti quinte sesti seste settimi settime ottave noni none decimi decime",
     groups={"decina": 10, "decine": 10, "dozzina": 12, "dozzine": 12, "quindicina": 15, "ventina": 20, "trentina": 30,
@@ -610,9 +626,9 @@ _EXACT_IT = _exact(
         (r"\bper mezzo (?=di\b|del\b|della\b)", IDLE),
         (r"\bdi mezza stagionatura\b", IDLE),
         (r"\btorta (?:ai )?quattro quarti\b", IDLE),
-        (r"\bun[oa] (?=(?:dei|degli|delle)\b|di (?:loro|quest\w+|quell\w+)\b)", "1 "),
+        (r"\bun[oa] (?=(?:dei|degli|delle)\b|di (?:loro|quest\w+|quell\w+)\b)", ONE),
         (r"\bil doppio (?=(?:di|del|dello|della|dell|dei|degli|delle)\b)"
-         r"(?!del (?:suo |loro )?volume\b|della sua\b|delle dimensioni\b)", "2 "),
+         r"(?!del (?:suo |loro )?volume\b|della sua\b|delle dimensioni\b)", TWO),
     ),
     articles="un uno una", definite="il lo la l i gli le", amounts="ora oretta minuto litro chilo chilogrammo kilo",
     adjectives="altra altro buona buon intera intero",
@@ -633,7 +649,7 @@ _EXACT_IT = _exact(
 # What may follow "a fuego medio" for "medio" to be the heat: never a food, a unit or "de", for "pon al fuego medio
 # litro de agua" and "medio de la leche" write a half.
 _ES_AFTER_HEAT = (
-    r"(?=\s*(?:[^\w\s-]|$)|\s+(?:\d|(?:y|o|a|al|en|con|sin|por|para|durante|hasta|unos|unas|el|la|los|las|que|"
+    r"(?=\s*(?:[^\w\s-]|$)|\s+(?:\d|[\u00bc-\u00be\u2150-\u215e]|(?:y|o|a|al|en|con|sin|por|para|durante|hasta|unos|unas|el|la|los|las|que|"
     r"mientras|removiendo|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|veinticinco|treinta|"
     r"cuarenta|cocina|cocinar|cuece|cocer|sofrie|sofreir|frie|freir|dora|dorar|calienta|calentar|rehoga|saltea)\b))"
 )
@@ -654,7 +670,11 @@ _EXACT_ES = _exact(
                       7: "septimo septima", 8: "octavo octava", 9: "noveno novena", 10: "decimo decima"}),
     part_nouns="parte", of_words="de del",
     splits={},
-    cutters="cort part divid abr trocea separ dobl",
+    cutters=r"(?:cort|separ)(?:a|ar|ad|ado|ada|ados|adas|ando|e|en|amos)(?:l[oa]s?|se)*|"
+            r"dobl(?:a|ar|ad|ado|ada|ados|adas|ando|amos)(?:l[oa]s?|se)*|"
+            r"divid(?:e|ir|id|ido|ida|idos|idas|iendo|en|imos)(?:l[oa]s?|se)*|"
+            r"part(?:ir|id|ido|ida|idos|idas|iendo|imos)(?:l[oa]s?|se)*|parte(?:l[oa]s?|se)+|abr(?:e|ir|id|en|iendo)(?:l[oa]s?)*|abiert[oa]s?|"
+            r"trocea(?:r|d|do|da|dos|das|ndo)?(?:l[oa]s?)*",
     cut_ends="y e luego el la los las longitudinalmente horizontalmente",
     plurals="terceras cuartas quintos quintas sextos sextas septimos septimas octavas novenos novenas decimos decimas",
     groups={"decena": 10, "decenas": 10, "docena": 12, "docenas": 12, "quincena": 15, "veintena": 20, "treintena": 30,
@@ -679,8 +699,8 @@ _EXACT_ES = _exact(
         (r"\btemperatura de cuarto\b", IDLE),
         (r"\bcada uno\b", IDLE),
         (r"\b(?:de )?uno (?:a|en|por|tras) uno\b|\buno a la vez\b|\buno (?:tras|sobre|encima de) otro\b", IDLE),
-        (r"\buna (?=de (?:las|ellas|estas|esas)\b)", "1 "),
-        (r"\bel doble (?=(?:de|del)\b)(?!de su\b|del? (?:volumen|tamano)\b)", "2 "),
+        (r"\buna (?=de (?:las|ellas|estas|esas)\b)", ONE),
+        (r"\bel doble (?=(?:de|del)\b)(?!de su\b|del? (?:volumen|tamano)\b)", TWO),
     ),
     articles="un una", definite="el la los las lo", amounts="hora horita minuto litro kilo kilogramo libra",
     adjectives="otra otro buena buen larga",
