@@ -476,8 +476,8 @@ def _without_amount(line: StructuredIngredient, conv: Convention) -> Optional[tu
     onions" of "1 onion". None where a figure is joined to the word after it ("2 8-inch", "1 14-ounce"), or where a
     figure after the first of a run, at either end of a range, is a whole number or a decimal ("1 14 oz can", "2 to
     3 8 inch"): that is a size, not an amount, and such a line matches on its whole text alone. A fraction after a
-    figure ("1 1/2", "1 ½") is the amount's, and so is a digit group of a figure that is ``line.amount`` (French "1 500 g" with
-    1500; "1 400 g burk" with 1 is a count and a size).
+    figure ("1 1/2", "1 ½") is the amount's, and so is a digit group of a figure that is ``line.amount``
+    (French "1 500 g" with 1500; "1 400 g burk" with 1 is a count and a size).
     """
     text = close_amount(line.fallback_string, line.amount, conv)
     lead = _LEADING_ANY_CASE.match(text)
