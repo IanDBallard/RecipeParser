@@ -25,8 +25,10 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from postgrest.exceptions import APIError
 from pydantic import BaseModel, Field
 
+from recipeparser.adapters.error_log import error_name_and_frames
 from recipeparser.adapters.idempotency import HEADER as IDEMPOTENCY_HEADER
 from recipeparser.adapters.idempotency import IdempotencyCache
+from recipeparser.adapters.translate_api import TranslationCount, translation_count
 
 log = logging.getLogger(__name__)
 
@@ -126,7 +128,7 @@ def build_router(
     limiter: RecipientCheckLimiter,
     idempotency: IdempotencyCache,
 ) -> APIRouter:
-    """The five sharing endpoints. ``verify`` is the auth dependency; ``service_client`` returns the
+    """The six sharing endpoints. ``verify`` is the auth dependency; ``service_client`` returns the
     service-role client or None when the server has none."""
     router = APIRouter()
 
@@ -144,10 +146,12 @@ def build_router(
         except APIError as exc:
             if invalid is not None and exc.code == "22023":
                 raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=invalid) from exc
-            log.exception("Sharing function %s failed.", fn)
+            # The type, the SQLSTATE and the frames, never the message: copy_shared_item and the counts read
+            # recipe text, and a database error's message can quote it.
+            log.error("Sharing function %s failed: %s", fn, error_name_and_frames(exc))
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=UNREACHABLE) from exc
         except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: transport or client failure: an outage, never a refusal
-            log.exception("Sharing function %s failed.", fn)
+            log.error("Sharing function %s failed: %s", fn, error_name_and_frames(exc))
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=UNREACHABLE) from exc
 
     def _recipient(sb: Any, user: Dict[str, Any], raw_email: str) -> Tuple[str, str]:
@@ -174,8 +178,8 @@ def build_router(
         try:
             rows = (sb.table("recipe_shares").select("sender_id,recipient_id")
                     .eq("id", share_id).limit(1).execute().data or [])
-        except Exception:  # noqa: BLE001
-            log.exception("Could not read share %s after a refused transition.", share_id)
+        except Exception as exc:  # noqa: BLE001
+            log.error("Could not read share %s after a refused transition: %s", share_id, error_name_and_frames(exc))
             return HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=UNREACHABLE)
         if not rows or rows[0].get(role) != user_id:
             return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=SHARE_NOT_FOUND)
@@ -252,5 +256,21 @@ def build_router(
                     {"p_share": str(share_id), "p_actor": user["sub"], "p_status": "cancelled"}):
             raise _refusal(sb, str(share_id), user["sub"], "sender_id")
         return ClosedResponse(status="cancelled")
+
+    @router.post("/shares/{share_id}/translation-count", response_model=TranslationCount)
+    def share_translation_count(share_id: uuid.UUID, body: Optional[AcceptRequest] = None,
+                                user: Dict[str, Any] = Depends(verify)) -> TranslationCount:
+        """Before accepting (D6): at most how many of the items left after the listed skips would wait for
+        translation, and the recipient's slots (``TranslationCount``). A POST, because the sheet asks again
+        after each skip and a share holds up to 2,000 items. 404 unless the caller is the share's recipient;
+        409 for theirs once it is no longer pending or has expired."""
+        sb = _client()
+        skip = [str(i) for i in (body.skip_item_ids if body else [])]
+        count = translation_count(_rpc(sb, "share_translation_count",
+                                       {"p_caller": user["sub"], "p_share": str(share_id), "p_skip": skip}),
+                                  "share_translation_count")
+        if count is None:
+            raise _refusal(sb, str(share_id), user["sub"], "recipient_id")
+        return count
 
     return router

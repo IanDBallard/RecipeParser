@@ -3,7 +3,7 @@
 Stateful, because what a delivery must get right is what the rows end up as: the state, the tries, the
 lease and the slots. Strict, because the real database is: an unknown function, a missing, extra or
 misspelt parameter, a reason that is none, and a text of other columns are refused with the ``APIError``
-the real call raises. The migration (20261221120000_recipe_originals.sql, sections 16-19) is the authority.
+the real call raises. The migration (20261221120000_recipe_originals.sql, sections 16-20) is the authority.
 """
 from __future__ import annotations
 
@@ -29,6 +29,7 @@ _PARAMS = {
     "delivery_release": {"p_id", "p_claimed_at", "p_clear_lease"},
     "delivery_failed": {"p_id", "p_claimed_at", "p_error"},
     "deliver_recipe": {"p_id", "p_claimed_at", "p_text"},
+    "translate_again": {"p_caller", "p_id"},
 }
 _USAGE_COLUMNS = {
     "user_id", "action", "step", "job_id", "recipe_id", "model", "calls", "prompt_tokens", "output_tokens",
@@ -247,6 +248,23 @@ class FakeDeliveryDb:
         self._touch(original, delivery="done", delivery_error=None, delivery_free=False, claimed_at=None,
                     delivered_hash=self._hash(recipe), master_unchanged=True)
         return "done"
+
+    def _translate_again(self, p_caller: str, p_id: str) -> str:
+        """The cook's press: the hash is asked, not master_unchanged, and a cook with no slot is refused even where
+        the delivery is free. An exempt cook (``slots`` None) always has one; a cook with no allowance row none."""
+        recipe = self.recipes.get(p_id)
+        if recipe is None or recipe["user_id"] != p_caller or p_id not in self.originals:
+            return "not_found"
+        original = self.originals[p_id]
+        if not (original["delivery"] == "stopped"
+                or (original["delivery"] == "done" and original["delivery_error"] == "master_changed")):
+            return "refused"
+        if self._hash(recipe) != original["delivered_hash"]:
+            return "changed"
+        if p_caller not in self.slots or self.slots[p_caller] == 0:
+            return "no_allowance"
+        self._touch(original, delivery="pending", delivery_attempts=0, delivery_error=None, claimed_at=None)
+        return "queued"
 
     @staticmethod
     def _refuse_unstorable(text: Dict[str, Any]) -> None:

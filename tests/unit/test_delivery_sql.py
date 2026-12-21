@@ -15,10 +15,13 @@ from unittest.mock import create_autospec
 
 import psycopg
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 from postgrest.exceptions import APIError
 from psycopg import sql
 
-from recipeparser.adapters.ai_gate import Allowance
+from recipeparser.adapters import translate_api
+from recipeparser.adapters.ai_gate import AiGate, Allowance
 from recipeparser.adapters.delivery_worker import DeliveryWorker
 from recipeparser.core.translation import translate_recipe
 from recipeparser.exceptions import DailyQuotaExhaustedError
@@ -267,3 +270,52 @@ def test_a_paused_ai_keeps_the_lease_so_the_row_is_not_claimed_at_once(cook: Coo
     assert cook.original(rid) == ("pending", "ai_unavailable", 0, True)
     held = cook.sb.rpc("claim_deliveries", {"p_limit": 1}).execute().data
     assert rid not in [row["id"] for row in held]
+
+
+# ── Translate again, through the endpoint's code ─────────────────────────────
+
+
+def _verify() -> Dict[str, Any]:
+    raise AssertionError("the test overrides the auth dependency")
+
+
+def _press(sb: LocalRpc, caller: str, rid: str) -> Any:
+    app = FastAPI()
+    app.include_router(translate_api.build_router(_verify, create_autospec(AiGate, instance=True), lambda: sb))
+    app.dependency_overrides[_verify] = lambda: {"sub": caller}
+    return TestClient(app).post(f"/recipes/{rid}/translate")
+
+
+def test_translate_again_queues_a_stopped_delivery_only_with_a_slot(cook: Cook) -> None:
+    rid, translate = cook.add(free=False), _translate()
+    used_up = "update public.ai_allowance set recipes_processed = recipe_cap where user_id = %s"
+    cook.conn.execute(used_up, (cook.id,))
+    assert cook.poll(translate) == 1
+    assert cook.original(rid) == ("stopped", "no_allowance", 0, False)
+    assert _press(cook.sb, cook.id, rid).json() == {"result": "no_allowance"}
+    cook.conn.execute("update public.ai_allowance set recipes_processed = 0 where user_id = %s", (cook.id,))
+    assert _press(cook.sb, cook.id, rid).json() == {"result": "queued"}
+    assert cook.original(rid) == ("pending", None, 0, False)
+    assert _press(cook.sb, cook.id, rid).json() == {"result": "refused"}  # already waiting
+    assert cook.poll(translate) == 1
+    assert cook.original(rid) == ("done", None, 0, False)
+    assert _press(cook.sb, cook.id, rid).json() == {"result": "refused"}  # landed
+
+
+def test_translate_again_answers_changed_for_a_master_edited_since_its_delivery(cook: Cook) -> None:
+    rid = cook.add(free=False)
+    cook.conn.execute("update public.recipes set title = 'Il mio risotto' where id = %s", (rid,))
+    cook.conn.execute("update public.recipes set derived_rev = body_rev where id = %s", (rid,))
+    assert cook.poll(_translate()) == 1
+    assert cook.original(rid) == ("done", "master_changed", 0, False)
+    assert _press(cook.sb, cook.id, rid).json() == {"result": "changed"}
+    assert cook.original(rid) == ("done", "master_changed", 0, False)
+
+
+def test_translate_again_of_another_cooks_recipe_is_404(cook: Cook) -> None:
+    rid, other = cook.add(free=False), Cook(cook.conn)
+    cook.conn.execute("update public.recipe_originals set delivery = 'stopped', delivery_error = 'failed'"
+                      " where id = %s", (rid,))
+    assert _press(cook.sb, other.id, rid).status_code == 404
+    assert _press(cook.sb, other.id, str(uuid.uuid4())).status_code == 404
+    assert cook.original(rid) == ("stopped", "failed", 0, False)

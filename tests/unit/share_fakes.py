@@ -8,7 +8,9 @@ that keeps rows can show that.
 """
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import AbstractSet, Any, Callable, Dict, List, Optional, Tuple
+
+from postgrest.exceptions import APIError
 
 SUPABASE_URL = "https://proj.supabase.co"
 PUBLIC_PREFIX = f"{SUPABASE_URL}/storage/v1/object/public/recipe-images/"
@@ -138,6 +140,17 @@ class FakeSupabase:
 
     def calls(self, name: str) -> List[Dict[str, Any]]:
         return [p for n, p in self.rpc_calls if n == name]
+
+
+def strict(names: AbstractSet[str], handler: Callable[[Dict[str, Any]], Any]) -> Callable[[Dict[str, Any]], Any]:
+    """``handler`` behind PostgREST's own check: a call whose parameters are not exactly ``names`` is refused
+    with the error the real call raises, as for a function with no such signature."""
+    def run(params: Dict[str, Any]) -> Any:
+        if set(params) != set(names):
+            raise APIError({"code": "PGRST202", "message": "Could not find the function with these parameters",
+                            "details": None, "hint": None})
+        return handler(params)
+    return run
 
 
 class FakeImageStore:

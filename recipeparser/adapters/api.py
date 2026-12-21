@@ -63,6 +63,7 @@ from recipeparser.adapters.search_api import build_router as _build_search_route
 from recipeparser.adapters.shares_api import RecipientCheckLimiter
 from recipeparser.adapters.shares_api import build_router as _build_share_router
 from recipeparser.adapters.shopping_api import build_router as _build_shopping_router
+from recipeparser.adapters.translate_api import build_router as _build_translate_router
 from recipeparser.config import (
     AI_SEARCH_MODEL,
     HELP_EFFORT,
@@ -666,4 +667,13 @@ app.include_router(_build_help_router(
 # the sharing endpoints' own: one budget of checks, one answer per Idempotency-Key.
 app.include_router(_build_household_router(
     verify_supabase_jwt, lambda: _get_supabase_service_client(), _share_check_limiter, _idempotency,
+))
+
+# ---------------------------------------------------------------------------
+# Translate again — POST /recipes/{id}/translate (Cayenne's foreign-language recipes design, D3 and D11)
+# ---------------------------------------------------------------------------
+# The endpoint lives in translate_api.py; the client factory is a lambda, so a test can replace
+# _get_supabase_service_client, and the gate is the AI gate above.
+app.include_router(_build_translate_router(
+    verify_supabase_jwt, _ai_gate, lambda: _get_supabase_service_client(),
 ))
