@@ -12,16 +12,26 @@ from postgrest.exceptions import APIError
 
 
 def error_name(exc: BaseException) -> str:
-    """The type of ``exc`` and of each error it was raised from, a database error with its SQLSTATE or API code."""
-    names: List[str] = []
+    """
+    The type of ``exc`` and of each error it was raised from, or while handling, a database error with its SQLSTATE or
+    API code. A context is followed as a traceback shows it: where there is no cause and ``from None`` hid none. So a
+    failure to record a failure names both.
+    """
+    text = ""
     seen: List[BaseException] = []
     error: Optional[BaseException] = exc
+    link = ""
     while error is not None and not any(error is s for s in seen):  # causes can be set by hand, into a cycle
         seen.append(error)
         name = type(error).__name__
-        names.append(f"{name} ({error.code})" if isinstance(error, APIError) else name)
-        error = error.__cause__
-    return ", caused by ".join(names)
+        text += link + (f"{name} ({error.code})" if isinstance(error, APIError) else name)
+        if error.__cause__ is not None:
+            error, link = error.__cause__, ", caused by "
+        elif not error.__suppress_context__:
+            error, link = error.__context__, ", raised while handling "
+        else:
+            error = None
+    return text
 
 
 def error_name_and_frames(exc: BaseException) -> str:

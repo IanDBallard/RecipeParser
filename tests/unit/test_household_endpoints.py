@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from postgrest.exceptions import APIError
 
 import recipeparser.adapters.api as api
+from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
 from tests.unit.share_fakes import FakeSupabase, strict
 
 ME = "11111111-1111-4111-8111-111111111111"
@@ -55,6 +56,16 @@ def _raises(code: str, message: str = "refused"):
     def handler(_p):
         raise APIError({"code": code, "message": message, "details": None, "hint": None})
     return handler
+
+
+@pytest.mark.parametrize("error", [DailyQuotaExhaustedError(60), JobCancelledError("stop")])
+def test_a_used_up_quota_or_a_cancel_passes_through_and_is_no_outage(client, fake, error):
+    def raises(_p):
+        raise error
+
+    fake.rpcs["user_id_for_email"] = raises
+    with pytest.raises(type(error)):
+        _as(client, ME).post("/household/invites", json={"email": "partner@example.com"})
 
 
 # ── invite ─────────────────────────────────────────────────────────────────
@@ -204,7 +215,9 @@ def test_copy_is_one_call_and_answers_the_job(client, fake):
     fake.rpcs["copy_household_recipe"] = lambda p: JOB
     r = _as(client, ME).post("/household/copy", json={"recipe_id": RECIPE})
     assert (r.status_code, r.json()) == (202, {"job_id": JOB})
-    assert fake.calls("copy_household_recipe") == [{"p_caller": ME, "p_caller_email": "cook@example.com", "p_recipe": RECIPE}]
+    assert fake.calls("copy_household_recipe") == [
+        {"p_caller": ME, "p_caller_email": "cook@example.com", "p_recipe": RECIPE}
+    ]
 
 
 def test_copy_of_a_recipe_that_is_not_a_member_s_pin_is_404(client, fake):

@@ -31,6 +31,7 @@ from recipeparser.adapters.shares_api import (
     normalise_email,
 )
 from recipeparser.adapters.translate_api import TranslationCount, translation_count
+from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
 
 log = logging.getLogger(__name__)
 
@@ -106,6 +107,8 @@ def build_router(
             # database error's message can quote it.
             log.error("Household function %s failed: %s", fn, error_name_and_frames(exc))
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=UNREACHABLE) from exc
+        except (JobCancelledError, DailyQuotaExhaustedError):
+            raise
         except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: transport or client failure: an outage, never a refusal
             log.error("Household function %s failed: %s", fn, error_name_and_frames(exc))
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=UNREACHABLE) from exc

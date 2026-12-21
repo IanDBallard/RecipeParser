@@ -15,7 +15,7 @@ from fastapi.testclient import TestClient
 
 import recipeparser.adapters.api as api
 from recipeparser.adapters import ai_gate
-from recipeparser.adapters.ai_gate import AiGate
+from recipeparser.adapters.ai_gate import AiGate, Allowance
 from recipeparser.adapters.translate_api import build_router
 from tests.unit.delivery_fakes import FakeDeliveryDb, api_error
 from tests.unit.share_fakes import FakeSupabase
@@ -153,6 +153,50 @@ def test_the_gate_refuses_before_the_database_is_asked(code: int, detail: str) -
     assert db.called("translate_again") == []
 
 
+def _real_gate(paused: bool, row: Optional[Dict[str, Any]]) -> AiGate:
+    """An AiGate over a stand-in of ai_allowance and ai_settings."""
+    settings = FakeSupabase()
+    settings.tables["ai_allowance"] = [] if row is None else [{"user_id": COOK, **row}]
+    settings.tables["ai_settings"] = [{"id": True, "paused": paused}]
+    return AiGate(lambda: settings, clock=lambda: 1000.0)
+
+
+@pytest.mark.parametrize("paused", [True, False], ids=["paused", "running"])
+def test_a_caller_with_no_allowance_row_is_told_no_allowance_not_paused(paused: bool) -> None:
+    db = _db()
+    response = _press(_client(db, _real_gate(paused, None)))
+    assert (response.status_code, response.json()) == (200, {"result": "no_allowance"})
+    assert db.called("translate_again") == []
+
+
+def test_no_allowance_row_is_answered_before_the_gate_s_check() -> None:
+    db, gate = _db(), _gate()
+    gate.allowance.return_value = None
+    assert _press(_client(db, gate)).json() == {"result": "no_allowance"}
+    gate.check.assert_not_called()
+    assert db.called("translate_again") == []
+
+
+@pytest.mark.parametrize("paused, row, answer", [
+    (True, {"recipe_cap": 0, "exempt": True, "allowance_left": None}, (200, "queued")),
+    (False, {"recipe_cap": 0, "exempt": True, "allowance_left": None}, (200, "queued")),
+    (True, {"recipe_cap": 50, "exempt": False, "allowance_left": 10}, (503, ai_gate.PAUSED_DETAIL)),
+    (False, {"recipe_cap": 50, "exempt": False, "allowance_left": 10}, (200, "queued")),
+], ids=["exempt-paused", "exempt", "ordinary-paused", "ordinary"])
+def test_an_exempt_and_an_ordinary_cook_meet_the_gate_as_before(paused: bool, row: Dict[str, Any], answer: Any) -> None:
+    response = _press(_client(_db(slots=None), _real_gate(paused, row)))
+    body = response.json()
+    assert (response.status_code, body.get("result", body.get("detail"))) == answer
+
+
+def test_an_allowance_that_cannot_be_read_is_503_and_asks_nothing() -> None:
+    db, gate = _db(), _gate()
+    gate.allowance.side_effect = api_error("08006", f"connection lost reading {SECRET}")
+    response = _press(_client(db, gate))
+    assert response.status_code == 503 and SECRET not in response.text
+    assert db.called("translate_again") == []
+
+
 def test_the_eleventh_press_in_an_hour_is_429_with_retry_after() -> None:
     allowance = FakeSupabase()
     allowance.tables["ai_allowance"] = [{"user_id": COOK, "recipe_cap": 50, "exempt": False, "allowance_left": 50}]
@@ -181,6 +225,7 @@ def app_client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
 def test_the_app_serves_the_endpoint_behind_its_gate(app_client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     db, seen = _db(), []
     monkeypatch.setattr(api, "_get_supabase_service_client", lambda: db)
+    monkeypatch.setattr(api._ai_gate, "allowance", lambda user_id: Allowance(50, False, 10))
     monkeypatch.setattr(api._ai_gate, "check", lambda user_id, **kw: seen.append((user_id, kw)))
     assert _press(app_client).json() == {"result": "queued"}
     assert seen == [(COOK, {"limit": "translate"})]

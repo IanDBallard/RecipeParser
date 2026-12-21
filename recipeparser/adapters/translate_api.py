@@ -82,10 +82,18 @@ def build_router(
         """Queue the recipe's delivery again. The caller is the token's, never the request's: the function
         answers ``not_found`` (a 404) for a recipe that is not theirs.
 
-        The gate comes first: paused AI is a 503, and past the hour's or the day's presses a 429 with
+        A caller with no allowance row has no slot: ``no_allowance``, before the gate, whose check would call
+        it paused. Then the gate: paused AI is a 503, and past the hour's or the day's presses a 429 with
         Retry-After. A database or transport error (``APIError``, ``httpx.HTTPError``) is a 503; any other
         exception is not caught here and is a 500.
         """
+        try:
+            allowance = gate.allowance(user["sub"])
+        except (APIError, httpx.HTTPError) as exc:
+            log.error("The allowance of %s could not be read: %s.", user["sub"], error_name(exc))
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=UNREACHABLE) from exc
+        if allowance is None:
+            return TranslateResponse(result="no_allowance")
         gate.check(user["sub"], limit="translate")
         sb = service_client()
         if sb is None:
