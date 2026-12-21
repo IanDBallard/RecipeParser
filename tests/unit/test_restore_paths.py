@@ -176,3 +176,238 @@ def test_paths_through_role_are_dropped_and_counted(caplog):
     assert {r["name"] for p in db.posts for r in p} == {"Cuisine", "Thai"}
     assert out == {("Cuisine", "Thai"): "Thai"}
     assert "Restore: user %s; dropping 2 path(s) through Role." % U in caplog.text
+
+
+# ---------------------------------------------------------------------------
+# A restore carries the original (foreign-language recipes D12)
+#
+# The real PaprikaReader, pipeline, JobSink and writer; only the HTTP post is faked, and the AI client refuses
+# every use, so a restore that asks the model fails.
+# ---------------------------------------------------------------------------
+
+import copy as _copy  # noqa: E402
+import gzip  # noqa: E402
+import json  # noqa: E402
+import logging  # noqa: E402
+import zipfile  # noqa: E402
+from typing import Any, Dict, Optional  # noqa: E402
+
+from recipeparser.adapters.job_sink import JobSink  # noqa: E402
+from recipeparser.core.fsm import PipelineController  # noqa: E402
+from recipeparser.core.language import detect_language  # noqa: E402
+from recipeparser.core.pipeline import RecipePipeline  # noqa: E402
+from recipeparser.core.rate_limiter import GlobalRateLimiter  # noqa: E402
+from recipeparser.io.readers.paprika import PaprikaReader  # noqa: E402
+
+SOURCE = ("title", "ingredient_lines", "direction_steps", "notes", "description", "prep_note", "cook_note",
+          "servings_note", "nutritional_info", "difficulty")
+ARRIVAL = ("prep_time", "cook_time")
+VECTOR = [0.1] * 1536
+
+# The master as the device holds it: spaces at either end, inner newlines, a null note and no steps, none of
+# which a restore may tidy, or the recipe reads as changed and can never be translated again.
+MASTER: Dict[str, Any] = {
+    "title": "  Risotto allo zafferano ",
+    "ingredient_lines": [" 320 g di riso ", "1,5 dl di vino\n(secco) "],
+    "direction_steps": [],
+    "notes": None,
+    "description": "  Un classico.\n\nMilanese. ",
+    "prep_note": " circa ",
+    "cook_note": None,
+    "servings_note": "per 4 ",
+    "nutritional_info": " 450 kcal ",
+    "difficulty": " Facile ",
+}
+# The recipes_original row as the device holds it, with keys the database takes from elsewhere or never trusts.
+ROW: Dict[str, Any] = {
+    "id": "0c0c0c0c-0000-4000-8000-000000000001", "user_id": "u-old", "language": "it", "kind": "found",
+    **_copy.deepcopy(MASTER), "prep_time": " 10 min", "cook_time": "18 min ",
+    "delivered_hash": "9f86d081884c7d65", "delivery": "pending", "delivery_error": None,
+    "claimed_at": "2026-12-20T10:00:00+00:00", "delivery_attempts": 2, "delivery_free": True,
+    "master_unchanged": True, "created_at": "2026-12-01T00:00:00+00:00", "updated_at": "2026-12-01T00:00:00+00:00",
+}
+KEPT = ("language", "kind", *SOURCE, *ARRIVAL, "delivered_hash", "delivery", "delivery_error")
+
+
+class _NoAiClient:
+    def __getattr__(self, name: str) -> Any:
+        raise AssertionError(f"a restore must not call the AI client ({name})")
+
+
+def _meta(**over: Any) -> Dict[str, Any]:
+    meta: Dict[str, Any] = {
+        **_copy.deepcopy(MASTER),
+        "prep_time": " 10 min", "cook_time": "18 min ", "base_servings": 4,
+        "prep_min_minutes": 10, "prep_max_minutes": 10, "cook_min_minutes": 18, "cook_max_minutes": 18,
+        "servings_min": 4, "servings_max": 4, "servings_source": "stated",
+        "categories": [], "grid_categories": {},
+        "structured_ingredients": [{"id": "ing_01", "kind": "ingredient", "amount": 320, "unit": "g", "name": "riso",
+                                    "fallback_string": "320 g di riso"}],
+        "tokenized_directions": [{"step": 1, "kind": "step", "text": "Tostare il riso."}],
+        "embedding": VECTOR,
+        "language": "it", "source_region": "IT", "source_region_from": "stated",
+        "original": _copy.deepcopy(ROW),
+    }
+    meta.update(over)
+    return {k: v for k, v in meta.items() if v is not _ABSENT}
+
+
+_ABSENT = object()
+
+
+def _archive(tmp_path, meta: Dict[str, Any]) -> str:
+    path = tmp_path / "restore.paprikarecipes"
+    entry = {"name": "Risotto", "ingredients": "", "directions": "", "_cayenne_meta": meta}
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("risotto.paprikarecipe", gzip.compress(json.dumps(entry, ensure_ascii=False).encode("utf-8")))
+    return str(path)
+
+
+@pytest.fixture()
+def live(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SUPABASE_URL", "https://x.supabase.co")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "svc")
+    monkeypatch.setenv("ALLOW_LIVE_WRITES_IN_TESTS", "1")
+
+
+def _restore(tmp_path, **over: Any) -> Dict[str, Any]:
+    """The archive through the reader, the pipeline, the sink and the writer: the one write_recipe body."""
+    chunks = PaprikaReader().read(_archive(tmp_path, _meta(**over)))
+    sink = JobSink(job_id="j", user_id="u1", category_ids={}, now=lambda: "t",
+                   consume=lambda _u: pytest.fail("a restore spends no allowance"))
+    GlobalRateLimiter().reset()
+    pipeline = RecipePipeline(client=_NoAiClient(), controller=PipelineController(), category_source=MagicMock(),
+                              rpm=9999)
+    with patch("recipeparser.io.writers.supabase.httpx.post", return_value=MagicMock(status_code=200)) as post:
+        pipeline.run(chunks, on_result=sink.on_result, on_skip=sink.on_skip, base_language="en")
+    assert (sink.recipe_count, sink.skipped_count) == (1, 0), sink.skipped
+    (call,) = post.call_args_list
+    assert call.args[0] == "https://x.supabase.co/rest/v1/rpc/write_recipe"
+    return call.kwargs["json"]
+
+
+def test_an_archive_with_an_original_reaches_write_recipe_as_p_archive(live: None, tmp_path) -> None:
+    body = _restore(tmp_path)
+    assert body["p_archive"] == {k: ROW[k] for k in KEPT}
+    # The database takes the id and owner from the new recipe, and never trusts delivery_free.
+    assert not {"id", "user_id", "delivery_free", "claimed_at", "delivery_attempts", "master_unchanged"} & set(
+        body["p_archive"])
+    assert body["p_ai_processed"] is False
+
+
+@pytest.mark.parametrize("delivery, error", [
+    ("pending", None), ("pending", "ai_unavailable"), ("stopped", "no_allowance"), ("stopped", "failed"),
+    ("done", None), ("done", "master_changed"),
+])
+def test_each_delivery_state_keeps_its_own(live: None, tmp_path, delivery: str, error: Optional[str]) -> None:
+    body = _restore(tmp_path, original={**ROW, "delivery": delivery, "delivery_error": error})
+    assert (body["p_archive"]["delivery"], body["p_archive"]["delivery_error"]) == (delivery, error)
+    assert body["p_archive"]["delivered_hash"] == ROW["delivered_hash"]
+
+
+@pytest.mark.parametrize("original", [_ABSENT, None], ids=["no key", "null"])
+def test_without_an_original_the_key_is_absent(live: None, tmp_path, original: Any) -> None:
+    assert "p_archive" not in _restore(tmp_path, original=original)
+
+
+def test_the_ten_source_columns_are_written_exactly_as_archived(live: None, tmp_path) -> None:
+    row = _restore(tmp_path)["p_row"]
+    assert {c: row[c] for c in SOURCE} == MASTER
+
+
+def test_the_originals_own_text_is_never_tidied(live: None, tmp_path) -> None:
+    original = {**ROW, "title": "  Ein Risotto ", "direction_steps": [], "notes": None, "description": " a\n b "}
+    archived = _restore(tmp_path, original=original)["p_archive"]
+    assert {c: archived[c] for c in (*SOURCE, *ARRIVAL)} == {c: original[c] for c in (*SOURCE, *ARRIVAL)}
+
+
+def test_a_character_the_database_cannot_hold_is_taken_out_of_both(live: None, tmp_path) -> None:
+    body = _restore(tmp_path, notes="Burro\x00 freddo", original={**ROW, "notes": "Burro\x00 freddo"})
+    assert body["p_row"]["notes"] == body["p_archive"]["notes"] == "Burro freddo"
+
+
+def test_without_an_original_the_text_is_settled_as_before(live: None, tmp_path) -> None:
+    # No original: nothing to keep unchanged, so empty steps come from the derived ones and notes are trimmed.
+    row = _restore(tmp_path, original=_ABSENT)["p_row"]
+    assert row["direction_steps"] == ["Tostare il riso."]
+    assert row["description"] == "Un classico.\n\nMilanese."
+
+
+def test_a_full_restore_with_its_embedding_makes_no_gemini_call(live: None, tmp_path) -> None:
+    from recipeparser import gemini
+
+    with patch.object(gemini, "get_embeddings", side_effect=AssertionError("embedded again")):
+        body = _restore(tmp_path)
+    assert body["p_row"]["embedding"] == VECTOR
+
+
+# ── the master's language and region ────────────────────────────────────────
+
+def _said(body: Dict[str, Any]) -> tuple:
+    return body["p_language"], body["p_source_region"], body["p_source_region_from"]
+
+
+@pytest.mark.parametrize("region, origin", [("IT", "stated"), ("GB", "measures"), ("CH", None), (None, None)],
+                         ids=["stated", "measures", "the cook's own", "none"])
+def test_a_stated_language_brings_its_own_region_and_origin(live: None, tmp_path, region, origin) -> None:
+    assert _said(_restore(tmp_path, source_region=region, source_region_from=origin)) == ("it", region, origin)
+
+
+def test_und_is_used_as_it_stands(live: None, tmp_path) -> None:
+    assert _said(_restore(tmp_path, language="und", source_region=None, source_region_from=None)) == (
+        "und", None, None)
+
+
+@pytest.mark.parametrize("region, origin", [("EU", "stated"), ("XX", None), ("it", "stated"), (None, "stated"),
+                                            (None, "measures"), ("IT", "guessed"), (7, "stated")])
+def test_a_region_that_is_no_country_or_an_origin_without_one_is_dropped(
+    live: None, tmp_path, region, origin,
+) -> None:
+    said = _said(_restore(tmp_path, source_region=region, source_region_from=origin))
+    expected_region = region if region == "IT" else None
+    assert said == ("it", expected_region, None)
+
+
+ENGLISH = {"title": "Lemon drizzle cake", "ingredient_lines": ["225 g softened butter", "225 g caster sugar"],
+           "direction_steps": ["Heat the oven and line the tin with baking paper.",
+                               "Beat the butter and the sugar together until pale and creamy."]}
+
+
+@pytest.mark.parametrize("language", ["xx", "klingon", "", 7, None, _ABSENT])
+def test_an_archive_with_no_language_it_can_read_detects_one_as_before(live: None, tmp_path, language) -> None:
+    body = _restore(tmp_path, **ENGLISH, language=language, source_region="IT", source_region_from="stated",
+                    source_uom_system="UK")
+    text = "\n".join([ENGLISH["title"], *ENGLISH["ingredient_lines"], *ENGLISH["direction_steps"]])
+    assert _said(body) == (detect_language(text), "GB", "measures") == ("en", "GB", "measures")
+
+
+# ── an original that does not fit costs the original, not the recipe ────────
+
+@pytest.mark.parametrize("fault, field, kind", [
+    ({"delivery": "lost"}, "delivery", "literal_error"),
+    ({"kind": "borrowed"}, "kind", "literal_error"),
+    ({"delivery": "stopped", "delivery_error": None}, "delivery_error", "value_error"),
+    ({"delivery": "done", "delivery_error": "failed"}, "delivery_error", "value_error"),
+    ({"delivery": "pending", "delivery_error": "master_changed"}, "delivery_error", "value_error"),
+    ({"ingredient_lines": ["ok", 3]}, "ingredient_lines", "string_type"),
+    ({"direction_steps": None}, "direction_steps", "list_type"),
+    ({"delivered_hash": _ABSENT}, "delivered_hash", "missing"),
+    ({"title": None}, "title", "string_type"),
+    ("not an object", "original", "model_type"),
+])
+def test_an_original_that_does_not_fit_is_dropped_with_a_warning_naming_no_value(
+    live: None, tmp_path, caplog: pytest.LogCaptureFixture, fault: Any, field: str, kind: str,
+) -> None:
+    secret = "zafferanone-segreto"
+    if isinstance(fault, dict):
+        original = {**ROW, "title": secret, **fault}
+        original = {k: v for k, v in original.items() if v is not _ABSENT}
+    else:
+        original = fault
+    with caplog.at_level(logging.WARNING):
+        body = _restore(tmp_path, original=original)
+    assert "p_archive" not in body
+    assert body["p_row"]["title"] == MASTER["title"]
+    dropped = [r.getMessage() for r in caplog.records if "original" in r.getMessage()]
+    assert any(field in m and kind in m for m in dropped), dropped
+    assert secret not in caplog.text and "lost" not in caplog.text and "borrowed" not in caplog.text

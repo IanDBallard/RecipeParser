@@ -510,10 +510,74 @@ class CayenneRefinement(BaseModel):
 ServingsSource = Literal["stated", "counted", "tin", "estimated"]
 _SERVINGS_SOURCES = frozenset(get_args(ServingsSource))
 
+# What may stand beside each delivery state in recipe_originals (Cayenne's recipe_originals_delivery_error_check):
+# why it was not translated, why it waits, why it stopped. A stopped delivery always says why.
+_DELIVERY_ERRORS: Dict[str, tuple] = {
+    "done": (None, "master_changed"),
+    "pending": (None, "ai_unavailable"),
+    "stopped": ("no_allowance", "numbers_changed", "not_translatable", "failed"),
+}
+
+
+#: The source-text columns (D2), in the order of Cayenne's recipe_text_columns(): the text a delivery translates and
+#: the database hashes. test_text_dispositions.py holds them, and RecipeOriginal's text fields, to the table.
+SOURCE_TEXT_COLUMNS = (
+    "title", "ingredient_lines", "direction_steps", "notes", "description", "prep_note", "cook_note",
+    "servings_note", "nutritional_info", "difficulty",
+)
+#: The arrival-text columns (D2): kept in the original, never translated.
+ARRIVAL_TEXT_COLUMNS = ("prep_time", "cook_time")
+
+
+class RecipeOriginal(BaseModel):
+    """A recipe's ``recipe_originals`` row as an export carries it (foreign-language recipes D12), held to the
+    table's own checks. Restored through ``write_recipe``'s ``p_archive``.
+
+    Only these fields are kept, so only these are sent: the database takes the id and the owner from the new
+    recipe, and never trusts an archive's ``delivery_free`` (a restored translation is never free). The text is
+    the cook's original exactly as it was: never stripped or normalised.
+    """
+
+    language: str
+    kind: Literal["found", "received", "as_of_migration"]
+    # Source text (D2), in the order of Cayenne's recipe_text_columns().
+    title: str
+    ingredient_lines: List[str] = Field(default_factory=list)
+    direction_steps: List[str] = Field(default_factory=list)
+    notes: Optional[str] = None
+    description: Optional[str] = None
+    prep_note: Optional[str] = None
+    cook_note: Optional[str] = None
+    servings_note: Optional[str] = None
+    nutritional_info: Optional[str] = None
+    difficulty: Optional[str] = None
+    # Arrival text (D2): kept, never translated.
+    prep_time: Optional[str] = None
+    cook_time: Optional[str] = None
+    delivered_hash: str
+    delivery: Literal["pending", "done", "stopped"]
+    delivery_error: Optional[str] = Field(default=None, validate_default=True)  # checked even when absent
+
+    @field_validator("delivery_error")
+    @classmethod
+    def _the_error_goes_with_the_state(cls, v: Optional[str], info: ValidationInfo) -> Optional[str]:
+        # delivery is declared first, so it is here unless it failed on its own.
+        delivery = info.data.get("delivery")
+        if delivery is not None and v not in _DELIVERY_ERRORS[delivery]:
+            raise ValueError("delivery_error does not go with delivery")
+        return v
+
 
 class CayenneRecipe(BaseModel):
     """Canonical recipe shape for Project Cayenne."""
     title: str
+    # The master's language and region as an export carries them (foreign-language recipes D1, D12), and the
+    # recipe's original. A restore reads them (core.pipeline); each is None in an archive that predates them, and
+    # one of the wrong type is dropped rather than costing the recipe.
+    language: Optional[str] = None
+    source_region: Optional[str] = None
+    source_region_from: Optional[str] = None
+    original: Optional[RecipeOriginal] = None
     prep_time: Optional[str] = None
     cook_time: Optional[str] = None
     base_servings: Optional[int] = None
@@ -582,6 +646,29 @@ class CayenneRecipe(BaseModel):
             return None
         return v
 
+    @field_validator("language", "source_region", "source_region_from", mode="before")
+    @classmethod
+    def _a_word_not_a_string_is_none(cls, v: Any, info: ValidationInfo) -> Any:
+        if v is not None and not isinstance(v, str):
+            logging.getLogger(__name__).warning("%s is a %s, not a string; dropped", info.field_name, type(v).__name__)
+            return None
+        return v
+
+    @field_validator("original", mode="wrap")
+    @classmethod
+    def _an_original_that_does_not_fit_costs_the_original(
+        cls, value: Any, handler: ValidatorFunctionWrapHandler
+    ) -> Any:
+        # The field and the kind of each fault, never a value: the original is the cook's recipe text.
+        try:
+            return handler(value)
+        except ValidationError as exc:
+            faults = "; ".join(
+                f"{'.'.join(str(part) for part in ('original', *e['loc']))}: {e['type']}" for e in exc.errors()
+            )
+            logging.getLogger(__name__).warning("original dropped, it does not fit the table (%s)", faults)
+            return None
+
     @field_validator("category_paths", "list_paths", mode="before")
     @classmethod
     def _null_paths_are_empty(cls, v):
@@ -638,9 +725,10 @@ class IngestResponse(CayenneRecipe):
     embedding: List[float]
     # The recipe's language as stated or detected (ISO 639-1), "und" when undetermined, the region of
     # its original text, and where that region came from (foreign-language recipes D1, core.language):
-    # "stated" when the source stated it, "measures" when its measuring system implied it, None exactly
-    # when source_region is None. The writer passes the three to write_recipe as arguments; none is a
-    # key of the recipes row.
+    # "stated" when the source stated it, "measures" when its measuring system implied it, None when the
+    # cook set the region (a restore brings that back as it was) or when there is no region. The writer
+    # passes the three to write_recipe as arguments; none is a key of the recipes row. ``original``, the
+    # inherited field, is a restore's archived original, sent as write_recipe's p_archive.
     language: str
     source_region: Optional[str]
     source_region_from: Optional[Literal["stated", "measures"]]
@@ -658,12 +746,10 @@ class IngestResponse(CayenneRecipe):
         self._photo = photo
 
     @model_validator(mode="after")
-    def _region_and_origin_go_together(self) -> "IngestResponse":
-        if (self.source_region is None) != (self.source_region_from is None):
-            raise ValueError(
-                f"source_region_from must be None exactly when source_region is None, got "
-                f"{self.source_region!r} from {self.source_region_from!r}"
-            )
+    def _no_origin_without_a_region(self) -> "IngestResponse":
+        # The database's recipes_source_region_from_has_region. A region with no origin is one the cook set.
+        if self.source_region_from is not None and self.source_region is None:
+            raise ValueError(f"source_region_from {self.source_region_from!r} needs a source_region")
         return self
 
 

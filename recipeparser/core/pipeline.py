@@ -27,7 +27,15 @@ from recipeparser.core import job_signal
 from recipeparser.core.citation import Citation, host_of, resolve_citation
 from recipeparser.core.durations import Span, duration_columns
 from recipeparser.core.fsm import PipelineController
-from recipeparser.core.language import ChunkLanguage, checking_convention, chunk_language, reading_convention
+from recipeparser.core.language import (
+    UNDETERMINED,
+    ChunkLanguage,
+    checking_convention,
+    chunk_language,
+    is_readable_language,
+    reading_convention,
+    restored_region,
+)
 from recipeparser.core.models import Chunk, InputType, RestoreFields, SourceMeta
 from recipeparser.core.picture_check import AskFood
 from recipeparser.core.picture_loss import LostPicture
@@ -43,7 +51,13 @@ from recipeparser.core.stages.tag import TAG_BATCH_SIZE, TagFailure, tag_batch
 from recipeparser.core.yields import YIELD_KINDS
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
 from recipeparser.gemini import categorize_batch
-from recipeparser.models import CayenneRecipe, CayenneRefinement, IngestResponse, RecipeExtraction
+from recipeparser.models import (
+    SOURCE_TEXT_COLUMNS,
+    CayenneRecipe,
+    CayenneRefinement,
+    IngestResponse,
+    RecipeExtraction,
+)
 
 log = logging.getLogger(__name__)
 
@@ -575,30 +589,11 @@ class RecipePipeline:
                 log.warning("_process_chunk: ASSEMBLE-only stage but pre_parsed is None — skipping chunk.")
                 return ChunkResult([], [_NO_RESTORE_DATA])
             # Use the pre-parsed data directly; re-assemble to get a clean IngestResponse.
-            pr = chunk.pre_parsed
-            said = _restore_language(chunk, pr)
             # Use explicit None check — an empty list is a valid (if degenerate) embedding
             # and must not fall through to pr.embedding (which CayenneRecipe lacks).
             embedding = chunk.pre_parsed_embedding if chunk.pre_parsed_embedding is not None else []
             self._enter_stage("EMBEDDING")
-            result = assemble(
-                recipe=_pre_parsed_to_refinement(pr),
-                embedding=embedding,
-                source_url=chunk.source_url or pr.source_url,
-                image_url=chunk.image_url or pr.image_url,
-                grid_categories=pr.grid_categories or {},
-                prep_time=pr.prep_time,
-                cook_time=pr.cook_time,
-                meta=chunk.meta or _source_meta_from(pr),
-                ingredient_lines=list(pr.ingredient_lines),
-                direction_steps=list(pr.direction_steps),
-                servings_text=None,
-                citation=chunk.citation or _citation_from(pr),
-                spans=_restore_spans(pr),
-                restore=_restore_fields(pr),
-                language=said.language,
-                stated_region=said.region,
-            )
+            result = _assemble_restore(chunk, chunk.pre_parsed, embedding)
             result.attach_photo(chunk_photo(chunk))
             return ChunkResult([result], [], losses=[[]])
 
@@ -607,32 +602,13 @@ class RecipePipeline:
             if chunk.pre_parsed is None:
                 log.warning("_process_chunk: EMBED+ASSEMBLE stage but pre_parsed is None — skipping chunk.")
                 return ChunkResult([], [_NO_RESTORE_DATA])
-            pr = chunk.pre_parsed
-            said = _restore_language(chunk, pr)
             self._enter_stage("EMBEDDING")
             self._limiter.wait_then_record_start()
             embedding = embed(
-                recipe=_pre_parsed_to_refinement(pr),
+                recipe=_pre_parsed_to_refinement(chunk.pre_parsed),
                 client=self._client,
             )
-            result = assemble(
-                recipe=_pre_parsed_to_refinement(pr),
-                embedding=embedding,
-                source_url=chunk.source_url or pr.source_url,
-                image_url=chunk.image_url or pr.image_url,
-                grid_categories=pr.grid_categories or {},
-                prep_time=pr.prep_time,
-                cook_time=pr.cook_time,
-                meta=chunk.meta or _source_meta_from(pr),
-                ingredient_lines=list(pr.ingredient_lines),
-                direction_steps=list(pr.direction_steps),
-                servings_text=None,
-                citation=chunk.citation or _citation_from(pr),
-                spans=_restore_spans(pr),
-                restore=_restore_fields(pr),
-                language=said.language,
-                stated_region=said.region,
-            )
+            result = _assemble_restore(chunk, chunk.pre_parsed, embedding)
             result.attach_photo(chunk_photo(chunk))
             return ChunkResult([result], [], losses=[[]])
 
@@ -795,10 +771,50 @@ def _worth_a_second_pass(exc: Exception) -> bool:
     return _is_transient_server_error(cause) or _is_rate_limit_error(cause)
 
 
-def _restore_language(chunk: Chunk, pr: CayenneRecipe) -> ChunkLanguage:
-    """A restore's language: its chunk carries no text, so its recipe's own title, lines and steps are read."""
+def _assemble_restore(chunk: Chunk, pr: CayenneRecipe, embedding: List[float]) -> IngestResponse:
+    """A Cayenne restore's recipe from what its archive carried, with no model call.
+
+    With an original (D12), the ten source-text columns are written exactly as archived, empty ones included:
+    the original's delivered_hash was taken over them, and a tidied title or a step filled in from the derived
+    data would make the recipe a changed one, never to be translated again.
+    """
+    said, region = _restore_language(chunk, pr)
+    return assemble(
+        recipe=_pre_parsed_to_refinement(pr),
+        embedding=embedding,
+        source_url=chunk.source_url or pr.source_url,
+        image_url=chunk.image_url or pr.image_url,
+        grid_categories=pr.grid_categories or {},
+        prep_time=pr.prep_time,
+        cook_time=pr.cook_time,
+        meta=chunk.meta or _source_meta_from(pr),
+        ingredient_lines=list(pr.ingredient_lines),
+        direction_steps=list(pr.direction_steps),
+        servings_text=None,
+        citation=chunk.citation or _citation_from(pr),
+        spans=_restore_spans(pr),
+        restore=_restore_fields(pr),
+        language=said.language,
+        stated_region=said.region,
+        region=region,
+        text=None if pr.original is None else {c: getattr(pr, c) for c in SOURCE_TEXT_COLUMNS},
+        original=pr.original,
+    )
+
+
+def _restore_language(
+    chunk: Chunk, pr: CayenneRecipe
+) -> Tuple[ChunkLanguage, Optional[Tuple[Optional[str], Optional[str]]]]:
+    """A restore's language, and the region pair to write as it stands, or None for assemble to settle.
+
+    The master's language as the archive holds it is kept when it is ``und`` or one ``is_readable_language``
+    accepts, and with it the archive's own region and origin (``restored_region``). An archive with no such
+    language is read as before: the chunk carries no text, so the recipe's title, lines and steps are detected.
+    """
+    if pr.language == UNDETERMINED or (pr.language and is_readable_language(pr.language)):
+        return ChunkLanguage(pr.language, None), restored_region(pr.source_region, pr.source_region_from)
     text = "\n".join([pr.title, *pr.ingredient_lines, *pr.direction_steps])
-    return chunk_language(dataclasses.replace(chunk, text=text))
+    return chunk_language(dataclasses.replace(chunk, text=text)), None
 
 
 def _source_meta_from(pr: CayenneRecipe) -> SourceMeta:
