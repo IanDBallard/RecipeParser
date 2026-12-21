@@ -25,7 +25,7 @@ from typing import Any, Callable, Iterator, Literal, Mapping, Optional, Sequence
 from pydantic import ValidationError
 
 from recipeparser import config
-from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention, close_groups
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention, close_amount
 from recipeparser.core.count_tokens import measure_num, measure_value
 from recipeparser.core.fat_tokens import unit_key
 from recipeparser.core.measure_words import (
@@ -107,15 +107,15 @@ def _of_the_line(raw: object, line: str) -> Optional[str]:
     return text if words and set(words) <= set(_words(normalise_food(line))) else None
 
 
-def _own_text(line: str, unit: Optional[str], conv: Convention) -> str:
+def _own_text(line: str, unit: Optional[str], amount: Optional[float], conv: Convention) -> str:
     """
     The line without its leading figures, sizes and unit, normalised; the whole line when that leaves nothing.
-    The figures' digit groups are ``conv``'s (Swiss "1'500 g Mehl" leaves "mehl").
+    An ``amount`` written with ``conv``'s digit groups goes whole (Swiss "1'500 g Mehl" leaves "mehl").
 
     A figure joined to the next word is not cut from it: "10-ounce" goes whole, as a size, and "7-grain" and
     "100%" stay whole, as part of the name (Cayenne Fix Roadmap F-936).
     """
-    whole = close_groups(normalise_food(line), conv)
+    whole = close_amount(normalise_food(line), amount, conv)
     rest = whole
     if lead := _LEADING.match(whole):
         rest = whole[lead.end():]
@@ -154,7 +154,7 @@ def check_facts(
     return LineFacts(
         food=None
         if _too_long(line, unit)
-        else _of_the_line(raw.get("food"), line) or _own_text(line, unit, conv) or None,
+        else _of_the_line(raw.get("food"), line) or _own_text(line, unit, amount, conv) or None,
         form=_of_the_line(raw.get("form"), line),
         g_per_ml=_figure(raw.get("g_per_ml"), config.MEASURE_G_PER_ML) if measures is not None and has_amount else None,
         g_each=_figure(raw.get("g_each"), config.MEASURE_G_EACH) if counted else None,
@@ -476,9 +476,10 @@ def _without_amount(line: StructuredIngredient, conv: Convention) -> Optional[tu
     onions" of "1 onion". None where a figure is joined to the word after it ("2 8-inch", "1 14-ounce"), or where a
     figure after the first of a run, at either end of a range, is a whole number or a decimal ("1 14 oz can", "2 to
     3 8 inch"): that is a size, not an amount, and such a line matches on its whole text alone. A fraction after a
-    figure ("1 1/2", "1 ½") is the amount's, and so is a digit group ``conv`` writes (French "1 500 g").
+    figure ("1 1/2", "1 ½") is the amount's, and so is a digit group of a figure that is ``line.amount`` (French "1 500 g" with
+    1500; "1 400 g burk" with 1 is a count and a size).
     """
-    text = close_groups(line.fallback_string, conv)
+    text = close_amount(line.fallback_string, line.amount, conv)
     lead = _LEADING_ANY_CASE.match(text)
     rest = text[lead.end() :] if lead else text
     if lead and _JOINS.match(rest):

@@ -8,6 +8,7 @@ English ``1 500`` stays two figures.
 """
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from functools import lru_cache
@@ -115,18 +116,6 @@ def figure_pattern(conv: Convention) -> str:
     return rf"\d+(?:[.,]\d+|[{re.escape(group)}]\d{{3}}(?![\d/]))*"
 
 
-def close_groups(text: str, conv: Convention) -> str:
-    """
-    ``text`` with its figures' digit groups closed up where ``conv`` parts them with a space or an apostrophe
-    ("1'500 g" is "1500 g" under Swiss German), for a reader whose own figure has no such separator. Under any
-    other convention, English among them, the text is as given.
-    """
-    group = _group_chars(separators(conv)[1])
-    if group not in (_SPACES, _APOSTROPHES):
-        return text
-    return re.sub(figure_pattern(conv), lambda m: re.sub(f"[{re.escape(group)}]", "", m[0]), text)
-
-
 def figures(token: str, conv: Convention, decimal_comma_seen: bool = False) -> tuple[tuple[float, ...], ...]:
     """Each figure in ``token`` with its readings under ``conv``.
 
@@ -173,3 +162,21 @@ def figures(token: str, conv: Convention, decimal_comma_seen: bool = False) -> t
 def figure_values(token: str, conv: Convention, decimal_comma_seen: bool = False) -> tuple[float, ...]:
     """Every reading of every figure in ``token``, flattened (see ``figures``)."""
     return tuple(v for readings in figures(token, conv, decimal_comma_seen) for v in readings)
+
+
+def close_amount(text: str, amount: float | None, conv: Convention) -> str:
+    """
+    ``text`` with the digit groups of the figure that opens it closed up, when that figure is ``amount`` and
+    ``conv`` groups with a space or an apostrophe ("1'500 g" with 1500 is "1500 g" under Swiss German), for a
+    reader whose own figure has no such separator. A figure that is not the amount is left as written: "1 400 g
+    burk" with 1 is one can and its size, which only looks like 1400 under French or Swedish.
+    """
+    group = _group_chars(separators(conv)[1])
+    lead = re.match(rf"\s*(?P<figure>{figure_pattern(conv)})", text)
+    if amount is None or lead is None or group not in (_SPACES, _APOSTROPHES):
+        return text
+    figure = lead["figure"]
+    read = figure_values(figure, conv)
+    if len(read) != 1 or not math.isclose(read[0], amount):
+        return text
+    return text[: lead.start("figure")] + re.sub(f"[{re.escape(group)}]", "", figure) + text[lead.end() :]

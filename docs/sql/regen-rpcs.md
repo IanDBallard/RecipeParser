@@ -73,11 +73,19 @@ The claim and the select must be one statement — a `select` followed by a
 separate `update` races two workers (or two API instances) against each other.
 
 Returned columns are the ones `build_extraction` and `_process` read:
-`id`, `user_id`, `title`, `ingredient_lines`, `direction_steps`, `body_rev`.
+`id`, `user_id`, `title`, `ingredient_lines`, `direction_steps`, `body_rev`,
+`source_url`, `language`, `region`.
 `_process` reads `row["id"]`, `row["user_id"]` and `row["body_rev"]` directly,
-so all three must always be present and non-null.
+so all three must always be present and non-null. `language` and `region` are the
+convention the recipe's figures are read under: `language` must be non-null (an
+undetermined one comes back as the owner's `profiles.base_language`), and a row
+without one is recorded through `regen_failed` before REFINE is called. `region`
+must be present and may be null.
 
 ### Reference SQL
+
+`v` is Cayenne's `reading_convention` (migration `20261221120000_recipe_originals.sql`),
+which decides the two convention columns.
 
 ```sql
 create or replace function public.claim_stale_recipes(p_limit integer)
@@ -87,7 +95,10 @@ returns table (
   title            text,
   ingredient_lines jsonb,
   direction_steps  jsonb,
-  body_rev         integer
+  body_rev         integer,
+  source_url       text,
+  language         text,
+  region           text
 )
 language sql
 security definer
@@ -103,13 +114,19 @@ as $$
      order by r.updated_at
      limit p_limit
      for update skip locked
+  ),
+  claimed as (
+    update recipes r
+       set claimed_at = now()
+      from candidates c
+     where r.id = c.id
+    returning r
   )
-  update recipes r
-     set claimed_at = now()
-    from candidates c
-   where r.id = c.id
-  returning r.id, r.user_id, r.title,
-            r.ingredient_lines, r.direction_steps, r.body_rev;
+  select (c.r).id, (c.r).user_id, (c.r).title,
+         (c.r).ingredient_lines, (c.r).direction_steps, (c.r).body_rev,
+         (c.r).source_url, v.language, v.region
+    from claimed c
+   cross join lateral public.reading_convention(c.r) v;
 $$;
 
 revoke all on function public.claim_stale_recipes(integer) from public, anon, authenticated;

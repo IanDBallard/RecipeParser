@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from typing import Any, Dict, List
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock, create_autospec
 
 import httpx
 import pytest
@@ -66,7 +66,7 @@ def pipeline(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     monkeypatch.setattr(ingest_jobs, "create_restore_categories", lambda _user, _chunks: {})
     monkeypatch.setattr(ingest_jobs, "SupabaseCategorySource", MagicMock())
     monkeypatch.setattr(ingest_jobs, "SupabaseImageStore", MagicMock())
-    made = MagicMock()
+    made = create_autospec(ingest_jobs.RecipePipeline)
     monkeypatch.setattr(ingest_jobs, "RecipePipeline", made)
     return made
 
@@ -88,11 +88,16 @@ def test_a_url_import_fetches_and_parses_in_its_owners_base_language(
     monkeypatch: pytest.MonkeyPatch, pipeline: MagicMock,
 ) -> None:
     page = Chunk(text="Mehl. " * 200, input_type=InputType.URL, source_url=PAGE)
-    reader = MagicMock()
+    # Autospec: a stand-in refuses a call the real one would refuse.
+    reader = create_autospec(ingest_jobs.UrlReader)
     reader.return_value.read.return_value = [page]
-    follow = MagicMock(return_value=PAGE)
-    meta = AsyncMock(return_value=PageMeta("https://example.de/brot.jpg", None))
-    upload = AsyncMock(return_value=NotDownloaded("is not a picture", "not_a_picture"))
+    follow = create_autospec(ingest_jobs.resolve_share_link, return_value=PAGE)
+    meta = create_autospec(
+        ingest_jobs.fetch_page_meta, return_value=PageMeta("https://example.de/brot.jpg", None)
+    )
+    upload = create_autospec(
+        ingest_jobs.upload_image_to_storage, return_value=NotDownloaded("is not a picture", "not_a_picture")
+    )
     monkeypatch.setattr(ingest_jobs, "UrlReader", reader)
     monkeypatch.setattr(ingest_jobs, "resolve_share_link", follow)
     monkeypatch.setattr(ingest_jobs, "fetch_page_meta", meta)

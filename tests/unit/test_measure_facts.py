@@ -461,3 +461,32 @@ def test_a_line_keeps_its_facts_when_only_its_grouped_amount_changed() -> None:
     assert carry_facts([_line("1 600 g farine", 1600, "g")], stored, french)[0].g_per_ml == 0.5
     # Under English a space parts two figures, so the second is a size and the line is a new one.
     assert carry_facts([_line("1 600 g farine", 1600, "g")], stored, _BASE)[0].g_per_ml is None
+
+
+@pytest.mark.parametrize("language", ["fr", "sv", "en"])
+def test_a_changed_can_size_does_not_keep_the_old_cans_weight(language: str) -> None:
+    """"1 400 g burk" with an amount of 1 is one 400 g can, never 1400 g, whatever groups the convention writes."""
+    conv = Convention(language, None)
+    stored = [_line("1 400 g burk tomater", 1, "burk", measure_food="tomater", g_each=400).model_dump()]
+    (kept,) = carry_facts([_line("1 800 g burk tomater", 1, "burk")], stored, conv)
+    assert (kept.g_each, kept.measure_food) == (None, None)
+    (same,) = carry_facts([_line("1 400 g burk tomater", 1, "burk")], stored, conv)
+    assert same.g_each == 400
+
+
+@pytest.mark.parametrize("language", ["fr", "sv"])
+def test_two_can_sizes_do_not_take_each_others_facts(language: str) -> None:
+    stored = [
+        _line("1 400 g burk tomater", 1, "burk", measure_food="tomater", g_each=400).model_dump(),
+        _line("1 800 g burk tomater", 1, "burk", measure_food="tomater", g_each=800).model_dump(),
+    ]
+    fresh = [_line("2 800 g burk tomater", 2, "burk"), _line("1 400 g burk tomater", 1, "burk")]
+    assert [x.g_each for x in carry_facts(fresh, stored, Convention(language, None))] == [None, 400]
+
+
+@pytest.mark.parametrize("language", ["fr", "sv", "en"])
+def test_a_can_lines_own_food_is_the_same_under_every_convention(language: str) -> None:
+    """The fallback food drops the leading figures; a can's size never joins the count."""
+    raw = {"food": "zucchini", "g_each": 400}
+    facts = check_facts("1 400 g burk tomater", "burk", 1, raw, Convention(language, None))
+    assert (facts.food, facts.g_each) == ("g burk tomater", 400)
