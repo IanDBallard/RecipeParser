@@ -24,6 +24,7 @@ import httpx
 from dotenv import load_dotenv
 
 from recipeparser.config import live_writes_blocked
+from recipeparser.core.db_text import storable_text
 from recipeparser.core.measure_facts import due, dump_lines
 from recipeparser.core.yields import USED_AS
 from recipeparser.models import IngestResponse
@@ -382,7 +383,8 @@ def write_recipe_to_supabase(
     supabase_url, service_key = _get_creds()
     rid = recipe_id or str(uuid.uuid4())
 
-    row = _recipe_row(recipe, user_id, rid, ingestion_job_id)
+    # One character the database cannot hold, in any field, would cost the cook the recipe (Cayenne F-1101).
+    row = storable_text(_recipe_row(recipe, user_id, rid, ingestion_job_id))
 
     headers = {
         "Authorization": f"Bearer {service_key}",
