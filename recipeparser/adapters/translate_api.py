@@ -83,7 +83,8 @@ def build_router(
         answers ``not_found`` (a 404) for a recipe that is not theirs.
 
         The gate comes first: paused AI is a 503, and past the hour's or the day's presses a 429 with
-        Retry-After.
+        Retry-After. A database or transport error (``APIError``, ``httpx.HTTPError``) is a 503; any other
+        exception is not caught here and is a 500.
         """
         gate.check(user["sub"], limit="translate")
         sb = service_client()

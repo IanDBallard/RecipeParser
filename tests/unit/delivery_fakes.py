@@ -261,7 +261,8 @@ class FakeDeliveryDb:
             return "refused"
         if self._hash(recipe) != original["delivered_hash"]:
             return "changed"
-        if p_caller not in self.slots or self.slots[p_caller] == 0:
+        # The SQL's coalesce(allowance_left(a) > 0, true): null (exempt) has a slot, and only more than 0 is one.
+        if p_caller not in self.slots or (self.slots[p_caller] is not None and self.slots[p_caller] <= 0):
             return "no_allowance"
         self._touch(original, delivery="pending", delivery_attempts=0, delivery_error=None, claimed_at=None)
         return "queued"

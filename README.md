@@ -355,7 +355,7 @@ which is the source of truth; `recipeparser/adapters/api.py` implements it. Ever
 | `POST /shares/{share_id}/translation-count` | Before accepting, with the items skipped so far (`{ skip_item_ids }`, optional): `{ needs_translation, slots, slots_left }`, at most how many of the recipes would wait for translation into the recipient's language, the slots they take and the slots left (`null` for an exempt account, 0 for one with no allowance). 404 unless the caller is the recipient; 409 once the share is no longer pending. |
 | `POST /household/invites`, `POST /household/invites/{invite_id}/accept`, `/decline`, `/cancel` | Invite someone to a household, and answer or withdraw the invitation. |
 | `POST /household/leave`, `POST /household/members/{member_id}/remove`, `POST /household/copy` | Leave a household, remove a member, or copy the household's recipes. |
-| `GET /household/recipes/{recipe_id}/translation-count` | Before copying a member's recipe: the same `{ needs_translation, slots, slots_left }`; 404 for a recipe the caller may not copy. |
+| `GET /household/recipes/{recipe_id}/translation-count` | Before copying a member's recipe: the same `{ needs_translation, slots, slots_left }`, at most how many would wait for translation into the caller's language, the slots they take and the slots left (`null` for an exempt account, 0 for one with no allowance); 404 for a recipe the caller may not copy. |
 | `GET /health` | Liveness and boot state (above). |
 
 Ingestion is never synchronous: there is no `POST /ingest` (removed; recipes are written by the job

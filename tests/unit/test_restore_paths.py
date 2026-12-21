@@ -1,9 +1,24 @@
-"""Categories created on restore: level by level, reusing names, capped at depth 4."""
-from unittest.mock import MagicMock, patch
+"""A restore: the category paths it creates (level by level, reusing names, capped at depth 4), and the language,
+region and original a Cayenne archive brings back (foreign-language recipes D12)."""
+import copy as _copy
+import gzip
+import json
+import logging
+import zipfile
+from typing import Any, Dict, Optional
+from unittest.mock import MagicMock, create_autospec, patch
 
+import httpx
 import pytest
 
+from recipeparser.adapters.job_sink import JobSink
+from recipeparser.core.fsm import PipelineController
+from recipeparser.core.language import detect_language
+from recipeparser.core.pipeline import RecipePipeline
+from recipeparser.core.ports import CategorySource
+from recipeparser.core.rate_limiter import GlobalRateLimiter
 from recipeparser.io.category_sources import restore_paths as rp
+from recipeparser.io.readers.paprika import PaprikaReader
 
 U = "user-1"
 
@@ -185,19 +200,6 @@ def test_paths_through_role_are_dropped_and_counted(caplog):
 # every use, so a restore that asks the model fails.
 # ---------------------------------------------------------------------------
 
-import copy as _copy  # noqa: E402
-import gzip  # noqa: E402
-import json  # noqa: E402
-import logging  # noqa: E402
-import zipfile  # noqa: E402
-from typing import Any, Dict, Optional  # noqa: E402
-
-from recipeparser.adapters.job_sink import JobSink  # noqa: E402
-from recipeparser.core.fsm import PipelineController  # noqa: E402
-from recipeparser.core.language import detect_language  # noqa: E402
-from recipeparser.core.pipeline import RecipePipeline  # noqa: E402
-from recipeparser.core.rate_limiter import GlobalRateLimiter  # noqa: E402
-from recipeparser.io.readers.paprika import PaprikaReader  # noqa: E402
 
 SOURCE = ("title", "ingredient_lines", "direction_steps", "notes", "description", "prep_note", "cook_note",
           "servings_note", "nutritional_info", "difficulty")
@@ -276,9 +278,10 @@ def _restore(tmp_path, **over: Any) -> Dict[str, Any]:
     sink = JobSink(job_id="j", user_id="u1", category_ids={}, now=lambda: "t",
                    consume=lambda _u: pytest.fail("a restore spends no allowance"))
     GlobalRateLimiter().reset()
-    pipeline = RecipePipeline(client=_NoAiClient(), controller=PipelineController(), category_source=MagicMock(),
-                              rpm=9999)
-    with patch("recipeparser.io.writers.supabase.httpx.post", return_value=MagicMock(status_code=200)) as post:
+    pipeline = RecipePipeline(client=_NoAiClient(), controller=PipelineController(),
+                              category_source=create_autospec(CategorySource, instance=True), rpm=9999)
+    written = httpx.Response(200, json="r1")
+    with patch("recipeparser.io.writers.supabase.httpx.post", return_value=written) as post:
         pipeline.run(chunks, on_result=sink.on_result, on_skip=sink.on_skip, base_language="en")
     assert (sink.recipe_count, sink.skipped_count) == (1, 0), sink.skipped
     (call,) = post.call_args_list
@@ -359,13 +362,21 @@ def test_und_is_used_as_it_stands(live: None, tmp_path) -> None:
 
 
 @pytest.mark.parametrize("region, origin", [("EU", "stated"), ("XX", None), ("it", "stated"), (None, "stated"),
-                                            (None, "measures"), ("IT", "guessed"), (7, "stated")])
+                                            (None, "measures"), (7, "stated")])
 def test_a_region_that_is_no_country_or_an_origin_without_one_is_dropped(
     live: None, tmp_path, region, origin,
 ) -> None:
-    said = _said(_restore(tmp_path, source_region=region, source_region_from=origin))
-    expected_region = region if region == "IT" else None
-    assert said == ("it", expected_region, None)
+    assert _said(_restore(tmp_path, source_region=region, source_region_from=origin)) == ("it", None, None)
+
+
+@pytest.mark.parametrize("origin", ["guessed", "", "Stated"])
+def test_an_origin_that_is_no_known_one_drops_the_region_too(live: None, tmp_path, origin) -> None:
+    # Not a region the cook set: the archive says it came from somewhere, but not from where.
+    assert _said(_restore(tmp_path, source_region="IT", source_region_from=origin)) == ("it", None, None)
+
+
+def test_a_region_with_no_origin_is_the_cooks_and_comes_back_so(live: None, tmp_path) -> None:
+    assert _said(_restore(tmp_path, source_region="CH", source_region_from=None)) == ("it", "CH", None)
 
 
 ENGLISH = {"title": "Lemon drizzle cake", "ingredient_lines": ["225 g softened butter", "225 g caster sugar"],
