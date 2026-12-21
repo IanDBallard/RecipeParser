@@ -2,8 +2,10 @@
 import asyncio
 import logging
 from typing import Any, Dict, List
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, create_autospec
 
+from recipeparser.core.convention import Convention
+from recipeparser.core.stages.refine import refine
 from recipeparser.models import CayenneRefinement, RecipePan, StructuredIngredient, TokenizedDirection
 
 
@@ -59,7 +61,8 @@ class FakeSupabase:
 
 def _row(rev=3, rid="r1"):
     return {"id": rid, "user_id": "u1", "title": "Cake",
-            "ingredient_lines": ["1 cup flour"], "direction_steps": ["Mix."], "body_rev": rev}
+            "ingredient_lines": ["1 cup flour"], "direction_steps": ["Mix."], "body_rev": rev,
+            "language": "en", "region": None}
 
 
 def _refinement():
@@ -71,13 +74,18 @@ def _refinement():
     )
 
 
+def _refine_fn():
+    """refine() with its real signature: a call that leaves out a required argument raises, as it does live."""
+    return create_autospec(refine, return_value=_refinement())
+
+
 def _worker(fake, refine_fn=None, embed_fn=None, clock=None, **kwargs):
     from recipeparser.adapters.regen_worker import RegenWorker
     extra = {"clock": clock} if clock else {}
     extra.update(kwargs)
     return RegenWorker(
         fake, gemini_client=MagicMock(),
-        refine_fn=refine_fn or MagicMock(return_value=_refinement()),
+        refine_fn=refine_fn or _refine_fn(),
         embed_fn=embed_fn or MagicMock(return_value=[0.5] * 3),
         batch=5, concurrency=1, **extra,
     )
@@ -101,7 +109,7 @@ def test_claims_with_batch_size():
 def test_success_writes_back_with_guard():
     row = {**_row(rev=3), "source_url": "https://www.taste.com.au/recipes/scones"}
     fake = FakeSupabase(rpc_responses={"claim_stale_recipes": [row]}, responses={"recipes": [{"id": "r1"}]})
-    refine_fn = MagicMock(return_value=_refinement())
+    refine_fn = _refine_fn()
     w = _worker(fake, refine_fn=refine_fn)
     assert w.run_once() == 1
     # REFINE got the row's text and its host, and no reader preference (D7)
@@ -121,10 +129,19 @@ def test_success_writes_back_with_guard():
     assert not any(n == "regen_failed" for n, _ in fake.rpcs)
 
 
+def test_a_row_is_refined_under_the_convention_its_claim_names():
+    row = {**_row(), "language": "de", "region": "CH"}
+    fake = FakeSupabase(rpc_responses={"claim_stale_recipes": [row]}, responses={"recipes": [{"id": "r1"}]})
+    refine_fn = _refine_fn()
+    _worker(fake, refine_fn=refine_fn).run_once()
+    assert refine_fn.call_args.kwargs["conv"] == Convention("de", "CH")
+    assert not any(n == "regen_failed" for n, _ in fake.rpcs)
+
+
 def test_a_row_without_a_source_url_refines_with_no_host():
     # Review Focus 5: pasted text and books have no host; host-only evidence is then dropped by refine().
     fake = FakeSupabase(rpc_responses={"claim_stale_recipes": [_row()]}, responses={"recipes": [{"id": "r1"}]})
-    refine_fn = MagicMock(return_value=_refinement())
+    refine_fn = _refine_fn()
     _worker(fake, refine_fn=refine_fn).run_once()
     assert refine_fn.call_args.kwargs["source_host"] is None
 
@@ -226,7 +243,7 @@ def test_double_encoded_body_column_is_recorded_not_regenerated():
     row["ingredient_lines"] = '["1 cup flour", "2 eggs"]'
     fake = FakeSupabase(rpc_responses={"claim_stale_recipes": [row]},
                         responses={"recipes": [{"id": "r1"}]})
-    refine_fn = MagicMock(return_value=_refinement())
+    refine_fn = _refine_fn()
     assert _worker(fake, refine_fn=refine_fn).run_once() == 1
     refine_fn.assert_not_called()                          # never reached Gemini
     assert _ops(fake, "recipes") == []                     # nothing written back
@@ -243,7 +260,7 @@ def test_null_ingredient_lines_is_recorded_not_regenerated_to_nothing():
     row["ingredient_lines"] = None
     fake = FakeSupabase(rpc_responses={"claim_stale_recipes": [row]},
                         responses={"recipes": [{"id": "r1"}]})
-    refine_fn = MagicMock(return_value=_refinement())
+    refine_fn = _refine_fn()
     assert _worker(fake, refine_fn=refine_fn).run_once() == 1
     refine_fn.assert_not_called()
     assert _ops(fake, "recipes") == []

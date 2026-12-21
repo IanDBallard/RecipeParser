@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.69.2] — 2026-12-21
+
+An edited recipe is regenerated again.
+
+### 🐛 Fixed
+- **Every regeneration failed since 9.69.0.** `refine()` came to require the convention its figures are read under, and the regeneration worker did not pass one, so an edited recipe kept its old derived data. The worker now passes the language and region `claim_stale_recipes` returns with each recipe. Its tests replaced `refine()` with a mock that took any arguments; they now use one with the real signature.
+
+**Deploy notes:** deploy the API. Server-only: a patch release, no desktop release. Needs Cayenne migration `20261221120000`, which is live.
+
+---
+
 ## [9.69.1] — 2026-12-21
 
 A recipe is no longer lost to one character the database cannot hold.
