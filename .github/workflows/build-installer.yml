@@ -3,14 +3,17 @@ name: Build Windows Installer
 # ─────────────────────────────────────────────────────────────────────────────
 # Pipeline overview
 #
-#   test        — unit tests on every push/PR (fast feedback, no Windows needed)
+#   test        — unit tests on every PR, on master and on a release tag (no
+#                 Windows needed)
 #   tag         — on master, tag a new minor version and start its release
 #   build       — PyInstaller + Inno Setup on windows-2025-vs2026 (tags only)
 #   smoke-test  — launch the built .exe, verify --help / --version / error paths
 #   release     — create GitHub Release and attach the versioned installer
 #
 # Triggers
-#   • Any push or PR  →  test job only
+#   • Pull request  →  test job only. A push to its branch starts nothing more:
+#     the pull request's own run tests it, merged into master
+#   • Push to master  →  test job
 #   • Push to master with a new minor version  →  tag it, then run the full
 #     pipeline on the tag (scripts/ci/release_tag.py decides)
 #   • Push a tag v*   →  full pipeline (test → build → smoke-test → release)
@@ -18,7 +21,7 @@ name: Build Windows Installer
 # ─────────────────────────────────────────────────────────────────────────────
 on:
   push:
-    branches: ['**']
+    branches: [master]
     tags:     ['v*']
   pull_request:
   workflow_dispatch:
@@ -32,7 +35,7 @@ permissions:
 
 jobs:
   # ═══════════════════════════════════════════════════════════════════════════
-  # Job 1: Unit tests — runs on every push and PR for fast feedback
+  # Job 1: Unit tests — runs on every PR, on master and on a release tag
   # ═══════════════════════════════════════════════════════════════════════════
   test:
     name: Unit tests (Python ${{ matrix.python-version }})
