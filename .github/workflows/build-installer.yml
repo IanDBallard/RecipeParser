@@ -35,7 +35,7 @@ permissions:
 
 jobs:
   # ═══════════════════════════════════════════════════════════════════════════
-  # Job 1: Unit tests — runs on every push and PR for fast feedback
+  # Job 1: Unit tests — runs on every PR, on master and on a release tag
   # ═══════════════════════════════════════════════════════════════════════════
   test:
     name: Unit tests (Python ${{ matrix.python-version }})
