@@ -31,6 +31,9 @@ NUMBER = re.compile(r"\d+\s+\d+/\d+|\d+/\d+|\d+(?:\.\d+)?")
 # A comma between digits that ends a figure after one or two of them ("1,5 dl" is how a Swedish writer puts 1.5):
 # the text writes a decimal comma, so where its region is unknown its three-digit groups are decimals too (D3).
 _A_DECIMAL_COMMA = re.compile(r"\d,\d{1,2}(?!\d|[.,]\d)")
+# A figure with a comma or a point in it, and one as a writer whose decimal mark is a point groups it.
+_MARKED_FIGURE = re.compile(r"\d+(?:[.,]\d+)+")
+_POINT_GROUPS = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?")
 
 # Old books spell their numbers ("HALF AN OUNCE", "A THIRD PART"), and D2 is a presence check by
 # value, so a number word in the SOURCE states that value (``number_words``). The lines side still reads
@@ -102,6 +105,14 @@ def _values(normalised: str, conv: Convention, seen: bool) -> List[float]:
 def writes_decimal_comma(text: str) -> bool:
     """Whether ``text`` writes a decimal comma ("1,5 dl"): then, region unknown, its three-digit groups are too."""
     return _comma_seen(_normalise(text))
+
+
+def writes_non_group_comma(text: str) -> bool:
+    """
+    Whether ``text`` writes a comma between digits that a writer whose decimal mark is a point never writes: any but
+    groups of three after one to three digits ("1,500", "12,000.5"). "1,5 kg", "1,50", "1,5000" and "1234,567" are.
+    """
+    return any("," in f and not _POINT_GROUPS.fullmatch(f) for f in _MARKED_FIGURE.findall(_normalise(text)))
 
 
 def exact_figures(text: str, conv: Convention, comma_seen: bool) -> Tuple[str, List[Tuple[int, int, List[float]]]]:

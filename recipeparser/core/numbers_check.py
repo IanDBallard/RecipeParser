@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any, Dict, FrozenSet, List, Mapping, Optional, Sequence, Tuple, Union
 
-from recipeparser.core.convention import Convention
+from recipeparser.core.convention import Convention, separators
 from recipeparser.core.number_words import (
     CUT_IN_FOUR,
     CUT_IN_TWO,
@@ -34,7 +34,7 @@ from recipeparser.core.number_words import (
     TWO,
     ExactWords,
 )
-from recipeparser.core.numbers import exact_figures, writes_decimal_comma
+from recipeparser.core.numbers import exact_figures, writes_decimal_comma, writes_non_group_comma
 
 #: The languages a recipe is translated from and to: one configuration list (Claude's call; the owner can change it).
 TRANSLATABLE: tuple[str, ...] = ("en", "fr", "de", "it", "es")
@@ -242,7 +242,7 @@ class _Line:
                 return None
             value, i = cardinal
         following = self._at(i)
-        if value >= 1 and value == int(value) and following in lexicon.plurals:
+        if math.isfinite(value) and value >= 1 and value == int(value) and following in lexicon.plurals:
             value, i = value * lexicon.fractions[following], i + 1
         elif value == 1 and (following in lexicon.parts or following in exact.ordinals):  # "one half", "1 third"
             value, i = lexicon.fractions.get(following) or 1 / exact.ordinals[following], i + 1
@@ -349,7 +349,7 @@ class _Line:
         half", "zwei einhalb") or after what it counts ("due tazze e mezza"). ``unit`` is the token of a unit the
         value already took ("un'ora").
         """
-        if value < 1 or value != int(value):
+        if not math.isfinite(value) or value < 1 or value != int(value):  # "3/0" is a doubt (``read``), never whole
             return value, end
         if self._at(end) == "einhalb":
             return value + _HALF, end + 1
@@ -484,7 +484,9 @@ class _Line:
                 self._open(i, values, end, reading)
             reading.values += values
             i = end
-        reading.doubtful = reading.doubtful or any(isinstance(v, float) and math.isnan(v) for v in reading.values)
+        # "3/0", and a figure too long for a float: neither is a value the other side can be held to.
+        unreadable = any(isinstance(v, float) and not math.isfinite(v) for v in reading.values)
+        reading.doubtful = reading.doubtful or unreadable
         return reading
 
     def _open(self, i: int, values: List[Value], end: int, reading: _Reading) -> None:
@@ -585,18 +587,28 @@ def _column_texts(column: str, value: Any) -> Sequence[str]:
         return [value]
     if isinstance(value, list) and all(isinstance(item, str) for item in value):
         return value
-    raise TypeError(f"column {column!r} is neither a string nor a list of strings: {value!r}")
+    raise TypeError(f"column {column!r} is neither a string nor a list of strings but a {type(value).__name__}")
 
 
 class _SideReader:
-    """The exact reader of one side, under its convention, with its decimal-comma decision made over all its text."""
+    """
+    The exact reader of one side, under its convention, with its decimal-comma decision made over all its text. A
+    translation into a language whose decimal mark is a point must write a point (``wrong_mark``), so a decimal comma
+    it writes refuses its column and never decides how the side's groups read: "1,500" is then 1500.
+    """
 
-    def __init__(self, texts: Dict[str, Sequence[str]], conv: Convention) -> None:
+    def __init__(self, texts: Dict[str, Sequence[str]], conv: Convention, *, translation: bool = False) -> None:
         if conv.language is None or conv.language not in NUMBER_WORDS:
             raise ValueError(f"the numbers check reads only a language with number words, not {conv.language!r}")
         self.lexicon = _lexicon(conv.language)
         self._conv = conv
-        self._comma_seen = writes_decimal_comma("\n".join(t for column in texts.values() for t in column))
+        self._points_only = translation and separators(conv)[0] == "."
+        commas = writes_decimal_comma("\n".join(t for column in texts.values() for t in column))
+        self._comma_seen = commas and not self._points_only
+
+    def wrong_mark(self, texts: Sequence[str]) -> bool:
+        """Whether ``texts``, a translation's column that must write a decimal point, write any comma but a group's."""
+        return self._points_only and any(map(writes_non_group_comma, texts))
 
     def read(self, text: str) -> List[_Reading]:
         """Each line of a folded text."""
@@ -661,6 +673,49 @@ def _counted(readings: List[List[_Reading]]) -> "Counter[Value]":
     return Counter(v if isinstance(v, tuple) else round(v, 4) for v in values)
 
 
+def _paired(ours: Any, theirs: Any, our_texts: Sequence[str], their_texts: Sequence[str]) -> Optional[list]:
+    """
+    The texts of one column to compare, side against side: a list's items one by one, so no value moves between
+    them, and a text whole. None where the two cannot be paired: lists of other lengths, or a list against a text
+    where each side writes something.
+    """
+    if isinstance(ours, list) and isinstance(theirs, list):
+        return [([a], [b]) for a, b in zip(our_texts, their_texts)] if len(our_texts) == len(their_texts) else None
+    if isinstance(ours, list) != isinstance(theirs, list) and all(
+        any(text.strip() for text in side) for side in (our_texts, their_texts)
+    ):
+        return None
+    return [(our_texts, their_texts)]
+
+
+def _differs(
+    column: str, our_texts: Sequence[str], their_texts: Sequence[str], our_reader: _SideReader, their: _SideReader,
+) -> bool:
+    """Whether two texts of ``column`` write other values, or a phrase the check cannot settle."""
+    ours, theirs = [_fold(t) for t in our_texts], [_fold(t) for t in their_texts]
+    unread = any(map(our_reader.unread, ours)) or any(map(their.unread, theirs))
+    ours, theirs = _without_kept_names(ours, theirs, our_reader.lexicon, their.lexicon)
+    theirs, ours = _without_kept_names(theirs, ours, their.lexicon, our_reader.lexicon)
+    written, translated = [our_reader.read(t) for t in ours], [their.read(t) for t in theirs]
+    if column == _INGREDIENT_LINES and len(written) == len(translated):
+        _without_opening_ones(written, translated)
+    doubtful = any(line.doubtful for item in [*written, *translated] for line in item)
+    return unread or doubtful or _counted(written) != _counted(translated)
+
+
+def read_side(text: Dict[str, Any], conv: Convention) -> None:
+    """
+    Reads every column of one side as ``numbers_refused`` does, and so raises where it would: TypeError for a column
+    of another shape, ValueError for a convention it cannot read under. The worker asks it of an original before
+    paying for its translation.
+    """
+    texts = {k: _column_texts(k, v) for k, v in text.items()}
+    reader = _SideReader(texts, conv)
+    for column in texts.values():
+        for folded in map(_fold, column):
+            reader.read(folded)
+
+
 def numbers_refused(
     original: Dict[str, Any], translation: Dict[str, Any], src: Convention, dst: Convention,
 ) -> List[str]:
@@ -668,25 +723,22 @@ def numbers_refused(
     The source-text columns whose values differ either way between ``original`` (read under ``src``) and
     ``translation`` (read under ``dst``), in the original's order, with those that hold a phrase the check cannot
     settle. A column's values are counted: "2 eggs, 2 yolks" is not the original's "2 uova, 3 tuorli" though every
-    value is present on both sides. Each item of a list column, and each line of a text, is read alone, so no two
-    join into one number. Columns that differ between the two raise ValueError, as does a convention with no
-    language or no number words: the caller hands over the same source-text columns on both sides.
+    value is present on both sides. A list column is compared item by item, so "1 Ei", "2 Eier" is not "2 eggs", "1
+    egg"; a text column whole. Each item, and each line of a text, is read alone, so no two join into one number. A
+    translation into a language whose decimal mark is a point refuses a column where it writes a decimal comma
+    ("1,5 kg"), never a thousands group ("1,500 g"). Columns that differ between the two raise ValueError, as does a
+    convention with no language or no number words: the caller hands over the same source-text columns on both sides.
     """
     if set(original) != set(translation):
         raise ValueError(f"the columns differ: {sorted(original)} against {sorted(translation)}")
     ours = {k: _column_texts(k, v) for k, v in original.items()}
     theirs = {k: _column_texts(k, v) for k, v in translation.items()}
-    our_reader, their_reader = _SideReader(ours, src), _SideReader(theirs, dst)
+    our_reader, their_reader = _SideReader(ours, src), _SideReader(theirs, dst, translation=True)
     refused: List[str] = []
     for column in original:
-        our_texts, their_texts = [_fold(t) for t in ours[column]], [_fold(t) for t in theirs[column]]
-        unread = any(map(our_reader.unread, our_texts)) or any(map(their_reader.unread, their_texts))
-        our_texts, their_texts = _without_kept_names(our_texts, their_texts, our_reader.lexicon, their_reader.lexicon)
-        their_texts, our_texts = _without_kept_names(their_texts, our_texts, their_reader.lexicon, our_reader.lexicon)
-        written, translated = [our_reader.read(t) for t in our_texts], [their_reader.read(t) for t in their_texts]
-        if column == _INGREDIENT_LINES and len(written) == len(translated):
-            _without_opening_ones(written, translated)
-        doubtful = any(line.doubtful for item in [*written, *translated] for line in item)
-        if unread or doubtful or _counted(written) != _counted(translated):
+        pairs = _paired(original[column], translation[column], ours[column], theirs[column])
+        if pairs is None or their_reader.wrong_mark(theirs[column]) or any(
+            _differs(column, a, b, our_reader, their_reader) for a, b in pairs
+        ):
             refused.append(column)
     return refused
