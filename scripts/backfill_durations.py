@@ -5,6 +5,9 @@ from base_servings.  `base_servings` itself is never changed — it is numeric a
 user-owned, and it is written back exactly as it was read.  Rows whose text
 landed entirely in a note are printed for a manual look.
 
+Known, left as it was: for a recipe the cook has changed, the notes are corrected on the original
+only, but the minute columns on ``recipes`` are still overwritten from the original's times.
+
 The notes (prep_note, cook_note) are recipe text, so they are planned from the recipe's
 ORIGINAL (its prep_time and cook_time as found) and written to the original through the
 database function ``correct_recipe_text``, which also corrects the cook's copy when it is

@@ -99,7 +99,7 @@ def test_a_pass_that_fills_nothing_while_requests_fail_stops_and_exits_1(capsys)
 def test_a_false_answer_is_nothing_to_fill_and_does_not_make_the_loop_endless(capsys):
     db = _db(_recipe(1), _recipe(2))
     db.no_backfill = {ID(1)}                # deleted since the page was read
-    assert mod.run(db, live=True) == 0
+    assert mod.run(db, live=True) == 1      # it still has no original: not a clean finish
     assert db.backfills == [(ID(2), "en", "found")]
     assert capsys.readouterr().out.count("pass ") == 2
 
@@ -184,3 +184,16 @@ def test_a_progress_line_of_counts_is_printed_every_so_many_recipes(monkeypatch,
 def test_a_dry_run_that_could_not_read_a_recipe_exits_1():
     db = _db({**_recipe(1), "ingredient_lines": '["1 egg"]'}, _recipe(2))
     assert mod.run(db, live=False) == 1
+
+
+def test_a_run_stopped_by_false_answers_says_how_many_are_left(capsys):
+    db = _db(_recipe(1), _recipe(2))
+    db.no_backfill = {ID(1), ID(2)}
+    assert mod.run(db, live=True) == 1
+    assert "2 recipe(s) still have no original" in capsys.readouterr().out
+
+
+def test_recipe_bodies_are_read_fifty_at_a_time():
+    assert mod.BODY_PAGE == 50
+    import inspect
+    assert inspect.signature(mod.run).parameters["page"].default == 50

@@ -21,7 +21,8 @@ A dry run (the default) makes one pass and writes nothing; it prints the counts 
 run makes one request a recipe, so a library of thousands takes many minutes; it prints a counts-only line every
 500 recipes filled. It repeats until a pass finds no recipe without an original. A request that fails for one
 recipe is reported by id and does not stop the rest;
-a pass that fills nothing while failures remain stops the loop and exits 1.
+a pass that fills nothing stops the loop. It exits 0 only when the last pass found no recipe without an
+original; otherwise it says how many are left and exits 1 (a live run), as a dry run does for a recipe it cannot read.
 It prints no recipe title or text: it runs over every household's recipes.
 
     python scripts/backfill_originals.py            # dry run
@@ -48,6 +49,10 @@ from recipeparser.core.regen import raw_body_column  # noqa: E402
 from scripts import original_text  # noqa: E402
 
 PROGRESS_EVERY = 500
+# Recipe bodies are read this many at a time. A live pass makes one request a recipe after reading its page, and
+# kind and language come from the page, so a recipe edited in between is stored under a stale kind: the smaller
+# the page, the shorter that window. (original_text.PAGE, 500, stays for the scripts that do not write per row.)
+BODY_PAGE = 50
 COLUMNS = "id,title,ingredient_lines,direction_steps,notes,description,body_rev,copied_from_recipe_id"
 
 
@@ -132,10 +137,11 @@ def _counts(counter: Counter) -> str:
     return ", ".join(f"{name}: {n}" for name, n in sorted(counter.items())) or "none"
 
 
-def run(sb: Any, *, live: bool, page: int = original_text.PAGE) -> int:
+def run(sb: Any, *, live: bool, page: int = BODY_PAGE) -> int:
     total_kinds: Counter = Counter()
     total_languages: Counter = Counter()
     failed_last = 0
+    left = 0
     number = 0
     while True:
         number += 1
@@ -146,12 +152,16 @@ def run(sb: Any, *, live: bool, page: int = original_text.PAGE) -> int:
         total_kinds.update(result.kinds)
         total_languages.update(result.languages)
         failed_last = result.failed
+        left = result.found - result.filled
         if not live or result.found == 0 or result.filled == 0:
             break
     print(f"Total {'filled' if live else 'to fill'} by kind: {_counts(total_kinds)}")
     print(f"Total {'filled' if live else 'to fill'} by language: {_counts(total_languages)}")
     if not live:
         print("DRY RUN — nothing was written. Re-run with --live to apply.")
+    if live and left:
+        print(f"{left} recipe(s) still have no original: run again once the cause is fixed")
+        return 1
     if failed_last:
         advice = "run again once the cause is fixed" if live else "a live run would fail too"
         print(f"{failed_last} recipe(s) failed: {advice}")
