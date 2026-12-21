@@ -81,7 +81,7 @@ def _make_recipe(
         grid_categories={"Cuisine": ["Italian"]},
         structured_ingredients=[ing],
         tokenized_directions=[direction],
-        embedding=_make_embedding(), language="en", source_region=None,
+        embedding=_make_embedding(), language="en", source_region=None, source_region_from=None,
     )
 
 
@@ -114,7 +114,7 @@ class TestTheSupabaseWriterInsertsRecipeCategories:
         category_ids = {"Italian": "cat-uuid-1"}
 
         with patch("recipeparser.io.writers.supabase.httpx.post", return_value=mock_response) as mock_post:
-            write_recipe_to_supabase(recipe, "user-uuid-1", category_ids=category_ids)
+            write_recipe_to_supabase(recipe, "user-uuid-1", category_ids=category_ids, ai_processed=True)
 
         all_calls = mock_post.call_args_list
         junction_calls = [
@@ -167,6 +167,7 @@ class TestTheSupabaseWriterInsertsRecipeCategories:
             write_recipe_to_supabase(
                 recipe, "user-uuid-1",
                 category_ids={"Thai": "cat-thai", "Quick": "cat-gone"},
+                ai_processed=True,
             )
 
         landed = [
@@ -211,6 +212,7 @@ class TestTheSupabaseWriterInsertsRecipeCategories:
                 recipe, "user-uuid-1",
                 category_ids={"Thai": "cat-thai", "Quick": "cat-gone"},
                 on_link_refused=refused.append,
+                ai_processed=True,
             )
 
         assert [r["category_id"] for r in refused] == ["cat-gone"]
@@ -240,6 +242,7 @@ class TestTheSupabaseWriterInsertsRecipeCategories:
                 recipe, "user-uuid-1",
                 category_ids={"Thai": "cat-thai", "Quick": "cat-quick"},
                 on_link_refused=refused.append,
+                ai_processed=True,
             )
 
         assert sorted(r["category_id"] for r in refused) == ["cat-quick", "cat-thai"]
@@ -278,6 +281,7 @@ class TestTheSupabaseWriterInsertsRecipeCategories:
                 recipe, "user-uuid-1",
                 category_ids={"Thai": "cat-thai", "Quick": "cat-quick"},
                 on_link_refused=refused.append,
+                ai_processed=True,
             )
 
         assert refused == []
@@ -293,7 +297,7 @@ class TestTheSupabaseWriterInsertsRecipeCategories:
         resp = MagicMock()
         resp.status_code = 201
         with patch("recipeparser.io.writers.supabase.httpx.post", return_value=resp) as mock_post:
-            write_recipe_to_supabase(recipe, "user-uuid-1", category_ids={"Thai": "cat-thai"})
+            write_recipe_to_supabase(recipe, "user-uuid-1", category_ids={"Thai": "cat-thai"}, ai_processed=True)
         junction = [c for c in mock_post.call_args_list if c.args[0].endswith("/recipe_categories")]
         assert "resolution=ignore-duplicates" in junction[0].kwargs["headers"]["Prefer"]
         # Each row carries a fresh id, so without a conflict target PostgREST arbitrates on the
@@ -664,12 +668,9 @@ def test_the_jsonb_columns_are_sent_as_arrays_not_strings(monkeypatch):
     mock_response.status_code = 201
 
     with patch("recipeparser.io.writers.supabase.httpx.post", return_value=mock_response) as mock_post:
-        write_recipe_to_supabase(_make_recipe("Pasta Carbonara"), "user-uuid-1")
+        write_recipe_to_supabase(_make_recipe("Pasta Carbonara"), "user-uuid-1", ai_processed=True)
 
-    payload = next(
-        c.kwargs["json"] for c in mock_post.call_args_list
-        if "/rest/v1/recipes" in str(c)
-    )
+    payload = _recipes_payload(mock_post)
 
     assert isinstance(payload["structured_ingredients"], list), (
         "structured_ingredients was sent as "
@@ -701,10 +702,10 @@ _RATED = {
 
 
 def _recipes_payload(mock_post):
-    """The row posted to /rest/v1/recipes, ignoring the category junction calls."""
+    """The row passed to write_recipe, ignoring the category junction calls."""
     return next(
-        c.kwargs["json"] for c in mock_post.call_args_list
-        if "/rest/v1/recipes" in str(c)
+        c.kwargs["json"]["p_row"] for c in mock_post.call_args_list
+        if c.args[0].endswith("/rpc/write_recipe")
     )
 
 
@@ -723,7 +724,8 @@ def test_the_supabase_row_carries_all_six(monkeypatch):
 
     with patch("recipeparser.io.writers.supabase.httpx.post", return_value=response) as mock_post:
         write_recipe_to_supabase(
-            _make_recipe("Chicken Pie").model_copy(update=_RATED), "user-uuid-1"
+            _make_recipe("Chicken Pie").model_copy(update=_RATED), "user-uuid-1",
+            ai_processed=True,
         )
 
     payload = _recipes_payload(mock_post)
@@ -740,7 +742,7 @@ def test_an_unrated_recipe_writes_null_not_zero(monkeypatch):
     response = _fake_supabase(monkeypatch)
 
     with patch("recipeparser.io.writers.supabase.httpx.post", return_value=response) as mock_post:
-        write_recipe_to_supabase(_make_recipe("Plain"), "user-uuid-1")
+        write_recipe_to_supabase(_make_recipe("Plain"), "user-uuid-1", ai_processed=True)
 
     assert _recipes_payload(mock_post)["rating"] is None
 

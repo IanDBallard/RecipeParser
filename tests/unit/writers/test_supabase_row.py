@@ -33,19 +33,88 @@ def _recipe() -> IngestResponse:
         bake_type="sponge",
         bake_step=0,
         yield_spec={"kind": "servings", "container": None, "area": None, "pieces": None, "edited": False},
-            language="en", source_region=None,
+            language="en", source_region=None, source_region_from=None,
     )
 
 
+def _recipe_in(language="en", source_region=None, source_region_from=None) -> IngestResponse:
+    """``_recipe()`` validated again with these three, so the model's own rules apply to them."""
+    return IngestResponse.model_validate({
+        **_recipe().model_dump(),
+        "language": language, "source_region": source_region, "source_region_from": source_region_from,
+    })
+
+
 @pytest.fixture()
-def posted(monkeypatch):
+def rpc(monkeypatch):
+    """The one POST the writer makes for a recipe: its URL and JSON body."""
     monkeypatch.setenv("SUPABASE_URL", "https://x.supabase.co")
     monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "svc")
     monkeypatch.setenv("ALLOW_LIVE_WRITES_IN_TESTS", "1")
-    resp = MagicMock(status_code=201, text="")
+    resp = MagicMock(status_code=200, text="")
+    resp.json.return_value = "r1"
     with patch("recipeparser.io.writers.supabase.httpx.post", return_value=resp) as post:
-        write_recipe_to_supabase(_recipe(), user_id="u1", recipe_id="r1", ingestion_job_id="job-7")
-        yield post.call_args.kwargs["json"]
+        write_recipe_to_supabase(
+            _recipe_in("it", "IT", "stated"), user_id="u1", recipe_id="r1", ingestion_job_id="job-7",
+            ai_processed=True,
+        )
+        yield post
+
+
+@pytest.fixture()
+def posted(rpc):
+    return rpc.call_args.kwargs["json"]["p_row"]
+
+
+def test_a_recipe_is_written_by_one_write_recipe_call_and_no_insert(rpc):
+    assert rpc.call_count == 1
+    assert rpc.call_args.args[0] == "https://x.supabase.co/rest/v1/rpc/write_recipe"
+    assert not any("/rest/v1/recipes" in str(c) for c in rpc.call_args_list)
+
+
+def test_the_call_carries_the_language_the_region_where_it_came_from_and_ai_processed(rpc):
+    body = rpc.call_args.kwargs["json"]
+    assert {k: v for k, v in body.items() if k != "p_row"} == {
+        "p_language": "it", "p_source_region": "IT", "p_source_region_from": "stated", "p_ai_processed": True,
+    }
+
+
+def test_the_function_refuses_the_three_so_the_row_never_holds_them(posted):
+    assert not {"language", "source_region", "source_region_from"} & posted.keys()
+
+
+def test_p_archive_is_not_sent_yet(rpc):
+    assert "p_archive" not in rpc.call_args.kwargs["json"]
+
+
+@pytest.mark.parametrize("ai_processed", [True, False])
+def test_ai_processed_is_the_callers(monkeypatch, ai_processed):
+    monkeypatch.setenv("SUPABASE_URL", "https://x.supabase.co")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "svc")
+    monkeypatch.setenv("ALLOW_LIVE_WRITES_IN_TESTS", "1")
+    resp = MagicMock(status_code=200, text="")
+    with patch("recipeparser.io.writers.supabase.httpx.post", return_value=resp) as post:
+        write_recipe_to_supabase(_recipe_in(), user_id="u1", recipe_id="r1", ai_processed=ai_processed)
+    assert post.call_args.kwargs["json"]["p_ai_processed"] is ai_processed
+    assert post.call_args.kwargs["json"]["p_source_region_from"] is None
+
+
+def test_ai_processed_has_no_default():
+    import inspect
+
+    parameter = inspect.signature(write_recipe_to_supabase).parameters["ai_processed"]
+    assert parameter.kind is inspect.Parameter.KEYWORD_ONLY
+    assert parameter.default is inspect.Parameter.empty
+
+
+def test_a_refused_call_raises_with_the_status_and_the_message(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://x.supabase.co")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "svc")
+    monkeypatch.setenv("ALLOW_LIVE_WRITES_IN_TESTS", "1")
+    resp = MagicMock(status_code=400, text='{"message":"write_recipe: the row names what is not a column: x"}')
+    with patch("recipeparser.io.writers.supabase.httpx.post", return_value=resp):
+        with pytest.raises(RuntimeError, match=r"write_recipe failed \[400\].*not a column"):
+            write_recipe_to_supabase(_recipe_in(), user_id="u1", recipe_id="r1", ai_processed=True)
 
 
 def test_row_carries_the_job_that_wrote_it(posted):
@@ -119,13 +188,12 @@ def test_a_recipe_with_a_line_still_due_is_queued_for_facts(lines, queued):
     assert "facts_claimed_at" not in row
 
 
-def test_the_writers_take_no_word_of_how_a_recipe_was_made():
+def test_the_row_takes_no_word_of_how_a_recipe_was_made():
     import inspect
 
     from recipeparser.io.writers.supabase import _recipe_row
 
-    for fn in (_recipe_row, write_recipe_to_supabase):
-        assert "ai_processed" not in inspect.signature(fn).parameters
+    assert "ai_processed" not in inspect.signature(_recipe_row).parameters
 
 
 def test_a_refused_line_is_not_written(monkeypatch):
@@ -136,7 +204,7 @@ def test_a_refused_line_is_not_written(monkeypatch):
     bad.structured_ingredients[0].g_per_ml = 0.5  # a density on a line with no unit
     with patch("recipeparser.io.writers.supabase.httpx.post") as post:
         with pytest.raises(MeasureFactsError, match="ing_01"):
-            write_recipe_to_supabase(bad, user_id="u1", recipe_id="r1")
+            write_recipe_to_supabase(bad, user_id="u1", recipe_id="r1", ai_processed=True)
     post.assert_not_called()
 
 
@@ -302,3 +370,18 @@ def test_a_restore_drops_a_yield_spec_with_an_unknown_kind(tmp_path):
 def test_a_restore_carries_both_used_as_values_to_the_row(tmp_path):
     row = _restored(tmp_path, used_as="component", used_as_detected="dish")
     assert (row["used_as"], row["used_as_detected"]) == ("component", "dish")
+
+
+@pytest.mark.parametrize(
+    ("region", "origin"),
+    [("CH", None), (None, "stated"), ("CH", "guessed"), (None, "measures")],
+    ids=["region without origin", "origin without region", "unknown origin", "measures without region"],
+)
+def test_a_region_and_where_it_came_from_go_together_or_not_at_all(region, origin):
+    with pytest.raises(ValueError, match="source_region_from"):
+        _recipe_in("de", region, origin)
+
+
+def test_the_two_regions_set_together_are_accepted():
+    for region, origin in (("CH", "stated"), ("GB", "measures"), (None, None)):
+        assert _recipe_in("de", region, origin).source_region_from == origin

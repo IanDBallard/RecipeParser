@@ -59,7 +59,7 @@ def _make_ingest_response(title: str = "Test Recipe") -> IngestResponse:
         tokenized_directions=[
             TokenizedDirection(step=1, kind="step", text="Mix {{ing_01|1.5 cups flour}}.")
         ],
-        embedding=FAKE_EMBEDDING, language="en", source_region=None,
+        embedding=FAKE_EMBEDDING, language="en", source_region=None, source_region_from=None,
     )
 
 

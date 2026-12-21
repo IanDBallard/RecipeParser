@@ -500,7 +500,7 @@ def _import(chunk: Chunk) -> tuple:
     )
     with patch("recipeparser.io.writers.supabase.httpx.post", return_value=MagicMock(status_code=201)) as post:
         pipeline.run([chunk], on_result=sink.on_result, on_skip=sink.on_skip, base_language="en")
-    return sink, [c.kwargs["json"] for c in post.call_args_list]
+    return sink, [c.kwargs["json"]["p_row"] for c in post.call_args_list]
 
 
 def test_a_damaged_archives_facts_are_dropped_and_the_recipe_is_inserted(

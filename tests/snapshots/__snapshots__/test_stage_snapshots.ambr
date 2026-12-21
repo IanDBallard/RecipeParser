@@ -55,6 +55,7 @@
     'source_key': None,
     'source_kind': None,
     'source_region': None,
+    'source_region_from': None,
     'source_title': None,
     'source_uom_system': None,
     'source_uom_system_detected': None,
