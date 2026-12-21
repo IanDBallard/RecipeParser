@@ -121,3 +121,88 @@ class TestPlanUpdates:
 
         assert plan.updates == []
         assert plan.unmatched == [""]
+
+
+# --- D5: the text fields are corrected on the original through correct_recipe_text ---------------
+
+from scripts import backfill_paprika_metadata as mod  # noqa: E402
+from tests.unit.scripts.fake_supabase import FakeSupabase  # noqa: E402
+
+OWNER = "00000000-0000-0000-0000-0000000000f1"
+A = "00000000-0000-0000-0000-00000000000a"
+B = "00000000-0000-0000-0000-00000000000b"
+
+
+def _db():
+    """A's cook changed the title and translated the rest; its original still reads as the archive does."""
+    recipes = [
+        {"id": A, "user_id": OWNER, "title": "Tarte au poulet", "source": None, "rating": None},
+        {"id": B, "user_id": OWNER, "title": "Tea", "source": "Me", "rating": 3},
+    ]
+    originals = [
+        {"id": A, "user_id": OWNER, "title": "Chicken Pie", "notes": None, "nutritional_info": None,
+         "description": None, "difficulty": None},
+        {"id": B, "user_id": OWNER, "title": "Tea", "notes": "keep", "nutritional_info": None,
+         "description": None, "difficulty": None},
+    ]
+    return FakeSupabase(recipes, originals)
+
+
+ENTRIES = [
+    {"name": "Chicken Pie", "source": "Bon Appetit", "rating": 4, "notes": "Good", "difficulty": "Easy"},
+    {"name": "Tea", "notes": "overwritten?", "description": "Hot"},
+]
+
+
+def test_a_dry_run_writes_nothing(caplog):
+    caplog.set_level("INFO", logger="backfill")
+    db = _db()
+    assert mod.run(db, ENTRIES, OWNER, live=False, verbose=False) == 0
+    assert db.rpcs == [] and db.writes == []
+    assert "DRY RUN" in caplog.text
+
+
+def test_text_goes_through_the_function_and_source_and_rating_go_to_recipes():
+    db = _db()
+    assert mod.run(db, ENTRIES, OWNER, live=True, verbose=False) == 0
+    assert (A, {"notes": "Good", "difficulty": "Easy"}) in db.rpcs
+    assert db.writes == [("recipes", A, {"source": "Bon Appetit", "rating": 4})]
+
+
+def test_a_recipe_is_matched_by_its_originals_title_not_the_cooks_copy():
+    # A's copy reads "Tarte au poulet", which matches no archive entry; its original reads "Chicken Pie".
+    db = _db()
+    mod.run(db, ENTRIES, OWNER, live=True, verbose=False)
+    assert any(rid == A for rid, _ in db.rpcs)
+
+
+def test_missing_is_decided_from_the_original_so_its_text_is_never_overwritten():
+    # B's original already has notes ("keep"), so the archive's are not sent, only the description.
+    db = _db()
+    mod.run(db, ENTRIES, OWNER, live=True, verbose=False)
+    assert (B, {"description": "Hot"}) in db.rpcs
+
+
+def test_a_missing_original_is_counted_not_failed(caplog):
+    caplog.set_level("INFO", logger="backfill")
+    db = _db()
+    db.outcomes = {A: "not_found", B: "original"}
+    assert mod.run(db, ENTRIES, OWNER, live=True, verbose=False) == 0
+    out = caplog.text
+    assert "1 recipe(s) have no original yet" in out and "1 recipe(s) corrected in the original only" in out
+
+
+def test_one_bad_row_does_not_stop_the_rest():
+    db = _db()
+    db.fail_for = {A}
+    assert mod.run(db, ENTRIES, OWNER, live=True, verbose=False) == 1
+    assert (B, {"description": "Hot"}) in db.rpcs
+
+
+def test_only_the_owners_library_is_read():
+    db = _db()
+    db.tables["recipe_originals"].append({"id": "00000000-0000-0000-0000-00000000000c", "user_id": "someone-else",
+                                          "title": "Chicken Pie", "notes": None, "nutritional_info": None,
+                                          "description": None, "difficulty": None})
+    mod.run(db, ENTRIES, OWNER, live=True, verbose=False)
+    assert all(rid != "00000000-0000-0000-0000-00000000000c" for rid, _ in db.rpcs)

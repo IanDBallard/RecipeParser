@@ -5,6 +5,13 @@ from base_servings.  `base_servings` itself is never changed — it is numeric a
 user-owned, and it is written back exactly as it was read.  Rows whose text
 landed entirely in a note are printed for a manual look.
 
+The notes (prep_note, cook_note) are recipe text, so they are planned from the recipe's
+ORIGINAL (its prep_time and cook_time as found) and written to the original through the
+database function ``correct_recipe_text``, which also corrects the cook's copy when it is
+unchanged and in the original's language (spec D5). The numeric columns (minutes, servings,
+base_servings) stay on ``recipes``. ``servings_note`` is never sent: it is derived from the
+numeric base_servings, which carries no note, so it could only erase one.
+
 Mirrors the CLI shape of `scripts/backfill_paprika_metadata.py` (on master): a dry
 run is the default and writing is an explicit opt-in, so a mistyped invocation
 costs nothing.
@@ -28,8 +35,13 @@ from typing import Any, Dict, List, Optional, Tuple
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from recipeparser.core.durations import duration_columns  # noqa: E402
+from scripts import original_text  # noqa: E402
 
 PAGE = 500
+#: The text this script corrects on the original; every other column of its plan goes to `recipes`.
+TEXT = ("prep_note", "cook_note")
+#: Derived from base_servings alone, which holds no text: never written (see the docstring).
+NEVER_WRITTEN = ("servings_note",)
 
 
 def _servings_text(base: Any) -> Optional[str]:
@@ -61,6 +73,56 @@ def plan_backfill(rows: List[Dict[str, Any]]) -> List[Tuple[str, Dict[str, Any],
     return plan
 
 
+def _rows(sb: Any) -> List[Dict[str, Any]]:
+    """Each original's times as found, with its recipe's numeric base_servings."""
+    originals = list(original_text.read_originals(sb, "id,title,prep_time,cook_time,prep_note,cook_note"))
+    base: Dict[str, Any] = {}
+    for start in range(0, len(originals), 100):
+        ids = [o["id"] for o in originals[start:start + 100]]
+        for r in sb.table("recipes").select("id,base_servings").in_("id", ids).execute().data or []:
+            base[r["id"]] = r["base_servings"]
+    return [{**o, "base_servings": base.get(o["id"])} for o in originals]
+
+
+def run(sb: Any, *, live: bool, verbose: bool) -> int:
+    rows = _rows(sb)
+    originals = {r["id"]: r for r in rows}
+    updated, failed, flagged = 0, 0, []
+    outcomes = original_text.Outcomes()
+    for rid, cols, note_only in plan_backfill(rows):
+        title = originals[rid].get("title")
+        if note_only:
+            flagged.append((rid, title, cols.get("prep_note"), cols.get("cook_note")))
+        if verbose:
+            print(f"  {rid}  {title!r}  {cols}")
+        if live:
+            try:
+                original_text.correct(sb, rid, originals[rid], {k: cols[k] for k in TEXT}, outcomes)
+                numeric = {k: v for k, v in cols.items() if k not in TEXT and k not in NEVER_WRITTEN}
+                sb.table("recipes").update(numeric).eq("id", rid).execute()
+            except Exception as exc:  # noqa: BLE001
+                # One bad row must not abandon the rest of the library. Report and carry on.
+                failed += 1
+                print(f"  FAILED to update {rid} {title!r}: {exc}")
+                continue
+        updated += 1
+
+    # Printed on a dry run and a live run alike, so the two are comparable.
+    print(
+        f"{'updated' if live else 'would update'} {updated} recipe(s)"
+        + (f", {failed} failed" if failed else "")
+    )
+    if live:
+        print("\n".join(outcomes.lines()))
+    else:
+        print("DRY RUN — nothing was written. Re-run with --live to apply.")
+    if flagged:
+        print(f"{len(flagged)} row(s) with note-only durations — eyeball these:")
+        for rid, title, p, c in flagged:
+            print(f"  {rid}  {title!r}  prep_note={p!r}  cook_note={c!r}")
+    return 1 if failed else 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Backfill the structured duration and servings columns.")
     ap.add_argument("--live", action="store_true", help="Actually write. Omit for a dry run.")
@@ -68,42 +130,7 @@ def main() -> int:
     args = ap.parse_args()
     from supabase import create_client  # noqa: PLC0415
     sb = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
-
-    offset, updated, failed, flagged = 0, 0, 0, []
-    while True:
-        rows = (sb.table("recipes").select("id,title,prep_time,cook_time,base_servings")
-                .order("id").range(offset, offset + PAGE - 1).execute().data or [])
-        if not rows:
-            break
-        titles = {r["id"]: r.get("title") for r in rows}
-        for rid, cols, note_only in plan_backfill(rows):
-            if note_only:
-                flagged.append((rid, titles[rid], cols.get("prep_note"), cols.get("cook_note")))
-            if args.verbose:
-                print(f"  {rid}  {titles[rid]!r}  {cols}")
-            if args.live:
-                try:
-                    sb.table("recipes").update(cols).eq("id", rid).execute()
-                except Exception as exc:  # noqa: BLE001
-                    # One bad row must not abandon the rest of the library. Report and carry on.
-                    failed += 1
-                    print(f"  FAILED to update {rid} {titles[rid]!r}: {exc}")
-                    continue
-            updated += 1
-        offset += PAGE
-
-    # Printed on a dry run and a live run alike, so the two are comparable.
-    print(
-        f"{'updated' if args.live else 'would update'} {updated} recipe(s)"
-        + (f", {failed} failed" if failed else "")
-    )
-    if not args.live:
-        print("DRY RUN — nothing was written. Re-run with --live to apply.")
-    if flagged:
-        print(f"{len(flagged)} row(s) with note-only durations — eyeball these:")
-        for rid, title, p, c in flagged:
-            print(f"  {rid}  {title!r}  prep_note={p!r}  cook_note={c!r}")
-    return 1 if failed else 0
+    return run(sb, live=args.live, verbose=args.verbose)
 
 
 if __name__ == "__main__":
