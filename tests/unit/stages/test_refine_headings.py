@@ -5,7 +5,10 @@ from unittest.mock import MagicMock, patch
 import pytest
 from pydantic import ValidationError
 
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention
 from recipeparser.models import CayenneRefinement, RecipeExtraction, StructuredIngredient, TokenizedDirection
+
+_BASE = Convention(DEFAULT_BASE_LANGUAGE, None)
 
 RAW = RecipeExtraction(name="Shrimp", ingredients=["For the marinade:", "1/4 tsp salt", "Day 2"], directions=["Mix."])
 
@@ -13,7 +16,7 @@ RAW = RecipeExtraction(name="Shrimp", ingredients=["For the marinade:", "1/4 tsp
 def _run(refinement):
     from recipeparser.core.stages.refine import refine
     with patch("recipeparser.core.stages.refine.refine_recipe_for_cayenne", return_value=refinement):
-        return refine(RAW, client=MagicMock())
+        return refine(RAW, client=MagicMock(), conv=_BASE)
 
 
 def _refinement(ingredients, steps=("Mix.",)):
@@ -68,7 +71,7 @@ def _run_directions(directions, entries):
     )
     from recipeparser.core.stages.refine import refine
     with patch("recipeparser.core.stages.refine.refine_recipe_for_cayenne", return_value=refinement):
-        return refine(raw, client=MagicMock())
+        return refine(raw, client=MagicMock(), conv=_BASE)
 
 
 def test_bold_heading_keeps_its_words():

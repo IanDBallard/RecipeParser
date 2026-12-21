@@ -300,7 +300,7 @@ def test_a_share_google_link_is_read_and_credited_as_the_page_it_points_to(monke
         return PageMeta(None, None)
 
     monkeypatch.setattr(api._ingest, "_model_client", lambda: MagicMock())
-    monkeypatch.setattr(ingest_jobs, "UrlReader", lambda: MagicMock(read=fetched))
+    monkeypatch.setattr(ingest_jobs, "UrlReader", lambda _base_language: MagicMock(read=fetched))
     monkeypatch.setattr(ingest_jobs, "fetch_page_meta", meta)
     monkeypatch.setattr(ingest_jobs, "resolve_share_link", lambda url: page)
     _client, [chunk] = asyncio.run(api._ingest.build_read({"url": "https://share.google/abc"}, [])())
@@ -389,7 +389,7 @@ def test_jobs_source_url_sets_chunk(client, monkeypatch):
         captured.append((await read(), k))
 
     fetched = MagicMock(side_effect=AssertionError("must not fetch"))
-    monkeypatch.setattr(ingest_jobs, "UrlReader", lambda: MagicMock(read=fetched))
+    monkeypatch.setattr(ingest_jobs, "UrlReader", lambda _base_language: MagicMock(read=fetched))
     monkeypatch.setattr(ingest_jobs, "fetch_page_meta", fetched)
     monkeypatch.setattr(api, "_get_client", lambda: MagicMock())
     monkeypatch.setattr(api._ingest, "run", fake_run)

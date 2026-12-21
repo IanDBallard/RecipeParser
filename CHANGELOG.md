@@ -5,6 +5,31 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.69.0] — 2026-12-20
+
+A recipe's figures are read under its own language and region, and each chunk's language is detected. The first part of Cayenne's foreign-language recipes work (spec D3).
+
+### ✨ Added
+- **Figures read under a convention** — a language and a region, whose decimal mark and digit grouping come from the CLDR locale data through Babel (`recipeparser/core/convention.py`). A comma or point before one or two digits that end the figure is a decimal everywhere; only a three-digit group depends on the convention. Where the language is unknown, extract's check takes both readings of a three-digit group, and where the region is unknown a decimal comma elsewhere in the text makes its three-digit groups decimals.
+- **Per-chunk language detection** with py3langid, before extract, so an archive is detected recipe by recipe. A language the source states steers the reading instead: a page's `<html lang>` or its schema.org `inLanguage`, an EPUB's `dc:language`, a JSON-LD file's `inLanguage`. When the detector cannot decide, or a language has no convention to read under, the language is `und`; an `und` chunk's extract check reads under no language, every other reader under the base language.
+- **`language` and `source_region` on `IngestResponse`** and so on the API response: the recipe's language as stated or detected (`und` when undetermined) and the region of its original text. Not written to the row yet.
+- **The numbers check** (`recipeparser/core/numbers_check.py`): `numbers_refused` compares a translation with its original column by column, both ways and counting each value, each side under its own convention, with an exact reader (one value per figure, number words from the side's language only; a hundred or a thousand reads with its tens, "trois cent cinquante" 350, and only horizontal spaces, or a hyphen between two letters, join number words into one number). A glued number the table does not hold ("hundertundfünfzig") refuses its column, and `translatable` with the list `TRANSLATABLE` (English, French, German, Italian, Spanish). Not yet called: the delivery worker arrives later.
+- **Number words for French, German, Italian and Spanish** in the one table keyed by language (`recipeparser/core/number_words.py`): cardinals to ninety-nine with their compounds, the one-word hundreds and thousands ("zweihundertfünfzig", "duecento", "quinientos", "zweitausendfünfhundert", "milleduecento"), the common fractions ("mezz'ora", "zweieinhalb"), and every word also without its accents ("veintidos"). A starting table, tuned later against a corpus of translated recipes. A word that is also an indefinite article ("un", "une", "ein", "eine", "una") is not read as one.
+
+### 🔧 Changed
+- **English "1,000" is a thousand in extract's check** (`unmatched_numbers`), no longer 1.0.
+- **An English lead "1,500 g" is 1500 g** in `measure_words`, no longer 1.5 g.
+- **A German "1.500 g" is 1500 g.**
+- **A second measure in brackets, after "x" or with "each", and every later figure** is read under the line's convention, as its lead amount is: a French "(1 500 g)" or a Swiss "(1'500 g)" after the food is 1500 g.
+- **`measure_facts` reads a line's lead and its "plus" amount under the convention**: English "1,500" is 1500 and "1,5" is 1.5, where only a point was read before.
+- **Extract's check on an `und` chunk reads under no language**: `unmatched_numbers` then takes both readings of a three-digit group and every language's number words, so a French, German, Italian or Spanish word passes as the value it spells. `unmatched_numbers` takes its convention explicitly. Under no language, a second, different mark after a group is the decimal mark: "1,500.500" is 1500.5.
+- **Every page fetch asks in the base language**: the URL reader, share links, the picture fetch, the page-meta GET and the look and find checks send `Accept-Language` with the base language (`en`), no longer `en-US,en;q=0.9`.
+- **The desktop build bundles py3langid's model and Babel's locale data** (`recipeparser.spec`), which both read by package-relative path, and numpy, which py3langid imports.
+
+**Deploy notes:** deploy the API. A minor release: no desktop release yet (the desktop build is unverified with these changes).
+
+---
+
 ## [9.68.2] — 2026-12-20
 
 Two fixes to what an import tells the cook, from 9.68.1's review.

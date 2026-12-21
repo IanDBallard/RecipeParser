@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "recipeparser"
-version = "9.68.2"
+version = "9.69.0"
 description = "Extract recipes from EPUB cookbooks and export to Paprika 3"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -33,6 +33,10 @@ dependencies = [
     # fetch_watchdog.py subclasses its pools and connections. 2.6 for the decoders' output limit
     # (CVE-2025-66471). requests brings it, undeclared.
     "urllib3>=2.6",
+    # core/convention.py reads the decimal and digit-group symbols of a language and region from CLDR.
+    "babel>=2.14",
+    # core/language.py detects each import chunk's language locally, before EXTRACT (foreign-language D3).
+    "py3langid>=0.4",
     "PyJWT>=2.8.0",
     "python-multipart>=0.0.9",
     # Imported lazily by adapters/api.py and io/writers/image_store.py. It was

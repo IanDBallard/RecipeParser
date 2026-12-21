@@ -13,6 +13,7 @@ No imports from recipeparser.io or recipeparser.adapters are permitted here.
 import logging
 from typing import Any, List, NamedTuple, Optional
 
+from recipeparser.core.convention import Convention
 from recipeparser.core.numbers import unmatched_numbers
 from recipeparser.core.rate_limiter import GlobalRateLimiter
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
@@ -54,6 +55,7 @@ def extract(
     chunk_text: str,
     client: Any,
     *,
+    conv: Convention,
     plain_text_mode: bool = False,
     limiter: Optional[GlobalRateLimiter] = None,
 ) -> Extraction:
@@ -63,6 +65,8 @@ def extract(
     Args:
         chunk_text:      The raw text to process.  Must be non-empty.
         client:          An initialised ``google.genai.Client`` instance.
+        conv:            The chunk's convention (core.language): the source's
+                         figures and the model's are read under it for the number check.
         plain_text_mode: When True, uses the simpler ``extract_recipe_from_text``
                          prompt (suited for pasted/Paprika text rather than
                          EPUB/PDF book chunks).
@@ -99,7 +103,7 @@ def extract(
         source_text = f"{source_text}\n{chunk_text}"
 
     def clean(recipe: RecipeExtraction) -> bool:
-        return not unmatched_numbers(source_text, recipe.ingredients)
+        return not unmatched_numbers(source_text, recipe.ingredients, conv)
 
     first = _run(chunk_text, client, plain_text_mode, limiter)
     if all(clean(r) for r in first):
@@ -133,7 +137,7 @@ def extract(
             continue
         log.warning(
             "extract(): dropped %r — its ingredient lines write %s, which the source never does.",
-            recipe.name, ", ".join(unmatched_numbers(source_text, recipe.ingredients)),
+            recipe.name, ", ".join(unmatched_numbers(source_text, recipe.ingredients, conv)),
         )
         rewritten.append(recipe.name)
     log.info("extract(): kept %d recipe(s), dropped %d as rewritten.", len(kept), len(rewritten))

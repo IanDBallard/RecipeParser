@@ -38,7 +38,8 @@ PARENTS = {"Thai": "Asian"}
 
 def _tagged(answer: Dict[str, List[str]], parents=None) -> Dict[str, List[str]]:
     """One recipe through TAG, the model answering ``answer[axis]`` for each axis."""
-    recipe = IngestResponse(title="T", structured_ingredients=[], tokenized_directions=[], embedding=[])
+    recipe = IngestResponse(title="T", structured_ingredients=[], tokenized_directions=[], embedding=[],
+        language="en", source_region=None)
     tag_batch([recipe], AXES, parents, lambda rows, axes: {"recipe-1": answer.get(next(iter(axes)), [])})
     return recipe.grid_categories
 

@@ -78,7 +78,7 @@ def _run(chunk: Chunk, extractions, store, ask):
     with patch(_PATCH_EXTRACT, return_value=Extraction(extractions, [])), \
          patch(_PATCH_REFINE, side_effect=lambda raw, **_: _make_refinement(raw.name)), \
          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
-        return sorted(pipeline.run([chunk]), key=lambda r: r.title), pipeline
+        return sorted(pipeline.run([chunk], base_language="en"), key=lambda r: r.title), pipeline
 
 
 def _book(images: Dict[str, bytes], input_type: InputType = InputType.PDF) -> Chunk:
@@ -193,5 +193,5 @@ def test_a_cayenne_restores_picture_is_the_cooks_own_and_is_not_checked():
     )
     pipeline = _pipeline(store, ask)
     with patch(_PATCH_ASSEMBLE, side_effect=_assemble_reflecting_image_url):
-        [r] = pipeline.run([chunk])
+        [r] = pipeline.run([chunk], base_language="en")
     assert ask.widths == [] and store.calls == [LOGO] and r.image_url == "https://example.test/stored.jpg"

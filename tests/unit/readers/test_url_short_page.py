@@ -45,7 +45,7 @@ def pauses(monkeypatch: pytest.MonkeyPatch) -> List[float]:
 
 def _read(responses: List[Any]) -> Any:
     with page_gets(side_effect=responses) as get:
-        [chunk] = UrlReader().read(SOURCE)
+        [chunk] = UrlReader("en").read(SOURCE)
     return chunk, get
 
 
@@ -80,7 +80,7 @@ def test_the_second_read_is_not_jinas_stored_copy(pauses: List[float]) -> None:
         return _jina(FULL if skips_the_store else STUB)
 
     with page_gets(side_effect=jina_with_a_stored_stub) as get:
-        [chunk] = UrlReader().read(SOURCE)
+        [chunk] = UrlReader("en").read(SOURCE)
 
     assert chunk.text == FULL
     assert "headers" not in get.call_args_list[0].kwargs  # the first read may use the stored copy

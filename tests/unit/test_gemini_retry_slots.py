@@ -12,9 +12,12 @@ from unittest.mock import MagicMock, patch
 from google.genai import errors as genai_errors
 
 from recipeparser import gemini
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention
 from recipeparser.core.stages.extract import extract
 from recipeparser.core.stages.refine import refine
 from recipeparser.models import CayenneRefinement, RecipeExtraction, TokenizedDirection
+
+_BASE = Convention(DEFAULT_BASE_LANGUAGE, None)
 
 VALID = '{"recipes": []}'
 TRUNCATED = '{"recipes": [{"title": "Half a rec'
@@ -91,7 +94,7 @@ def test_extract_hands_its_limiter_to_the_gemini_retries(monkeypatch):
     # extract() takes the first request's slot (F-012); the parse retry inside takes the second.
     _no_sleep(monkeypatch)
     calls = _Log(_reply(TRUNCATED), _reply(VALID))
-    extract("Scones ...", client=calls.client, limiter=calls.limiter)
+    extract("Scones ...", client=calls.client, limiter=calls.limiter, conv=_BASE)
     assert calls.log == ["slot", "request", "slot", "request"]
 
 
@@ -101,7 +104,7 @@ def test_refine_hands_its_limiter_to_the_refinement_call():
     limiter = MagicMock()
     raw = RecipeExtraction(name="T", ingredients=[], directions=["Mix."])
     with patch("recipeparser.core.stages.refine.refine_recipe_for_cayenne", return_value=refinement) as fn:
-        refine(raw, client=MagicMock(), limiter=limiter)
+        refine(raw, client=MagicMock(), limiter=limiter, conv=_BASE)
     assert fn.call_args.kwargs["limiter"] is limiter
 
 

@@ -81,7 +81,7 @@ def _assert_golden(name: str, actual: dict, update: bool) -> None:
 def test_epub_reader_golden(fixture, tmp_path, update_goldens):
     source = str(corpus_path(fixture))
     chunks = EpubReader().read(source)
-    _, _, qualifying, _ = load_epub(source, str(tmp_path))
+    _, _, _, qualifying, _ = load_epub(source, str(tmp_path))
     _assert_golden(
         fixture,
         {
@@ -128,7 +128,7 @@ def test_url_reader_golden(update_goldens):
     response.raise_for_status = MagicMock()
 
     with page_gets(return_value=response) as get:
-        chunks = UrlReader().read("https://example.invalid/tomato-soup")
+        chunks = UrlReader("en").read("https://example.invalid/tomato-soup")
 
     get.assert_called_once()
     assert get.call_args.args[0] == "https://r.jina.ai/https://example.invalid/tomato-soup"

@@ -10,7 +10,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention
 from recipeparser.models import CayenneRefinement, RecipeExtraction, StructuredIngredient, TokenizedDirection
+
+_BASE = Convention(DEFAULT_BASE_LANGUAGE, None)
 
 NAMES = ["pepper", "coriander", "laser root", "vinegar", "roux"]
 RAW = RecipeExtraction(name="Sauce", ingredients=[n.capitalize() for n in NAMES], directions=["x"])
@@ -28,7 +31,7 @@ def _refine(step: str, names=NAMES):
         tokenized_directions=[TokenizedDirection(step=1, kind="step", text=step)],
     )
     with patch("recipeparser.core.stages.refine.refine_recipe_for_cayenne", return_value=refinement):
-        return refine(RAW, client=MagicMock())
+        return refine(RAW, client=MagicMock(), conv=_BASE)
 
 
 def test_a_run_of_late_ids_is_read_by_their_words():

@@ -17,6 +17,7 @@ TID rule: this module lives in ``core/`` and therefore MUST NOT import from
 from __future__ import annotations
 
 import contextvars
+import dataclasses
 import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -26,6 +27,7 @@ from recipeparser.core import job_signal
 from recipeparser.core.citation import Citation, host_of, resolve_citation
 from recipeparser.core.durations import Span, duration_columns
 from recipeparser.core.fsm import PipelineController
+from recipeparser.core.language import ChunkLanguage, checking_convention, chunk_language, reading_convention
 from recipeparser.core.models import Chunk, InputType, RestoreFields, SourceMeta
 from recipeparser.core.picture_check import AskFood
 from recipeparser.core.picture_loss import LostPicture
@@ -201,6 +203,7 @@ class RecipePipeline:
         on_tags: Optional[Callable[[IngestResponse], None]] = None,
         on_tag_failed: Optional[Callable[[TagFailure], None]] = None,
         on_picture_lost: Optional[Callable[[LostPicture], None]] = None,
+        base_language: str,
     ) -> List[IngestResponse]:
         """
         Process all chunks and return successfully assembled IngestResponse objects.
@@ -247,6 +250,8 @@ class RecipePipeline:
                          (Cayenne F-1081). Only a written recipe's losses are reported (G4):
                          none for a recipe ``on_result`` refused (``False``) or raised on,
                          and a chunk's own losses only when a recipe of it was written.
+            base_language: The job's base language (ISO 639-1): a chunk whose language is
+                         ``und`` has its figures read under it (core.language).
 
         A category source that cannot load raises ``CategoryLoadError`` before any
         chunk starts; the run does not go on untagged.
@@ -308,7 +313,7 @@ class RecipePipeline:
             with self._pictures.collecting() as chunk_losses:
                 self._pictures.prepare_chunk(chunk)
             stages = self._get_stages(chunk)
-            return self._process_chunk(chunk, stages)._replace(chunk_losses=chunk_losses)
+            return self._process_chunk(chunk, stages, base_language)._replace(chunk_losses=chunk_losses)
 
         # (chunk position, position in the chunk, recipe): chunks finish in any order, and a
         # batch is tagged in source order so the same import asks the same prompt (F-246).
@@ -543,6 +548,7 @@ class RecipePipeline:
         self,
         chunk: Chunk,
         stages: List[str],
+        base_language: str,
     ) -> ChunkResult:
         """
         Execute the stage sequence for a single chunk.
@@ -550,6 +556,9 @@ class RecipePipeline:
         Returns a ChunkResult: one IngestResponse per recipe kept from the
         chunk, and a skip reason per recipe EXTRACT dropped as rewritten.
         Both are empty if the chunk yields no recipes (not an error).
+
+        The chunk's language is settled before EXTRACT (stated, else detected) and its figures
+        are read under it, an ``und`` chunk's under ``base_language`` (foreign-language D3).
 
         This method is called from a ThreadPoolExecutor worker thread.
         Exceptions propagate to the caller (run()) which handles them in the
@@ -567,6 +576,7 @@ class RecipePipeline:
                 return ChunkResult([], [_NO_RESTORE_DATA])
             # Use the pre-parsed data directly; re-assemble to get a clean IngestResponse.
             pr = chunk.pre_parsed
+            said = _restore_language(chunk, pr)
             # Use explicit None check — an empty list is a valid (if degenerate) embedding
             # and must not fall through to pr.embedding (which CayenneRecipe lacks).
             embedding = chunk.pre_parsed_embedding if chunk.pre_parsed_embedding is not None else []
@@ -586,6 +596,8 @@ class RecipePipeline:
                 citation=chunk.citation or _citation_from(pr),
                 spans=_restore_spans(pr),
                 restore=_restore_fields(pr),
+                language=said.language,
+                stated_region=said.region,
             )
             result.attach_photo(chunk_photo(chunk))
             return ChunkResult([result], [], losses=[[]])
@@ -596,6 +608,7 @@ class RecipePipeline:
                 log.warning("_process_chunk: EMBED+ASSEMBLE stage but pre_parsed is None — skipping chunk.")
                 return ChunkResult([], [_NO_RESTORE_DATA])
             pr = chunk.pre_parsed
+            said = _restore_language(chunk, pr)
             self._enter_stage("EMBEDDING")
             self._limiter.wait_then_record_start()
             embedding = embed(
@@ -617,12 +630,17 @@ class RecipePipeline:
                 citation=chunk.citation or _citation_from(pr),
                 spans=_restore_spans(pr),
                 restore=_restore_fields(pr),
+                language=said.language,
+                stated_region=said.region,
             )
             result.attach_photo(chunk_photo(chunk))
             return ChunkResult([result], [], losses=[[]])
 
         # ── Full pipeline: EXTRACT → REFINE → CATEGORIZE → EMBED → ASSEMBLE ──
         plain_text = chunk.input_type.plain_text
+        # Detected on the chunk's source text before EXTRACT, so an archive is read recipe by recipe.
+        said = chunk_language(chunk)
+        conv = reading_convention(said, base_language)
 
         # EXTRACT
         self._enter_stage("EXTRACTING")
@@ -631,6 +649,7 @@ class RecipePipeline:
         extraction = extract(
             chunk_text=chunk.text,
             client=self._client,
+            conv=checking_convention(said, base_language),
             plain_text_mode=plain_text,
             limiter=self._limiter,
         )
@@ -658,6 +677,7 @@ class RecipePipeline:
             refined = refine(
                 raw=raw,
                 client=self._client,
+                conv=conv,
                 source_host=host_of(chunk.source_url) if chunk.source_url else None,
                 limiter=self._limiter,  # for the retries inside gemini.py (F-109)
             )
@@ -699,6 +719,8 @@ class RecipePipeline:
                 nutritional_info=raw.nutritional_info,
                 notes=raw.notes,
                 restore=chunk.restore,
+                language=said.language,
+                stated_region=said.region,
             )
             result.attach_photo(photo)
             return result, notes
@@ -771,6 +793,12 @@ def _worth_a_second_pass(exc: Exception) -> bool:
     if isinstance(cause, DailyQuotaExhaustedError):
         return False  # resets in hours, not minutes (#161)
     return _is_transient_server_error(cause) or _is_rate_limit_error(cause)
+
+
+def _restore_language(chunk: Chunk, pr: CayenneRecipe) -> ChunkLanguage:
+    """A restore's language: its chunk carries no text, so its recipe's own title, lines and steps are read."""
+    text = "\n".join([pr.title, *pr.ingredient_lines, *pr.direction_steps])
+    return chunk_language(dataclasses.replace(chunk, text=text))
 
 
 def _source_meta_from(pr: CayenneRecipe) -> SourceMeta:

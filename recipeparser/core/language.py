@@ -1,0 +1,142 @@
+"""A chunk's language, and the convention its figures are read under (foreign-language recipes D1, D3).
+
+Detection runs on each chunk's source text before EXTRACT, so an archive (one chunk per recipe) is
+detected recipe by recipe and a book chunk holding several recipes takes one language. A language the
+source states wins over detection. When the detector cannot decide, the language is ``und``: never a
+guess. An ``und`` chunk's figures are read under the job's base language, with no region.
+
+The detector is py3langid (the builder's choice, D3): local, deterministic, no model call. Its language
+codes are ISO 639-1.
+"""
+from __future__ import annotations
+
+import re
+import threading
+from typing import NamedTuple, Optional, Tuple
+
+from babel import localedata
+from py3langid.langid import MODEL_FILE, LanguageIdentifier
+
+from recipeparser.core.convention import UNKNOWN, Convention
+from recipeparser.core.models import Chunk
+
+#: The language of a text the detector cannot decide (BCP 47's "undetermined").
+UNDETERMINED = "und"
+
+# Below either bound the detector's answer is a guess: "2 eggs" comes back Hungarian at 0.15, and
+# a short English instruction ("Mix the flour and sugar together") English at only 0.73.
+_MIN_PROBABILITY = 0.90
+_MIN_LETTERS = 20
+
+# The country each measuring system names (D1). EU and Imperial name no one country.
+_UOM_REGIONS = {"US": "US", "UK": "GB", "AU": "AU"}
+
+_TWO_LETTERS = re.compile(r"[a-z]{2}")
+_SCRIPT = re.compile(r"[a-z]{4}")
+
+_lock = threading.Lock()
+_identifier: Optional[LanguageIdentifier] = None
+
+
+class ChunkLanguage(NamedTuple):
+    """A chunk's language (ISO 639-1, or ``und``) and the region its source states with it."""
+
+    language: str
+    region: Optional[str]
+
+
+def _detector() -> LanguageIdentifier:
+    """The detector, loaded once (the model is some 4 MB) for every worker thread."""
+    global _identifier
+    with _lock:
+        if _identifier is None:
+            _identifier = LanguageIdentifier.from_model_file(MODEL_FILE, norm_probs=True)
+        return _identifier
+
+
+def is_readable_language(code: str) -> bool:
+    """Whether ``code`` is a two-letter (ISO 639-1) language CLDR knows, so its figures can be read (core.convention).
+
+    py3langid also answers codes that are not ISO 639-1 (``zxx``, ``yue``, ``gom`` …) and one CLDR lacks
+    (``tl``); a page may state any two letters (``zz``). None of those has a convention to read under.
+    """
+    return bool(_TWO_LETTERS.fullmatch(code)) and localedata.exists(code)
+
+
+def detect_language(text: str) -> str:
+    """The ISO 639-1 language of ``text``, or ``und`` when it is too short, the detector is unsure, or its
+    answer is not a language ``is_readable_language`` accepts.
+
+    The answer is filtered after classifying rather than the identifier restricted with ``set_languages``:
+    restricting renormalises the probability over the remaining classes, so a text in an excluded language
+    could pass the threshold as its nearest readable neighbour.
+    """
+    if sum(ch.isalpha() for ch in text) < _MIN_LETTERS:
+        return UNDETERMINED
+    code, probability = _detector().classify(text)
+    if float(probability) < _MIN_PROBABILITY or not is_readable_language(str(code)):
+        return UNDETERMINED
+    return str(code)
+
+
+def parse_language_tag(tag: object) -> Tuple[Optional[str], Optional[str]]:
+    """The ISO 639-1 language and ISO 3166-1 region a BCP 47 tag states: ``de-CH`` gives ``("de", "CH")``.
+
+    The region is the subtag after the language, or after a script subtag (``zh-Hant-TW``); a numeric
+    region (``es-419``) names no country, and an extension (``en-u-ca-gregory``) is no region, so they
+    give none. A tag whose language is not one ``is_readable_language`` accepts (``gsw``, ``x-klingon``,
+    ``zz``), or anything that is not a string, states nothing: detection decides.
+    """
+    if not isinstance(tag, str):
+        return None, None
+    parts = tag.strip().replace("_", "-").lower().split("-")
+    if not is_readable_language(parts[0]):
+        return None, None
+    rest = parts[1:]
+    if rest and _SCRIPT.fullmatch(rest[0]):
+        rest = rest[1:]
+    region = rest[0].upper() if rest and _TWO_LETTERS.fullmatch(rest[0]) else None
+    return parts[0], region
+
+
+def chunk_language(chunk: Chunk) -> ChunkLanguage:
+    """The language the chunk's source states, with its region; else the one detected on its text, with none.
+
+    A stated language with no convention to read under (``is_readable_language``) states nothing.
+    """
+    if chunk.stated_language and is_readable_language(chunk.stated_language):
+        return ChunkLanguage(chunk.stated_language, chunk.stated_region)
+    return ChunkLanguage(detect_language(chunk.text), None)
+
+
+def reading_convention(said: ChunkLanguage, base_language: str) -> Convention:
+    """The convention a chunk's figures are read under: its language and region; ``und`` reads as the base."""
+    if said.language == UNDETERMINED:
+        return Convention(base_language, None)
+    return Convention(said.language, said.region)
+
+
+def checking_convention(said: ChunkLanguage, base_language: str) -> Convention:
+    """
+    The convention extract's number check reads a chunk under: ``reading_convention``, except that ``und`` is
+    UNKNOWN, so the check takes both readings of a three-digit group (D3). A reader that must settle one amount
+    uses ``reading_convention``.
+    """
+    if said.language == UNDETERMINED:
+        return UNKNOWN
+    return reading_convention(said, base_language)
+
+
+def chunk_convention(chunk: Chunk, base_language: str) -> Convention:
+    """The convention ``chunk``'s figures are read under (``chunk_language``, then ``reading_convention``)."""
+    return reading_convention(chunk_language(chunk), base_language)
+
+
+def region_from_uom(system: Optional[str]) -> Optional[str]:
+    """The country a measuring system names: US, UK (as GB) and AU; EU, Imperial and none name none (D1)."""
+    return _UOM_REGIONS.get(system) if system else None
+
+
+def source_region(stated_region: Optional[str], uom_system: Optional[str]) -> Optional[str]:
+    """``recipes.source_region`` (D1): the region the source states, else the one its measuring system names."""
+    return stated_region or region_from_uom(uom_system)

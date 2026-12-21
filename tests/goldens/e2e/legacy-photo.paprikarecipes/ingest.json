@@ -43,6 +43,7 @@
         "1 teaspoon vanilla"
       ],
       "is_favourite": null,
+      "language": "en",
       "list_paths": [],
       "notes": null,
       "nutritional_info": null,
@@ -60,6 +61,7 @@
       "source_author": null,
       "source_key": null,
       "source_kind": "unknown",
+      "source_region": null,
       "source_title": null,
       "source_uom_system": null,
       "source_uom_system_detected": null,

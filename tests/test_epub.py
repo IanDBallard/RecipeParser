@@ -7,6 +7,7 @@ import ebooklib
 import pytest
 from ebooklib import epub
 
+from recipeparser.config import MIN_PHOTO_BYTES
 from recipeparser.io.readers.epub import (
     extract_all_images,
     extract_chapters_with_image_markers,
@@ -15,8 +16,6 @@ from recipeparser.io.readers.epub import (
     read_epub,
     split_large_chunk,
 )
-from recipeparser.config import MIN_PHOTO_BYTES
-
 
 # ---------------------------------------------------------------------------
 # is_recipe_candidate
@@ -537,7 +536,7 @@ class TestEpubWithUnreadableNcx:
 
     @pytest.mark.parametrize("ncx_bytes", NOT_A_TOC.values(), ids=NOT_A_TOC.keys())
     def test_chapters_and_citation_survive_unreadable_ncx(self, tmp_path, ncx_bytes):
-        citation, _image_dir, _qualifying, chunks = load_epub(
+        citation, _stated, _image_dir, _qualifying, chunks = load_epub(
             _write_epub(tmp_path / "book.epub", ncx_bytes), str(tmp_path / "out")
         )
         assert citation.title == "Broken Contents"
@@ -594,7 +593,7 @@ class TestEpubRefusals:
         manifest = _ENCRYPTION_XML.format(algorithm=_FONT_OBFUSCATION, uri="EPUB/fonts/x.otf").encode()
         path = _rewrite_epub(_write_epub(tmp_path / "book.epub"), tmp_path / "fonts.epub",
                              add={"META-INF/encryption.xml": manifest})
-        _citation, _image_dir, _qualifying, chunks = load_epub(path, str(tmp_path / "out"))
+        _citation, _stated, _image_dir, _qualifying, chunks = load_epub(path, str(tmp_path / "out"))
         assert len(chunks) == 1
 
     def test_chapters_that_decode_to_garbage_are_no_readable_text(self, tmp_path):

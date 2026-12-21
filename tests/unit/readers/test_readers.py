@@ -115,7 +115,7 @@ def test_url_reader_returns_single_chunk_with_url_input_type() -> None:
     mock_response.raise_for_status = MagicMock()
 
     with page_gets(return_value=mock_response) as mock_get:
-        reader = UrlReader()
+        reader = UrlReader("en")
         source = "https://example.com/chocolate-cake"
         chunks = reader.read(source)
 
@@ -670,7 +670,7 @@ class TestReaderCitations:
         response.text = "Tomato soup\n1 tin tomatoes\nHeat." + "\nStir well." * 60
         response.raise_for_status = MagicMock()
         with page_gets(return_value=response):
-            chunk = UrlReader().read("https://www.seriouseats.com/tomato-soup")[0]
+            chunk = UrlReader("en").read("https://www.seriouseats.com/tomato-soup")[0]
         assert chunk.source_url == "https://www.seriouseats.com/tomato-soup"
         assert chunk.citation is not None
         assert (chunk.citation.kind, chunk.citation.key) == ("web", "seriouseats.com")
@@ -774,7 +774,7 @@ def test_url_reader_turns_an_http_error_into_one_sentence() -> None:
     response.raise_for_status.side_effect = requests.HTTPError(response=response)
     with page_gets(return_value=response):
         with pytest.raises(UrlFetchError) as excinfo:
-            UrlReader().read("https://example.com/gone")
+            UrlReader("en").read("https://example.com/gone")
     assert isinstance(excinfo.value, UnreadableInputError)
     assert str(excinfo.value) == "could not be fetched (HTTP 404)."
 
@@ -786,7 +786,7 @@ def test_url_reader_turns_a_timeout_into_one_sentence() -> None:
 
     with page_gets(side_effect=requests.Timeout()):
         with pytest.raises(UrlFetchError) as excinfo:
-            UrlReader().read("https://example.com/slow")
+            UrlReader("en").read("https://example.com/slow")
     assert str(excinfo.value) == "did not respond in time."
 
 
@@ -797,7 +797,7 @@ def test_url_reader_refuses_an_empty_page() -> None:
     response.raise_for_status = MagicMock()
     with page_gets(return_value=response):
         with pytest.raises(UrlFetchError) as excinfo:
-            UrlReader().read("https://example.com/blank")
+            UrlReader("en").read("https://example.com/blank")
     assert str(excinfo.value) == "contains no readable text."
 
 
@@ -826,7 +826,7 @@ def test_url_reader_refuses_a_bot_protection_challenge_page() -> None:
     response.raise_for_status = MagicMock()
     with page_gets(return_value=response):
         with pytest.raises(UrlFetchError) as excinfo:
-            UrlReader().read("https://example.com/some-recipe")
+            UrlReader("en").read("https://example.com/some-recipe")
     # A refusal of automated readers since Cayenne F-480: typed, with the host, and saying what works.
     assert isinstance(excinfo.value, SiteRefusedError)
     assert excinfo.value.host == "example.com"

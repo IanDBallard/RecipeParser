@@ -33,6 +33,7 @@ def _recipe() -> IngestResponse:
         bake_type="sponge",
         bake_step=0,
         yield_spec={"kind": "servings", "container": None, "area": None, "pieces": None, "edited": False},
+            language="en", source_region=None,
     )
 
 
@@ -234,7 +235,7 @@ def test_contract_round_trip_rows():
     )
     seen = set()
     for chunk in chunks:
-        result = pipeline._process_chunk(chunk, chunk_stages(chunk)).results[0]
+        result = pipeline._process_chunk(chunk, chunk_stages(chunk), "en").results[0]
         row = _recipe_row(result, "u1", "r1")
         want = CONTRACT_ROWS[row["title"]]
         seen.add(row["title"])
@@ -282,7 +283,7 @@ def _restored(tmp_path, **meta_over):
     pipeline = RecipePipeline(
         client=_NoAiClient(), controller=PipelineController(), category_source=MagicMock(), rpm=9999,
     )
-    result = pipeline._process_chunk(chunks[0], chunk_stages(chunks[0])).results[0]
+    result = pipeline._process_chunk(chunks[0], chunk_stages(chunks[0]), "en").results[0]
     from recipeparser.io.writers.supabase import _recipe_row
 
     return _recipe_row(result, "u1", "r1")

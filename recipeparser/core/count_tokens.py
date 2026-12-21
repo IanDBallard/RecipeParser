@@ -26,8 +26,10 @@ from __future__ import annotations
 
 import logging
 import re
+from functools import lru_cache
 from typing import Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
+from recipeparser.core.convention import FIGURE, Convention, figure_pattern, figures
 from recipeparser.core.fat_tokens import (
     PART_SLACK,
     TOKEN_RE,
@@ -37,44 +39,15 @@ from recipeparser.core.fat_tokens import (
     unit_key,
     yield_token,
 )
+from recipeparser.core.number_words import NUMBER_WORDS
 from recipeparser.core.unit_kinds import SIZE_WORDS, singular
 from recipeparser.models import StructuredIngredient, TokenizedDirection
 
 log = logging.getLogger(__name__)
 
-_ONES = [
-    "",
-    "one",
-    "two",
-    "three",
-    "four",
-    "five",
-    "six",
-    "seven",
-    "eight",
-    "nine",
-    "ten",
-    "eleven",
-    "twelve",
-    "thirteen",
-    "fourteen",
-    "fifteen",
-    "sixteen",
-    "seventeen",
-    "eighteen",
-    "nineteen",
-]
-_TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
-
-
-def _word(n: int) -> str:
-    if n < 20:
-        return _ONES[n]
-    return _TENS[n // 10] + ("" if n % 10 == 0 else "-" + _ONES[n % 10])
-
-
-#: Every number word from one to ninety-nine (Cayenne's domain/countWords.ts spells the same).
-WORDS = {_word(n): n for n in range(1, 100)}
+#: Every number word from one to ninety-nine (Cayenne's domain/countWords.ts spells the same): the ``en`` entry's
+#: counts in ``number_words``, and only those.
+WORDS = NUMBER_WORDS["en"].counts
 _NUMBER_WORDS = "|".join(sorted(WORDS, key=len, reverse=True))
 _COUNT = rf"(?:\d{{1,3}}|(?:a|\d{{1,2}}|{_NUMBER_WORDS})\s+dozen|{_NUMBER_WORDS})"
 
@@ -140,8 +113,8 @@ _ADJ = (
 )
 # A size between the number and the pieces: "sixteen 2 inch bars", "12 (2-inch) squares".
 _DIM = (
-    r"(?:\d+(?:[.,/]\d+)?\s*(?:-|\s)?(?:inch(?:es)?|in\.?|cm|\"|”|-inch)(?:[\s-](?:by|x|×)[\s-]\d+(?:[.,/]\d+)?"
-    r"\s*(?:-|\s)?(?:inch(?:es)?|in\.?|cm|\"|”)?)?[\s-]+|\(\s*[^)]{1,20}\)\s+)?"
+    rf"(?:(?:\d+/\d+|{FIGURE})\s*(?:-|\s)?(?:inch(?:es)?|in\.?|cm|\"|”|-inch)(?:[\s-](?:by|x|×)[\s-]"
+    rf"(?:\d+/\d+|{FIGURE})\s*(?:-|\s)?(?:inch(?:es)?|in\.?|cm|\"|”)?)?[\s-]+|\(\s*[^)]{{1,20}}\)\s+)?"
 )
 _YIELD_RE = re.compile(
     rf"{_VERB}(?P<gap>[^.;:!?]{{0,40}}?)(?<![\w/.,])(?P<n1>{_COUNT})"
@@ -289,15 +262,39 @@ def _tag_ingredient_counts(text: str, by_id: dict) -> Tuple[str, List[str]]:
 _FRACTION_GLYPHS = {
     "¼": 0.25, "½": 0.5, "¾": 0.75, "⅓": 1 / 3, "⅔": 2 / 3, "⅛": 0.125, "⅜": 0.375, "⅝": 0.625, "⅞": 0.875,
 }
-MEASURE_NUM = r"(?:\d+\s+\d+/\d+|\d+/\d+|\d+[¼½¾⅓⅔⅛⅜⅝⅞]|\d+(?:\.\d+)?|[¼½¾⅓⅔⅛⅜⅝⅞])"
-_MEASURE = rf"(?P<num>{MEASURE_NUM})\s*(?P<unit>[a-zA-Z]+\.?(?:\s+oz\b\.?)?)"
+
+
+@lru_cache(maxsize=None)
+def measure_num(conv: Convention) -> str:
+    """A measure's figure as ``conv`` writes it: "1 1/2", "3/4", "1½", "½", or one figure ("1,5", "1.500" in German)."""
+    return rf"(?:\d+\s+\d+/\d+|\d+/\d+|\d+[¼½¾⅓⅔⅛⅜⅝⅞]|{figure_pattern(conv)}|[¼½¾⅓⅔⅛⅜⅝⅞])"
+
+
+# The method's own measures keep today's point-only figure (D3): only measure facts and the numbers check read under
+# a convention, and scaled directions are a contract with the client.
+_POINT_MEASURE_NUM = r"(?:\d+\s+\d+/\d+|\d+/\d+|\d+[¼½¾⅓⅔⅛⅜⅝⅞]|\d+(?:\.\d+)?|[¼½¾⅓⅔⅛⅜⅝⅞])"
+_MEASURE = rf"(?P<num>{_POINT_MEASURE_NUM})\s*(?P<unit>[a-zA-Z]+\.?(?:\s+oz\b\.?)?)"
 # The quantity written right before a mention: "Heat 2 tbsp ", "add 60g of the ".
 _MEASURE_BEFORE = re.compile(rf"(?<![\w/.,]){_MEASURE}(?P<gap>\s+(?:of\s+)?(?:(?:the|your)\s+)?)$")
 # A mention whose words open with the quantity: "800ml water".
 _MEASURE_LEADS = re.compile(rf"^{_MEASURE}(?P<gap>\s+)(?P<rest>[^\d¼½¾⅓⅔⅛⅜⅝⅞]*[a-zA-Z][^\d¼½¾⅓⅔⅛⅜⅝⅞]*)$")
 
 
-def measure_value(num: str) -> float:
+def measure_value(num: str, conv: Convention) -> Optional[float]:
+    """
+    A figure of ``measure_num(conv)`` by value, read under ``conv``; None where it holds more than one figure
+    ("1,5,3"). A language must be known: a reader that settles one amount reads under one (D3).
+    """
+    if conv.language is None:
+        raise ValueError("a measure is read under a known language")
+    if re.fullmatch(figure_pattern(conv), num):
+        read = figures(num, conv)
+        return read[0][0] if len(read) == 1 else None
+    return _point_value(num)
+
+
+def _point_value(num: str) -> float:
+    """A figure of ``_POINT_MEASURE_NUM``, or a mixed number, fraction or glyph of ``measure_num``, by value."""
     total = 0.0
     for part in num.split():
         if part[-1] in _FRACTION_GLYPHS:
@@ -350,7 +347,7 @@ def _tag_measures(
             words = m.group(2)
             lead = _MEASURE_LEADS.match(words)
             if lead and unit_key(lead.group("unit")) == unit_key(ing.unit):
-                amount = measure_value(lead.group("num"))
+                amount = _point_value(lead.group("num"))
                 quantity = words[: lead.end("unit")]
                 replacement = (
                     "{{" + ing.id + "|" + quantity + "|" + _use_text(amount, ing.unit or "") + "}}" + lead.group("gap")
@@ -363,7 +360,7 @@ def _tag_measures(
             q = _MEASURE_BEFORE.search(before)
             if not q or unit_key(q.group("unit")) != unit_key(ing.unit) or _RANGE_BEFORE.search(before[: q.start()]):
                 continue
-            amount = measure_value(q.group("num"))
+            amount = _point_value(q.group("num"))
             start, end = region_start + q.start("num"), region_start + q.end("unit")
             replacement = "{{" + ing.id + "|" + text[start:end] + "|" + _use_text(amount, ing.unit or "") + "}}"
             candidates.append((index, start, end, ing.id, replacement, amount))

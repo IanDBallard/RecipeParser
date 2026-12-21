@@ -11,6 +11,7 @@ import logging
 import re
 from typing import Any, Dict, List, Optional, Set
 
+from recipeparser.core.convention import Convention
 from recipeparser.core.count_tokens import measure_value
 from recipeparser.core.fat_tokens import (
     TEMP_PREFIX,
@@ -278,7 +279,7 @@ def _validate_fat_tokens(refinement: CayenneRefinement) -> None:
                 )
 
 
-def _sum_extra_amounts(refinement: CayenneRefinement) -> List[StructuredIngredient]:
+def _sum_extra_amounts(refinement: CayenneRefinement, conv: Convention) -> List[StructuredIngredient]:
     """
     F-685, in place. A line that adds a second amount to its first, "60g coconut cream, plus 100g
     extra for the coriander cream", buys both: the amount is their sum, so the list reads 160 g and
@@ -286,33 +287,37 @@ def _sum_extra_amounts(refinement: CayenneRefinement) -> List[StructuredIngredie
     second figure in the line's own unit (a bare number for a count, "2 lemons, plus 1 to serve"),
     and only when the line's first figure is the amount; "1 cup sugar plus 2 tablespoons" is left
     as it is. Its second measure is settled again from its words (settle_measures), so one that is
-    not each item's does not match the total. Returns the lines whose amount changed.
+    not each item's does not match the total. Returns the lines whose amount changed. Both figures are read
+    under ``conv``.
     """
     changed: List[StructuredIngredient] = []
     for ing in refinement.structured_ingredients:
         if ing.kind == "heading" or ing.amount is None or ing.amount <= 0:
             continue
-        added = added_amount(ing.fallback_string or "", ing.unit)
-        if added is None or abs(measure_value(added[0]) - ing.amount) > 1e-6:
+        added = added_amount(ing.fallback_string or "", ing.unit, conv)
+        if added is None:
+            continue
+        lead, more = measure_value(added[0], conv), measure_value(added[1].group("num"), conv)
+        if lead is None or more is None or abs(lead - ing.amount) > 1e-6:
             continue
         extra = added[1]
         before = ing.amount
-        ing.amount = round(before + measure_value(extra.group("num")), 6)
+        ing.amount = round(before + more, 6)
         settle_measures(ing)
         changed.append(ing)
         log.info("refine(): %s's amount %s -> %s: the line adds %r", ing.id, before, ing.amount, extra.group(0))
     return changed
 
 
-def _work_out_measures(refinement: CayenneRefinement, summed: List[StructuredIngredient]) -> None:
+def _work_out_measures(refinement: CayenneRefinement, summed: List[StructuredIngredient], conv: Convention) -> None:
     """
     Every line's second measure, in place, from its own words; a fact the reply carries is
     dropped (the facts worker asks for them). ``summed`` are the lines _sum_extra_amounts changed: the words
     are read again here, so their second measure is settled again, and one that is not each item's does not
-    match the total.
+    match the total. The words are read under ``conv``.
     """
     for ing in refinement.structured_ingredients:
-        work_out(ing)
+        work_out(ing, conv)
     for ing in summed:
         settle_measures(ing)
 
@@ -557,6 +562,7 @@ def refine(
     raw: RecipeExtraction,
     client: Any,
     *,
+    conv: Convention,
     source_host: Optional[str] = None,
     limiter: Optional[GlobalRateLimiter] = None,
 ) -> CayenneRefinement:
@@ -578,6 +584,8 @@ def refine(
     Args:
         raw:               The RecipeExtraction from the EXTRACT stage.
         client:            An initialised ``google.genai.Client`` instance.
+        conv:              The recipe's chunk's convention (core.language): its
+                           lines' words are read under it to work out the measures.
         source_host:       The recipe's source host (core.citation.host_of), or None
                            for pasted text and books. Shown to the model and accepted
                            as detection evidence only when given.
@@ -640,11 +648,11 @@ def refine(
     _repair_token_ids(result)
     _reread_shifted_tokens(result)
     _restore_dropped_counts(result)
-    summed = _sum_extra_amounts(result)
+    summed = _sum_extra_amounts(result, conv)
     _validate_fat_tokens(result)
     _check_mentions(result)
     _normalise_line_index(result, raw)
-    _work_out_measures(result, summed)
+    _work_out_measures(result, summed, conv)
     _check_detection(result, raw, source_host)
     log.info(
         "refine(): '%s' → %d ingredients, %d steps.",

@@ -12,6 +12,7 @@ import logging
 import re
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention
 from recipeparser.core.count_tokens import scalable_counts
 from recipeparser.core.fat_tokens import TOKEN_RE, is_pan_id, strip_fat_tokens
 from recipeparser.core.measure_facts import carry_facts, due, dump_lines
@@ -203,7 +204,8 @@ def build_update(
     # The counts the method writes scale (Cayenne scaling text audit): yield counts against the row's
     # own yield, which the worker reads; where the servings give none, only the ingredient counts.
     directions = scalable_counts(directions, refinement.structured_ingredients, yields or set())
-    carried = carry_facts(refinement.structured_ingredients, stored_lines)
+    # The recipe's language does not reach regeneration yet: its lines are read under the base language.
+    carried = carry_facts(refinement.structured_ingredients, stored_lines, Convention(DEFAULT_BASE_LANGUAGE, None))
     return {
         "structured_ingredients": dump_lines(carried),
         "tokenized_directions": [d.model_dump() for d in directions],

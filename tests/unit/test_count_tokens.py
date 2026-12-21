@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from recipeparser.core.count_tokens import tag_counts, yield_numbers
+from recipeparser.core.convention import Convention
+from recipeparser.core.count_tokens import WORDS, measure_value, tag_counts, yield_numbers
 from recipeparser.core.fat_tokens import check_mentions, is_special_id, is_yield_id, strip_fat_tokens
 from recipeparser.models import StructuredIngredient, TokenizedDirection
 
@@ -258,3 +259,49 @@ class TestAYieldInTwoCuts:
         texts = ["Cut into 4 strips, then cut each strip into six bars."]
         out, _ = tag_counts(_directions(texts), [], {16})
         assert out[0].text == texts[0]
+
+
+# ---------------------------------------------------------------------------
+# The figures read under a convention (foreign-language recipes D3)
+# ---------------------------------------------------------------------------
+
+
+
+def test_tin_dimension_comma():
+    # count_tokens reads no tin dimension's value: its figure is the size it steps over between a yield count
+    # and its pieces (``_DIM``), so the test is through tag_counts.
+    out, _ = tag_counts(_directions(["Cut into 16 2,5 cm squares."]), [], {16})
+    assert out[0].text == "Cut into {{yield:16|16}} 2,5 cm squares."
+
+
+def test_a_multi_separator_tin_figure_is_stepped_over():
+    # convention.FIGURE takes "1.234,5" whole, so the yield count before it is still wrapped.
+    out, _ = tag_counts(_directions(["Cut into 16 1.234,5 cm squares."]), [], {16})
+    assert out[0].text == "Cut into {{yield:16|16}} 1.234,5 cm squares."
+
+
+def test_a_methods_measure_keeps_the_point_only_figure():
+    # Scaled directions are a contract with the client: as at 3ff36b9, a comma figure is no measure there.
+    oil, flour = _ing("ing_01", 3, "tbsp", "olive oil"), _ing("ing_02", 1500, "g", "flour")
+    texts = ["Heat 1,5 tbsp of the {{ing_01|oil|none}}.", "Add 1,000 g of the {{ing_02|flour|none}}."]
+    out, _ = tag_counts(_directions(texts), [oil, flour], set())
+    assert [d.text for d in out] == texts
+    out, _ = tag_counts(_directions(["Heat 1.5 tbsp of the {{ing_01|oil|none}}."]), [oil], set())
+    assert out[0].text == "Heat {{ing_01|1.5 tbsp|1.5 tbsp}} of the {{ing_01|oil|none}}."
+
+
+def test_a_measure_needs_a_known_language():
+    with pytest.raises(ValueError):
+        measure_value("1,5", Convention(None, None))
+
+
+def test_words_is_still_one_to_ninety_nine():
+    assert "zero" not in WORDS and "hundred" not in WORDS and len(WORDS) == 99
+
+
+def test_a_measure_reads_under_its_convention():
+    assert measure_value("1,5", Convention("de", None)) == 1.5
+    assert measure_value("1.500", Convention("de", None)) == 1500.0
+    assert measure_value("1,500", Convention("en", None)) == 1500.0
+    assert measure_value("1 1/2", Convention("en", None)) == 1.5
+    assert measure_value("1½", Convention("en", None)) == 1.5

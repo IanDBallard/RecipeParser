@@ -1,9 +1,12 @@
 """EXTRACT copies lines verbatim and refuses a rewrite by name (verbatim-ingestion D2)."""
 from unittest.mock import MagicMock, patch
 
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention
 from recipeparser.core.stages.extract import Extraction, extract
 from recipeparser.models import RecipeExtraction, RecipeList
 from tests.unit.test_numbers import NYT_PAGE, REWRITTEN, VERBATIM
+
+_BASE = Convention(DEFAULT_BASE_LANGUAGE, None)
 
 _EXTRACT = "recipeparser.core.stages.extract.extract_recipes"
 _PLAIN = "recipeparser.core.stages.extract.extract_recipe_from_text"
@@ -15,7 +18,7 @@ def _carbonara(lines):
 
 def test_a_verbatim_extraction_is_kept_on_the_first_call():
     with patch(_EXTRACT, return_value=_carbonara(VERBATIM)) as fn:
-        result = extract(NYT_PAGE, client=MagicMock())
+        result = extract(NYT_PAGE, client=MagicMock(), conv=_BASE)
     assert isinstance(result, Extraction)
     assert [r.name for r in result.recipes] == ["Spaghetti Carbonara"]
     assert result.rewritten == []
@@ -24,7 +27,7 @@ def test_a_verbatim_extraction_is_kept_on_the_first_call():
 
 def test_a_rewrite_is_extracted_once_more_and_the_verbatim_retry_kept():
     with patch(_EXTRACT, side_effect=[_carbonara(REWRITTEN), _carbonara(VERBATIM)]) as fn:
-        result = extract(NYT_PAGE, client=MagicMock())
+        result = extract(NYT_PAGE, client=MagicMock(), conv=_BASE)
     assert result.recipes[0].ingredients == VERBATIM
     assert result.rewritten == []
     assert fn.call_count == 2
@@ -32,7 +35,7 @@ def test_a_rewrite_is_extracted_once_more_and_the_verbatim_retry_kept():
 
 def test_a_rewrite_twice_is_dropped_by_name():
     with patch(_EXTRACT, side_effect=[_carbonara(REWRITTEN), _carbonara(REWRITTEN)]) as fn:
-        result = extract(NYT_PAGE, client=MagicMock())
+        result = extract(NYT_PAGE, client=MagicMock(), conv=_BASE)
     assert result.recipes == []
     assert result.rewritten == ["Spaghetti Carbonara"]
     assert fn.call_count == 2
@@ -43,7 +46,7 @@ def test_only_the_rewritten_recipe_in_a_chunk_is_dropped():
     shortbread = RecipeExtraction(name="Shortbread", ingredients=["250g butter"], directions=["Bake."])
     both = RecipeList(recipes=[_carbonara(REWRITTEN).recipes[0], shortbread])
     with patch(_EXTRACT, side_effect=[both, both]):
-        result = extract(page, client=MagicMock())
+        result = extract(page, client=MagicMock(), conv=_BASE)
     assert [r.name for r in result.recipes] == ["Shortbread"]
     assert result.rewritten == ["Spaghetti Carbonara"]
 
@@ -55,14 +58,14 @@ def test_a_number_the_table_normaliser_wrote_counts_as_the_writers():
     with patch("recipeparser.core.stages.extract.needs_table_normalisation", return_value=True), \
          patch("recipeparser.core.stages.extract.normalise_baker_table", return_value=normalised), \
          patch(_EXTRACT, return_value=loaf) as fn:
-        result = extract(table, client=MagicMock())
+        result = extract(table, client=MagicMock(), conv=_BASE)
     assert [r.name for r in result.recipes] == ["Loaf"]
     assert fn.call_count == 1
 
 
 def test_plain_text_mode_retries_through_the_plain_text_prompt():
     with patch(_PLAIN, side_effect=[_carbonara(REWRITTEN), _carbonara(VERBATIM)]) as fn:
-        result = extract(NYT_PAGE, client=MagicMock(), plain_text_mode=True)
+        result = extract(NYT_PAGE, client=MagicMock(), plain_text_mode=True, conv=_BASE)
     assert result.recipes[0].ingredients == VERBATIM
     assert fn.call_count == 2
 
@@ -77,7 +80,7 @@ _AB_PAGE = "A\n2 eggs\nB\n3 cups flour\n"
 
 def _run_ab(first, retry):
     with patch(_EXTRACT, side_effect=[RecipeList(recipes=first), RecipeList(recipes=retry)]) as fn:
-        result = extract(_AB_PAGE, client=MagicMock())
+        result = extract(_AB_PAGE, client=MagicMock(), conv=_BASE)
     assert fn.call_count == 2
     return result
 
@@ -113,7 +116,7 @@ def test_a_retry_that_raises_keeps_the_clean_recipes_and_names_the_failed_ones()
     from recipeparser.exceptions import ExtractionParseError
 
     with patch(_EXTRACT, side_effect=[RecipeList(recipes=[_A_OK, _B_BAD]), ExtractionParseError("truncated")]) as fn:
-        result = extract(_AB_PAGE, client=MagicMock())
+        result = extract(_AB_PAGE, client=MagicMock(), conv=_BASE)
     assert fn.call_count == 2
     assert result.recipes == [_A_OK]
     assert result.rewritten == ["B"]
@@ -141,7 +144,7 @@ class _Calls:
 def test_the_number_guard_retry_takes_its_own_limiter_slot():
     calls = _Calls()
     with patch(_EXTRACT, side_effect=calls.returning("extract", _carbonara(REWRITTEN), _carbonara(VERBATIM))):
-        extract(NYT_PAGE, client=MagicMock(), limiter=calls.limiter)
+        extract(NYT_PAGE, client=MagicMock(), limiter=calls.limiter, conv=_BASE)
     assert calls.log == ["slot", "extract", "slot", "extract"]
 
 
@@ -152,11 +155,11 @@ def test_the_bakers_table_call_takes_its_own_limiter_slot():
          patch("recipeparser.core.stages.extract.normalise_baker_table",
                side_effect=calls.returning("table", "500g flour")), \
          patch(_EXTRACT, side_effect=calls.returning("extract", loaf)):
-        extract("Flour 100%", client=MagicMock(), limiter=calls.limiter)
+        extract("Flour 100%", client=MagicMock(), limiter=calls.limiter, conv=_BASE)
     assert calls.log == ["slot", "table", "slot", "extract"]
 
 
 def test_with_no_limiter_extract_still_runs():
     # The goldens and the CLI's direct callers pass none.
     with patch(_EXTRACT, return_value=_carbonara(VERBATIM)):
-        assert extract(NYT_PAGE, client=MagicMock()).recipes
+        assert extract(NYT_PAGE, client=MagicMock(), conv=_BASE).recipes

@@ -14,6 +14,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention
 from recipeparser.exceptions import ExtractionParseError
 from recipeparser.models import (
     CayenneRefinement,
@@ -22,6 +23,8 @@ from recipeparser.models import (
     StructuredIngredient,
     TokenizedDirection,
 )
+
+_BASE = Convention(DEFAULT_BASE_LANGUAGE, None)
 
 
 # ---------------------------------------------------------------------------
@@ -75,12 +78,12 @@ class TestExtract:
     def test_raises_on_empty_chunk(self) -> None:
         from recipeparser.core.stages.extract import extract
         with pytest.raises(ValueError, match="non-empty"):
-            extract("", client=MagicMock())
+            extract("", client=MagicMock(), conv=_BASE)
 
     def test_raises_on_whitespace_only_chunk(self) -> None:
         from recipeparser.core.stages.extract import extract
         with pytest.raises(ValueError, match="non-empty"):
-            extract("   \n\t  ", client=MagicMock())
+            extract("   \n\t  ", client=MagicMock(), conv=_BASE)
 
     def test_raises_extraction_parse_error_when_gemini_reply_never_parses(self) -> None:
         """gemini.extract_recipes now raises ExtractionParseError instead of returning
@@ -92,14 +95,14 @@ class TestExtract:
             side_effect=ExtractionParseError("Gemini extraction: 3 attempts all unparseable"),
         ):
             with pytest.raises(ExtractionParseError):
-                extract("Some text about cooking.", client=MagicMock())
+                extract("Some text about cooking.", client=MagicMock(), conv=_BASE)
 
     def test_returns_list_of_recipe_extractions(self) -> None:
         from recipeparser.core.stages.extract import extract
         raw = _make_raw_recipe()
         mock_result = RecipeList(recipes=[raw])
         with patch("recipeparser.core.stages.extract.extract_recipes", return_value=mock_result):
-            result = extract("Some text about cooking: 1.5 cups flour.", client=MagicMock())
+            result = extract("Some text about cooking: 1.5 cups flour.", client=MagicMock(), conv=_BASE)
         assert len(result.recipes) == 1
         assert isinstance(result.recipes[0], RecipeExtraction)
         assert result.recipes[0].name == "Test Cake"
@@ -112,7 +115,7 @@ class TestExtract:
             "recipeparser.core.stages.extract.extract_recipe_from_text",
             return_value=mock_result,
         ) as mock_fn:
-            result = extract("Some text: 1.5 cups flour.", client=MagicMock(), plain_text_mode=True)
+            result = extract("Some text: 1.5 cups flour.", client=MagicMock(), plain_text_mode=True, conv=_BASE)
         mock_fn.assert_called_once()
         assert len(result.recipes) == 1
 
@@ -132,7 +135,7 @@ class TestRefine:
             return_value=None,
         ):
             with pytest.raises(ValueError, match="Gemini returned None"):
-                refine(raw, client=MagicMock())
+                refine(raw, client=MagicMock(), conv=_BASE)
 
     def test_returns_cayenne_refinement_on_success(self) -> None:
         from recipeparser.core.stages.refine import refine
@@ -142,7 +145,7 @@ class TestRefine:
             "recipeparser.core.stages.refine.refine_recipe_for_cayenne",
             return_value=refinement,
         ):
-            result = refine(raw, client=MagicMock())
+            result = refine(raw, client=MagicMock(), conv=_BASE)
         assert isinstance(result, CayenneRefinement)
         assert result.title == "Test Cake"
 
@@ -168,7 +171,7 @@ class TestRefine:
             return_value=bad_refinement,
         ):
             with pytest.raises(ValueError, match="ing_99"):
-                refine(raw, client=MagicMock())
+                refine(raw, client=MagicMock(), conv=_BASE)
 
     def test_grid_categories_from_gemini_are_preserved_in_refinement(self) -> None:
         """Regression guard: grid_categories produced by Gemini inside refine() must
@@ -195,7 +198,7 @@ class TestRefine:
             "recipeparser.core.stages.refine.refine_recipe_for_cayenne",
             return_value=refinement_with_cats,
         ):
-            result = refine(raw, client=MagicMock())
+            result = refine(raw, client=MagicMock(), conv=_BASE)
         # grid_categories must be preserved exactly — not dropped, not zeroed
         assert result.grid_categories == {"Cuisine": ["Italian"], "Protein": ["Pork"]}
 
@@ -217,7 +220,7 @@ class TestRefine:
             "recipeparser.core.stages.refine.refine_recipe_for_cayenne",
             return_value=refinement_no_cats,
         ):
-            result = refine(raw, client=MagicMock())
+            result = refine(raw, client=MagicMock(), conv=_BASE)
         assert result.grid_categories == {}
         assert isinstance(result.grid_categories, dict)
 
@@ -278,7 +281,7 @@ class TestAssemble:
             embedding=embedding,
             source_url="https://example.com/cake",
             image_url=None,
-            grid_categories=grid,
+            grid_categories=grid, language="en", stated_region=None,
         )
         assert isinstance(result, IngestResponse)
         assert result.title == "Test Cake"
@@ -295,7 +298,7 @@ class TestAssemble:
             embedding=embedding,
             source_url=None,
             image_url=None,
-            grid_categories=grid,
+            grid_categories=grid, language="en", stated_region=None,
         )
         # Flat list must contain all tags from all axes
         assert set(result.categories) == {"Italian", "Dessert"}
@@ -309,7 +312,7 @@ class TestAssemble:
             embedding=embedding,
             source_url=None,
             image_url=None,
-            grid_categories={},
+            grid_categories={}, language="en", stated_region=None,
         )
         assert result.categories == []
         assert result.grid_categories == {}
@@ -323,7 +326,7 @@ class TestAssemble:
             embedding=embedding,
             source_url=None,
             image_url=None,
-            grid_categories={},
+            grid_categories={}, language="en", stated_region=None,
         )
         assert result.embedding == embedding
 
@@ -338,7 +341,7 @@ class TestAssemble:
             embedding=embedding,
             source_url=None,
             image_url=image_url,
-            grid_categories={},
+            grid_categories={}, language="en", stated_region=None,
         )
         assert result.image_url == image_url
 
@@ -352,7 +355,7 @@ class TestAssemble:
             embedding=embedding,
             source_url=None,
             image_url=None,
-            grid_categories={},
+            grid_categories={}, language="en", stated_region=None,
         )
         assert result.source_url is None
 
@@ -373,7 +376,7 @@ class TestAssemble:
             image_url=None,
             grid_categories={},
             prep_time="15 mins",
-            cook_time="45 mins",
+            cook_time="45 mins", language="en", stated_region=None,
         )
         assert result.prep_time == "15 mins"
         assert result.cook_time == "45 mins"
@@ -388,7 +391,7 @@ class TestAssemble:
             embedding=embedding,
             source_url=None,
             image_url=None,
-            grid_categories={},
+            grid_categories={}, language="en", stated_region=None,
             # prep_time and cook_time intentionally omitted
         )
         assert result.prep_time is None
@@ -454,7 +457,7 @@ class TestAssembleSourceMeta:
             grid_categories={},
             prep_time="guessed prep",
             cook_time="guessed cook",
-            meta=SourceMeta(prep_time="20 min", cook_time="1 hr"),
+            meta=SourceMeta(prep_time="20 min", cook_time="1 hr"), language="en", stated_region=None,
         )
         assert result.prep_time == "20 min"
         assert result.cook_time == "1 hr"
@@ -469,7 +472,7 @@ class TestAssembleSourceMeta:
             grid_categories={},
             prep_time="15 min",
             cook_time="45 min",
-            meta=None,
+            meta=None, language="en", stated_region=None,
         )
         assert result.prep_time == "15 min"
         assert result.cook_time == "45 min"
@@ -487,7 +490,7 @@ class TestAssembleSourceMeta:
             grid_categories={},
             prep_time="15 min",
             cook_time="45 min",
-            meta=SourceMeta(cook_time="1 hr"),
+            meta=SourceMeta(cook_time="1 hr"), language="en", stated_region=None,
         )
         assert result.prep_time == "15 min"
         assert result.cook_time == "1 hr"
@@ -508,7 +511,7 @@ class TestAssembleSourceMeta:
                 nutritional_info="520 kcal",
                 description="A cold-weather pie.",
                 difficulty="Moderate",
-            ),
+            ), language="en", stated_region=None,
         )
         assert result.source == "Bon Appetit"
         assert result.notes == "Chill the dough."
@@ -525,7 +528,7 @@ class TestAssembleSourceMeta:
             embedding=[0.0] * 1536,
             source_url=None,
             image_url=None,
-            grid_categories={},
+            grid_categories={}, language="en", stated_region=None,
         )
         assert result.source is None
         assert result.rating is None

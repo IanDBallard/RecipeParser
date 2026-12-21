@@ -215,6 +215,15 @@ class Chunk:
         address dropped: a second pass over the chunk cannot copy it again, but
         its recipe still goes without it, so that attempt notes the same loss
         (Cayenne F-1081). None for every chunk that lost no such picture.
+    stated_language:
+        The language the source states for itself, as an ISO 639-1 code: a page's
+        ``<html lang>`` or its Recipe's ``inLanguage``, an EPUB's ``dc:language``, a
+        JSON-LD file's ``inLanguage`` (foreign-language recipes D1). It wins over
+        detection (D3). None when the source states none; detection then decides.
+    stated_region:
+        The region the source states with that language (``de-CH`` gives ``CH``), as
+        ISO 3166-1 alpha-2. None when it states none, and always None without a
+        stated language.
     """
 
     text: str
@@ -232,3 +241,5 @@ class Chunk:
     skip_reason: Optional[str] = None
     restore: Optional[RestoreFields] = None
     settled_picture_loss: Optional[LostPicture] = None
+    stated_language: Optional[str] = None
+    stated_region: Optional[str] = None

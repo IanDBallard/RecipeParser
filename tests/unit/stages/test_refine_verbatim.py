@@ -7,8 +7,11 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention
 from recipeparser.core.stages.refine import refine
 from recipeparser.models import CayenneRefinement, RecipeExtraction, StructuredIngredient, TokenizedDirection
+
+_BASE = Convention(DEFAULT_BASE_LANGUAGE, None)
 
 _PATCH = "recipeparser.core.stages.refine.refine_recipe_for_cayenne"
 
@@ -53,7 +56,7 @@ def _refinement(*ingredients, detected=None, evidence=None) -> CayenneRefinement
 
 def _refine(refinement, source_host=None, raw=RAW):
     with patch(_PATCH, return_value=refinement) as fn:
-        return refine(raw, client=MagicMock(), source_host=source_host), fn
+        return refine(raw, client=MagicMock(), source_host=source_host, conv=_BASE), fn
 
 
 def _also(ing: StructuredIngredient):

@@ -11,6 +11,7 @@ from pathlib import Path
 
 from recipeparser.adapters.cli import run_cli_pipeline
 from recipeparser.categories import _CATEGORIES_FILE
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE
 from recipeparser.io.formats import kinds_for
 from recipeparser.paprika_db import find_paprika_db, read_categories_from_db
 from recipeparser.paths import get_default_output_dir, get_env_file
@@ -331,6 +332,7 @@ def main():
                     client,
                     concurrency=args.concurrency,
                     rpm=args.rpm,
+                    base_language=DEFAULT_BASE_LANGUAGE,
                 )
                 print(f"  ✓ {book.name} → {result}")
             except (RecipeParserError, RuntimeError, ValueError) as e:
@@ -390,6 +392,7 @@ def main():
             client,
             concurrency=args.concurrency,
             rpm=args.rpm,
+            base_language=DEFAULT_BASE_LANGUAGE,
         )
         print(f"Export written to: {result}")
     except (RecipeParserError, RuntimeError, ValueError) as e:

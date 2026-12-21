@@ -45,6 +45,7 @@
         "10g (2 teaspoons) fine salt"
       ],
       "is_favourite": null,
+      "language": "en",
       "list_paths": [],
       "notes": null,
       "nutritional_info": null,
@@ -62,6 +63,7 @@
       "source_author": null,
       "source_key": "phases and percentages",
       "source_kind": "book",
+      "source_region": null,
       "source_title": "Phases And Percentages",
       "source_uom_system": null,
       "source_uom_system_detected": null,
@@ -309,6 +311,7 @@
         "Butter: 30g (2 tbsp) — 6%"
       ],
       "is_favourite": null,
+      "language": "en",
       "list_paths": [],
       "notes": null,
       "nutritional_info": null,
@@ -326,6 +329,7 @@
       "source_author": null,
       "source_key": "phases and percentages",
       "source_kind": "book",
+      "source_region": null,
       "source_title": "Phases And Percentages",
       "source_uom_system": null,
       "source_uom_system_detected": null,

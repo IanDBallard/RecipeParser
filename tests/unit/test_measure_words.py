@@ -11,10 +11,14 @@ from pathlib import Path
 import pytest
 
 from recipeparser.core import measure_words
+from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention
+
+_BASE = Convention(DEFAULT_BASE_LANGUAGE, None)
 
 _ROOT = Path(__file__).resolve().parents[2]
 _ALLOWED = {
     "recipeparser.config",
+    "recipeparser.core.convention",
     "recipeparser.core.count_tokens",
     "recipeparser.core.numbers",
     "recipeparser.core.unit_kinds",
@@ -64,7 +68,7 @@ def test_it_names_no_measure_field() -> None:
 
 
 # ---------------------------------------------------------------------------
-# _ALSO_BRACKET, rebuilt from _SIZE_BRACKET, matches what it matched when it was written out
+# The English _ALSO_BRACKET (``_sizes``), rebuilt from _SIZE_BRACKET, matches what it matched when it was written out
 # ---------------------------------------------------------------------------
 
 #: _ALSO_BRACKET as it was written out before step 5 (measure_facts.py at 062ca25), _SIZE_NUM in place.
@@ -123,7 +127,7 @@ def _spans(pattern: "re.Pattern[str]", line: str) -> list[tuple[tuple[int, int],
 
 def test_the_rebuilt_also_bracket_matches_as_the_written_one() -> None:
     old = re.compile(_OLD_ALSO_BRACKET, re.IGNORECASE)
-    new = measure_words._ALSO_BRACKET_RE
+    new = measure_words._sizes(_BASE).also_bracket_re
     old_count = re.compile(rf"{_LEADING_PATTERN}{_OLD_ALSO_BRACKET}", re.IGNORECASE)
     lines = _bracket_lines()
     with_bracket = [line for line in lines if "(" in line]
@@ -135,9 +139,9 @@ def test_the_rebuilt_also_bracket_matches_as_the_written_one() -> None:
         for start in [i for i, c in enumerate(line) if c == "("]:
             a, b = new.match(line, start), old.match(line, start)
             assert (a and (a.span(), a.groups())) == (b and (b.span(), b.groups())), line
-        a, b = measure_words._COUNT_THEN_BRACKET.match(line), old_count.match(line)
+        a, b = measure_words._sizes(_BASE).count_then_bracket.match(line), old_count.match(line)
         assert (a and (a.span(), a.groupdict())) == (b and (b.span(), b.groupdict())), line
-        assert measure_words._ALSO_BRACKET_RE.sub("()", line) == old.sub("()", line), line
+        assert measure_words._sizes(_BASE).also_bracket_re.sub("()", line) == old.sub("()", line), line
 
 
 def test_the_size_bracket_is_as_it_was() -> None:
@@ -145,12 +149,12 @@ def test_the_size_bracket_is_as_it_was() -> None:
 
 
 def test_the_rebuilt_also_bracket_is_the_written_one_letter_for_letter() -> None:
-    assert measure_words._ALSO_BRACKET == _OLD_ALSO_BRACKET
+    assert measure_words._sizes(_BASE).also_bracket == _OLD_ALSO_BRACKET
 
 
 @pytest.mark.parametrize("line", ["1 (14-ounce/400 g) can", "2 (5-pound) chickens", "1 cup (240 ml in all) stock"])
 def test_the_rebuilt_also_bracket_reads_its_examples(line: str) -> None:
-    assert measure_words._ALSO_BRACKET_RE.search(line) is not None
+    assert measure_words._sizes(_BASE).also_bracket_re.search(line) is not None
 
 
 # ---------------------------------------------------------------------------
@@ -237,7 +241,7 @@ def test_the_rebuilt_also_bracket_reads_its_examples(line: str) -> None:
     ],
 )
 def test_the_words_give_the_second_measure(line: str, unit: str | None, amount: float, want: object) -> None:
-    assert measure_words.read_second_measure(line, unit, amount) == want
+    assert measure_words.read_second_measure(line, unit, amount, _BASE) == want
 
 
 @pytest.mark.parametrize(
@@ -317,7 +321,7 @@ def test_the_words_give_the_second_measure(line: str, unit: str | None, amount: 
     ],
 )
 def test_the_words_give_none(line: str, unit: str | None, amount: float) -> None:
-    assert measure_words.read_second_measure(line, unit, amount) is None
+    assert measure_words.read_second_measure(line, unit, amount, _BASE) is None
 
 
 def test_or_with_fewer_of_the_foods_words_is_a_substitute() -> None:
@@ -326,14 +330,15 @@ def test_or_with_fewer_of_the_foods_words_is_a_substitute() -> None:
     it, or nothing: "yeast" drops "fresh", and a teaspoon of yeast beside 20 g of fresh yeast is the dried kind, a
     substitute (the owner's "tighten"). The same food named again, or no food, is the line's second measure.
     """
-    assert measure_words.read_second_measure("20 g fresh yeast, or 1 tsp yeast", "g", 20) is None
-    assert measure_words.read_second_measure("20 g fresh yeast, or 1 tsp fresh yeast", "g", 20) == (1, "tsp", None)
-    assert measure_words.read_second_measure("20 g fresh yeast, or 1 tsp", "g", 20) == (1, "tsp", None)
+    assert measure_words.read_second_measure("20 g fresh yeast, or 1 tsp yeast", "g", 20, _BASE) is None
+    fresh = "20 g fresh yeast, or 1 tsp fresh yeast"
+    assert measure_words.read_second_measure(fresh, "g", 20, _BASE) == (1, "tsp", None)
+    assert measure_words.read_second_measure("20 g fresh yeast, or 1 tsp", "g", 20, _BASE) == (1, "tsp", None)
 
 
 def test_a_range_of_measures_keeps_todays_reading() -> None:
-    assert measure_words.read_second_measure("2 to 3 lb (900 g to 1.4 kg) beef", "lb", 2) is None
-    assert measure_words.read_second_measure("2 to 3 lb (900 g to 1.4 kg) beef", "lb", 3) is None
+    assert measure_words.read_second_measure("2 to 3 lb (900 g to 1.4 kg) beef", "lb", 2, _BASE) is None
+    assert measure_words.read_second_measure("2 to 3 lb (900 g to 1.4 kg) beef", "lb", 3, _BASE) is None
 
 
 def test_a_name_after_or_reads_as_the_same_food_a_known_limit() -> None:
@@ -342,7 +347,7 @@ def test_a_name_after_or_reads_as_the_same_food_a_known_limit() -> None:
     a figure is the substitute's and is refused, but "or" and a food's name with no figure reads as another name for
     the same food: "1 lb knuckle or trotters (900 g)" gives 900 g, though the 900 g may be the trotters' alone.
     """
-    assert measure_words.read_second_measure("1 lb knuckle or trotters (900 g)", "lb", 1) == (900, "g", None)
+    assert measure_words.read_second_measure("1 lb knuckle or trotters (900 g)", "lb", 1, _BASE) == (900, "g", None)
 
 
 def test_every_metric_unit_word_is_read_as_metric() -> None:
@@ -358,3 +363,117 @@ def test_every_metric_unit_word_is_read_as_metric() -> None:
     assert metric <= unit_kinds.VOLUME_WORDS | unit_kinds.WEIGHT_WORDS
     for word in sorted(metric):
         assert measure_words._METRIC.fullmatch(word), word
+
+
+# ---------------------------------------------------------------------------
+# The lead and the extra amount read under a convention (foreign-language recipes D3). Through
+# read_second_measure: the lead is private (``_leading_figure``), and the rule that keeps a second
+# measure only beside the line's own amount is what shows it.
+# ---------------------------------------------------------------------------
+
+
+
+
+def test_a_second_measure_needs_a_known_language() -> None:
+    with pytest.raises(ValueError):
+        measure_words.read_second_measure("1 cup (240 g) flour", "cup", 1, Convention(None, None))
+
+
+def test_a_german_bracket_size_is_read_under_german() -> None:
+    de = Convention("de", None)
+    assert measure_words.read_second_measure("2 cups (1.500 g) flour", "cups", 2, de) == (1500, "g", None)
+    assert measure_words.read_second_measure("2 Hähnchen (1,5 kg)", None, 2, de) == (1.5, "kg", None)
+
+
+def test_a_german_times_and_each_size_are_read_under_german() -> None:
+    de = Convention("de", None)
+    assert measure_words.read_second_measure("2 x 1,5 kg Dosen", None, 2, de) == (1.5, "kg", "each")
+    assert measure_words.read_second_measure("3 Hähnchenbrüste, 1.500 g each", None, 3, de) == (1500, "g", "each")
+
+
+def test_english_sizes_read_as_before() -> None:
+    # English keeps today's point-only size figure: a comma group there is read past the bracket, as before.
+    assert measure_words.read_second_measure("2 cups (1,500 g) flour", "cups", 2, _BASE) == (1500, "g", None)
+    assert measure_words.read_second_measure("2 x 400 g tins", "tins", 2, _BASE) == (400, "g", "each")
+    assert measure_words.read_second_measure("2 x 1,400 g tins", "tins", 2, _BASE) is None
+    assert measure_words.read_second_measure("3 breasts, 1,500 g each", None, 3, _BASE) is None
+    assert measure_words.read_second_measure("2 cups (1.5 kg) flour", "cups", 2, _BASE) == (1.5, "kg", None)
+    assert measure_words._sizes(_BASE).times.pattern == measure_words._sizes(Convention("en", "GB")).times.pattern
+
+
+def test_english_lead_1500() -> None:
+    assert measure_words.read_second_measure("1,500 g flour (3 l)", "g", 1500, Convention("en", None)) == (
+        3, "l", None,
+    )
+
+
+def test_german_lead_1500() -> None:
+    assert measure_words.read_second_measure("1.500 g Mehl (3 l)", "g", 1500, Convention("de", None)) == (
+        3, "l", None,
+    )
+
+
+def test_a_lead_that_is_not_the_amount_keeps_nothing() -> None:
+    assert measure_words.read_second_measure("1,500 g flour (3 l)", "g", 1.5, _BASE) is None
+
+
+def test_a_later_english_thousand_is_still_a_thousand() -> None:
+    assert measure_words.read_second_measure("3 cups / 1,500 g flour", "cup", 3, _BASE) == (1500, "g", None)
+
+
+def test_the_extra_reads_under_the_convention() -> None:
+    # "1 can, plus 1,5" of 2.5: the leading 1 covers what stands before the extra.
+    assert measure_words._one_covers("1 can (400 g), plus 1,5", 1, 2.5, Convention("de", None)) > 0
+
+
+@pytest.mark.parametrize("space", [" ", "\u00a0", "\u202f"])
+def test_a_french_space_group_is_one_figure(space: str) -> None:
+    fr = Convention("fr", None)
+    figure = f"1{space}500"
+    assert measure_words.read_second_measure(f"2 cups ({figure} g) farine", "cups", 2, fr) == (1500, "g", None)
+    assert measure_words.read_second_measure(f"2 x {figure} g boîtes", None, 2, fr) == (1500, "g", "each")
+
+
+@pytest.mark.parametrize("apostrophe", ["'", "\u2019"])
+def test_a_swiss_apostrophe_group_is_one_figure(apostrophe: str) -> None:
+    ch = Convention("de", "CH")
+    figure = f"1{apostrophe}500"
+    assert measure_words.read_second_measure(f"2 cups ({figure} g) flour", "cups", 2, ch) == (1500, "g", None)
+    assert measure_words.read_second_measure(f"3 Hühner, {figure} g each", None, 3, ch) == (1500, "g", "each")
+
+
+@pytest.mark.parametrize("conv", [Convention("en", None), Convention("fr", None)])
+def test_a_mixed_number_still_reads(conv: Convention) -> None:
+    assert measure_words.read_second_measure("1 1/2 cups (350 g) flour", "cups", 1.5, conv) == (350, "g", None)
+
+
+@pytest.mark.parametrize("space", [" ", "\u00a0", "\u202f"])
+def test_a_later_french_space_group_is_one_figure(space: str) -> None:
+    fr = Convention("fr", None)
+    line = f"2 cups flour (1{space}500 g)"
+    assert measure_words.read_second_measure(line, "cups", 2, fr) == (1500, "g", None)
+
+
+@pytest.mark.parametrize("apostrophe", ["'", "\u2019"])
+def test_a_later_swiss_apostrophe_group_is_one_figure(apostrophe: str) -> None:
+    ch = Convention("de", "CH")
+    line = f"2 cups flour (1{apostrophe}500 g)"
+    assert measure_words.read_second_measure(line, "cups", 2, ch) == (1500, "g", None)
+
+
+def test_a_later_german_point_group_stays_one_figure() -> None:
+    de = Convention("de", None)
+    assert measure_words.read_second_measure("2 cups flour (1.500 g)", "cups", 2, de) == (1500, "g", None)
+
+
+def test_the_later_figure_patterns_are_unchanged_in_english() -> None:
+    """English reads later figures with today's patterns, character for character."""
+    glyph = "¼-¾⅐-⅞"
+    pointed = r"\d+(?:[.,]\d+)*"
+    figure_num = rf"\d+\s+(?:and|&)\s+\d+/\d+|\d+\s*[{glyph}]|\d+\s+\d+/\d+|\d+/\d+|{pointed}|[{glyph}]"
+    starts = r"(?<![\d.,⁄])(?<!\d/)(?<![\s(\[]\.\s)"
+    for conv in (_BASE, Convention("en", "GB"), Convention("en", "US")):
+        later = measure_words._later(conv)
+        assert later.any_figure.pattern == rf"{starts}(?:{figure_num})"
+        assert later.written.pattern.startswith(rf"{starts}(?P<num>{figure_num})\s*(?P<joined>-)?")
+        assert later.another_ingredient.pattern == rf",\s*(?:and\s+)?{later.written.pattern}(?![^,;]*\beach\b)"
