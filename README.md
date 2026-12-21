@@ -494,7 +494,7 @@ tests/smoke_test_docker.py ← post-build Docker image smoke test (run by CI on 
 The pipeline has six jobs. The five that build and publish are below; the sixth, `tag`, runs after the tests on a push to `master`, and starts them for a new minor version:
 
 ```
-Any push / PR
+Pull request / push to master / v* tag
       │
       ▼
 ┌─────────────────────────────────────────────────────┐
@@ -502,7 +502,7 @@ Any push / PR
 │                                                     │
 │  • pip install -r requirements.txt + pytest         │
 │  • pytest tests/ --cov=recipeparser                 │
-│  • Runs on EVERY push and pull request              │
+│  • Runs on every PR, on master and on a v* tag      │
 │  • Fast feedback — no Windows runner needed         │
 └─────────────────────────────────────────────────────┘
       │  (tag push or workflow_dispatch only)
