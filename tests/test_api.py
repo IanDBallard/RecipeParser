@@ -50,7 +50,6 @@ from recipeparser.adapters.page_fetch import (  # noqa: E402
 from recipeparser.adapters.recipe_images_api import _select_picture_type, _versioned  # noqa: E402
 from recipeparser.adapters.upload_rules import too_large_sentence  # noqa: E402
 from recipeparser.config import MAX_UPLOAD_BYTES  # noqa: E402
-from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE  # noqa: E402
 from recipeparser.core.fsm import PipelineController, PipelineStatus  # noqa: E402
 from recipeparser.io.readers.guarded_fetch import page_headers  # noqa: E402
 from recipeparser.io.readers.url import PageMeta  # noqa: E402
@@ -58,6 +57,9 @@ from recipeparser.io.writers.image_store import SupabaseImageStore  # noqa: E402
 from tests.goldens.paths import corpus_path  # noqa: E402
 from tests.page_gets import page_gets  # noqa: E402
 from tests.queued_ingest import QueuedIngests  # noqa: E402
+
+#: The job owner's language read is test_ingest_base_language.py's; here every owner's is English.
+pytestmark = pytest.mark.usefixtures("owner_reads_english")
 
 # ---------------------------------------------------------------------------
 # Mock targets
@@ -332,7 +334,9 @@ class TestPostJobs:
             job_id = resp.json()["job_id"]
             _QUEUED.run(job_id, tc)
 
-        meta.assert_awaited_once_with("https://cooking.nytimes.com/recipes/1020732-noodles")
+        meta.assert_awaited_once_with(
+            "https://cooking.nytimes.com/recipes/1020732-noodles", base_language="en"
+        )
         upload.assert_awaited_once()
         assert upload.await_args.args[0] == "https://static01.nyt.com/hero.jpg"   # the meta image, not the badge
         chunks = mock_pipeline_cls.return_value.run.call_args.args[0]
@@ -1039,7 +1043,7 @@ class TestFetchPageMeta:
         with page_gets(get), patch(
             "recipeparser.io.readers.guarded_fetch._resolves_to_public", return_value=True
         ):
-            return asyncio.run(fetch_page_meta(url))
+            return asyncio.run(fetch_page_meta(url, base_language="de"))
 
     def test_an_html_response_is_parsed(self) -> None:
         html = self._HERO + '<meta name="description" content="A weeknight noodle dish.">'
@@ -1050,12 +1054,12 @@ class TestFetchPageMeta:
     def test_the_get_carries_the_page_fetchs_browser_headers(self) -> None:
         calls: list = []
         self._run("https://example.com/recipe", self._get(calls, self._Resp(self._HERO)))
-        assert calls[0][2] == page_headers(DEFAULT_BASE_LANGUAGE)
+        assert calls[0][2] == page_headers("de")
 
     def test_the_get_is_capped_as_the_page_read_is(self) -> None:
         get = MagicMock(return_value=self._Resp(self._HERO))
         with patch("recipeparser.adapters.page_fetch.page_get", get):
-            asyncio.run(fetch_page_meta("https://example.com/recipe"))
+            asyncio.run(fetch_page_meta("https://example.com/recipe", base_language="de"))
         assert get.call_args.kwargs["max_bytes"] == 10_000_000
 
     def test_a_non_html_content_type_is_no_meta(self) -> None:
@@ -1822,6 +1826,8 @@ def _page_client(source_url: Optional[str] = _PAGE_URL, owned: bool = True) -> M
     sb = _service_client(owned)
     select = sb.table.return_value.select.return_value.eq.return_value.eq.return_value.limit.return_value
     select.execute.return_value.data = [{"id": _RECIPE_ID, "source_url": source_url}] if owned else []
+    profile = sb.table.return_value.select.return_value.eq.return_value.limit.return_value
+    profile.execute.return_value.data = [{"base_language": "de"}]
     return sb
 
 
@@ -1901,7 +1907,30 @@ class TestPagePictures:
             503, "Couldn't read the recipe's page. Try again later, or choose a photo.",
         )
         assert page.call_args.args == (_PAGE_URL, _images_api._PAGE_TIMEOUT_SECS)
-        assert page.call_args.kwargs == {"total": _images_api.PAGE_READ_DEADLINE_S}
+        assert page.call_args.kwargs == {"base_language": "de", "total": _images_api.PAGE_READ_DEADLINE_S}
+
+    @pytest.mark.parametrize("failure", ["empty", "error"])
+    def test_503_before_a_slot_or_a_fetch_when_the_cooks_language_cannot_be_read(
+        self, client: TestClient, monkeypatch: Any, failure: str,
+    ) -> None:
+        spend = MagicMock()
+        monkeypatch.setattr(self.gate, "spend", spend)
+        sb = _page_client()
+        read = sb.table.return_value.select.return_value.eq.return_value.limit.return_value.execute
+        if failure == "empty":
+            read.return_value.data = []
+        else:
+            read.side_effect = httpx.ConnectError("down")
+        token = sign(token_key(), recipe_id=_RECIPE_ID, user_id=_COOK, url="https://site.test/a.jpg", now=_time.time())
+        with patch(_SERVICE_CLIENT, return_value=sb), patch(_PAGE_HTML) as page, patch(_FETCH_PICTURE) as fetch:
+            got, posted = self._get(client), self._post(client, token)
+        for resp in (got, posted):
+            assert (resp.status_code, resp.json()["detail"]) == (
+                503, "Your language setting could not be read. Try again later.",
+            )
+        page.assert_not_called()
+        fetch.assert_not_called()
+        spend.assert_not_called()
 
     def test_get_502_when_every_candidate_fails(self, client: TestClient) -> None:
         html = _page("/a.jpg", "/b.jpg")
@@ -1927,7 +1956,7 @@ class TestPagePictures:
             '<body><img src="/gone.jpg"><img src="/broken.jpg"></body></html>'
         )
 
-        async def fetch(url: str, *, timeout: float, total: float) -> tuple[bytes, str]:
+        async def fetch(url: str, *, base_language: str, timeout: float, total: float) -> tuple[bytes, str]:
             if url.endswith("gone.jpg"):
                 raise PictureFetchError("could not be downloaded: 404", "not_found")
             if url.endswith("broken.jpg"):
@@ -1948,7 +1977,7 @@ class TestPagePictures:
         assert verify(token_key(), picture["token"], recipe_id=_RECIPE_ID, user_id=_COOK, now=_time.time()) == (
             "https://site.test/hero.jpg"
         )
-        sb.table.return_value.select.assert_called_with("id, source_url")
+        sb.table.return_value.select.assert_any_call("id, source_url")
         sb.table.return_value.update.assert_not_called()
 
     def test_get_refuses_a_private_hop_on_the_direct_fallback(self, client: TestClient, monkeypatch: Any) -> None:
@@ -2028,7 +2057,7 @@ class TestPagePictures:
             q = MagicMock()
             q.select.return_value.eq.return_value.limit.return_value.execute.return_value.data = (
                 [{"paused": True}] if name == "ai_settings"
-                else [{"recipes_processed": 9999, "recipe_cap": 5, "exempt": True}]
+                else [{"recipe_cap": 5, "exempt": True, "allowance_left": None}]
             )
             return q
 
@@ -2061,7 +2090,9 @@ class TestPagePictures:
         assert resp.headers["content-type"] == "image/jpeg"
         assert resp.headers["cache-control"] == "no-store"
         assert _jpeg_size(resp.content) == (1600, 800)
-        fetch.assert_called_once_with("https://site.test/a.jpg", timeout=30, total=_images_api.PICK_DEADLINE_S)
+        fetch.assert_called_once_with(
+            "https://site.test/a.jpg", base_language="de", timeout=30, total=_images_api.PICK_DEADLINE_S
+        )
         sb.table.return_value.update.assert_not_called()
 
     def test_post_502_when_the_picture_cannot_be_had(self, client: TestClient) -> None:
@@ -2107,7 +2138,7 @@ class TestPagePictures:
         monkeypatch.setattr(_images_api, "PREVIEW_DEADLINE_S", 0.5)
         html = _page("/first.jpg", "/slow.jpg", "/second.jpg")
 
-        async def fetch(url: str, *, timeout: float, total: float) -> tuple[bytes, str]:
+        async def fetch(url: str, *, base_language: str, timeout: float, total: float) -> tuple[bytes, str]:
             if url.endswith("slow.jpg"):
                 await asyncio.sleep(30)
             elif url.endswith("first.jpg"):
@@ -2132,7 +2163,7 @@ class TestPagePictures:
     def test_get_answers_the_503_at_the_page_read_deadline(self, client: TestClient, monkeypatch: Any) -> None:
         monkeypatch.setattr(_images_api, "PAGE_READ_DEADLINE_S", 0.2)
 
-        def slow_page(url: str, timeout: float, *, total: float) -> str:
+        def slow_page(url: str, timeout: float, *, base_language: str, total: float) -> str:
             _time.sleep(1.5)
             return "<p>late</p>"
 
@@ -2157,7 +2188,7 @@ class TestPagePictures:
         html = _page(*(f"/p{i}.jpg" for i in range(8)))
         active, peak, timeouts, totals = [0], [0], [], []
 
-        async def fetch(url: str, *, timeout: float, total: float) -> tuple[bytes, str]:
+        async def fetch(url: str, *, base_language: str, timeout: float, total: float) -> tuple[bytes, str]:
             timeouts.append(timeout)
             totals.append(total)
             active[0] += 1
@@ -2202,7 +2233,7 @@ class TestPagePictures:
         long_src = "/" + "a" * 2100 + ".jpg"
         html = _page(long_src, "/ok.jpg")
 
-        async def fetch(url: str, *, timeout: float, total: float) -> tuple[bytes, str]:
+        async def fetch(url: str, *, base_language: str, timeout: float, total: float) -> tuple[bytes, str]:
             return _picture(40, 30), "image/png"
 
         with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value=html), \
@@ -2221,7 +2252,7 @@ class TestPagePictures:
         assert len(wide) <= 2048 < len(json.dumps(wide))
         html = f'<img src="{wide}"><img src="/ok.jpg">'
 
-        async def fetch(url: str, *, timeout: float, total: float) -> tuple[bytes, str]:
+        async def fetch(url: str, *, base_language: str, timeout: float, total: float) -> tuple[bytes, str]:
             return _picture(40, 30), "image/png"
 
         with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value=html), \
@@ -2236,7 +2267,7 @@ class TestPagePictures:
             "<body>" + "".join(f'<img src="/p{i}.jpg">' for i in range(8)) + "</body></html>"
         )
 
-        async def fetch(url: str, *, timeout: float, total: float) -> tuple[bytes, str]:
+        async def fetch(url: str, *, base_language: str, timeout: float, total: float) -> tuple[bytes, str]:
             return _picture(40, 30), "image/png"
 
         with patch(_SERVICE_CLIENT, return_value=_page_client()), patch(_PAGE_HTML, return_value=html), \
@@ -2249,7 +2280,7 @@ class TestPagePictures:
         monkeypatch.setattr(_images_api, "PICK_DEADLINE_S", 0.2)
         token = sign(token_key(), recipe_id=_RECIPE_ID, user_id=_COOK, url="https://site.test/a.jpg", now=_time.time())
 
-        async def slow(url: str, *, timeout: float, total: float) -> tuple[bytes, str]:
+        async def slow(url: str, *, base_language: str, timeout: float, total: float) -> tuple[bytes, str]:
             await asyncio.sleep(30)
             return _picture(40, 30), "image/png"
 

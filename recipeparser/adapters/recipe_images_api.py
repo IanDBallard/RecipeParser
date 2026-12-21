@@ -28,6 +28,7 @@ from pydantic import BaseModel, Field
 from recipeparser import usage
 from recipeparser.adapters.page_fetch import PictureFetchError, fetch_picture, page_pictures
 from recipeparser.adapters.page_picture_token import TokenError, sign, token_key, verify
+from recipeparser.adapters.profiles import read_base_language
 from recipeparser.adapters.rate_limits import LimitKind
 from recipeparser.adapters.upload_rules import too_large_sentence
 from recipeparser.config import MAX_PICTURE_BYTES
@@ -39,7 +40,7 @@ from recipeparser.core.picture_gen import (
     generate_picture,
     to_jpeg,
 )
-from recipeparser.exceptions import ImageStoreError, UrlFetchError
+from recipeparser.exceptions import ImageStoreError, ProfileReadError, UrlFetchError
 from recipeparser.io import formats
 from recipeparser.io.readers.url import (
     fetch_page_html,
@@ -236,11 +237,22 @@ def _page_picture_key() -> bytes:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=_NOT_SET_UP) from exc
 
 
-async def _bounded(url: str, edge: int, quality: int, *, timeout: float, total: float) -> bytes:
+async def _cook_base_language(sb: Any, user_id: str) -> str:
+    """The cook's base language, which the page and its pictures are asked for in, or the 503 that says it is unread."""
+    try:
+        return await asyncio.to_thread(read_base_language, sb, user_id)
+    except ProfileReadError as exc:
+        logger.exception("Pictures from the page: the base language of user %s could not be read.", user_id)
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+
+
+async def _bounded(
+    url: str, edge: int, quality: int, *, base_language: str, timeout: float, total: float
+) -> bytes:
     """The picture at ``url`` as a JPEG within ``edge``, its download given ``timeout`` per read and
     ``total`` in all; PictureFetchError or PictureDecodeError when it cannot be had.
     """
-    data, _content_type = await fetch_picture(url, timeout=timeout, total=total)
+    data, _content_type = await fetch_picture(url, base_language=base_language, timeout=timeout, total=total)
     jpeg, _width, _height = await asyncio.to_thread(bounded_jpeg, data, edge=edge, quality=quality)
     return jpeg
 
@@ -263,7 +275,9 @@ def _page_candidates(html: str, source_url: str) -> List[str]:
     return page_pictures(meta, "", extra, limit=_PAGE_PICTURE_LIMIT)
 
 
-async def _previews(recipe_id: str, candidates: List[str]) -> Tuple[List[Tuple[str, bytes]], int]:
+async def _previews(
+    recipe_id: str, candidates: List[str], base_language: str
+) -> Tuple[List[Tuple[str, bytes]], int]:
     """Each candidate's preview, ``_PREVIEW_CONCURRENCY`` at a time, by ``PREVIEW_DEADLINE_S``.
 
     Returns the ``(address, preview)`` pairs in the candidates' order and the count missed: not
@@ -278,7 +292,10 @@ async def _previews(recipe_id: str, candidates: List[str]) -> Tuple[List[Tuple[s
     async def one(url: str) -> bytes:
         async with gate:
             left = deadline - loop.time()
-            return await _bounded(url, _PREVIEW_EDGE, _PREVIEW_QUALITY, timeout=_PREVIEW_FETCH_TIMEOUT_S, total=left)
+            return await _bounded(
+                url, _PREVIEW_EDGE, _PREVIEW_QUALITY,
+                base_language=base_language, timeout=_PREVIEW_FETCH_TIMEOUT_S, total=left,
+            )
 
     tasks = [asyncio.create_task(one(url)) for url in candidates]
     done, pending = await asyncio.wait(tasks, timeout=PREVIEW_DEADLINE_S)
@@ -501,15 +518,16 @@ def build_router(
         PREVIEW_DEADLINE_S. Previews are fetched four at a time. Stores nothing.
 
         503 no token key; 404 not the caller's recipe (before any fetch); 422 no web page; 429 a GET
-        already in flight or the rate window spent; 503 the page could not be read; 502 pictures
-        found and none usable. No pictures found is a 200 with none.
+        already in flight or the rate window spent; 503 the cook's base language or the page could not be
+        read; 502 pictures found and none usable. No pictures found is a 200 with none.
         """
         key = _page_picture_key()
         user_id: str = user.get("sub", "")
-        _sb, row = await _owned_recipe_client(get_service_client, recipe_id, user_id, columns="id, source_url")
+        sb, row = await _owned_recipe_client(get_service_client, recipe_id, user_id, columns="id, source_url")
         source_url = row.get("source_url")
         if not isinstance(source_url, str) or not is_absolute_http(source_url):
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=_NO_WEB_PAGE)
+        base_language = await _cook_base_language(sb, user_id)
         with _looking_lock:
             if user_id in _looking:
                 raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=_ALREADY_LOOKING)
@@ -518,7 +536,10 @@ def build_router(
             spend("page_pictures", user_id)
             try:
                 html = await asyncio.wait_for(
-                    asyncio.to_thread(fetch_page_html, source_url, _PAGE_TIMEOUT_SECS, total=PAGE_READ_DEADLINE_S),
+                    asyncio.to_thread(
+                        fetch_page_html, source_url, _PAGE_TIMEOUT_SECS,
+                        base_language=base_language, total=PAGE_READ_DEADLINE_S,
+                    ),
                     PAGE_READ_DEADLINE_S,
                 )
             except (UrlFetchError, asyncio.TimeoutError) as exc:  # SiteRefusedError is a UrlFetchError
@@ -526,7 +547,7 @@ def build_router(
                 raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=_PAGE_UNREADABLE) from exc
             # Parsing a page of megabytes takes seconds: off the event loop, as the read is.
             candidates = await asyncio.to_thread(_page_candidates, html, source_url)
-            previews, missed = await _previews(recipe_id, candidates)
+            previews, missed = await _previews(recipe_id, candidates, base_language)
             now = time.time()
             pictures = [
                 {
@@ -556,12 +577,14 @@ def build_router(
     ) -> Response:
         """The picked page picture, as JPEG bytes within 1600 pixels. Nothing is stored; the page is not read again.
 
-        503 no token key; 404 not the caller's recipe; 429 the rate window spent; 422 a token that
-        fails, has expired, or names another recipe or cook; 502 the picture could not be had by PICK_DEADLINE_S.
+        503 no token key, or the cook's base language could not be read; 404 not the caller's recipe; 429
+        the rate window spent; 422 a token that fails, has expired, or names another recipe or cook; 502
+        the picture could not be had by PICK_DEADLINE_S.
         """
         key = _page_picture_key()
         user_id: str = user.get("sub", "")
-        await _owned_recipe_client(get_service_client, recipe_id, user_id)
+        sb = (await _owned_recipe_client(get_service_client, recipe_id, user_id))[0]
+        base_language = await _cook_base_language(sb, user_id)
         spend("page_picture", user_id)
         try:
             url = verify(key, body.token, recipe_id=recipe_id, user_id=user_id, now=time.time())
@@ -570,7 +593,10 @@ def build_router(
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=_NOT_ON_OFFER) from exc
         try:
             jpeg = await asyncio.wait_for(
-                _bounded(url, _PICK_EDGE, JPEG_QUALITY, timeout=_PICK_FETCH_TIMEOUT_S, total=PICK_DEADLINE_S),
+                _bounded(
+                    url, _PICK_EDGE, JPEG_QUALITY,
+                    base_language=base_language, timeout=_PICK_FETCH_TIMEOUT_S, total=PICK_DEADLINE_S,
+                ),
                 PICK_DEADLINE_S,
             )
         except (PictureFetchError, PictureDecodeError) as exc:

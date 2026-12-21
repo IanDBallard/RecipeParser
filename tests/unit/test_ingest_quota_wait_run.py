@@ -15,6 +15,9 @@ import recipeparser.config as config
 from recipeparser.adapters.ingest_jobs import IngestJobs
 from recipeparser.core import job_signal, quota_wait
 
+#: The job owner's language read is test_ingest_base_language.py's; here every owner's is English.
+pytestmark = pytest.mark.usefixtures("owner_reads_english")
+
 URL = "https://example.com/a"
 
 
@@ -63,7 +66,7 @@ def _run(jobs: IngestJobs, calls: Any) -> None:
     """Run job-1 with a read that makes ``calls`` (in a worker thread, as a reader does) and then fails."""
     controller = jobs.register("job-1", "u")
 
-    async def _read() -> Any:
+    async def _read(_base_language: str) -> Any:
         await asyncio.to_thread(calls)
         raise RuntimeError("boom")
 

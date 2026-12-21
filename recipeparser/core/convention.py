@@ -8,15 +8,20 @@ English ``1 500`` stays two figures.
 """
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from functools import lru_cache
+from typing import Any, Mapping
 
 from babel.core import UnknownLocaleError
 from babel.numbers import get_decimal_symbol, get_group_symbol
 
-# The first entry of the supported base-language list. A later PR replaces it with the job
-# owner's profiles.base_language.
+from recipeparser.exceptions import ClaimContractError
+
+# The base language where there is no account to ask: the CLI, the desktop app and the archive reader
+# (measure_facts._ARCHIVE). Work done for a signed-in cook takes theirs, profiles.base_language
+# (adapters/profiles.py), and never falls back to this one.
 DEFAULT_BASE_LANGUAGE = "en"
 
 _SPACES = " \u00a0\u202f"
@@ -38,6 +43,19 @@ class Convention:
 
 
 UNKNOWN = Convention(None, None)
+
+
+def claimed_convention(row: Mapping[str, Any]) -> Convention:
+    """
+    The convention a claimed recipes row is read under: the ``language`` and ``region`` that Cayenne's
+    claim_stale_recipes and claim_due_facts return. The region may be null. The language never is, an
+    undetermined one coming back as the owner's base language, so a row without one raises
+    ``ClaimContractError`` rather than being read as English.
+    """
+    language = row.get("language")
+    if not language:
+        raise ClaimContractError("the claimed row names no language to read its figures under")
+    return Convention(language, row["region"])
 
 
 def separators(conv: Convention) -> tuple[str, str]:
@@ -144,3 +162,21 @@ def figures(token: str, conv: Convention, decimal_comma_seen: bool = False) -> t
 def figure_values(token: str, conv: Convention, decimal_comma_seen: bool = False) -> tuple[float, ...]:
     """Every reading of every figure in ``token``, flattened (see ``figures``)."""
     return tuple(v for readings in figures(token, conv, decimal_comma_seen) for v in readings)
+
+
+def close_amount(text: str, amount: float | None, conv: Convention) -> str:
+    """
+    ``text`` with the digit groups of the figure that opens it closed up, when that figure is ``amount`` and
+    ``conv`` groups with a space or an apostrophe ("1'500 g" with 1500 is "1500 g" under Swiss German), for a
+    reader whose own figure has no such separator. A figure that is not the amount is left as written: "1 400 g
+    burk" with 1 is one can and its size, which only looks like 1400 under French or Swedish.
+    """
+    group = _group_chars(separators(conv)[1])
+    lead = re.match(rf"\s*(?P<figure>{figure_pattern(conv)})", text)
+    if amount is None or lead is None or group not in (_SPACES, _APOSTROPHES):
+        return text
+    figure = lead["figure"]
+    read = figure_values(figure, conv)
+    if len(read) != 1 or not math.isclose(read[0], amount):
+        return text
+    return text[: lead.start("figure")] + re.sub(f"[{re.escape(group)}]", "", figure) + text[lead.end() :]

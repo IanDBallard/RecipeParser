@@ -54,9 +54,21 @@ def test_region_from_uom():
 
 
 def test_a_stated_region_wins_over_the_measuring_system():
-    assert source_region("CH", "US") == "CH"
-    assert source_region(None, "UK") == "GB"
-    assert source_region(None, None) is None
+    assert source_region("CH", "US") == ("CH", "stated")
+    assert source_region(None, "UK") == ("GB", "measures")
+    assert source_region(None, "EU") == (None, None)
+    assert source_region(None, None) == (None, None)
+
+
+def test_a_stated_region_equal_to_the_measuring_systems_is_still_stated():
+    assert source_region("US", "US") == ("US", "stated")
+
+
+def test_the_regions_are_the_249_iso_3166_countries():
+    assert len(language.ISO_REGIONS) == 249
+    assert {"US", "GB", "CH", "AU", "DE", "FR", "BR", "JP"} <= language.ISO_REGIONS
+    # CLDR territories that ISO 3166-1 does not assign: Sark, Kosovo, the EU, a pseudo-locale, "unknown".
+    assert not language.ISO_REGIONS & {"CQ", "XK", "EU", "UN", "XA", "XB", "ZZ", "QO", "AC", "EZ"}
 
 
 def test_stated_language_wins():
@@ -93,6 +105,14 @@ def test_und_has_no_region_even_where_the_base_language_reads():
         ("en-u-ca-gregory", ("en", None)),  # an extension, not a region
         ("de-1996", ("de", None)),
         ("zz", (None, None)),  # two letters CLDR does not know: detection decides
+        ("en-UK", ("en", "GB")),  # UK is no ISO 3166-1 code; its country is GB
+        ("en_uk", ("en", "GB")),
+        ("en-XX", ("en", None)),  # unassigned: states no region, though the language stands
+        ("en-ZZ", ("en", None)),
+        ("de-EU", ("de", None)),
+        ("fr-XK", ("fr", None)),  # Kosovo has no ISO code
+        ("en-Latn-XX", ("en", None)),
+        ("en-Latn-GB", ("en", "GB")),
         ("ge-DE", (None, None)),
         ("es-419", ("es", None)),
         ("gsw-CH", (None, None)),  # not ISO 639-1: detection decides

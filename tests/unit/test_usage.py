@@ -135,6 +135,7 @@ def test_record_claude_without_context_keeps_nothing() -> None:
 
 def test_action_accepts_help() -> None:
     assert "help" in typing.get_args(usage.Action)
+    assert "translate" in typing.get_args(usage.Action)
     sb = MagicMock()
     with usage.attributed("u1", "help", get_client=lambda: sb):
         usage.record_claude("answer:screen", "claude-haiku-5-5", _claude())

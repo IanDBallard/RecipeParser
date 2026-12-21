@@ -18,6 +18,14 @@ fields that are null on the row and present in the archive.
 
 Reads SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY from the environment.
 
+The four text fields (notes, nutritional_info, description, difficulty) are recipe text, so
+they are decided from the recipe's ORIGINAL (a field is missing when the original has none)
+and written to the original through the database function ``correct_recipe_text``, which
+also corrects the cook's copy when it is unchanged and in the original's language (spec D5).
+Entries are matched to rows by the ORIGINAL's title: the archive holds the title as found,
+which the cook may since have edited or translated in the recipe itself. ``source`` and
+``rating`` are not source text and are still written to ``recipes``.
+
 This script never creates a recipe.  An archive entry with no matching row is
 reported and left alone: recipes an import lost are a different repair, and
 half-doing it here would be worse than not doing it.
@@ -31,9 +39,10 @@ import sys
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence
 
 import httpx
+from postgrest.exceptions import APIError
 
 # Running this file directly puts scripts/ on sys.path rather than the repository
 # root, so `recipeparser` would not import. Make the root importable either way,
@@ -42,12 +51,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from recipeparser.core.models import SourceMeta  # noqa: E402
 from recipeparser.io.readers.paprika import PaprikaReader  # noqa: E402
+from scripts import original_text  # noqa: E402
 
 log = logging.getLogger("backfill")
 
 #: The columns migration 012 added.  Also the keys Paprika uses for them, which
 #: is why one tuple serves both the archive side and the row side.
 FIELDS = ("source", "notes", "rating", "nutritional_info", "description", "difficulty")
+
+#: The fields that are recipe text: corrected on the original. The rest stay on `recipes`.
+TEXT_FIELDS = ("notes", "nutritional_info", "description", "difficulty")
 
 
 @dataclass(frozen=True)
@@ -148,40 +161,72 @@ def plan_updates(
 # The I/O shell
 # ---------------------------------------------------------------------------
 
-def _creds() -> Tuple[str, str]:
-    url = os.environ.get("SUPABASE_URL", "").rstrip("/")
-    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
-    if not url or not key:
-        raise SystemExit("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must both be set.")
-    return url, key
+def fetch_rows(sb: Any, user_id: str) -> List[Dict[str, Any]]:
+    """
+    Every recipe this user owns, as plan_updates reads it: the title and the text fields
+    from its original, ``source`` and ``rating`` from the recipe itself.
+    """
+    originals = list(original_text.read_originals(
+        sb, "id,title," + ",".join(TEXT_FIELDS), user_id=user_id))
+    recipes = {r["id"]: r for r in original_text.read_recipes(sb, "id,source,rating", user_id=user_id)}
+    missing = [o["id"] for o in originals if o["id"] not in recipes]
+    if missing:
+        raise RuntimeError(f"originals with no recipe row: {missing[:3]}")
+    return [{**o, "source": recipes[o["id"]]["source"], "rating": recipes[o["id"]]["rating"]} for o in originals]
 
 
-def fetch_rows(url: str, key: str, user_id: str) -> List[Dict[str, Any]]:
-    """Every recipe this user owns, with only the columns this script reasons about."""
-    resp = httpx.get(
-        f"{url}/rest/v1/recipes",
-        params={"user_id": f"eq.{user_id}", "select": "id,title," + ",".join(FIELDS)},
-        headers={"Authorization": f"Bearer {key}", "apikey": key},
-        timeout=60.0,
+def apply_update(sb: Any, update: RowUpdate, original: Dict[str, Any], outcomes: original_text.Outcomes) -> None:
+    text = {name: value for name, value in update.fields.items() if name in TEXT_FIELDS}
+    plain = {name: value for name, value in update.fields.items() if name not in TEXT_FIELDS}
+    original_text.correct(sb, update.recipe_id, original, text, outcomes)
+    if plain:
+        sb.table("recipes").update(plain).eq("id", update.recipe_id).execute()
+
+
+def run(sb: Any, entries: Sequence[Dict[str, Any]], user_id: str, *, live: bool, verbose: bool) -> int:
+    rows = fetch_rows(sb, user_id)
+    plan = plan_updates(entries, rows)
+    originals = {row["id"]: row for row in rows}
+    outcomes = original_text.Outcomes()
+    skipped = original_text.without_original(sb, rows, user_id=user_id)
+    outcomes.skipped = len(skipped)
+    # An entry whose title matches a recipe skipped for want of an original is not missing from the library.
+    skipped_titles = {normalise_title(r["title"]) for r in skipped}
+    unmatched = [t for t in plan.unmatched if normalise_title(t) not in skipped_titles]
+
+    if verbose:
+        for update in plan.updates:
+            log.info("%s -> %s", update.title, ", ".join(sorted(update.fields)))
+        for title in plan.ambiguous:
+            log.warning("ambiguous, skipped: %s", title)
+
+    written = 0
+    failed = 0
+    if live:
+        for update in plan.updates:
+            try:
+                apply_update(sb, update, originals[update.recipe_id], outcomes)
+                written += 1
+            except (APIError, httpx.HTTPError) as exc:
+                # One bad row must not abandon the other 700. Report and carry on.
+                # (An unexpected answer from the function is a ValueError and stops the run.)
+                failed += 1
+                log.error("failed to update %r (%s): %s", update.title, update.recipe_id, exc)
+
+    # Printed on a dry run and a live run alike, so the two are comparable.
+    log.info(
+        "%s: %d entries, %d rows, %d to fill, %d already complete, %d ambiguous, %d not in the library.",
+        f"WROTE {written}" + (f", {failed} FAILED" if failed else "") if live else "DRY RUN",
+        len(entries),
+        len(rows),
+        len(plan.updates),
+        plan.untouched,
+        len(plan.ambiguous),
+        len(unmatched),
     )
-    resp.raise_for_status()
-    return resp.json()
-
-
-def apply_update(url: str, key: str, update: RowUpdate) -> None:
-    resp = httpx.patch(
-        f"{url}/rest/v1/recipes",
-        params={"id": f"eq.{update.recipe_id}"},
-        headers={
-            "Authorization": f"Bearer {key}",
-            "apikey": key,
-            "Content-Type": "application/json",
-            "Prefer": "return=minimal",
-        },
-        json=update.fields,
-        timeout=30.0,
-    )
-    resp.raise_for_status()
+    for line in outcomes.lines(live=live):
+        log.info(line)
+    return 1 if failed else 0
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -193,42 +238,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    url, key = _creds()
-
+    url = os.environ.get("SUPABASE_URL", "").rstrip("/")
+    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
+    if not url or not key:
+        raise SystemExit("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must both be set.")
+    from supabase import create_client  # noqa: PLC0415
     entries = PaprikaReader().read_entries(args.archive)
-    rows = fetch_rows(url, key, args.user_id)
-    plan = plan_updates(entries, rows)
-
-    if args.verbose:
-        for update in plan.updates:
-            log.info("%s -> %s", update.title, ", ".join(sorted(update.fields)))
-        for title in plan.ambiguous:
-            log.warning("ambiguous, skipped: %s", title)
-
-    written = 0
-    failed = 0
-    if args.live:
-        for update in plan.updates:
-            try:
-                apply_update(url, key, update)
-                written += 1
-            except Exception as exc:  # noqa: BLE001
-                # One bad row must not abandon the other 700. Report and carry on.
-                failed += 1
-                log.error("failed to update %r (%s): %s", update.title, update.recipe_id, exc)
-
-    # Printed on a dry run and a live run alike, so the two are comparable.
-    log.info(
-        "%s: %d entries, %d rows, %d to fill, %d already complete, %d ambiguous, %d not in the library.",
-        f"WROTE {written}" + (f", {failed} FAILED" if failed else "") if args.live else "DRY RUN",
-        len(entries),
-        len(rows),
-        len(plan.updates),
-        plan.untouched,
-        len(plan.ambiguous),
-        len(plan.unmatched),
-    )
-    return 1 if failed else 0
+    return run(create_client(url, key), entries, args.user_id, live=args.live, verbose=args.verbose)
 
 
 if __name__ == "__main__":

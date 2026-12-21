@@ -21,7 +21,6 @@ from urllib.parse import urljoin, urlparse
 import requests  # type: ignore[import-untyped]
 import urllib3
 
-from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE
 from recipeparser.io.readers.fetch_watchdog import Watchdog, WatchedAdapter
 
 log = logging.getLogger(__name__)
@@ -38,7 +37,7 @@ PAGE_USER_AGENT = (
 def page_headers(base_language: str) -> Dict[str, str]:
     """A page fetch's headers: a browser's, asking for the page in ``base_language`` as the cook's own browser would.
 
-    The language is the job's base language (foreign-language recipes D3), so no rule names one.
+    It is that cook's base language (foreign-language recipes D3), so no rule names one.
     """
     return {
         "User-Agent": PAGE_USER_AGENT,
@@ -127,7 +126,7 @@ def _is_google(url: str) -> bool:
     return host in ("share.google", "google.com") or host.endswith(".google.com")
 
 
-def resolve_share_link(url: str, timeout: float = _SHARE_LINK_TIMEOUT) -> str:
+def resolve_share_link(url: str, *, base_language: str, timeout: float = _SHARE_LINK_TIMEOUT) -> str:
     """The page a share.google link points to; any other link, or one that leads nowhere usable, as given.
 
     Android's Google app shares a page as ``https://share.google/<code>``. Jina reads the page
@@ -146,7 +145,7 @@ def resolve_share_link(url: str, timeout: float = _SHARE_LINK_TIMEOUT) -> str:
             if not _resolves_to_public(urlparse(target).hostname or ""):
                 break
             response = requests.get(
-                target, headers=page_headers(DEFAULT_BASE_LANGUAGE), timeout=timeout, allow_redirects=False
+                target, headers=page_headers(base_language), timeout=timeout, allow_redirects=False
             )
             location = response.headers.get("location")
             if not location:
@@ -164,7 +163,7 @@ def page_get(
     timeout: float,
     max_bytes: Optional[int] = None,
     total: Optional[float] = None,
-    base_language: str = DEFAULT_BASE_LANGUAGE,
+    base_language: str,
 ) -> requests.Response:
     """One guarded GET of a page, with its body read; the one place a page is fetched (Cayenne F-1080).
 
@@ -185,9 +184,7 @@ def page_get(
     response is returned whatever its status, its content read and its connection closed: checking
     the status, the content type and the body is the caller's job.
 
-    The page is asked for in ``base_language`` (``page_headers``): the URL import passes its job's;
-    every other fetch (a picture, the page's meta, the search's recipe check) the base language of
-    ``core.convention``.
+    The page is asked for in ``base_language`` (``page_headers``), that of the cook it is fetched for.
 
     Raises ``UrlFetchError`` (not a public web address, a timeout or the budget spent, a network
     failure, a body past ``max_bytes``, too many redirects).

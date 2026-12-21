@@ -17,11 +17,13 @@ from recipeparser import gemini, usage
 from recipeparser.adapters import facts_worker
 from recipeparser.adapters.facts_worker import FactsWorker
 from recipeparser.core import stored_facts
+from recipeparser.core.convention import Convention
 from recipeparser.core.regen import build_update
 from recipeparser.exceptions import AiPaymentRequiredError, DailyQuotaExhaustedError, JobCancelledError
 from recipeparser.models import MEASURE_FIELDS, CayenneRefinement, RecipeExtraction, StructuredIngredient
 
 CLAIM = "2026-12-01T10:00:00.123456+00:00"
+EN = Convention("en", None)
 NEWER = "2026-12-01T10:06:00.654321+00:00"
 HELD = "a day ahead"
 REFUSED = "Failing row contains (1 cup secret sauce)"  # as Postgres words it
@@ -94,7 +96,7 @@ def _line(text: str = "1 cup flour", amount: Any = 1.0, unit: Any = "cup", **ove
 
 def _row(*lines: Dict[str, Any], rid: str = "r1", **over: Any) -> Dict[str, Any]:
     return {"id": rid, "user_id": "u1", "title": "Cake", "structured_ingredients": list(lines) or [_line()],
-            "body_rev": 4, "derived_rev": 4, "facts_claimed_at": CLAIM, **over}
+            "body_rev": 4, "derived_rev": 4, "facts_claimed_at": CLAIM, "language": "en", "region": None, **over}
 
 
 ANSWER: Dict[str, object] = {"food": "flour", "form": None, "also_each": None, "g_per_ml": 0.53, "g_each": None}
@@ -339,7 +341,7 @@ def _regenerated(text: str, rev: int, amount: Optional[float] = 1.0) -> Dict[str
     line = StructuredIngredient(id="ing_01", kind="ingredient", name="n", amount=amount, unit="cup" if amount else None,
                                 fallback_string=text)
     ref = CayenneRefinement(title="t", base_servings=None, structured_ingredients=[line], tokenized_directions=[])
-    return build_update(ref, [0.1], read_rev=rev)
+    return build_update(ref, [0.1], read_rev=rev, conv=EN)
 
 
 def test_a_regeneration_while_the_calls_run_is_not_overwritten_and_is_asked_afterwards() -> None:
@@ -851,3 +853,29 @@ def test_the_default_ask_reads_the_rows_state():
     assert ask.keywords["read"] is gemini.read_measures_and_state
     assert gemini.read_measures_and_state({"measure_food": "milk", "state": "liquid"})["state"] == "liquid"
     assert gemini.read_measures_and_state({"state": "frozen"})["state"] is None
+
+
+# ---------------------------------------------------------------------------
+# The claim's convention
+# ---------------------------------------------------------------------------
+
+
+def test_the_claims_convention_reads_the_line() -> None:
+    """A food the line does not name falls back to the line's own words, after its whole figure."""
+    line = _line("1'500 g Mehl", 1500.0, "g")
+
+    def ask(lines: Any, client: Any) -> Dict[int, Dict[str, object]]:
+        return {x.index: {**ANSWER, "food": "butter"} for x in lines}
+
+    fake = FakeSupabase(_row(line, language="de", region="CH"))
+    assert _worker(fake, ask).run_once() is True
+    assert fake.table_rows[0]["structured_ingredients"][0]["measure_food"] == "mehl"
+
+
+@pytest.mark.parametrize("language", [None, ""])
+def test_a_claim_without_a_language_fails_before_anything_is_asked(language: Optional[str]) -> None:
+    fake, ask = FakeSupabase(_row(language=language)), MagicMock()
+    assert _worker(fake, ask).run_once() is False
+    ask.assert_not_called()
+    assert _updates(fake) == []
+    assert _failed(fake) == [{"p_id": "r1", "p_claimed_at": CLAIM}]

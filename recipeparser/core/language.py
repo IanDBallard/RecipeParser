@@ -12,9 +12,9 @@ from __future__ import annotations
 
 import re
 import threading
-from typing import NamedTuple, Optional, Tuple
+from typing import FrozenSet, Literal, NamedTuple, Optional, Tuple
 
-from babel import localedata
+from babel import Locale, localedata
 from py3langid.langid import MODEL_FILE, LanguageIdentifier
 
 from recipeparser.core.convention import UNKNOWN, Convention
@@ -30,6 +30,19 @@ _MIN_LETTERS = 20
 
 # The country each measuring system names (D1). EU and Imperial name no one country.
 _UOM_REGIONS = {"US": "US", "UK": "GB", "AU": "AU"}
+
+# CLDR's territory names hold the 249 ISO 3166-1 countries and more: groups (EU, UN, EZ), the exceptional
+# reservations (AC, CP, DG, EA, IC, TA), a pseudo-region (XA, XB), "unknown" (ZZ, QO), and two places ISO assigns
+# no code (Kosovo XK, Sark CQ). A region the cook is shown must be a country, so those are left out.
+_NOT_ISO_3166_1 = frozenset({"AC", "CP", "CQ", "DG", "EA", "EU", "EZ", "IC", "QO", "TA", "UN", "XA", "XB", "XK", "ZZ"})
+
+#: The ISO 3166-1 alpha-2 codes (country regions), from CLDR's own territory list rather than a list kept here.
+ISO_REGIONS: FrozenSet[str] = frozenset(
+    code for code in Locale("en").territories if len(code) == 2 and code.isalpha() and code not in _NOT_ISO_3166_1
+)
+
+# A tag's "UK" is the one widely written region ISO 3166-1 reserves rather than assigns; its country is GB.
+_REGION_ALIASES = {"UK": "GB"}
 
 _TWO_LETTERS = re.compile(r"[a-z]{2}")
 _SCRIPT = re.compile(r"[a-z]{4}")
@@ -79,12 +92,19 @@ def detect_language(text: str) -> str:
     return str(code)
 
 
+def _iso_region(subtag: str) -> Optional[str]:
+    """The country a two-letter region subtag names (``uk`` gives ``GB``); None for a non-ISO code (``xx``)."""
+    code = _REGION_ALIASES.get(subtag.upper(), subtag.upper())
+    return code if code in ISO_REGIONS else None
+
+
 def parse_language_tag(tag: object) -> Tuple[Optional[str], Optional[str]]:
     """The ISO 639-1 language and ISO 3166-1 region a BCP 47 tag states: ``de-CH`` gives ``("de", "CH")``.
 
-    The region is the subtag after the language, or after a script subtag (``zh-Hant-TW``); a numeric
-    region (``es-419``) names no country, and an extension (``en-u-ca-gregory``) is no region, so they
-    give none. A tag whose language is not one ``is_readable_language`` accepts (``gsw``, ``x-klingon``,
+    The region is the subtag after the language, or after a script subtag (``zh-Hant-TW``), when it is an
+    ISO 3166-1 country (``en-UK`` gives ``GB``); a numeric region (``es-419``), an unassigned code
+    (``en-XX``, ``en-EU``) and an extension (``en-u-ca-gregory``) name no country, so they give none.
+    A tag whose language is not one ``is_readable_language`` accepts (``gsw``, ``x-klingon``,
     ``zz``), or anything that is not a string, states nothing: detection decides.
     """
     if not isinstance(tag, str):
@@ -95,7 +115,7 @@ def parse_language_tag(tag: object) -> Tuple[Optional[str], Optional[str]]:
     rest = parts[1:]
     if rest and _SCRIPT.fullmatch(rest[0]):
         rest = rest[1:]
-    region = rest[0].upper() if rest and _TWO_LETTERS.fullmatch(rest[0]) else None
+    region = _iso_region(rest[0]) if rest and _TWO_LETTERS.fullmatch(rest[0]) else None
     return parts[0], region
 
 
@@ -137,6 +157,12 @@ def region_from_uom(system: Optional[str]) -> Optional[str]:
     return _UOM_REGIONS.get(system) if system else None
 
 
-def source_region(stated_region: Optional[str], uom_system: Optional[str]) -> Optional[str]:
-    """``recipes.source_region`` (D1): the region the source states, else the one its measuring system names."""
-    return stated_region or region_from_uom(uom_system)
+def source_region(
+    stated_region: Optional[str], uom_system: Optional[str]
+) -> Tuple[Optional[str], Optional[Literal["stated", "measures"]]]:
+    """``source_region`` and ``source_region_from`` (D1) as a pair: the region the source states, else the one its
+    measuring system names, with which it was; ``(None, None)`` when neither names one."""
+    if stated_region:
+        return stated_region, "stated"
+    implied = region_from_uom(uom_system)
+    return (implied, "measures") if implied else (None, None)

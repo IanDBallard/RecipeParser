@@ -53,7 +53,6 @@ import requests  # type: ignore[import-untyped]
 from bs4 import BeautifulSoup  # type: ignore[import-untyped]
 
 from recipeparser.core.citation import host_of, web_citation
-from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE
 from recipeparser.core.language import parse_language_tag
 from recipeparser.core.models import Chunk, InputType
 from recipeparser.io.readers import RecipeReader
@@ -771,16 +770,13 @@ class UrlReader(RecipeReader):
         return _Read(text, *stated_language_of_html(html, _page_recipe(html)))
 
 
-def fetch_page_html(
-    source: str, timeout: float, *, total: Optional[float] = None, base_language: str = DEFAULT_BASE_LANGUAGE
-) -> str:
+def fetch_page_html(source: str, timeout: float, *, base_language: str, total: Optional[float] = None) -> str:
     """The page's HTML, fetched directly with a browser user-agent, or the error saying why not.
 
     The URL reader's direct fetch, shared with the recipe check of the look and the find (Cayenne F-866),
     built on ``page_get``: ``timeout`` bounds the connect and each read, ``total`` the whole read
     (``page_get``'s default, three read timeouts, when None).
-    The page is asked for in ``base_language``: the URL import's job's; the look and the find, the
-    base language of ``core.convention``.
+    The page is asked for in ``base_language``, that of the cook it is fetched for.
 
     Raises ``UrlFetchError`` (an unsafe address, a network failure or timeout, too many redirects,
     a body over 10 MB, an error status, not a web page) or ``SiteRefusedError`` (a refusing status or a bot-protection

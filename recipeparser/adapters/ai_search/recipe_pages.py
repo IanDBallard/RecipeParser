@@ -22,8 +22,8 @@ from __future__ import annotations
 
 import concurrent.futures
 import logging
-from collections.abc import Callable, Sequence
-from typing import Literal
+from collections.abc import Sequence
+from typing import Literal, Protocol
 
 from recipeparser.adapters.ai_search.look import RawCandidate
 from recipeparser.adapters.ai_search.roundups import is_roundup_title
@@ -36,15 +36,19 @@ PAGE_TIMEOUT_S = 3.0
 TOTAL_TIMEOUT_S = 4.0
 WORKER_NAME = "search-pages"
 
-#: Fetches one page: (address, timeout in seconds) -> its HTML; raises ``UrlFetchError`` when it cannot.
-PageFetcher = Callable[[str, float], str]
+
+class PageFetcher(Protocol):
+    """Fetches one page, asked for in the cook's base language: its HTML, or ``UrlFetchError`` when it cannot."""
+
+    def __call__(self, source: str, timeout: float, /, *, base_language: str) -> str: ...
+
 
 #: What a page turned out to be; "unread" is one that could not be fetched, or not in time.
 PageVerdict = Literal["recipe", "none", "unread"]
 
 
-def _declares_recipe(fetch: PageFetcher, url: str, timeout: float) -> bool:
-    return declares_whole_recipe(fetch(url, timeout))
+def _declares_recipe(fetch: PageFetcher, url: str, timeout: float, base_language: str) -> bool:
+    return declares_whole_recipe(fetch(url, timeout, base_language=base_language))
 
 
 def _verdict(future: concurrent.futures.Future[bool]) -> PageVerdict:
@@ -62,6 +66,7 @@ def _verdict(future: concurrent.futures.Future[bool]) -> PageVerdict:
 def check_pages(
     urls: Sequence[str],
     *,
+    base_language: str,
     fetch: PageFetcher = fetch_page_html,
     page_timeout: float = PAGE_TIMEOUT_S,
     total_timeout: float = TOTAL_TIMEOUT_S,
@@ -71,7 +76,7 @@ def check_pages(
         return []
     executor = concurrent.futures.ThreadPoolExecutor(max_workers=len(urls), thread_name_prefix=WORKER_NAME)
     try:
-        futures = [executor.submit(_declares_recipe, fetch, url, page_timeout) for url in urls]
+        futures = [executor.submit(_declares_recipe, fetch, url, page_timeout, base_language) for url in urls]
         concurrent.futures.wait(futures, timeout=total_timeout)
     finally:
         executor.shutdown(wait=False, cancel_futures=True)
@@ -81,6 +86,7 @@ def check_pages(
 def keep_recipe_pages(
     candidates: Sequence[RawCandidate],
     *,
+    base_language: str,
     fetch: PageFetcher = fetch_page_html,
     page_timeout: float = PAGE_TIMEOUT_S,
     total_timeout: float = TOTAL_TIMEOUT_S,
@@ -91,7 +97,13 @@ def keep_recipe_pages(
     if not candidates:
         return []
     titled = [c for c in candidates if not is_roundup_title(c.title)]
-    verdicts = check_pages([c.url for c in titled], fetch=fetch, page_timeout=page_timeout, total_timeout=total_timeout)
+    verdicts = check_pages(
+        [c.url for c in titled],
+        base_language=base_language,
+        fetch=fetch,
+        page_timeout=page_timeout,
+        total_timeout=total_timeout,
+    )
     kept = [c for c, verdict in zip(titled, verdicts) if verdict != "none"]
     logger.info(
         "search look: recipe check of %d pages dropped %d by title and %d without a recipe, kept %d unread",

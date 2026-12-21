@@ -9,6 +9,9 @@ from recipeparser.adapters import ai_gate, api
 from recipeparser.adapters import ingest_api, ingest_jobs
 from tests.queued_ingest import QueuedIngests
 
+#: The job owner's language read is test_ingest_base_language.py's; here every owner's is English.
+pytestmark = pytest.mark.usefixtures("owner_reads_english")
+
 
 @pytest.fixture()
 def client(monkeypatch):
@@ -137,7 +140,7 @@ def _real_gate(*, exempt: bool) -> ai_gate.AiGate:
     def table(name):
         q = MagicMock()
         data = [{"paused": True}] if name == "ai_settings" else [
-            {"recipes_processed": 9999, "recipe_cap": 5, "exempt": exempt}
+            {"recipe_cap": 5, "exempt": exempt, "allowance_left": None if exempt else 0}
         ]
         q.select.return_value.eq.return_value.limit.return_value.execute.return_value.data = data
         return q
@@ -187,7 +190,7 @@ def _fake_db(*, paused=False, processed=0, cap=10, exempt=False):
     def table(name):
         q = MagicMock()
         data = [{"paused": paused}] if name == "ai_settings" else [
-            {"recipes_processed": processed, "recipe_cap": cap, "exempt": exempt}
+            {"recipe_cap": cap, "exempt": exempt, "allowance_left": None if exempt else max(cap - processed, 0)}
         ]
         q.select.return_value.eq.return_value.limit.return_value.execute.return_value.data = data
         return q
@@ -268,7 +271,7 @@ def _run_deferred(monkeypatch, chunks, **db):
          patch.object(ingest_jobs, "SupabaseImageStore"):
         cat_src.return_value.load_category_ids.return_value = {}
 
-        async def _read():
+        async def _read(_base_language):
             return MagicMock(), chunks
 
         asyncio.run(
@@ -322,7 +325,7 @@ def test_an_unreadable_allowance_fails_a_flow_a_file_closed_as_paused(monkeypatc
     monkeypatch.setattr(api.usage, "attributed", lambda *a, **k: nullcontext())
     with patch.object(ingest_jobs, "RecipePipeline") as pipeline_cls, \
          patch.object(ingest_jobs, "SupabaseCategorySource"):
-        async def _read():
+        async def _read(_base_language):
             return MagicMock(), [_flow_a_chunk()]
 
         asyncio.run(
@@ -397,7 +400,7 @@ def _drive_restore(monkeypatch, chunks, ensure, calls):
          patch.object(ingest_jobs, "SupabaseImageStore"):
         cat_src.return_value.load_category_ids.side_effect = lambda uid: calls.append("load") or {}
 
-        async def _read():
+        async def _read(_base_language):
             return MagicMock(), chunks
 
         asyncio.run(api._ingest.run(

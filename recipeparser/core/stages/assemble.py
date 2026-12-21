@@ -154,10 +154,13 @@ def assemble(
 
     uom_system = (restore.source_uom_system if restore is not None else None) or recipe.source_uom_system_detected
 
+    region, region_from = source_region(stated_region, uom_system)
+
     result = IngestResponse(
         title=recipe.title,
         language=language,
-        source_region=source_region(stated_region, uom_system),
+        source_region=region,
+        source_region_from=region_from,
         prep_time=prep_time,
         cook_time=cook_time,
         # Null stays null: the spec's parse failure, picked up by the next backfill. Never the

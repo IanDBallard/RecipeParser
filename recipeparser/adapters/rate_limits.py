@@ -1,4 +1,4 @@
-"""The in-process rate windows behind the AI gate: embeds per minute; searches, finds and Help per hour and day.
+"""The in-process rate windows behind the AI gate: embeds per minute; the other kinds per hour and day.
 
 Each window is a deque of the times a user spent a slot, held in this process only: a
 restart clears them, and two API processes would each keep their own. The database-backed
@@ -32,7 +32,7 @@ def _window_wait(hour: Deque[float], day: Deque[float], per_hour: int, per_day: 
     return wait
 
 
-LimitKind = Literal["search", "find", "help", "page_pictures", "page_picture"]
+LimitKind = Literal["search", "find", "help", "page_pictures", "page_picture", "translate"]
 
 # Per hour, per day. One row per kind of work; each kind keeps its own windows.
 WINDOWS: Dict[LimitKind, Tuple[int, int]] = {
@@ -41,6 +41,7 @@ WINDOWS: Dict[LimitKind, Tuple[int, int]] = {
     "help": (20, 60),
     "page_pictures": (30, 100),
     "page_picture": (60, 200),
+    "translate": (10, 30),
 }
 
 

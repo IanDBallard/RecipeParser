@@ -2,7 +2,9 @@
 import asyncio
 import logging
 from typing import Any, Dict, List
-from unittest.mock import MagicMock, create_autospec
+from unittest.mock import MagicMock, create_autospec, patch
+
+import pytest
 
 from recipeparser.core.convention import Convention
 from recipeparser.core.stages.refine import refine
@@ -74,9 +76,9 @@ def _refinement():
     )
 
 
-def _refine_fn():
-    """refine() with its real signature: a call that leaves out a required argument raises, as it does live."""
-    return create_autospec(refine, return_value=_refinement())
+def _refine(**kwargs):
+    """A stand-in for refine() that takes only the calls the real one takes."""
+    return create_autospec(refine, **kwargs)
 
 
 def _worker(fake, refine_fn=None, embed_fn=None, clock=None, **kwargs):
@@ -85,7 +87,7 @@ def _worker(fake, refine_fn=None, embed_fn=None, clock=None, **kwargs):
     extra.update(kwargs)
     return RegenWorker(
         fake, gemini_client=MagicMock(),
-        refine_fn=refine_fn or _refine_fn(),
+        refine_fn=refine_fn or _refine(return_value=_refinement()),
         embed_fn=embed_fn or MagicMock(return_value=[0.5] * 3),
         batch=5, concurrency=1, **extra,
     )
@@ -109,7 +111,7 @@ def test_claims_with_batch_size():
 def test_success_writes_back_with_guard():
     row = {**_row(rev=3), "source_url": "https://www.taste.com.au/recipes/scones"}
     fake = FakeSupabase(rpc_responses={"claim_stale_recipes": [row]}, responses={"recipes": [{"id": "r1"}]})
-    refine_fn = _refine_fn()
+    refine_fn = _refine(return_value=_refinement())
     w = _worker(fake, refine_fn=refine_fn)
     assert w.run_once() == 1
     # REFINE got the row's text and its host, and no reader preference (D7)
@@ -129,19 +131,10 @@ def test_success_writes_back_with_guard():
     assert not any(n == "regen_failed" for n, _ in fake.rpcs)
 
 
-def test_a_row_is_refined_under_the_convention_its_claim_names():
-    row = {**_row(), "language": "de", "region": "CH"}
-    fake = FakeSupabase(rpc_responses={"claim_stale_recipes": [row]}, responses={"recipes": [{"id": "r1"}]})
-    refine_fn = _refine_fn()
-    _worker(fake, refine_fn=refine_fn).run_once()
-    assert refine_fn.call_args.kwargs["conv"] == Convention("de", "CH")
-    assert not any(n == "regen_failed" for n, _ in fake.rpcs)
-
-
 def test_a_row_without_a_source_url_refines_with_no_host():
     # Review Focus 5: pasted text and books have no host; host-only evidence is then dropped by refine().
     fake = FakeSupabase(rpc_responses={"claim_stale_recipes": [_row()]}, responses={"recipes": [{"id": "r1"}]})
-    refine_fn = _refine_fn()
+    refine_fn = _refine(return_value=_refinement())
     _worker(fake, refine_fn=refine_fn).run_once()
     assert refine_fn.call_args.kwargs["source_host"] is None
 
@@ -151,7 +144,7 @@ def test_the_detected_system_is_written_back():
     refinement.source_uom_system_detected = "AU"
     refinement.source_uom_system_evidence = "1 cup (250 ml)"
     fake = FakeSupabase(rpc_responses={"claim_stale_recipes": [_row()]}, responses={"recipes": [{"id": "r1"}]})
-    _worker(fake, refine_fn=MagicMock(return_value=refinement)).run_once()
+    _worker(fake, refine_fn=_refine(return_value=refinement)).run_once()
     payload = _ops(fake, "recipes")[0][0][1][0]
     assert (payload["source_uom_system_detected"], payload["source_uom_system_evidence"]) == ("AU", "1 cup (250 ml)")
 
@@ -216,7 +209,7 @@ def test_a_failed_release_is_logged_not_recorded_as_a_regen_failure(caplog):
 
 def test_exception_records_failure():
     fake = FakeSupabase(rpc_responses={"claim_stale_recipes": [_row()]})
-    w = _worker(fake, refine_fn=MagicMock(side_effect=ValueError("bad tokens")))
+    w = _worker(fake, refine_fn=_refine(side_effect=ValueError("bad tokens")))
     assert w.run_once() == 1
     assert ("regen_failed", {"p_id": "r1", "p_msg": "bad tokens"}) in fake.rpcs
     assert _ops(fake, "recipes") == []                    # no write-back attempted
@@ -227,7 +220,7 @@ def test_a_refused_line_is_recorded_not_written():
     bad = _refinement()
     bad.structured_ingredients[0].g_per_ml = 0.5  # a density on a line with no unit
     fake = FakeSupabase(rpc_responses={"claim_stale_recipes": [_row()]}, responses={"recipes": [{"id": "r1"}]})
-    assert _worker(fake, refine_fn=MagicMock(return_value=bad)).run_once() == 1
+    assert _worker(fake, refine_fn=_refine(return_value=bad)).run_once() == 1
     failures = [p for n, p in fake.rpcs if n == "regen_failed"]
     assert len(failures) == 1
     assert failures[0]["p_id"] == "r1" and "dump_lines()" in failures[0]["p_msg"]
@@ -243,7 +236,7 @@ def test_double_encoded_body_column_is_recorded_not_regenerated():
     row["ingredient_lines"] = '["1 cup flour", "2 eggs"]'
     fake = FakeSupabase(rpc_responses={"claim_stale_recipes": [row]},
                         responses={"recipes": [{"id": "r1"}]})
-    refine_fn = _refine_fn()
+    refine_fn = _refine(return_value=_refinement())
     assert _worker(fake, refine_fn=refine_fn).run_once() == 1
     refine_fn.assert_not_called()                          # never reached Gemini
     assert _ops(fake, "recipes") == []                     # nothing written back
@@ -260,7 +253,7 @@ def test_null_ingredient_lines_is_recorded_not_regenerated_to_nothing():
     row["ingredient_lines"] = None
     fake = FakeSupabase(rpc_responses={"claim_stale_recipes": [row]},
                         responses={"recipes": [{"id": "r1"}]})
-    refine_fn = _refine_fn()
+    refine_fn = _refine(return_value=_refinement())
     assert _worker(fake, refine_fn=refine_fn).run_once() == 1
     refine_fn.assert_not_called()
     assert _ops(fake, "recipes") == []
@@ -277,7 +270,7 @@ def test_batch_mixed_outcomes_do_not_abandon_other_rows():
         rpc_responses={"claim_stale_recipes": [_row(rev=3, rid="r1"), _row(rev=5, rid="r2")]},
         responses={"recipes": [{"id": "r2"}]},
     )
-    refine_fn = MagicMock(side_effect=[ValueError("bad tofu"), _refinement()])
+    refine_fn = _refine(side_effect=[ValueError("bad tofu"), _refinement()])
     w = _worker(fake, refine_fn=refine_fn)
     assert w.run_once() == 2
     assert ("regen_failed", {"p_id": "r1", "p_msg": "bad tofu"}) in fake.rpcs
@@ -310,7 +303,7 @@ def test_regen_failed_rpc_failure_is_logged_not_raised(caplog):
     # REFINE and an EMBED call each time.
     fake = FakeSupabase(rpc_responses={"claim_stale_recipes": [_row()]},
                         raises={"rpc:regen_failed": RuntimeError("function does not exist")})
-    w = _worker(fake, refine_fn=MagicMock(side_effect=ValueError("bad tokens")))
+    w = _worker(fake, refine_fn=_refine(side_effect=ValueError("bad tokens")))
     assert w.run_once() == 1                                # did not blow up the batch
     assert ("regen_failed", {"p_id": "r1", "p_msg": "bad tokens"}) in fake.rpcs
     assert "could not record the failure for r1" in caplog.text
@@ -324,7 +317,7 @@ def test_regen_failed_rpc_failure_does_not_abandon_the_rest_of_the_batch():
         responses={"recipes": [{"id": "r2"}]},
         raises={"rpc:regen_failed": RuntimeError("supabase down")},
     )
-    w = _worker(fake, refine_fn=MagicMock(side_effect=[ValueError("bad tofu"), _refinement()]))
+    w = _worker(fake, refine_fn=_refine(side_effect=[ValueError("bad tofu"), _refinement()]))
     assert w.run_once() == 2
     recipe_ops = _ops(fake, "recipes")
     assert len(recipe_ops) == 1
@@ -500,7 +493,7 @@ def test_regen_reads_the_rows_current_tins_and_keeps_an_edited_one():
     fake = _TwoTable(
         {"pans": cooks}, rpc_responses={"claim_stale_recipes": [_row()]}, responses={"recipes": [{"id": "r1"}]}
     )
-    _worker(fake, refine_fn=MagicMock(return_value=_tin_refinement())).run_once()
+    _worker(fake, refine_fn=_refine(return_value=_tin_refinement())).run_once()
     columns = ("pans,yield_spec,base_servings,servings_min,servings_max,servings_note,"
                "structured_ingredients")
     assert _selects(fake, "recipes") == [[("select", (columns,), {}), ("eq", ("id", "r1"), {}), ("single", (), {})]]
@@ -521,7 +514,7 @@ def test_regen_keeps_an_edited_yield_but_takes_refines_line_lists():
     fake = _TwoTable(
         {"yield_spec": cooks}, rpc_responses={"claim_stale_recipes": [_row()]}, responses={"recipes": [{"id": "r1"}]}
     )
-    _worker(fake, refine_fn=MagicMock(return_value=refinement)).run_once()
+    _worker(fake, refine_fn=_refine(return_value=refinement)).run_once()
     spec = _ops(fake, "recipes")[0][0][1][0]["yield_spec"]
     assert spec["kind"] == "component" and spec["edited"] is True and spec["area"] == cooks["area"]
     assert spec["container"]["pastry"] == "puff" and spec["container"]["component_lines"] == ["ing_01"]
@@ -543,7 +536,7 @@ def test_regen_reads_the_stored_lines_with_the_tins():
         {"structured_ingredients": [_stored_salt()]},
         rpc_responses={"claim_stale_recipes": [_row()]}, responses={"recipes": [{"id": "r1"}]},
     )
-    _worker(fake, refine_fn=MagicMock(return_value=_measured_refinement())).run_once()
+    _worker(fake, refine_fn=_refine(return_value=_measured_refinement())).run_once()
     select = _selects(fake, "recipes")[0][0]
     assert select[1][0].endswith(",servings_note,structured_ingredients")
     payload = _ops(fake, "recipes")[0][0][1][0]
@@ -558,7 +551,7 @@ def test_a_failed_read_fails_the_regen_and_writes_nothing():
         responses={"recipes": [{"id": "r1"}]},
         raises={"select": RuntimeError("down")},
     )
-    _worker(fake, refine_fn=MagicMock(return_value=_tin_refinement())).run_once()
+    _worker(fake, refine_fn=_refine(return_value=_tin_refinement())).run_once()
     assert _ops(fake, "recipes") == []
     failures = [p for n, p in fake.rpcs if n == "regen_failed"]
     assert len(failures) == 1 and failures[0]["p_id"] == "r1"
@@ -588,7 +581,7 @@ def test_null_stored_lines_regenerate_with_nothing_kept():
         {"structured_ingredients": None},
         rpc_responses={"claim_stale_recipes": [_row()]}, responses={"recipes": [{"id": "r1"}]},
     )
-    _worker(fake, refine_fn=MagicMock(return_value=_measured_refinement())).run_once()
+    _worker(fake, refine_fn=_refine(return_value=_measured_refinement())).run_once()
     payload = _ops(fake, "recipes")[0][0][1][0]
     assert payload["facts_due"] is True
     assert not any(n == "regen_failed" for n, _ in fake.rpcs)
@@ -598,13 +591,13 @@ def test_a_non_list_pans_column_is_ignored():
     fake = _TwoTable(
         {"pans": "garbage"}, rpc_responses={"claim_stale_recipes": [_row()]}, responses={"recipes": [{"id": "r1"}]}
     )
-    _worker(fake, refine_fn=MagicMock(return_value=_tin_refinement())).run_once()
+    _worker(fake, refine_fn=_refine(return_value=_tin_refinement())).run_once()
     assert [p["id"] for p in _ops(fake, "recipes")[0][0][1][0]["pans"]] == ["pan_01", "pan_02"]
 
 
 def test_paused_non_exempt_row_is_left_to_its_lease_not_refined():
     # AI caps D5: the claim is left to lapse, so the queue moves on to other owners.
-    refine = MagicMock()
+    refine = _refine()
     fake = FakeSupabase(rpc_responses={"claim_stale_recipes": [_row(rev=3)]})
     w = _worker(fake, refine_fn=refine, ai_allowed=lambda u: False)
     assert w.run_once() == 1
@@ -614,7 +607,7 @@ def test_paused_non_exempt_row_is_left_to_its_lease_not_refined():
 
 
 def test_paused_batch_refines_only_the_exempt_owners_row():
-    refine = MagicMock(return_value=_refinement())
+    refine = _refine(return_value=_refinement())
     rows = [dict(_row(rid="a"), user_id="plain"), dict(_row(rid="b"), user_id="exempt")]
     fake = FakeSupabase(rpc_responses={"claim_stale_recipes": rows})
     _worker(fake, refine_fn=refine, ai_allowed=lambda u: u == "exempt").run_once()
@@ -645,7 +638,7 @@ def test_a_used_up_daily_quota_releases_the_claim_and_spends_no_attempt():
     import pytest
     from recipeparser.exceptions import DailyQuotaExhaustedError
     fake = FakeSupabase(rpc_responses={"claim_stale_recipes": [_row()]}, responses={"recipes": [{"id": "r1"}]})
-    refine_fn = MagicMock(side_effect=DailyQuotaExhaustedError(3600))
+    refine_fn = _refine(side_effect=DailyQuotaExhaustedError(3600))
     with pytest.raises(DailyQuotaExhaustedError):
         _worker(fake, refine_fn=refine_fn, clock=lambda: 0.0).run_once()
     assert not any(n == "regen_failed" for n, _ in fake.rpcs)
@@ -667,3 +660,52 @@ def test_every_worker_run_workers_drives_declares_keeps_loop_busy():
     assert declared == {"RegenWorker": False, "RecatWorker": True,
                         "ShareWorker": True, "MaintenanceWorker": False,
                         "EmbedWorker": False, "FactsWorker": False}
+
+
+# ── the claim's convention (foreign-language recipes D3) ─────────────────────
+
+
+def _german(line: str, amount: float, unit: str) -> CayenneRefinement:
+    return CayenneRefinement(
+        title="Brot", base_servings=4,
+        structured_ingredients=[StructuredIngredient(id="ing_01", kind="ingredient", name="Mehl", amount=amount,
+                                                     unit=unit, fallback_string=line, line_index=0)],
+        tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Mischen.")],
+    )
+
+
+@pytest.mark.parametrize(("language", "expected"), [("de", 1500.0), ("en", 1.5)])
+def test_a_rows_figures_are_read_under_its_own_language(language, expected):
+    """The real refine() with only its Gemini call replaced: "1.500 g" is 1500 g to a German reader."""
+    line = "2 cups (1.500 g) Mehl"
+    row = {**_row(), "ingredient_lines": [line], "direction_steps": ["Mischen."], "language": language}
+    fake = FakeSupabase(rpc_responses={"claim_stale_recipes": [row]}, responses={"recipes": [{"id": "r1"}]})
+    with patch("recipeparser.core.stages.refine.refine_recipe_for_cayenne", return_value=_german(line, 2.0, "cups")):
+        assert _worker(fake, refine_fn=refine).run_once() == 1
+    assert not any(n == "regen_failed" for n, _ in fake.rpcs)
+    (written,) = _ops(fake, "recipes")[0][0][1][0]["structured_ingredients"]
+    assert (written["also_amount"], written["also_unit"]) == (expected, "g")
+
+
+def test_refine_and_the_carried_facts_get_the_claims_language_and_region():
+    row = {**_row(), "language": "de", "region": "CH"}
+    fake = FakeSupabase(rpc_responses={"claim_stale_recipes": [row]}, responses={"recipes": [{"id": "r1"}]})
+    refine_fn = _refine(return_value=_refinement())
+    with patch("recipeparser.core.regen.carry_facts", side_effect=lambda fresh, stored, conv: list(fresh)) as carry:
+        _worker(fake, refine_fn=refine_fn).run_once()
+    assert refine_fn.call_args.kwargs["conv"] == carry.call_args.args[2] == Convention("de", "CH")
+
+
+@pytest.mark.parametrize("claim", [{"language": None}, {"language": ""}, "absent"])
+def test_a_claim_without_a_language_is_a_failure_and_costs_no_refine(claim):
+    row = _row()
+    if claim == "absent":
+        del row["language"]
+    else:
+        row.update(claim)
+    fake = FakeSupabase(rpc_responses={"claim_stale_recipes": [row]})
+    refine_fn = _refine()
+    _worker(fake, refine_fn=refine_fn).run_once()
+    refine_fn.assert_not_called()
+    assert [(n, p["p_id"]) for n, p in fake.rpcs if n == "regen_failed"] == [("regen_failed", "r1")]
+    assert _ops(fake, "recipes") == []

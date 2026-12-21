@@ -3,8 +3,13 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
+import pytest
+
 import recipeparser.adapters.api as api
 from recipeparser.adapters import ingest_api, ingest_jobs
+
+#: The job owner's language read is test_ingest_base_language.py's; here every owner's is English.
+pytestmark = pytest.mark.usefixtures("owner_reads_english")
 
 
 def test_finalize_takes_a_payload(monkeypatch):
@@ -267,7 +272,7 @@ def _drive_job(monkeypatch, allowance):
          patch.object(ingest_jobs, "SupabaseImageStore"):
         cat_src.return_value.load_category_ids.return_value = {}
 
-        async def _read():
+        async def _read(_base_language):
             return MagicMock(), []
 
         asyncio.run(api._ingest.run("job-1", "user-1", controller, _read, None, "Job"))
@@ -278,7 +283,7 @@ def _drive_job(monkeypatch, allowance):
 def test_the_sink_is_wired_to_the_ai_gate_and_the_controller(monkeypatch):
     from recipeparser.adapters.ai_gate import Allowance
 
-    sink, controller, finalized = _drive_job(monkeypatch, lambda uid: Allowance(2, 5, False))
+    sink, controller, finalized = _drive_job(monkeypatch, lambda uid: Allowance(5, False, 3))
     assert sink._consume == api._ai_gate.consume_recipe
     assert sink._on_cap == controller.request_cancel
     assert sink.cap == 5
@@ -312,7 +317,7 @@ def _drive_failing_category_job(monkeypatch, name):
             "Your categories could not be loaded, so nothing was imported. Try again in a moment."
         )
 
-        async def _read():
+        async def _read(_base_language):
             return MagicMock(), []
 
         asyncio.run(api._ingest.run("job-1", "user-1", PipelineController(), _read, name, "Job"))

@@ -44,10 +44,12 @@ class FakeFetch:
         self.pages = pages
         self.hold = hold
         self.calls: list[tuple[str, float]] = []
+        self.languages: list[str] = []
         self._lock = threading.Lock()
 
-    def __call__(self, url: str, timeout: float) -> str:
+    def __call__(self, url: str, timeout: float, *, base_language: str) -> str:
         with self._lock:
+            self.languages.append(base_language)
             self.calls.append((url, timeout))
         page = self.pages[url]
         if page == "hold":
@@ -68,7 +70,8 @@ def test_a_page_declaring_a_recipe_is_kept_and_one_declaring_none_is_dropped():
     fetch = FakeFetch(
         {"https://a.com/r": RECIPE_HTML, "https://a.com/list": ROUNDUP_HTML, "https://a.com/g": NO_LD_HTML}
     )
-    got = keep_recipe_pages([_c("https://a.com/list"), _c("https://a.com/r"), _c("https://a.com/g")], fetch=fetch)
+    cands = [_c("https://a.com/list"), _c("https://a.com/r"), _c("https://a.com/g")]
+    got = keep_recipe_pages(cands, fetch=fetch, base_language="de")
     assert [c.url for c in got] == ["https://a.com/r"]
 
 
@@ -87,18 +90,20 @@ def _page(**recipe: object) -> str:
     ],
 )
 def test_a_declared_recipe_without_both_ingredients_and_steps_is_none(declared: dict[str, object]):
-    assert check_pages(["https://a.com/c"], fetch=FakeFetch({"https://a.com/c": _page(**declared)})) == ["none"]
+    fetch = FakeFetch({"https://a.com/c": _page(**declared)})
+    assert check_pages(["https://a.com/c"], fetch=fetch, base_language="de") == ["none"]
 
 
 def test_a_whole_recipe_after_an_empty_one_counts():
     html = _page(aggregateRating={"ratingValue": 5}) + RECIPE_HTML
-    assert check_pages(["https://a.com/r"], fetch=FakeFetch({"https://a.com/r": html})) == ["recipe"]
+    fetch = FakeFetch({"https://a.com/r": html})
+    assert check_pages(["https://a.com/r"], fetch=fetch, base_language="de") == ["recipe"]
 
 
 def test_order_and_fields_are_kept():
     pages = {f"https://a.com/{i}": RECIPE_HTML for i in range(4)}
     cands = [RawCandidate(gap=i % 2, url=f"https://a.com/{i}", title=f"t{i}", note=f"n{i}") for i in range(4)]
-    assert keep_recipe_pages(cands, fetch=FakeFetch(pages)) == cands
+    assert keep_recipe_pages(cands, fetch=FakeFetch(pages), base_language="de") == cands
 
 
 @pytest.mark.parametrize(
@@ -111,21 +116,21 @@ def test_order_and_fields_are_kept():
 )
 def test_a_page_that_cannot_be_fetched_is_kept(error: Exception):
     fetch = FakeFetch({"https://a.com/x": error, "https://a.com/list": ROUNDUP_HTML})
-    got = keep_recipe_pages([_c("https://a.com/x"), _c("https://a.com/list")], fetch=fetch)
+    got = keep_recipe_pages([_c("https://a.com/x"), _c("https://a.com/list")], fetch=fetch, base_language="de")
     assert [c.url for c in got] == ["https://a.com/x"]
 
 
 def test_an_unexpected_failure_keeps_the_page_and_logs_its_traceback(caplog: pytest.LogCaptureFixture):
     fetch = FakeFetch({"https://a.com/x": RuntimeError("bug")})
     with caplog.at_level("WARNING"):
-        got = keep_recipe_pages([_c("https://a.com/x")], fetch=fetch)
+        got = keep_recipe_pages([_c("https://a.com/x")], fetch=fetch, base_language="de")
     assert [c.url for c in got] == ["https://a.com/x"]
     assert any(r.exc_info is not None for r in caplog.records)
 
 
 def test_each_fetch_gets_the_per_page_timeout():
     fetch = FakeFetch({"https://a.com/r": RECIPE_HTML, "https://b.com/r": RECIPE_HTML})
-    keep_recipe_pages([_c("https://a.com/r"), _c("https://b.com/r")], fetch=fetch, page_timeout=1.5)
+    keep_recipe_pages([_c("https://a.com/r"), _c("https://b.com/r")], fetch=fetch, page_timeout=1.5, base_language="de")
     assert sorted(fetch.calls) == [("https://a.com/r", 1.5), ("https://b.com/r", 1.5)]
 
 
@@ -137,7 +142,7 @@ def test_pages_are_fetched_in_parallel():
         return RECIPE_HTML
 
     cands = [_c(f"https://a.com/{i}") for i in range(3)]
-    assert keep_recipe_pages(cands, fetch=fetch) == cands
+    assert keep_recipe_pages(cands, fetch=fetch, base_language="de") == cands
 
 
 def test_a_page_still_loading_at_the_overall_bound_is_kept_and_the_check_returns():
@@ -145,7 +150,8 @@ def test_a_page_still_loading_at_the_overall_bound_is_kept_and_the_check_returns
     fetch = FakeFetch({"https://slow.com/r": "hold", "https://a.com/list": ROUNDUP_HTML}, hold=hold)
     try:
         started = time.monotonic()
-        got = keep_recipe_pages([_c("https://slow.com/r"), _c("https://a.com/list")], fetch=fetch, total_timeout=0.3)
+        cands = [_c("https://slow.com/r"), _c("https://a.com/list")]
+        got = keep_recipe_pages(cands, fetch=fetch, total_timeout=0.3, base_language="de")
         elapsed = time.monotonic() - started
     finally:
         hold.set()
@@ -162,18 +168,25 @@ def test_check_pages_gives_one_verdict_per_address_in_order():
         }
     )
     urls = ["https://a.com/x", "https://a.com/list", "https://a.com/r"]
-    assert check_pages(urls, fetch=fetch) == ["unread", "none", "recipe"]
-    assert check_pages([], fetch=fetch) == []
+    assert check_pages(urls, fetch=fetch, base_language="de") == ["unread", "none", "recipe"]
+    assert check_pages([], fetch=fetch, base_language="de") == []
 
 
 def test_a_numbered_roundup_is_dropped_unfetched_even_if_it_declares_a_recipe():
     fetch = FakeFetch({"https://a.com/r": RECIPE_HTML, "https://a.com/30": RECIPE_HTML})
     roundup = RawCandidate(gap=0, url="https://a.com/30", title="The 30 BEST Leftover Rice Recipes", note="")
-    assert keep_recipe_pages([roundup, _c("https://a.com/r")], fetch=fetch) == [_c("https://a.com/r")]
+    got = keep_recipe_pages([roundup, _c("https://a.com/r")], fetch=fetch, base_language="de")
+    assert got == [_c("https://a.com/r")]
     assert [url for url, _ in fetch.calls] == ["https://a.com/r"]
 
 
 def test_nothing_to_check_fetches_nothing():
     fetch = FakeFetch({})
-    assert keep_recipe_pages([], fetch=fetch) == []
+    assert keep_recipe_pages([], fetch=fetch, base_language="de") == []
     assert fetch.calls == []
+
+
+def test_every_page_is_asked_for_in_the_cooks_base_language():
+    fetch = FakeFetch({"https://a.com/r": RECIPE_HTML, "https://b.com/r": RECIPE_HTML})
+    keep_recipe_pages([_c("https://a.com/r"), _c("https://b.com/r")], fetch=fetch, base_language="de")
+    assert fetch.languages == ["de", "de"]

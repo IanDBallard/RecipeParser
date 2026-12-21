@@ -50,7 +50,7 @@ def _get(responses: List[Any]) -> Any:
 def test_page_get_checks_every_hop() -> None:
     with _get([_Response(status=302, location="http://127.0.0.1/")]) as get:
         with pytest.raises(UrlFetchError) as excinfo:
-            page_get(_PAGE, timeout=5)
+            page_get(_PAGE, timeout=5, base_language="en")
     assert str(excinfo.value) == "is not a public web address."
     assert [c.args[0] for c in get.call_args_list] == [_PAGE]
 
@@ -59,15 +59,15 @@ def test_page_get_refuses_past_max_bytes() -> None:
     body = b"x" * 20
     with _get([_Response(body)]):
         with pytest.raises(UrlFetchError) as excinfo:
-            page_get(_PAGE, timeout=5, max_bytes=10)
+            page_get(_PAGE, timeout=5, max_bytes=10, base_language="en")
     assert "is larger than" in str(excinfo.value)
     with _get([_Response(body)]):
-        assert page_get(_PAGE, timeout=5, max_bytes=None).content == body
+        assert page_get(_PAGE, timeout=5, max_bytes=None, base_language="en").content == body
 
 
 def test_page_get_reads_a_body_within_max_bytes() -> None:
     with _get([_Response(b"x" * 10)]):
-        response = page_get(_PAGE, timeout=5, max_bytes=10)
+        response = page_get(_PAGE, timeout=5, max_bytes=10, base_language="en")
     assert response.content == b"x" * 10
 
 
@@ -76,11 +76,11 @@ def test_page_get_falls_back_without_the_proxy(monkeypatch: Any) -> None:
     final = _Response(b"ok")
     with _get([requests.exceptions.ProxyError("down"), _Response(status=302, location="http://127.0.0.1/")]) as get:
         with pytest.raises(UrlFetchError, match="not a public web address"):
-            page_get(_PAGE, timeout=5)
+            page_get(_PAGE, timeout=5, base_language="en")
     proxies = [c.kwargs["proxies"] for c in get.call_args_list]
     assert proxies == [{"http": _PROXY, "https": _PROXY}, None]
     with _get([requests.exceptions.ConnectTimeout("slow"), final]) as get:
-        assert page_get(_PAGE, timeout=5) is final
+        assert page_get(_PAGE, timeout=5, base_language="en") is final
     assert [c.kwargs["proxies"] for c in get.call_args_list] == [{"http": _PROXY, "https": _PROXY}, None]
 
 
@@ -88,27 +88,27 @@ def test_page_get_closes_the_response() -> None:
     refused = _Response(b"x" * 20)
     with _get([refused]):
         with pytest.raises(UrlFetchError):
-            page_get(_PAGE, timeout=5, max_bytes=10)
+            page_get(_PAGE, timeout=5, max_bytes=10, base_language="en")
     assert refused.closed
     hop, final = _Response(status=302, location="https://www.example.com/final"), _Response(b"ok")
     with _get([hop, final]):
-        page_get(_PAGE, timeout=5)
+        page_get(_PAGE, timeout=5, base_language="en")
     assert hop.closed and final.closed
 
 
 def test_page_get_returns_an_error_status_for_the_caller_to_check() -> None:
     with _get([_Response(b"no", status=404)]):
-        assert page_get(_PAGE, timeout=5).status_code == 404
+        assert page_get(_PAGE, timeout=5, base_language="en").status_code == 404
 
 
 def test_page_get_names_a_timeout_and_too_many_redirects() -> None:
     with _get([requests.exceptions.ReadTimeout("slow")]):
         with pytest.raises(UrlFetchError, match="did not respond in time"):
-            page_get(_PAGE, timeout=5)
+            page_get(_PAGE, timeout=5, base_language="en")
     loop = [_Response(status=302, location=_PAGE) for _ in range(10)]
     with _get(loop):
         with pytest.raises(UrlFetchError, match="redirected too many times"):
-            page_get(_PAGE, timeout=5)
+            page_get(_PAGE, timeout=5, base_language="en")
 
 
 # ── the whole call has a wall-clock budget (Cayenne F-1080) ─────────────────────
@@ -152,7 +152,7 @@ def test_a_drip_fed_body_is_given_up_at_the_budget() -> None:
     started = time.monotonic()
     with patch("recipeparser.io.readers.guarded_fetch.is_unsafe_fetch_target", return_value=False):
         with pytest.raises(UrlFetchError) as excinfo:
-            page_get(url, timeout=1, max_bytes=15_000_000, total=2)
+            page_get(url, timeout=1, max_bytes=15_000_000, total=2, base_language="en")
     elapsed = time.monotonic() - started
     assert str(excinfo.value) == "did not respond in time."
     assert elapsed < 3.5
@@ -169,7 +169,7 @@ def test_the_budget_is_checked_between_redirect_hops() -> None:
          _get([]) as get:
         get.side_effect = hop
         with pytest.raises(UrlFetchError) as excinfo:
-            page_get(_PAGE, timeout=5, total=10)
+            page_get(_PAGE, timeout=5, total=10, base_language="en")
     assert str(excinfo.value) == "did not respond in time."
     assert get.call_count == 3
 
@@ -185,7 +185,7 @@ def test_the_budget_defaults_to_three_read_timeouts() -> None:
          _get([]) as get:
         get.side_effect = hop
         with pytest.raises(UrlFetchError, match="did not respond in time"):
-            page_get(_PAGE, timeout=5)
+            page_get(_PAGE, timeout=5, base_language="en")
     assert get.call_count == 4  # 4, 8, 12, 16 s: the fourth hop ends past 15
 
 
@@ -203,7 +203,7 @@ def test_the_budget_spans_the_direct_fallback(monkeypatch: Any) -> None:
          _get([]) as get:
         get.side_effect = answer
         with pytest.raises(UrlFetchError, match="did not respond in time"):
-            page_get(_PAGE, timeout=5, total=10)
+            page_get(_PAGE, timeout=5, total=10, base_language="en")
     assert [c.kwargs["proxies"] for c in get.call_args_list] == [{"http": _PROXY, "https": _PROXY}, None]
 
 
@@ -214,19 +214,19 @@ def test_a_compressed_body_is_decoded_and_capped_by_its_decoded_size() -> None:
     sent = _Response(gzip.compress(page))
     sent.headers["content-encoding"] = "gzip"
     with _get([sent]):
-        assert page_get(_PAGE, timeout=5, max_bytes=len(page)).content == page
+        assert page_get(_PAGE, timeout=5, max_bytes=len(page), base_language="en").content == page
     bomb = _Response(gzip.compress(b"x" * 2_000_001))
     bomb.headers["content-encoding"] = "gzip"
     with _get([bomb]):
         with pytest.raises(UrlFetchError) as excinfo:
-            page_get(_PAGE, timeout=5, max_bytes=2_000_000)
+            page_get(_PAGE, timeout=5, max_bytes=2_000_000, base_language="en")
     assert str(excinfo.value) == "is larger than 2 MB."
 
 
 def test_a_malformed_redirect_is_not_a_public_web_address() -> None:
     with _get([_Response(status=302, location="http://[bad/x")]):
         with pytest.raises(UrlFetchError) as excinfo:
-            page_get(_PAGE, timeout=5)
+            page_get(_PAGE, timeout=5, base_language="en")
     assert str(excinfo.value) == "is not a public web address."
 
 
@@ -269,7 +269,7 @@ def test_headers_sent_a_byte_at_a_time_are_given_up_at_the_budget() -> None:
     started = time.monotonic()
     with patch("recipeparser.io.readers.guarded_fetch.is_unsafe_fetch_target", return_value=False):
         with pytest.raises(UrlFetchError) as excinfo:
-            page_get(url, timeout=1, max_bytes=15_000_000, total=2)
+            page_get(url, timeout=1, max_bytes=15_000_000, total=2, base_language="en")
     assert str(excinfo.value) == "did not respond in time."
     assert time.monotonic() - started < 3.5
 
@@ -281,7 +281,7 @@ def test_headers_sent_slowly_through_the_proxy_are_given_up_at_the_budget(monkey
     started = time.monotonic()
     with patch("recipeparser.io.readers.guarded_fetch.is_unsafe_fetch_target", return_value=False):
         with pytest.raises(UrlFetchError) as excinfo:
-            page_get("http://site.test/p.png", timeout=1, total=2)
+            page_get("http://site.test/p.png", timeout=1, total=2, base_language="en")
     assert str(excinfo.value) == "did not respond in time."
     assert time.monotonic() - started < 3.5
 
@@ -307,9 +307,9 @@ def test_a_fetch_leaves_no_thread_behind() -> None:
     try:
         url = f"http://127.0.0.1:{server.server_address[1]}/p"
         with patch("recipeparser.io.readers.guarded_fetch.is_unsafe_fetch_target", return_value=False):
-            page_get(url, timeout=5)  # warm: the server's own handler thread comes and goes
+            page_get(url, timeout=5, base_language="en")  # warm: the server's own handler thread comes and goes
             before = {t.ident for t in threading.enumerate() if isinstance(t, threading.Timer)}
-            assert page_get(url, timeout=5).content == b"ok"
+            assert page_get(url, timeout=5, base_language="en").content == b"ok"
             after = {t.ident for t in threading.enumerate() if isinstance(t, threading.Timer)}
     finally:
         server.shutdown()
@@ -382,7 +382,7 @@ def test_a_connect_that_ends_after_the_deadline_is_given_up() -> None:
     with patch("recipeparser.io.readers.guarded_fetch.is_unsafe_fetch_target", return_value=False), \
          patch("urllib3.connection.connection.create_connection", slow_to_drip):
         with pytest.raises(UrlFetchError) as excinfo:
-            page_get(f"http://127.0.0.1:{first}/r", timeout=1, total=2)
+            page_get(f"http://127.0.0.1:{first}/r", timeout=1, total=2, base_language="en")
     assert str(excinfo.value) == "did not respond in time."
     assert time.monotonic() - started < 3.5
 
@@ -403,7 +403,7 @@ def test_a_slow_name_lookup_in_the_connect_is_given_up_when_it_ends() -> None:
     with patch("recipeparser.io.readers.guarded_fetch.is_unsafe_fetch_target", return_value=False), \
          patch("urllib3.connection.connection.create_connection", slow_lookup):
         with pytest.raises(UrlFetchError) as excinfo:
-            page_get(f"http://127.0.0.1:{drip}/p", timeout=1, total=2)
+            page_get(f"http://127.0.0.1:{drip}/p", timeout=1, total=2, base_language="en")
     assert str(excinfo.value) == "did not respond in time."
     assert time.monotonic() - started < 3.5
 
@@ -438,7 +438,7 @@ def test_a_cookie_set_on_one_hop_is_not_sent_on_the_next() -> None:
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         with patch("recipeparser.io.readers.guarded_fetch.is_unsafe_fetch_target", return_value=False):
-            page_get(f"http://127.0.0.1:{server.server_address[1]}/a", timeout=5)
+            page_get(f"http://127.0.0.1:{server.server_address[1]}/a", timeout=5, base_language="en")
     finally:
         server.shutdown()
         server.server_close()

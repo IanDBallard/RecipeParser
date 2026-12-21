@@ -142,7 +142,7 @@ def _supabase(*, paused: bool = False, exempt: bool = False) -> MagicMock:
         data = (
             [{"paused": paused}]
             if name == "ai_settings"
-            else [{"recipes_processed": 0, "recipe_cap": 10, "exempt": exempt}]
+            else [{"recipe_cap": 10, "exempt": exempt, "allowance_left": None if exempt else 10}]
         )
         q.select.return_value.eq.return_value.limit.return_value.execute.return_value.data = data
         return q

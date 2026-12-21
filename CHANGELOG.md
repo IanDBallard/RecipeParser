@@ -5,6 +5,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.70.0] — 2026-12-21
+
+Every recipe gets its original, and the AI work learns the cook's language. The second part of Cayenne's foreign-language recipes work (spec D1, D3, D5, D10).
+
+### ✨ Added
+- **A recipe and its original are written together** through the database function `write_recipe` (Cayenne migration `20261221120000`), in one transaction, so no recipe is left without its original. `write_recipe_to_supabase` takes `ai_processed`, which marks a queued translation free of charge when the import already spent an allowance on the recipe. `language`, `source_region` and `source_region_from` go in as arguments, never as keys of the row.
+- **Where a recipe's region came from is recorded.** `source_region_from` is `stated` when the source named the region and `measures` when its measuring system implied it; it is `None` exactly when there is no region, and `IngestResponse` refuses any other pair.
+- **The `translate` action** joins the usage log and the rate windows (10 an hour, 30 a day). Nothing calls it yet: the delivery worker arrives later.
+- **`scripts/backfill_originals.py` (D10)** gives every recipe already in the library its original, through `backfill_original`. It detects the language from the recipe's own words with the local model (no AI call), labels the kind (`found` or `received` for a recipe never edited, `as_of_migration` for any other), queues no regeneration, repeats until a pass finds none, and reports a failed recipe by id. A dry run, the default, makes one pass and writes nothing. It prints no recipe title or text.
+- **`ClaimContractError` and `ProfileReadError`**: a claim row that lacks what its function promises, and a profile that could not be read, each fail loudly with their own message.
+
+### 🔧 Changed
+- **A region counts only when it is a real country code** (ISO 3166-1, from CLDR's territory list). `en-UK` reads as `GB`; `en-XX`, `en-EU` and `es-419` name no country and give none.
+- **The workers read under the recipe's language and region.** Regeneration and the facts queue take them from the rows the claim functions return.
+- **An import and every page or picture fetch use the cook's own base language** (`profiles.base_language`), no longer `en`.
+- **One allowance rule.** The import gate refuses on Cayenne's `allowance_left` alone, the same expression the database spends by.
+- **A package size in a line edited under a space-grouping language** (French, Swedish) closes up only a leading figure that is the line's own amount, so "1 400 g burk" with an amount of 1 keeps its 400 g as a size.
+- **The correction scripts write the original** through `correct_recipe_text` and skip a recipe that has no original: run `backfill_originals.py` first. `backfill_title_case.py`, `backfill_durations.py` and `backfill_paprika_metadata.py` no longer write a recipe's source text themselves.
+
+**Deploy notes:** Cayenne migration `20261221120000` must be live first (it is). Deploy the API; dry-run `python scripts/backfill_originals.py`; wait for Cayenne's small correction to `backfill_original` (it will imply the region from the detected measuring system too, and leave `body_rev` unchanged), which must be live before `--live`; then run `--live` until a pass finds none; run it again just before Cayenne's next migration, because shared copies get no original until then. The run labels every recipe (`language`, and a region where the measuring system implies one), so every device downloads its recipe rows once more. It makes one request a recipe and takes many minutes. A recipe with a double-encoded body column is reported by id and left: repair it first. Server-only: no desktop release.
+
+---
+
 ## [9.69.2] — 2026-12-21
 
 An edited recipe is regenerated again.

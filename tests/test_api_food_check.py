@@ -42,6 +42,9 @@ from tests.page_gets import page_gets  # noqa: E402
 from tests.queued_ingest import QueuedIngests  # noqa: E402
 from tests.test_api import _patch_pipeline_and_writer  # noqa: E402
 
+#: The job owner's language read is test_ingest_base_language.py's; here every owner's is English.
+pytestmark = pytest.mark.usefixtures("owner_reads_english")
+
 _QUEUED = QueuedIngests()
 
 
@@ -105,7 +108,7 @@ def _store(url: Optional[str] = "https://storage.test/r.jpg") -> Tuple[MagicMock
 def test_a_picture_that_is_not_food_is_not_stored():
     store, patched = _store()
     with patched, patch.object(page_fetch_mod, "fetch_picture", new=AsyncMock(return_value=(_jpeg(), "image/jpeg"))):
-        url = asyncio.run(upload_image_to_storage("https://x.test/suv.jpg", "rid", _ask("vehicle")))
+        url = asyncio.run(upload_image_to_storage("https://x.test/suv.jpg", "rid", _ask("vehicle"), base_language="de"))
     assert url == Refused("not food (vehicle)")
     store.return_value.put.assert_not_called()
 
@@ -114,7 +117,7 @@ def test_a_picture_of_food_is_stored():
     store, patched = _store()
     data = _jpeg()
     with patched, patch.object(page_fetch_mod, "fetch_picture", new=AsyncMock(return_value=(data, "image/jpeg"))):
-        url = asyncio.run(upload_image_to_storage("https://x.test/dish.jpg", "rid", _ask("dish")))
+        url = asyncio.run(upload_image_to_storage("https://x.test/dish.jpg", "rid", _ask("dish"), base_language="de"))
     assert url == Stored("https://storage.test/r.jpg")
     store.return_value.put.assert_called_once_with(data, "rid", "image/jpeg")
 
@@ -125,7 +128,7 @@ def test_a_check_that_cannot_run_stores_the_picture_as_before():
 
     store, patched = _store()
     with patched, patch.object(page_fetch_mod, "fetch_picture", new=AsyncMock(return_value=(_jpeg(), "image/jpeg"))):
-        url = asyncio.run(upload_image_to_storage("https://x.test/dish.jpg", "rid", broken))
+        url = asyncio.run(upload_image_to_storage("https://x.test/dish.jpg", "rid", broken, base_language="de"))
     assert url == Stored("https://storage.test/r.jpg")
 
 
@@ -136,7 +139,7 @@ def test_a_picture_that_cannot_be_fetched_is_neither_checked_nor_stored():
         page_fetch_mod, "fetch_picture",
         new=AsyncMock(side_effect=PictureFetchError("could not be downloaded: 404", "not_found"))
     ):
-        outcome = asyncio.run(upload_image_to_storage("https://x.test/gone.jpg", "rid", ask))
+        outcome = asyncio.run(upload_image_to_storage("https://x.test/gone.jpg", "rid", ask, base_language="de"))
     assert outcome == NotDownloaded("could not be downloaded: 404", "not_found")
     assert ask.seen == []  # type: ignore[attr-defined]
     store.return_value.put.assert_not_called()
@@ -391,21 +394,22 @@ def _fetch(answer: Any) -> Any:
 def test_fetch_picture_returns_the_bytes_and_their_type():
     data = _jpeg()
     with _fetch(_Page(content=data, ctype="image/jpeg; charset=binary")):
-        assert asyncio.run(fetch_picture("https://x.test/a.jpg")) == (data, "image/jpeg")
+        assert asyncio.run(fetch_picture("https://x.test/a.jpg", base_language="de")) == (data, "image/jpeg")
 
 
 def test_fetch_picture_gives_page_get_its_budget():
     data = _jpeg()
     with _fetch(_Page(content=data)) as get:
-        asyncio.run(fetch_picture("https://x.test/a.jpg"))
-        asyncio.run(fetch_picture("https://x.test/a.jpg", timeout=10, total=42))
+        asyncio.run(fetch_picture("https://x.test/a.jpg", base_language="de"))
+        asyncio.run(fetch_picture("https://x.test/a.jpg", timeout=10, total=42, base_language="de"))
     assert [(c.kwargs["timeout"], c.kwargs["total"]) for c in get.call_args_list] == [(30, None), (10, 42)]
+    assert {c.kwargs["base_language"] for c in get.call_args_list} == {"de"}
 
 
 def test_fetch_picture_refuses_html():
     with _fetch(_Page(content=b"<html><body>Not found</body></html>", ctype="text/html")):
         with pytest.raises(PictureFetchError) as excinfo:
-            asyncio.run(fetch_picture("https://x.test/a.jpg"))
+            asyncio.run(fetch_picture("https://x.test/a.jpg", base_language="de"))
     assert excinfo.value.reason == "is not a picture"
 
 
@@ -414,14 +418,14 @@ def test_fetch_picture_refuses_a_large_header():
     Image.new("1", (7000, 6000)).save(out, "PNG")  # 42 megapixels, a few KB
     with _fetch(_Page(content=out.getvalue(), ctype="image/png")):
         with pytest.raises(PictureFetchError) as excinfo:
-            asyncio.run(fetch_picture("https://x.test/a.png"))
+            asyncio.run(fetch_picture("https://x.test/a.png", base_language="de"))
     assert excinfo.value.reason == "is too large"
 
 
 def test_fetch_picture_reports_the_status():
     with _fetch(_Page(status=403)):
         with pytest.raises(PictureFetchError) as excinfo:
-            asyncio.run(fetch_picture("https://x.test/a.jpg"))
+            asyncio.run(fetch_picture("https://x.test/a.jpg", base_language="de"))
     assert excinfo.value.reason == "could not be downloaded: 403"
 
 
@@ -436,7 +440,7 @@ def test_fetch_picture_goes_through_page_get():
     with patch("recipeparser.io.readers.guarded_fetch._resolves_to_public", return_value=True), \
          page_gets(side_effect=[hop]) as get:
         with pytest.raises(PictureFetchError) as excinfo:
-            asyncio.run(fetch_picture("https://x.test/a.jpg"))
+            asyncio.run(fetch_picture("https://x.test/a.jpg", base_language="de"))
     assert excinfo.value.reason == "is not a public web address"
     assert get.call_count == 1
 
@@ -458,7 +462,7 @@ def test_fetch_picture_reads_a_capped_body_on_a_real_response():
     real.raw = _raw(data)
     with patch("recipeparser.io.readers.guarded_fetch._resolves_to_public", return_value=True), \
          page_gets(return_value=real):
-        assert asyncio.run(fetch_picture("https://x.test/a.jpg")) == (data, "image/jpeg")
+        assert asyncio.run(fetch_picture("https://x.test/a.jpg", base_language="de")) == (data, "image/jpeg")
 
 
 def test_an_oversize_download_says_exactly_how_large_is_too_large():
@@ -470,7 +474,7 @@ def test_an_oversize_download_says_exactly_how_large_is_too_large():
     with patch("recipeparser.io.readers.guarded_fetch._resolves_to_public", return_value=True), \
          page_gets(return_value=real):
         with pytest.raises(PictureFetchError) as excinfo:
-            asyncio.run(fetch_picture("https://x.test/a.jpg"))
+            asyncio.run(fetch_picture("https://x.test/a.jpg", base_language="de"))
     assert excinfo.value.reason == "is larger than 15 MB"
 
 
@@ -479,5 +483,5 @@ def test_a_network_failure_is_a_reason_not_a_crash():
 
     with _fetch(UrlFetchError("did not respond in time.")):
         with pytest.raises(PictureFetchError) as excinfo:
-            asyncio.run(fetch_picture("https://x.test/a.jpg"))
+            asyncio.run(fetch_picture("https://x.test/a.jpg", base_language="de"))
     assert excinfo.value.reason == "did not respond in time"

@@ -62,6 +62,7 @@
       "source_key": null,
       "source_kind": "unknown",
       "source_region": null,
+      "source_region_from": null,
       "source_title": null,
       "source_uom_system": null,
       "source_uom_system_detected": null,

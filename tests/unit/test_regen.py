@@ -1,11 +1,14 @@
 """Pure regen helpers (spec 5.2, 5.7)."""
 import pytest
 
+from recipeparser.core.convention import Convention
 from recipeparser.core.fat_tokens import strip_fat_tokens
 from recipeparser.core.measure_facts import dump_lines
 from recipeparser.core.regen import build_extraction, build_update, raw_lines_from_derived
 from recipeparser.exceptions import MeasureFactsError
 from recipeparser.models import CayenneRefinement, RecipePan, StructuredIngredient, TokenizedDirection
+
+EN = Convention("en", None)
 
 
 def test_strip_fat_tokens_replaces_with_fallback():
@@ -94,7 +97,7 @@ def test_build_update_payload():
         bake_type="sponge",
         bake_step=1,
     )
-    payload = build_update(ref, [0.1] * 3, read_rev=7)
+    payload = build_update(ref, [0.1] * 3, read_rev=7, conv=EN)
     assert payload == {
         "structured_ingredients": dump_lines(ref.structured_ingredients),
         "tokenized_directions": [{"step": 1, "kind": "step", "text": "Mix {{ing_01|flour}}."}],
@@ -127,7 +130,7 @@ def test_build_update_writes_refines_used_as_answer():
         tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Heat {{ing_01|the milk}}.")],
         used_as_detected="component",
     )
-    payload = build_update(ref, [0.1] * 3, read_rev=1)
+    payload = build_update(ref, [0.1] * 3, read_rev=1, conv=EN)
     assert payload["used_as_detected"] == "component"
     # The cook's statement is the editor's alone; regen never writes it.
     assert "used_as" not in payload
@@ -151,7 +154,7 @@ def test_build_update_queues_the_lines_it_writes_and_voids_a_claim_on_the_old_on
                              line_index=n)
         for n, (text, amount, unit, kind) in enumerate(lines)
     ]
-    payload = build_update(ref, [0.1] * 3, read_rev=1)
+    payload = build_update(ref, [0.1] * 3, read_rev=1, conv=EN)
     assert payload["facts_due"] is due
     assert "facts_claimed_at" in payload and payload["facts_claimed_at"] is None
 
@@ -163,7 +166,7 @@ def test_build_update_refuses_a_line_the_serialiser_refuses():
                              fallback_string="1 cup flour", line_index=0, g_each=100)
     ]
     with pytest.raises(MeasureFactsError, match="ing_01"):
-        build_update(ref, [0.1] * 3, read_rev=1)
+        build_update(ref, [0.1] * 3, read_rev=1, conv=EN)
 
 
 def _salt_line(text, amount, unit, name, **facts):
@@ -185,7 +188,7 @@ def test_build_update_keeps_the_facts_of_unchanged_lines_and_queues_nothing():
     ref.structured_ingredients = [_salt_line("1 tsp kosher salt", 1, "tsp", "kosher salt")]
     stored = [_salt_line("1 tsp kosher salt", 1, "tsp", "kosher salt", measure_food="kosher salt",
                          g_per_ml=0.55).model_dump()]
-    payload = build_update(ref, [0.0], 3, stored_lines=stored)
+    payload = build_update(ref, [0.0], 3, stored_lines=stored, conv=EN)
     assert payload["structured_ingredients"][0]["g_per_ml"] == 0.55
     assert payload["facts_due"] is False
 
@@ -197,13 +200,13 @@ def test_build_update_queues_a_reworded_line_alone():
                    g_per_ml=0.55).model_dump(),
         _salt_line("1 cup flour", 1, "cup", "flour", measure_food="flour", g_per_ml=0.5).model_dump(),
     ]
-    payload = build_update(ref, [0.0], 3, stored_lines=stored)
+    payload = build_update(ref, [0.0], 3, stored_lines=stored, conv=EN)
     assert payload["facts_due"] is True
     assert [line["measure_food"] for line in payload["structured_ingredients"]] == ["kosher salt", None]
 
 
 def test_build_update_without_stored_lines_queues_as_before():
-    assert build_update(_salt_and_flour_refinement("1 cup flour"), [0.0], 3)["facts_due"] is True
+    assert build_update(_salt_and_flour_refinement("1 cup flour"), [0.0], 3, conv=EN)["facts_due"] is True
 
 
 def test_strip_fat_tokens_drops_the_use_field():
@@ -226,7 +229,7 @@ def _two_tin_refinement():
 
 def test_build_update_keeps_a_cooks_edited_tins():
     current = [{"id": "pan_01", "raw": "two tins", "count": 2, "shape": "round", "edited": True}]
-    payload = build_update(_two_tin_refinement(), [0.1] * 3, read_rev=1, current_pans=current)
+    payload = build_update(_two_tin_refinement(), [0.1] * 3, read_rev=1, current_pans=current, conv=EN)
     assert payload["pans"] == current
     # pan_01 is the cook's and its words are in the step, so its token stays; pan_02 is gone, so it unwraps.
     assert payload["tokenized_directions"][0]["text"] == "Divide between {{pan_01|two tins}} and a tray."
@@ -236,7 +239,7 @@ def test_build_update_writes_refines_tins_when_none_is_edited():
     current = [{"id": "pan_01", "raw": "old", "edited": False}]
     ref = _two_tin_refinement()
     for cur in (current, None, []):
-        payload = build_update(ref, [0.1] * 3, read_rev=1, current_pans=cur)
+        payload = build_update(ref, [0.1] * 3, read_rev=1, current_pans=cur, conv=EN)
         assert payload["pans"] == [p.model_dump() for p in ref.pans]
         assert "{{pan_02|a tray}}" in payload["tokenized_directions"][0]["text"]
 
@@ -251,9 +254,9 @@ def _one_tin_refinement(words):
 
 def test_a_renumbered_tin_token_unwraps_but_the_cooks_own_words_stay():
     current = [{"id": "pan_01", "raw": "a  20CM round tin", "edited": True}]
-    wrong = build_update(_one_tin_refinement("a 900g loaf tin"), [0.1], read_rev=1, current_pans=current)
+    wrong = build_update(_one_tin_refinement("a 900g loaf tin"), [0.1], read_rev=1, current_pans=current, conv=EN)
     assert wrong["tokenized_directions"][0]["text"] == "Bake in a 900g loaf tin."
-    right = build_update(_one_tin_refinement("20cm round tin"), [0.1], read_rev=1, current_pans=current)
+    right = build_update(_one_tin_refinement("20cm round tin"), [0.1], read_rev=1, current_pans=current, conv=EN)
     assert right["tokenized_directions"][0]["text"] == "Bake in {{pan_01|20cm round tin}}."
 
 
@@ -261,18 +264,19 @@ def test_edited_tins_with_no_pan_tokens_leave_the_directions_unchanged():
     ref = _one_tin_refinement("a tin")
     ref.tokenized_directions = [TokenizedDirection(step=1, kind="step", text="Mix {{ing_01|flour}}. Bake.")]
     current = [{"id": "pan_01", "raw": "a tin", "edited": True}]
-    payload = build_update(ref, [0.1], read_rev=1, current_pans=current)
+    payload = build_update(ref, [0.1], read_rev=1, current_pans=current, conv=EN)
     assert payload["pans"] == current
     assert payload["tokenized_directions"] == [{"step": 1, "kind": "step", "text": "Mix {{ing_01|flour}}. Bake."}]
 
 
 def test_a_non_dict_entry_in_current_pans_does_not_crash():
     current = ["junk", None, {"id": "pan_01", "raw": "two tins", "edited": True}]
-    payload = build_update(_two_tin_refinement(), [0.1], read_rev=1, current_pans=current)
+    payload = build_update(_two_tin_refinement(), [0.1], read_rev=1, current_pans=current, conv=EN)
     assert payload["pans"] == current
     assert "{{pan_01|two tins}}" in payload["tokenized_directions"][0]["text"]
     assert "{{pan_02" not in payload["tokenized_directions"][0]["text"]
-    assert build_update(_two_tin_refinement(), [0.1], read_rev=1, current_pans=["junk"])["pans"][0]["id"] == "pan_01"
+    payload = build_update(_two_tin_refinement(), [0.1], read_rev=1, current_pans=["junk"], conv=EN)
+    assert payload["pans"][0]["id"] == "pan_01"
 
 
 def test_a_tombstoned_tin_is_not_kept_and_its_token_unwraps():
@@ -281,7 +285,7 @@ def test_a_tombstoned_tin_is_not_kept_and_its_token_unwraps():
         {"id": "pan_01", "raw": "two tins", "count": 2, "removed": True, "edited": True},
         {"id": "pan_02", "raw": "a tray", "edited": True},
     ]
-    payload = build_update(_two_tin_refinement(), [0.1] * 3, read_rev=1, current_pans=current)
+    payload = build_update(_two_tin_refinement(), [0.1] * 3, read_rev=1, current_pans=current, conv=EN)
     assert payload["pans"] == current  # written back unchanged, tombstone included
     # pan_01's words match its raw, yet its token unwraps; pan_02's stays.
     assert payload["tokenized_directions"][0]["text"] == "Divide between two tins and {{pan_02|a tray}}."
@@ -289,7 +293,7 @@ def test_a_tombstoned_tin_is_not_kept_and_its_token_unwraps():
 
 def test_a_list_with_only_a_tombstone_unwraps_every_pan_token():
     current = [{"id": "pan_01", "raw": "two tins", "removed": True, "edited": True}]
-    payload = build_update(_two_tin_refinement(), [0.1] * 3, read_rev=1, current_pans=current)
+    payload = build_update(_two_tin_refinement(), [0.1] * 3, read_rev=1, current_pans=current, conv=EN)
     assert payload["pans"] == current
     assert "{{pan_" not in payload["tokenized_directions"][0]["text"]
 
@@ -305,10 +309,10 @@ def test_build_update_wraps_the_counts_against_the_rows_own_yield():
             )
         ],
     )
-    payload = build_update(ref, [0.1] * 3, read_rev=1, yields={16})
+    payload = build_update(ref, [0.1] * 3, read_rev=1, yields={16}, conv=EN)
     assert payload["tokenized_directions"][0]["text"] == "Beat all {{ing_01|four|4}} of the {{ing_01|eggs|none}}, then cut into {{yield:16|16}} squares."
     # Without the row's yield (a failed read) only the ingredient count is wrapped.
-    payload = build_update(ref, [0.1] * 3, read_rev=1)
+    payload = build_update(ref, [0.1] * 3, read_rev=1, conv=EN)
     assert payload["tokenized_directions"][0]["text"] == "Beat all {{ing_01|four|4}} of the {{ing_01|eggs|none}}, then cut into 16 squares."
 
 
@@ -336,7 +340,7 @@ _COOKS_YIELD = {
 
 
 def test_an_edited_yield_keeps_the_cooks_kind_and_pills_and_takes_refines_line_lists():
-    payload = build_update(_yield_refinement(_REFINE_YIELD), [0.1] * 3, 3, current_yield=_COOKS_YIELD)
+    payload = build_update(_yield_refinement(_REFINE_YIELD), [0.1] * 3, 3, current_yield=_COOKS_YIELD, conv=EN)
     spec = payload["yield_spec"]
     assert spec["kind"] == "component" and spec["edited"] is True
     assert spec["area"] == _COOKS_YIELD["area"] and spec["pieces"] is None
@@ -346,7 +350,7 @@ def test_an_edited_yield_keeps_the_cooks_kind_and_pills_and_takes_refines_line_l
 
 
 def test_an_edited_yield_with_no_refine_answer_keeps_the_pills_and_empties_the_lists():
-    payload = build_update(_yield_refinement(None), [0.1] * 3, 3, current_yield=_COOKS_YIELD)
+    payload = build_update(_yield_refinement(None), [0.1] * 3, 3, current_yield=_COOKS_YIELD, conv=EN)
     c = payload["yield_spec"]["container"]
     assert payload["yield_spec"]["kind"] == "component" and c["thickness"] == "thick"
     assert c["component_lines"] == [] and c["topping_lines"] == []
@@ -356,18 +360,18 @@ def test_an_edited_yield_with_no_refine_answer_keeps_the_pills_and_empties_the_l
 def test_an_edited_yield_with_no_container_stays_without_one():
     cooks = {"kind": "pieces", "container": None, "area": None,
              "pieces": {"count": 8, "noun": "roll", "weight_g": 90, "diameter_mm": None}, "edited": True}
-    spec = build_update(_yield_refinement(_REFINE_YIELD), [0.1] * 3, 3, current_yield=cooks)["yield_spec"]
+    spec = build_update(_yield_refinement(_REFINE_YIELD), [0.1] * 3, 3, current_yield=cooks, conv=EN)["yield_spec"]
     assert spec["container"] is None and spec["kind"] == "pieces" and spec["pieces"]["count"] == 8
 
 
 def test_an_unedited_or_missing_yield_writes_refines_whole_answer():
     for current in ({**_COOKS_YIELD, "edited": False}, None, {}, "junk"):
-        payload = build_update(_yield_refinement(_REFINE_YIELD), [0.1] * 3, 3, current_yield=current)
+        payload = build_update(_yield_refinement(_REFINE_YIELD), [0.1] * 3, 3, current_yield=current, conv=EN)
         assert payload["yield_spec"] == _REFINE_YIELD
 
 
 def test_no_answer_and_no_cook_edit_writes_none():
-    assert build_update(_yield_refinement(None), [0.1] * 3, 3)["yield_spec"] is None
+    assert build_update(_yield_refinement(None), [0.1] * 3, 3, conv=EN)["yield_spec"] is None
 
 
 # --- the fittable-tin rule runs against the tins actually written (whole-branch review, Minor 2) ---
@@ -392,7 +396,7 @@ def test_a_cook_edited_pie_tin_lets_refines_component_stand():
     ref = _tin_refinement([_PIZZA])
     assert ref.yield_checked["kind"] == "component"  # D97: a component stands whatever the tins
     cooks = [{**_PIE_TIN.model_dump(), "edited": True}]
-    spec = build_update(ref, [0.1] * 3, 3, current_pans=cooks)["yield_spec"]
+    spec = build_update(ref, [0.1] * 3, 3, current_pans=cooks, conv=EN)["yield_spec"]
     assert spec["kind"] == "component"
 
 
@@ -401,7 +405,7 @@ def test_cook_edited_tins_with_no_fittable_one_leave_refines_component_a_compone
     assert ref.yield_checked["kind"] == "component"
     for cooks in ([{**_PIZZA.model_dump(), "edited": True}],
                   [{**_PIE_TIN.model_dump(), "edited": True, "removed": True}]):
-        spec = build_update(ref, [0.1] * 3, 3, current_pans=cooks)["yield_spec"]
+        spec = build_update(ref, [0.1] * 3, 3, current_pans=cooks, conv=EN)["yield_spec"]
         assert spec["kind"] == "component"  # D97
 
 
@@ -412,13 +416,13 @@ def test_a_component_with_an_area_stays_a_component_on_cook_edited_non_fittable_
     ref = CayenneRefinement(title="Pastry", base_servings=4, structured_ingredients=[], tokenized_directions=[],
                             pans=[], yield_spec=answer)
     cooks = [{**_PIZZA.model_dump(), "edited": True}]
-    spec = build_update(ref, [0.1] * 3, 3, current_pans=cooks)["yield_spec"]
+    spec = build_update(ref, [0.1] * 3, 3, current_pans=cooks, conv=EN)["yield_spec"]
     assert spec["kind"] == "component" and spec["area"]["diameter_mm"] == 230
 
 
 def test_unedited_tins_leave_refines_checked_yield_as_it_is():
     ref = _tin_refinement([_PIE_TIN])
-    spec = build_update(ref, [0.1] * 3, 3, current_pans=[_PIZZA.model_dump()])["yield_spec"]
+    spec = build_update(ref, [0.1] * 3, 3, current_pans=[_PIZZA.model_dump()], conv=EN)["yield_spec"]
     assert spec == ref.yield_checked
 
 
@@ -431,7 +435,7 @@ def test_build_update_takes_out_text_the_database_cannot_hold():
         tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Mix\x00 {{ing_01|flour}}.\ud83d")],
         grid_categories={},
     )
-    payload = build_update(ref, [0.1] * 3, read_rev=1)
+    payload = build_update(ref, [0.1] * 3, read_rev=1, conv=EN)
     assert payload["structured_ingredients"][0]["name"] == "flour"
     assert ascii(payload["tokenized_directions"][0]["text"]) == "'Mix {{ing_01|flour}}.'"
     assert payload["embedding"] == [0.1] * 3

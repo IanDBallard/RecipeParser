@@ -39,7 +39,7 @@ def _recipe(title: str) -> IngestResponse:
     return IngestResponse(
         title=title, prep_time=None, cook_time=None, base_servings=4, source_url=None,
         image_url=None, categories=[], grid_categories={}, structured_ingredients=[],
-        tokenized_directions=[], embedding=[0.1] * 1536, language="en", source_region=None,
+        tokenized_directions=[], embedding=[0.1] * 1536, language="en", source_region=None, source_region_from=None,
     )
 
 

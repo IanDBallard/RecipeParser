@@ -121,7 +121,7 @@ def test_a_chunk_stating_a_language_with_no_convention_is_detected_not_dropped()
         Chunk(text=ENGLISH_RECIPE_WITH_1_500_G, input_type=InputType.URL, stated_language="zz", stated_region="ZZ"),
     ])
     assert skips == []
-    assert [(r.language, r.source_region) for r in out] == [("en", "GB")]
+    assert [(r.language, r.source_region, r.source_region_from) for r in out] == [("en", "GB", "measures")]
     assert refine.call_args.kwargs["conv"] == Convention("en", None)
 
 
@@ -130,12 +130,13 @@ def test_a_stated_language_and_region_win_and_ride_the_result():
         Chunk(text=ENGLISH_RECIPE_WITH_1_500_G, input_type=InputType.URL, stated_language="en", stated_region="AU"),
     ])
     assert refine.call_args.kwargs["conv"] == Convention("en", "AU")
-    assert (out[0].language, out[0].source_region) == ("en", "AU")
+    assert (out[0].language, out[0].source_region, out[0].source_region_from) == ("en", "AU", "stated")
 
 
 def test_with_no_stated_region_the_measuring_system_names_it():
     out, _refine, _skips = _run([Chunk(text=ENGLISH_RECIPE_WITH_1_500_G, input_type=InputType.URL)])
-    assert (out[0].language, out[0].source_region) == ("en", "GB")  # REFINE detected UK
+    # REFINE detected UK
+    assert (out[0].language, out[0].source_region, out[0].source_region_from) == ("en", "GB", "measures")
 
 
 def test_an_undetermined_chunk_reads_under_the_base_language_and_says_und():

@@ -11,6 +11,7 @@ from pydantic import (
     ValidationInfo,
     ValidatorFunctionWrapHandler,
     field_validator,
+    model_validator,
 )
 
 SOURCE_SYSTEMS = ("US", "UK", "EU", "AU", "Imperial")  # verbatim-ingestion D4
@@ -635,11 +636,14 @@ class Photo(NamedTuple):
 class IngestResponse(CayenneRecipe):
     """Final envelope for the /ingest endpoint."""
     embedding: List[float]
-    # The recipe's language as stated or detected (ISO 639-1), "und" when undetermined, and the
-    # region of its original text (foreign-language recipes D1, core.language). Not written to
-    # the row yet: the columns arrive with a later Cayenne migration.
+    # The recipe's language as stated or detected (ISO 639-1), "und" when undetermined, the region of
+    # its original text, and where that region came from (foreign-language recipes D1, core.language):
+    # "stated" when the source stated it, "measures" when its measuring system implied it, None exactly
+    # when source_region is None. The writer passes the three to write_recipe as arguments; none is a
+    # key of the recipes row.
     language: str
     source_region: Optional[str]
+    source_region_from: Optional[Literal["stated", "measures"]]
     # The photo's bytes, for a writer that embeds them (a Paprika archive).
     # Private so they never reach an API response, a model_dump or a
     # _cayenne_meta: the durable reference is image_url.
@@ -652,6 +656,15 @@ class IngestResponse(CayenneRecipe):
 
     def attach_photo(self, photo: Optional[Photo]) -> None:
         self._photo = photo
+
+    @model_validator(mode="after")
+    def _region_and_origin_go_together(self) -> "IngestResponse":
+        if (self.source_region is None) != (self.source_region_from is None):
+            raise ValueError(
+                f"source_region_from must be None exactly when source_region is None, got "
+                f"{self.source_region!r} from {self.source_region_from!r}"
+            )
+        return self
 
 
 class JobResponse(BaseModel):

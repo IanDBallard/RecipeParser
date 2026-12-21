@@ -341,10 +341,13 @@ def write_recipe_to_supabase(
     category_ids: Optional[Dict[str, str]] = None,
     on_link_refused: Optional[Callable[[RefusedLink], None]] = None,
     ingestion_job_id: Optional[str] = None,
+    *,
+    ai_processed: bool,
 ) -> str:
     """
-    Persist a completed IngestResponse to the Supabase `recipes` table,
-    then write ``recipe_categories`` junction rows for any grid_categories
+    Persist a completed IngestResponse through the database function ``write_recipe``, which
+    inserts the ``recipes`` row and its ``recipe_originals`` row in one transaction (foreign-language
+    recipes D1), then write ``recipe_categories`` junction rows for any grid_categories
     tags that have matching UUIDs in ``category_ids``.
 
     Uses the service-role key to bypass RLS (server-side write).
@@ -364,6 +367,9 @@ def write_recipe_to_supabase(
                        The recipe row is written either way.
         ingestion_job_id: The ``ingestion_jobs`` row this recipe was written by, stored on
                        ``recipes.ingestion_job_id`` (Cayenne F-473). None outside a job.
+        ai_processed:  Whether the model made this recipe. ``write_recipe`` marks the recipe's
+                       original ``delivery_free`` when it queues a translation for a recipe the
+                       import already spent an allowance on. Required: a caller must say.
 
     Returns:
         The UUID string of the inserted recipe row.
@@ -371,7 +377,7 @@ def write_recipe_to_supabase(
     Raises:
         RuntimeError: If env vars are missing, this is a test run that must not
             reach a real project (see ``recipeparser.config.live_writes_blocked``),
-            or the Supabase insert fails.
+            or ``write_recipe`` fails.
         MeasureFactsError: A line ``dump_lines`` refuses; nothing is written.
     """
     if live_writes_blocked():
@@ -390,14 +396,23 @@ def write_recipe_to_supabase(
         "Authorization": f"Bearer {service_key}",
         "apikey": service_key,
         "Content-Type": "application/json",
-        "Prefer": "return=minimal",  # don't echo the row back — saves bandwidth
+    }
+
+    # language, source_region and source_region_from are arguments, never keys of the row:
+    # write_recipe raises when the row names one of them.
+    body = {
+        "p_row": row,
+        "p_language": recipe.language,
+        "p_source_region": recipe.source_region,
+        "p_source_region_from": recipe.source_region_from,
+        "p_ai_processed": ai_processed,
     }
 
     try:
         resp = httpx.post(
-            f"{supabase_url}/rest/v1/recipes",
+            f"{supabase_url}/rest/v1/rpc/write_recipe",
             headers=headers,
-            json=row,
+            json=body,
             timeout=20.0,
         )
     except httpx.RequestError as exc:
@@ -405,7 +420,7 @@ def write_recipe_to_supabase(
 
     if resp.status_code not in (200, 201):
         raise RuntimeError(
-            f"Supabase INSERT failed [{resp.status_code}]: {resp.text[:400]}"
+            f"Supabase write_recipe failed [{resp.status_code}]: {resp.text[:400]}"
         )
 
     log.info("Recipe written to Supabase: id=%s title=%r user=%s", rid, recipe.title, user_id)

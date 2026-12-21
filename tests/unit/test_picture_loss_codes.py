@@ -66,7 +66,7 @@ def _no_proxy_and_public_dns(monkeypatch: Any) -> Iterator[None]:
 def _kind_of(answers: List[Any], **kwargs: Any) -> str:
     with page_gets(side_effect=answers):
         with pytest.raises(UrlFetchError) as excinfo:
-            page_get(_PAGE, timeout=5, **kwargs)
+            page_get(_PAGE, timeout=5, base_language="en", **kwargs)
     return excinfo.value.kind
 
 
@@ -124,7 +124,7 @@ class _Picture:
 
 
 def _fetch() -> Any:
-    return _fetch_picture_sync(_PAGE, 5, None)
+    return _fetch_picture_sync(_PAGE, 5, None, "en")
 
 
 @pytest.mark.parametrize(("kind", "code"), [("timed_out", "timed_out"), ("too_large", "too_large"), ("other", "other")])
@@ -172,7 +172,7 @@ def test_a_picture_over_the_pixel_cap_is_too_large() -> None:
 def test_not_downloaded_carries_the_fetch_errors_code() -> None:
     error = PictureFetchError("could not be downloaded: 403", "refused")
     with patch.object(page_fetch, "fetch_picture", new=AsyncMock(side_effect=error)):
-        outcome = asyncio.run(page_fetch.upload_image_to_storage(_PAGE, "r1"))
+        outcome = asyncio.run(page_fetch.upload_image_to_storage(_PAGE, "r1", base_language="en"))
     assert outcome == NotDownloaded("could not be downloaded: 403", "refused")
     assert outcome.code == "refused"
 

@@ -33,6 +33,9 @@ from recipeparser.core import job_signal  # noqa: E402
 from recipeparser.core.job_signal import JobSignal  # noqa: E402
 from recipeparser.exceptions import AIServiceTimeoutError, JobCancelledError  # noqa: E402
 
+#: The job owner's language read is test_ingest_base_language.py's; here every owner's is English.
+pytestmark = pytest.mark.usefixtures("owner_reads_english")
+
 OWNER = os.environ["TEST_USER_ID"]
 
 
@@ -389,7 +392,7 @@ def test_a_photo_cancelled_mid_retry_ends_cancelled_not_failed(monkeypatch):
 
     client.models.generate_content.side_effect = _first
 
-    async def _read():
+    async def _read(_base_language):
         image = gemini.VisionImage(b"jpeg", "image/jpeg", 2000, 1500)
         text = await asyncio.to_thread(
             gemini.extract_text_from_images, [image], client, count=1, what="photo"
@@ -407,7 +410,7 @@ def test_a_photo_cancelled_mid_retry_ends_cancelled_not_failed(monkeypatch):
 def test_a_cancel_that_lands_as_the_read_finishes_still_ends_cancelled(monkeypatch):
     import recipeparser.adapters.api as api
 
-    async def _read():
+    async def _read(_base_language):
         api._job_signals["job-c"].cancel()
         return MagicMock(), []
 
@@ -420,7 +423,7 @@ def test_a_photo_that_kept_timing_out_ends_as_an_error_with_the_sentence(monkeyp
     client = MagicMock()
     client.models.generate_content.side_effect = _deadline()
 
-    async def _read():
+    async def _read(_base_language):
         image = gemini.VisionImage(b"jpeg", "image/jpeg", 2000, 1500)
         await asyncio.to_thread(gemini.extract_text_from_images, [image], client, count=1, what="photo")
 

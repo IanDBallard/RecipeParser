@@ -422,7 +422,7 @@ def test_a_line_at_the_limit_is_read_and_one_over_it_is_not() -> None:
     assert also_measure(line, None, 2, _BASE) == (5, "pound", "each")
     assert also_measure(line + "x", None, 2, _BASE) is None
     answer = {"food": "chickens", "form": "pound", "g_each": 2268}
-    at, over = check_facts(line, None, 2, answer), check_facts(line + "x", None, 2, answer)
+    at, over = check_facts(line, None, 2, answer, _BASE), check_facts(line + "x", None, 2, answer, _BASE)
     assert (at.food, at.form, at.g_each) == ("chickens", "pound", 2268)
     assert (over.food, over.form, over.g_each) == (None, None, 2268)
     gap = line.replace(" ", " " * 5000)  # a run of spaces is one
@@ -500,7 +500,7 @@ def _import(chunk: Chunk) -> tuple:
     )
     with patch("recipeparser.io.writers.supabase.httpx.post", return_value=MagicMock(status_code=201)) as post:
         pipeline.run([chunk], on_result=sink.on_result, on_skip=sink.on_skip, base_language="en")
-    return sink, [c.kwargs["json"] for c in post.call_args_list]
+    return sink, [c.kwargs["json"]["p_row"] for c in post.call_args_list]
 
 
 def test_a_damaged_archives_facts_are_dropped_and_the_recipe_is_inserted(
