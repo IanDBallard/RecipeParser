@@ -294,6 +294,92 @@ def test_a_figure_never_joins_a_fraction_on_the_next_line():
     assert _refused("fr", "pour 1\n500 g de farine", "1500 g flour")
 
 
+# ── a cut, a place and the middle are values of their own ───────────────────────────────────────────────────────
+
+_FALSE_PASSES = [
+    # A unit after the number of "in 4" is an amount, never a cut.
+    ("it", "en", "Cuocete la pasta in 4 l d'acqua salata.", "Cook the pasta in a quarter litre of salted water."),
+    ("it", "en", "Versate in 2 l d'acqua.", "Pour into half a litre of water."),
+    ("fr", "en", "Versez en 2 l d'eau.", "Pour into half a litre of water."),
+    # "2 of the eggs" is two eggs.
+    ("en", "it", "Stir in 2 of the eggs.", "Incorporate metà delle uova."),
+    ("it", "en", "Versate in 2 delle teglie.", "Pour into half of the tins."),
+    ("es", "en", "Vierte en 2 de los moldes.", "Pour into half of the moulds."),
+    ("de", "en", "In 2 der Formen füllen.", "Fill half of the moulds."),
+    # A cut is no amount, and an amount in parts is no cut.
+    ("it", "en", "Dividete l'impasto in 3 e lasciate riposare.", "Take a third of the dough and let it rest."),
+    ("es", "en", "Reparte la masa en 4 y deja reposar.", "Take a quarter of the dough and let it rest."),
+    ("it", "en", "Unite la farina in tre.", "Add a third of the flour."),
+    ("it", "en", "Tagliate in due.", "Use half."),
+    ("it", "en", "Servite in due.", "Serve half."),
+    ("en", "it", "Cut into 2.", "Tagliatene 1/2."),
+    ("en", "it", "Halve the lemons.", "Usate 1/2 limone."),
+    ("en", "it", "Quarter the onions.", "Usate un quarto delle cipolle."),
+    ("de", "en", "Die Äpfel vierteln.", "Halve the apples."),
+    ("en", "it", "Cut in half.", "Usate metà."),
+    ("en", "it", "Cut in 2.", "Tagliate in 4."),
+    # An ordinal is a place, a part only before "part" or "of".
+    ("fr", "en", "Ajoutez le troisième œuf.", "Add a third of the egg."),
+    ("fr", "en", "La troisième couche.", "A third of the layer."),
+    ("es", "en", "Añade el quinto huevo.", "Add a fifth of the egg."),
+    ("es", "en", "Añade la quinta parte del huevo.", "Add the fifth egg."),
+    # "twice" is idle only where something rises to twice its size.
+    ("en", "it", "Add twice its volume of water.", "Aggiungete lo stesso volume d'acqua."),
+    ("en", "it", "Add twice the volume of water.", "Aggiungete lo stesso volume d'acqua."),
+    # "neuf" is new only where no noun follows.
+    ("fr", "en", "Battez au fouet neuf fois.", "Beat with the whisk."),
+    ("fr", "en", "Passez au tamis neuf fois.", "Pass through the sieve."),
+    # The middle and halfway.
+    ("it", "en", "Tagliate le mele in mezzo.", "Cut the apples."),
+    ("en", "it", "Fill halfway.", "Riempite metà degli stampini."),
+    ("it", "en", "Versate in mezzo al latte.", "Pour into the milk."),
+    ("it", "en", "Versate in mezzo al latte.", "Pour into half of the milk."),
+    # "cent un" before a word that is no unit is a hundred and "a".
+    ("fr", "en", "Chauffez à cent un bon moment.", "Heat to 101 for a good while."),
+    # "medio de la leche" may be half the milk.
+    ("es", "en", "Pon al fuego medio de la leche.", "Put the milk on the heat."),
+    # A name ends its phrase: "tres leches distintas" are three milks.
+    ("es", "en", "Usa tres leches distintas.", "Use tres leches."),
+]
+
+
+@pytest.mark.parametrize("lang, to, original, translation", _FALSE_PASSES)
+def test_a_cut_a_place_or_the_middle_never_stands_for_an_amount(lang, to, original, translation):
+    assert _refused(lang, original, translation, to=to)
+    assert _refused(to, translation, original, to=lang)
+
+
+@pytest.mark.parametrize("lang, to, original, translation", [
+    ("it", "en", "Cuocete la pasta in 4 l d'acqua salata.", "Cook the pasta in 4 l of salted water."),
+    ("en", "it", "Stir in 2 of the eggs.", "Incorporate 2 delle uova."),
+    ("it", "en", "Servite in due.", "Serve for two."),
+    ("it", "en", "Tagliate in due le cipolle.", "Cut the onions in half."),
+    ("it", "en", "Tagliate in due l'impasto.", "Cut the dough in half."),
+    ("fr", "en", "Coupez en deux les pommes.", "Cut the apples in half."),
+    ("en", "it", "Halve the lemons.", "Dimezzate i limoni."),
+    ("en", "it", "Cut in half.", "Tagliate a metà."),
+    ("en", "it", "Dissolve in half a glass of water.", "Sciogliete in mezzo bicchiere d'acqua."),
+    ("en", "it", "Fold in half of it.", "Incorporatene metà."),
+    ("fr", "en", "La troisième couche.", "The third layer."),
+    ("it", "en", "La terza volta aggiungete l'uovo.", "The third time, add the egg."),
+    ("es", "en", "Añade la quinta parte del huevo.", "Add a fifth of the egg."),
+    ("it", "en", "Aggiungetene un terzo.", "Add a third of it."),
+    ("en", "it", "Let rise until twice its size.", "Lasciate lievitare finché raddoppia."),
+    ("fr", "en", "Prenez un fouet neuf.", "Take a new whisk."),
+    ("fr", "en", "Battez au fouet neuf fois.", "Beat nine times with the whisk."),
+    ("it", "en", "Riempite gli stampini a metà.", "Fill the moulds halfway."),
+    ("it", "en", "Versate in mezzo al latte.", "Pour into the middle of the milk."),
+    ("it", "en", "Disponete nel mezzo il ripieno.", "Put the filling in the middle."),
+    ("es", "en", "En la bandeja del medio.", "On the middle shelf."),
+    ("fr", "en", "Comptez cent un grammes.", "Allow 101 grams."),
+    ("fr", "en", "Cent un dalmatiens.", "101 dalmatians."),
+    ("es", "en", "Pastel de tres leches.", "Tres leches cake."),
+])
+def test_a_faithful_cut_place_or_middle_passes(lang, to, original, translation):
+    assert not _refused(lang, original, translation, to=to)
+    assert not _refused(to, translation, original, to=lang)
+
+
 # ── what stays refused ──────────────────────────────────────────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("lang, original, translation", [
@@ -309,8 +395,11 @@ def test_a_figure_never_joins_a_fraction_on_the_next_line():
     # "Quartiers" are quarters, or only wedges.
     ("fr", "Des pommes en quartiers.", "Apples cut into quarters."),
     ("fr", "Des deux côtés.", "On each side."),
-    ("it", "Disponete nel mezzo il ripieno.", "Put the filling in the middle."),
-    ("it", "Servite in due.", "Serve for two."),
+    ("it", "Tagliate le mele in mezzo.", "Cut the apples in half."),  # in half, or in the middle
+    ("en", "Add a third egg.", "Add a third of the egg."),  # one more egg, or a part
+    ("en", "Add the third of the eggs.", "Add a third of the eggs."),
+    ("it", "Aggiungete il quarto uovo.", "Add a quarter of the egg."),
+    ("fr", "Ajoutez un troisième.", "Add a third."),  # "un tiers" is the part
     ("es", "Pon el agua a fuego medio removiéndola.", "Put the water over medium heat, stirring."),
 ])
 def test_what_the_check_still_refuses(lang, original, translation):

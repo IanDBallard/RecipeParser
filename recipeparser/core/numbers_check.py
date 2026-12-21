@@ -19,7 +19,7 @@ import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
 from functools import lru_cache
-from typing import Any, Dict, FrozenSet, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, FrozenSet, List, Mapping, Optional, Sequence, Tuple, Union
 
 from recipeparser.core.convention import Convention
 from recipeparser.core.number_words import EXACT_WORDS, IDLE, NUMBER_WORDS, ExactWords
@@ -44,6 +44,12 @@ _TOKEN = re.compile(r"(?P<word>[^\W\d_]+)|(?P<joins>\s+|(?<=[^\W\d_])-(?=[^\W\d_
 _TWO_WORDS = re.compile(r"\b([^\W\d_]+)[ -](?=([^\W\d_]{4,})\b)")
 #: Stands in a line's tokens for a number written in figures.
 _FIGURE = "#"
+#: Marks a phrase a rewrite read ("§2": a cut in two; "§1": the middle; "§0": a phrase two readings fit).
+_TAGGED = "§"
+#: A value as the check counts it: an amount, or a cut into N, the Nth place or the middle, which only their like
+#: match. "Cut in
+#: two" never stands for "use half", nor "the third egg" for "a third of the egg".
+Value = Union[float, Tuple[str, int]]
 _HALF, _QUARTER, _THREE_QUARTERS = 1 / 2, 1 / 4, 3 / 4
 #: Units too small to be halved in words: "200 g e mezza cipolla" is 200 and a half, never 200.5.
 _NEVER_HALVED = frozenset("g gram grams gramm gramme grammes grammi gramos ml cl".split())
@@ -109,7 +115,7 @@ def _lexicon(language: str) -> _Lexicon:
 class _Reading:
     """What a line writes: its values; whether a phrase of it reads two ways; and the lone "one" it may open with."""
 
-    values: List[float] = field(default_factory=list)
+    values: List[Value] = field(default_factory=list)
     doubtful: bool = False
     opens_with_article: bool = False
     opens_with_one: bool = False
@@ -143,6 +149,11 @@ class _Line:
             self._tokens.append(_FIGURE)
             at = end
         self._add_words(text, at, len(text))
+        for k in range(len(self._tokens) - 1, 0, -1):
+            if self._tokens[k - 1] == _TAGGED and self._figures.get(k, [-1.0])[0] in (0, 1, 2, 3, 4):
+                self._tokens[k - 1:k + 1] = [f"{_TAGGED}{int(self._figures.pop(k)[0])}"]
+                self._figures = {(j - 1 if j > k else j): v for j, v in self._figures.items()}
+        self._cutting = any(word.startswith(self._exact.cutters) for word in self._tokens)
 
     def _add_words(self, text: str, start: int, end: int) -> None:
         for match in _TOKEN.finditer(text, start, end):
@@ -182,6 +193,11 @@ class _Line:
             joined = lexicon.language == "en" and self._at(i) == "and"
             rest = self._cardinal(i + 1 if joined else i)
             if rest is None and lexicon.language in ("fr", "es") and self._at(i) in self._exact.articles:
+                # "cent un" is 101 only where nothing, a unit or a plural follows: "à cent un bon moment" is 100
+                # and "a"; "cent un dalmatiens" is 101.
+                following = self._at(i + 1)
+                if not (self._ends(i + 1) or following in self._exact.measures or following.endswith(("s", "x"))):
+                    return None
                 rest = (1.0, i + 1)
             limit = 1000 if value % 1000 == 0 and not joined else 100
             if rest is not None and rest[0] == int(rest[0]) and rest[0] < limit:
@@ -213,8 +229,8 @@ class _Line:
         following = self._at(i)
         if value >= 1 and value == int(value) and following in lexicon.plurals:
             value, i = value * lexicon.fractions[following], i + 1
-        elif value == 1 and following in lexicon.parts:  # "one half", "1 quarter"
-            value, i = lexicon.fractions[following], i + 1
+        elif value == 1 and (following in lexicon.parts or following in exact.ordinals):  # "one half", "1 third"
+            value, i = lexicon.fractions.get(following) or 1 / exact.ordinals[following], i + 1
         value, i = self._times_group(value, i)
         percent = (self._at(i), self._at(i + 1)) in exact.percent
         if percent and (self._ends(i + 2) or self._at(i + 2) in exact.function_words):  # not "2 pour cent grammes"
@@ -356,15 +372,19 @@ class _Line:
 
     # ── a cut ────────────────────────────────────────────────────────────
 
-    def _cut(self, i: int) -> Optional[Tuple[float, int]]:
+    def _cut(self, i: int) -> Optional[Tuple[Value, int]]:
         """
-        A cut into two, three or four at ``i``, the number after "in", read as the part it leaves: "en deux", "in
-        half" and "in zwei Teile" are all a half. Only where nothing but plain parts, or no noun at all, follows:
-        "in 4 ciotole" and "in due ore" keep their number.
+        A cut into two, three or four at ``i``, after "in": ("cut", N), which only another cut matches ("en deux",
+        "in half", "halbieren"). Into plain parts or their name ("in vier Teile", "into quarters"); or after a verb
+        that cuts, with nothing after the number but a conjunction, an article or how it is cut ("tagliate in due e",
+        "coupez en deux les"). "In 4 l", "in 2 delle teglie", "unite la farina in tre" keep their number.
         """
         exact = self._exact
         if self._at(i - 1) not in exact.into:
             return None
+        plural = self._lexicon.fractions.get(self._at(i)) if self._at(i) in self._lexicon.plurals | {"halves"} else None
+        if plural is not None and round(1 / plural) in (2, 3, 4):
+            return ("cut", round(1 / plural)), i + 1
         if i in self._figures:
             values, end = self._figures[i], i + 1
             value = values[0] if len(values) == 1 else 0.0
@@ -375,19 +395,50 @@ class _Line:
             value, end = self._lexicon.cardinals.get(found[0], 0.0), found[1]
         if value not in (2, 3, 4) or self._tail(end) is not None:
             return None
+        cut: Value = ("cut", int(value))
         noun = end
         while self._at(noun) in exact.evenly:
             noun += 1
         if self._at(noun) in exact.pieces:
-            return 1 / value, noun + 1
+            return cut, noun + 1
         part = self._lexicon.fractions.get(self._at(noun))
         if part is not None:  # "into two halves", "in quattro quarti", never "in tre quarti d'ora"
-            return (part, noun + 1) if math.isclose(part, 1 / value) else None
-        if noun != end or self._at(end) in exact.ranges:
+            return (cut, noun + 1) if math.isclose(part, 1 / value) else None
+        if noun != end or not self._cutting:
             return None
-        if self._at(end) in exact.function_words:
-            return 1 / value, end
-        return (1 / value, end) if self._ends(end) and self._at(end) not in ("-", "–", "/", _FIGURE) else None
+        after = self._at(end)
+        if after in exact.cut_ends or (after == "l" and self._at(end + 1) == "'"):
+            return cut, end
+        return (cut, end) if self._ends(end) and after not in ("-", "/", _FIGURE, _TAGGED) else None
+
+    def _ordinal(self, i: int, reading: _Reading) -> Optional[Tuple[Value, int]]:
+        """
+        An ordinal at ``i``: a part before "parte" or "of" ("la terza parte", "a third of"), or after "a" at the end
+        of a phrase ("aggiungetene un terzo"); a place, ("ord", N), which only another place matches, after "the"
+        and before a noun ("the third layer"). After "a" and before a noun it may be either, and refuses.
+        """
+        exact = self._exact
+        word, following = self._at(i), self._at(i + 1)
+        rank = exact.ordinals.get(word)
+        if rank is None:
+            return None
+        if following in exact.part_nouns:
+            return 1 / rank, i + 2
+        before = self._at(i - 1)
+        if following in exact.of_words:
+            # "the third of the eggs" may be the third egg
+            reading.doubtful = reading.doubtful or before in exact.definite
+            return 1 / rank, i + 1
+        if before in exact.articles:
+            if self._ends(i + 1) or following in exact.function_words:  # "aggiungete un terzo."
+                # French and German write the part another way ("un tiers", "ein Drittel"): "un troisième" is one more
+                reading.doubtful = reading.doubtful or self._lexicon.language in ("fr", "de")
+                return 1 / rank, i + 1
+            reading.doubtful = True  # "a third cup", "un terzo bicchiere"
+            return ("ord", rank), i + 1
+        if word in self._lexicon.fractions and not (before in exact.definite and self._is_word(i + 1)):
+            return None  # "quarto", "fourth": the part, as the shared table reads it ("tre etti e un quarto")
+        return ("ord", rank), i + 1
 
     # ── the line ─────────────────────────────────────────────────────────
 
@@ -402,10 +453,10 @@ class _Line:
                 self._open(i, values, end, reading)
             reading.values += values
             i = end
-        reading.doubtful = reading.doubtful or any(math.isnan(v) for v in reading.values)
+        reading.doubtful = reading.doubtful or any(isinstance(v, float) and math.isnan(v) for v in reading.values)
         return reading
 
-    def _open(self, i: int, values: List[float], end: int, reading: _Reading) -> None:
+    def _open(self, i: int, values: List[Value], end: int, reading: _Reading) -> None:
         """Notes whether the line opens with a lone one: "1 egg", "one egg", or the article of "un uovo"."""
         reading.opens_with_one = values == [1.0] and end == i + 1
         reading.opens_with_article = (
@@ -413,12 +464,19 @@ class _Line:
             and not {self._at(i + 1), self._at(i + 2)} & self._exact.vague
         )
 
-    def _next(self, i: int, reading: _Reading) -> Tuple[List[float], int]:
+    def _next(self, i: int, reading: _Reading) -> Tuple[List[Value], int]:
         """The values written at token ``i``, none where it is a plain word or a mark, and where reading goes on."""
         exact = self._exact
         if len(self._figures.get(i, (0.0,))) != 1:
-            return self._figures[i], i + 1
-        cut = self._cut(i)
+            return list(self._figures[i]), i + 1
+        token = self._at(i)
+        if token.startswith(_TAGGED) and token[1:].isdigit():
+            reading.doubtful = reading.doubtful or token == f"{_TAGGED}0"
+            rank = int(token[1:])
+            return ([] if rank == 0 else [("mid", 1)] if rank == 1 else [("cut", rank)]), i + 1
+        if token in exact.splits:
+            return [("cut", exact.splits[token])], i + 1
+        cut = self._cut(i) or self._ordinal(i, reading)
         if cut is not None:
             return [cut[0]], cut[1]
         whole = self._whole(i)
@@ -541,6 +599,10 @@ def _without_kept_names(
             if not src.reads(number) or dst.reads(number) or src.reads(named):
                 continue
             name = re.compile(rf"\b{number}[ -]{named}\b")
+            # A name ends its phrase: "usa tres leches distintas" counts three milks.
+            after = re.match(r"\s+([^\W\d_]+)", text[match.end() + len(named):])
+            if after and after.group(1) not in src.exact.function_words | src.exact.conjunctions:
+                continue
             kept = next((j for j, other in enumerate(theirs) if name.search(other)), None)
             if kept is not None:
                 theirs[kept] = name.sub(IDLE, theirs[kept], count=1)
@@ -562,9 +624,10 @@ def _without_opening_ones(ours: List[List[_Reading]], theirs: List[List[_Reading
                 one.values.remove(1.0)
 
 
-def _counted(readings: List[List[_Reading]]) -> "Counter[float]":
-    """Every value read, to four places, with how often it is written."""
-    return Counter(round(v, 4) for item in readings for line in item for v in line.values)
+def _counted(readings: List[List[_Reading]]) -> "Counter[Value]":
+    """Every value read, an amount to four places, with how often it is written."""
+    values = (v for item in readings for line in item for v in line.values)
+    return Counter(v if isinstance(v, tuple) else round(v, 4) for v in values)
 
 
 def numbers_refused(

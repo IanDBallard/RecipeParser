@@ -328,12 +328,20 @@ class ExactWords:
     """What the numbers check reads in one language beside its ``LanguageWords``."""
 
     cardinals: Mapping[str, int]  #: more words for a whole number: "twice", "beide"
-    #: more words for a part. An ordinal from the third on is read as its part, because English, Italian and Spanish
-    #: spell the two alike ("la terza parte", "a third"); the first and the second are read in no language.
-    fractions: Mapping[str, float]
+    fractions: Mapping[str, float]  #: more words for a part: "fifths", "Viertelstunde"
+    #: an ordinal from the third on: a place ("la terza volta"), and a part only before "parte" or "of" ("la terza
+    #: parte", "a third of"). The first and the second are read in no language: "second" is also time.
+    ordinals: Mapping[str, int]
+    part_nouns: frozenset[str]  #: "parte", "Teil": an ordinal before it is a part
+    of_words: frozenset[str]  #: "of", "di": an ordinal before it is a part
+    #: a word that cuts in two or four ("halve", "halbieren"): a division, never an amount
+    splits: Mapping[str, int]
+    cutters: tuple[str, ...]  #: the stems of the verbs that cut ("tagli", "coup"): "in due" after one is a cut
+    cut_ends: frozenset[str]  #: what may follow a cut's number ("in due e", "en deux les")
     plural_fractions: frozenset[str]  #: those of ``fractions`` a number may lead ("three fifths")
     groups: Mapping[str, int]  #: a word for a group, which a number or a half multiplies ("half a dozen" 6)
     articles: frozenset[str]  #: the indefinite article: one only where the check can tell it is
+    definite: frozenset[str]  #: the definite article: "il quarto uovo" is the fourth egg
     amounts: frozenset[str]  #: a unit whose article counts it: "un'ora" is "1 hour"
     adjectives: frozenset[str]  #: what may stand between the article and such a unit ("eine gute Stunde")
     measures: frozenset[str]  #: every unit a half may follow ("taza y media")
@@ -356,6 +364,13 @@ class ExactWords:
 
 #: Stands where a phrase that writes no number stood; it ends a run of words, so its neighbours never join.
 IDLE = " ; "
+#: Stands where a phrase cuts in two ("a metà", "in half"), or is halfway, which every language writes as such a cut.
+CUT_IN_TWO = " §2 "
+#: Stands where a phrase reads two ways, so that its column is refused.
+DOUBT = " §0 "
+#: Stands where a phrase names the middle ("in mezzo alla farina", "au milieu"): a place, which only another middle
+#: matches, so that a half the translation puts there instead is caught.
+MIDDLE = " §1 "
 _END = r"(?=\s*(?:[^\w\s-]|$))"  # the end of the phrase: a mark, or the end of the line
 
 
@@ -375,22 +390,31 @@ def _parts(names: dict[int, str]) -> dict[str, float]:
 def _exact(
     cardinals: dict[str, int], fractions: dict[str, float], plurals: str, groups: dict[str, int], percent: tuple[
         tuple[str, str], ...], half_takes_article: bool, rewrites: tuple[tuple["re.Pattern[str]", str], ...],
-    **sets: str,
+    ordinals: dict[str, int], splits: dict[str, int], cutters: str, **sets: str,
 ) -> ExactWords:
     return ExactWords(
         cardinals=MappingProxyType(cardinals), fractions=MappingProxyType(fractions), plural_fractions=_set(plurals),
         groups=MappingProxyType(groups), percent=percent, half_takes_article=half_takes_article, rewrites=rewrites,
+        ordinals=MappingProxyType(ordinals), splits=MappingProxyType(splits), cutters=tuple(cutters.split()),
         **{name: _set(words) for name, words in sets.items()},
     )
+
+
+def _ranked(names: dict[int, str]) -> dict[str, int]:
+    """Each word of ``names`` as its key: {3: "third"}."""
+    return {word: n for n, words in names.items() for word in words.split()}
 
 
 _EXACT_EN = _exact(
     cardinals={"thousand": 1000, "twice": 2, "thrice": 3, "both": 2, "twofold": 2, "threefold": 3, "triple": 3,
                "tripled": 3},
-    fractions={
-        **_parts({2: "halve halved halving halfway midway", 4: "quartered quartering", 5: "fifth fifths",
-                  6: "sixth sixths", 7: "seventh sevenths", 9: "ninth ninths", 10: "tenth tenths"}),
-    },
+    fractions=_parts({5: "fifths", 6: "sixths", 7: "sevenths", 9: "ninths", 10: "tenths"}),
+    ordinals=_ranked({3: "third", 4: "fourth", 5: "fifth", 6: "sixth", 7: "seventh", 8: "eighth", 9: "ninth",
+                      10: "tenth"}),
+    part_nouns="part", of_words="of",
+    splits={"halve": 2, "halved": 2, "halving": 2, "quartered": 4, "quartering": 4},
+    cutters="cut slice divide split break tear chop fold",
+    cut_ends="and then the lengthwise lengthways crosswise crossways widthwise horizontally vertically",
     plurals="fifths sixths sevenths ninths tenths",
     groups={"dozen": 12},
     percent=(),
@@ -404,12 +428,20 @@ _EXACT_EN = _exact(
         (r"\bthree kings?'?s? (?=cake\b|bread\b)", IDLE),  # Dreikönigskuchen
         (r"\bhalf[ -]moons?\b", IDLE),  # a shape
         (r"\bonce (?=or twice\b)", "1 "),
-        # "until twice its size" is "until doubled", which no language's reader counts.
-        (r"\btwice (?=(?:its|their|the) (?:original )?(?:size|volume)\b)", IDLE),
+        # "until twice its size" is "until doubled", which no language's reader counts. "Add twice its volume of
+        # water" is an amount.
+        (r"\b(until|till) ((?:it is |they are |it has |they have )?(?:about |almost |nearly |roughly )?)"
+         r"twice (?:its|their) (?:original )?(?:size|volume)\b", r"\1 \2 ; "),
+        # "Cut in half." and "in half lengthwise", never "in half a glass" or "fold in half of it"
+        (r"\bin half(?=\s*(?:[^\w\s-]|$)|\s+(?:and|then|or|again|lengthwise|lengthways|crosswise|crossways|"
+         r"horizontally|vertically)\b)|\binto halves\b|\bhalfway\b|\bmidway\b|\bhalf[- ](?:fill|full|filled)\b",
+         CUT_IN_TWO),
+        (r"(?<!\ba )(?<!\bone )(?<!\bthe )(?<!\beach )(?<!\bevery )\bquarter (?=the\b|them\b|it\b|each\b)", " §4 "),
         (r"\bdouble (?=the (?:amount|quantity|weight)\b)", "2 "),
+        (r"\b(?:middle|centre|center|centred|centered)\b", MIDDLE),
         (r"\bpound cakes?\b", IDLE),  # no pound
     ),
-    articles="a an", amounts="hour minute litre liter kilo kilogram kilogramme pound",
+    articles="a an", definite="the", amounts="hour minute litre liter kilo kilogram kilogramme pound",
     adjectives="good full whole further additional extra",
     measures="hour hours hr hrs h minute minutes min mins day days week weeks month months year years cup cups "
              "teaspoon teaspoons tsp tablespoon tablespoons tbsp glass glasses litre litres liter liters l dl cl ml "
@@ -425,12 +457,14 @@ _EXACT_EN = _exact(
 
 _EXACT_FR = _exact(
     cardinals={"triple": 3},
-    fractions={
-        **_parts({2: "moities demis demies", 3: "troisieme troisiemes", 4: "quatrieme quatriemes",
-                  5: "cinquieme cinquiemes", 6: "sixieme sixiemes", 7: "septieme septiemes",
-                  9: "neuvieme neuviemes", 10: "dixieme dixiemes"}),
-        "mi-cuisson": 1 / 2, "mi-hauteur": 1 / 2, "mi-parcours": 1 / 2, "mi-chemin": 1 / 2, "mi-temps": 1 / 2,
-    },
+    fractions=_parts({2: "moities demis demies", 3: "troisiemes", 4: "quatriemes", 5: "cinquiemes", 6: "sixiemes",
+                      7: "septiemes", 9: "neuviemes", 10: "dixiemes"}),
+    ordinals=_ranked({3: "troisieme", 4: "quatrieme", 5: "cinquieme", 6: "sixieme", 7: "septieme", 8: "huitieme",
+                      9: "neuvieme", 10: "dixieme"}),
+    part_nouns="partie part", of_words="de d du des",
+    splits={},
+    cutters="coup divis partag separ ouvr fend tranch pli",
+    cut_ends="et puis le la les dans longitudinalement horizontalement",
     plurals="cinquiemes sixiemes septiemes neuviemes dixiemes",
     groups={"huitaine": 8, "dizaine": 10, "dizaines": 10, "douzaine": 12, "douzaines": 12, "quinzaine": 15,
             "vingtaine": 20, "trentaine": 30, "quarantaine": 40, "cinquantaine": 50, "soixantaine": 60,
@@ -449,11 +483,14 @@ _EXACT_FR = _exact(
         (r"\bet demi-(?=\w)", "et une demi-"),
         (r"\b(cuillere)(s?) a (?:soupe|cafe|the|dessert)\b", r"\1e\2"),
         (r"\bune? (?=des\b|de (?:ces|mes|tes|ses|nos|vos|leurs)\b|d'entre\b)", "1 "),
-        (r"\b(torchon|couteau|pinceau|bocal|moule|linge|chiffon|tamis|fouet) neuf\b(?! (?:minutes|heures|jours)\b)",
-         r"\1 ; "),  # new, not nine
+        # New, not nine: only where no noun follows. "Le fouet neuf fois" is nine times.
+        (r"\b(torchon|couteau|pinceau|bocal|moule|linge|chiffon|tamis|fouet) neuf"
+         r"(?=\s*(?:[^\w\s-]|$)|\s+(?:et|ou|pour|avec|dans|sur|puis|que|qui)\b)", r"\1 ; "),
+        (r"\bmilieu\b|\bcentre\b", MIDDLE),
+        (r"\b(?:a )?mi-(?:cuisson|hauteur|parcours|chemin|temps)\b|\ba moitie\b(?! d)", CUT_IN_TWO),
         (r"\ble double (?=d(?:e|u|es)\b|d')(?!d[eu] (?:son |leur )?(?:volume|taille)\b|de sa\b)", "2 "),
     ),
-    articles="un une", amounts="heure minute litre kilo kilogramme livre",
+    articles="un une", definite="le la l les", amounts="heure minute litre kilo kilogramme livre",
     adjectives="autre bonne petite pleine grosse seule bon petit",
     measures="heure heures h minute minutes min mn jour jours semaine semaines mois an ans tasse tasses cuilleree "
              "cuillerees cuillere cuilleres verre verres litre litres l dl cl ml kilo kilos kg gramme grammes g livre "
@@ -491,18 +528,23 @@ _EXACT_DE = _exact(
     fractions=_folded({
         **_de_derived(),
         **_parts({
-            2: "einhalb hälften halbieren halbiert halbierte halbierten halbierter halbiertes halbvoll halbgar "
-               "halbhoch",
-            3: "eindrittel " + _de_endings("dritte"),
-            4: "einviertel vierteln geviertelt geviertelte geviertelten viertelstunde viertelstunden viertelliter "
-               "viertelpfund " + _de_endings("vierte"),
-            5: "fünftel " + _de_endings("fünfte"), 6: "sechstel " + _de_endings("sechste"),
-            7: "siebtel " + _de_endings("siebte"), 8: "achtelliter",  # "achte" is also "take care"
-            9: "neuntel " + _de_endings("neunte"), 10: "zehntel " + _de_endings("zehnte")}),
+            2: "einhalb hälften halbgar", 3: "eindrittel",
+            4: "einviertel viertelstunde viertelstunden viertelliter viertelpfund",
+            5: "fünftel", 6: "sechstel", 7: "siebtel", 8: "achtelliter", 9: "neuntel", 10: "zehntel"}),
         "zweidrittel": 2 / 3, "dreiviertelstunde": 3 / 4, "dreiviertelstunden": 3 / 4, "dreiviertelliter": 3 / 4,
         "anderthalbe": 3 / 2, "anderthalben": 3 / 2, "eineinviertel": 5 / 4,
         **{_DE_ONES[n] + "einviertel": n + 1 / 4 for n in range(2, 10)},
     }),
+    ordinals=_folded(_ranked({  # "achte" is also "take care"
+        3: _de_endings("dritte"), 4: _de_endings("vierte"), 5: _de_endings("fünfte"), 6: _de_endings("sechste"),
+        7: _de_endings("siebte") + " " + _de_endings("siebente"), 9: _de_endings("neunte"),
+        10: _de_endings("zehnte")})),
+    part_nouns="teil", of_words="der des von",
+    splits=_folded({**{w: 2 for w in "halbieren halbiere halbiert halbierte halbierten halbierter halbiertes halbvoll "
+                                    "halbhoch".split()},
+                    **{w: 4 for w in "vierteln viertele geviertelt geviertelte geviertelten".split()}}),
+    cutters="schneid teil brech zerteil geschnitt geteilt halbier falt",
+    cut_ends="und dann den die das langs quer waagerecht schneiden teilen brechen",
     plurals="funftel fuenftel sechstel siebtel neuntel zehntel viertelstunden",
     groups={"dutzend": 12},
     percent=(),
@@ -516,8 +558,12 @@ _EXACT_DE = _exact(
         (r"\bein(?:mal|-)? (?=(?:bis|oder) )", "1 "),
         (r"\bdoppelt so\b", "2 ; "),
         (r"\bdie doppelte (?=menge\b|anzahl\b)", "2 "),
+        (r"\bmitte\b|\bmittig\b", MIDDLE),  # not "mittlere", which is also medium heat
+        (r"\bzur halfte\b|\bauf halber hohe\b|\bnach (?:der )?halfte der \w*zeit\b|\bnach halber \w*zeit\b",
+         CUT_IN_TWO),
     ),
-    articles="ein eine einen einem einer eines", amounts="stunde minute liter kilo kilogramm pfund stundchen",
+    articles="ein eine einen einem einer eines", definite="der die das den dem des",
+    amounts="stunde minute liter kilo kilogramm pfund stundchen",
     adjectives="gute guten knappe knappen weitere weiteren ganze ganzen volle vollen gut knapp",
     measures="stunde stunden std h minute minuten min tag tage tagen woche wochen monat monate jahr jahre tasse tassen "
              "essloffel el teeloffel tl glas glaser becher liter l dl cl ml kilo kilogramm kg gramm g pfund cm "
@@ -532,11 +578,17 @@ _EXACT_DE = _exact(
 _EXACT_IT = _exact(
     cardinals={"entrambi": 2, "entrambe": 2, "ambedue": 2, "ambo": 2, "triplo": 3, "tripla": 3},
     fractions={
-        **_parts({2: "mezzora dimezzare dimezzate dimezzato dimezzata dimezzati", 3: "terza terze", 4: "quarta quarte",
-                  5: "quinto quinta quinti quinte", 6: "sesto sesta sesti seste", 7: "settimo settima settimi settime",
-                  8: "ottava ottave", 9: "nono nona noni none", 10: "decimo decima decimi decime"}),
+        **_parts({2: "mezzora", 3: "terze", 4: "quarte",
+                  5: "quinti quinte", 6: "sesti seste", 7: "settimi settime", 8: "ottave", 9: "noni none",
+                  10: "decimi decime"}),
         "trequarti": 3 / 4,
     },
+    ordinals=_ranked({3: "terzo terza", 4: "quarto quarta", 5: "quinto quinta", 6: "sesto sesta",
+                      7: "settimo settima", 8: "ottavo ottava", 9: "nono nona", 10: "decimo decima"}),
+    part_nouns="parte", of_words="di d del dello della dell dei degli delle",
+    splits={w: 2 for w in "dimezzare dimezzate dimezzato dimezzata dimezzati dimezzatele".split()},
+    cutters="tagli divid spezz apri sezion pieg",
+    cut_ends="e ed poi il lo la i gli le nel longitudinalmente orizzontalmente verticalmente",
     plurals="terze quarte quinti quinte sesti seste settimi settime ottave noni none decimi decime",
     groups={"decina": 10, "decine": 10, "dozzina": 12, "dozzine": 12, "quindicina": 15, "ventina": 20, "trentina": 30,
             "quarantina": 40, "cinquantina": 50, "sessantina": 60, "centinaio": 100, "centinaia": 100},
@@ -548,9 +600,13 @@ _EXACT_IT = _exact(
         (r"\b(se|quando|tu|non) sei (?=di fretta\b|a dieta\b|alle prime\b|una? \w|(?:pront|sicur|vegetarian|vegan|"
          r"allergic|intolleran|celiac|golos|abituat)\w+)", r"\1 ; "),
         # The middle. "In mezzo litro d'acqua" writes a half, so only before "to the", or at the end of the phrase.
-        (r"\bin mezzo(?: (?=(?:a|ad|al|allo|alla|all|ai|agli|alle)\b)|" + _END + ")", IDLE),
-        (r"\bnel mezzo(?: (?=(?:del|dello|della|dell|dei|degli|delle)\b)|" + _END + ")", IDLE),
-        (r"\b(ripiano|griglia|parte) di mezzo" + _END, r"\1 ; "),
+        (r"\bin mezzo (?=(?:a|ad|al|allo|alla|all|ai|agli|alle)\b)", MIDDLE),
+        (r"\bin mezzo" + _END, DOUBT),  # in the middle, or in half ("tagliate le mele in mezzo")
+        (r"\ba meta\b|\ba mezz(?:a |')altezza\b", CUT_IN_TWO),
+        # "nel mezzo litro" is the only half it writes
+        (r"\bnel mezzo\b(?! (?:litro|chilo|kg|l|etto|bicchiere|cucchiaio|cucchiaino)\b)", MIDDLE),
+        (r"\b(ripiano|griglia|parte) di mezzo" + _END, r"\1" + MIDDLE),
+        (r"\bcentro\b", MIDDLE),
         (r"\bper mezzo (?=di\b|del\b|della\b)", IDLE),
         (r"\bdi mezza stagionatura\b", IDLE),
         (r"\btorta (?:ai )?quattro quarti\b", IDLE),
@@ -558,7 +614,7 @@ _EXACT_IT = _exact(
         (r"\bil doppio (?=(?:di|del|dello|della|dell|dei|degli|delle)\b)"
          r"(?!del (?:suo |loro )?volume\b|della sua\b|delle dimensioni\b)", "2 "),
     ),
-    articles="un uno una", amounts="ora oretta minuto litro chilo chilogrammo kilo",
+    articles="un uno una", definite="il lo la l i gli le", amounts="ora oretta minuto litro chilo chilogrammo kilo",
     adjectives="altra altro buona buon intera intero",
     measures="ora ore h minuto minuti min giorno giorni settimana settimane mese mesi anno anni tazza tazze cucchiaio "
              "cucchiai cucchiaino cucchiaini bicchiere bicchieri litro litri l dl cl ml chilo chili kilo kg grammi g "
@@ -574,10 +630,10 @@ _EXACT_IT = _exact(
     vague="po poco pochino paio",
 )
 
-# What may follow "a fuego medio" for "medio" to be the heat: never a food or a unit, for "pon al fuego medio litro
-# de agua" writes a half.
+# What may follow "a fuego medio" for "medio" to be the heat: never a food, a unit or "de", for "pon al fuego medio
+# litro de agua" and "medio de la leche" write a half.
 _ES_AFTER_HEAT = (
-    r"(?=\s*(?:[^\w\s-]|$)|\s+(?:\d|(?:y|o|a|al|en|con|sin|por|para|durante|hasta|unos|unas|el|la|los|las|de|del|que|"
+    r"(?=\s*(?:[^\w\s-]|$)|\s+(?:\d|(?:y|o|a|al|en|con|sin|por|para|durante|hasta|unos|unas|el|la|los|las|que|"
     r"mientras|removiendo|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|quince|veinte|veinticinco|treinta|"
     r"cuarenta|cocina|cocinar|cuece|cocer|sofrie|sofreir|frie|freir|dora|dorar|calienta|calentar|rehoga|saltea)\b))"
 )
@@ -591,11 +647,15 @@ _EXACT_ES = _exact(
         **{f"{tens}i{_fold(_ES_ONES[u])}": 10 * t + u for t, tens in enumerate(_ES_TENS) if tens for u in range(1, 10)},
     },
     fractions={
-        **_parts({2: "mitades", 3: "tercer tercero tercera terceras", 4: "cuarta cuartas",
-                  5: "quinto quinta quintos quintas", 6: "sexto sexta sextos sextas",
-                  7: "septimo septima septimos septimas", 8: "octava octavas", 9: "noveno novena novenos novenas",
-                  10: "decimo decima decimos decimas"}),
+        **_parts({2: "mitades", 3: "terceras", 4: "cuartas", 5: "quintos quintas", 6: "sextos sextas",
+                  7: "septimos septimas", 8: "octavas", 9: "novenos novenas", 10: "decimos decimas"}),
     },
+    ordinals=_ranked({3: "tercer tercero tercera", 4: "cuarto cuarta", 5: "quinto quinta", 6: "sexto sexta",
+                      7: "septimo septima", 8: "octavo octava", 9: "noveno novena", 10: "decimo decima"}),
+    part_nouns="parte", of_words="de del",
+    splits={},
+    cutters="cort part divid abr trocea separ dobl",
+    cut_ends="y e luego el la los las longitudinalmente horizontalmente",
     plurals="terceras cuartas quintos quintas sextos sextas septimos septimas octavas novenos novenas decimos decimas",
     groups={"decena": 10, "decenas": 10, "docena": 12, "docenas": 12, "quincena": 15, "veintena": 20, "treintena": 30,
             "cincuentena": 50, "centenar": 100, "centenares": 100},
@@ -609,9 +669,11 @@ _EXACT_ES = _exact(
         (rf"\b(tamano|grosor|calibre) medio{_ES_AFTER_SIZE}", r"\1 ; "),
         (r"\ba medio fuego\b", IDLE),
         # The middle. "En medio litro de agua" writes a half.
-        (r"\ben (?:el )?medio(?: (?=(?:de|del)\b)|" + _END + ")", IDLE),
+        (r"\ben (?:el )?medio(?: (?=(?:de|del)\b)|" + _END + ")", MIDDLE),
+        (r"\bcentro\b", MIDDLE),
         (r"\bpor medio (?=de\b|del\b)", IDLE),
-        (r"\b(rejilla|bandeja|balda|parte) (?:del|de en) medio" + _END, r"\1 ; "),
+        (r"\b(rejilla|bandeja|balda|parte) (?:del|de en) medio" + _END, r"\1" + MIDDLE),
+        (r"\b(?:por|hasta) la mitad\b(?! de)|\ba la mitad de la coccion\b|\ba media (?:coccion|altura)\b", CUT_IN_TWO),
         (r"\bmedias? lunas?\b|\ba media (?:noche|manana|tarde)\b", IDLE),
         (r"\bmil hojas\b(?! de\b)", IDLE),
         (r"\btemperatura de cuarto\b", IDLE),
@@ -620,7 +682,8 @@ _EXACT_ES = _exact(
         (r"\buna (?=de (?:las|ellas|estas|esas)\b)", "1 "),
         (r"\bel doble (?=(?:de|del)\b)(?!de su\b|del? (?:volumen|tamano)\b)", "2 "),
     ),
-    articles="un una", amounts="hora horita minuto litro kilo kilogramo libra", adjectives="otra otro buena buen larga",
+    articles="un una", definite="el la los las lo", amounts="hora horita minuto litro kilo kilogramo libra",
+    adjectives="otra otro buena buen larga",
     measures="hora horas h minuto minutos min dia dias semana semanas mes meses ano anos taza tazas cucharada "
              "cucharadas cucharadita cucharaditas vaso vasos litro litros l dl cl ml kilo kilos kg gramos g libra "
              "libras cm centimetro centimetros",
