@@ -358,17 +358,20 @@ def test_run_workers_loops_until_stopped():
 def test_run_workers_survives_exceptions(caplog):
     from recipeparser.adapters.regen_worker import run_workers
     n = {"count": 0}
+    message = "-".join(["supabase", "down"])  # whole in no source line, which the logged frames quote
     class W:
         keeps_loop_busy = False
         def run_once(self):
             n["count"] += 1
             if n["count"] == 1:
-                raise RuntimeError("supabase down")
+                raise RuntimeError(message)
             stop.set()
             return 0
     stop = asyncio.Event()
     asyncio.run(run_workers([W()], stop, poll_seconds=0.01))
-    assert n["count"] == 2 and "supabase down" in caplog.text
+    assert n["count"] == 2
+    assert "worker W poll failed: RuntimeError\n" in caplog.text and "in run_once" in caplog.text
+    assert message not in caplog.text
 
 
 def test_run_workers_polls_again_at_once_while_a_recat_job_is_held():

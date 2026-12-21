@@ -11,7 +11,10 @@ claim's own claimed_at, exactly as the claim returned it, and changes nothing on
 A try is counted when it was, or may have been, paid for: a failed call, a refused translation or an
 error on landing it. Without that the same call would be paid for again at every lease. A used-up quota,
 a cancel and a paused AI count none, nor does a database that cannot be reached: that error propagates,
-run_workers logs it, and the lease brings the row back.
+run_workers logs it, and the lease brings the row back. Nor does a translation, though paid for, whose
+master awaits regeneration by the time it lands: the cook corrected the region, so the original was read
+under the wrong one. deliver_recipe drops the text and clears the lease, and the row is translated anew
+once it is regenerated.
 
 No log line here holds a recipe's text. The database's errors, and pydantic's, can quote it, so an error
 is logged as its type, its SQLSTATE and where it was raised.
@@ -20,7 +23,6 @@ from __future__ import annotations
 
 import logging
 import time
-import traceback
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Dict, Optional
 
@@ -29,7 +31,7 @@ from postgrest.exceptions import APIError
 
 from recipeparser import usage
 from recipeparser.adapters.ai_gate import Allowance
-from recipeparser.adapters.regen_worker import error_name
+from recipeparser.adapters.error_log import error_name, error_name_and_frames
 from recipeparser.core.convention import Convention
 from recipeparser.core.db_text import storable_text
 from recipeparser.core.numbers_check import numbers_refused, translatable
@@ -96,8 +98,11 @@ class DeliveryWorker:
             tries = [pool.submit(self._process, row, claimed) for row in rows]
         errors = {row["id"]: exc for row, t in zip(rows, tries) if (exc := t.exception()) is not None}
         for rid, exc in errors.items():
-            log.error("delivery: %s ended the poll: %s\n%s", rid, error_name(exc),
-                      "".join(traceback.format_tb(exc.__traceback__)))
+            if isinstance(exc, (DailyQuotaExhaustedError, JobCancelledError)):
+                # No fault, and a used-up quota says it at every poll until it resets.
+                log.info("delivery: %s ended the poll: %s.", rid, error_name(exc))
+            else:
+                log.error("delivery: %s ended the poll: %s", rid, error_name_and_frames(exc))
         for exc in errors.values():
             raise exc  # the first; run_workers counts the poll as failed
         return len(rows)
@@ -172,15 +177,18 @@ class DeliveryWorker:
 
     @staticmethod
     def _failure(rid: str, what: str, exc: Exception) -> str:
-        log.warning("delivery: %s: %s failed: %s\n%s", rid, what, error_name(exc),
-                    "".join(traceback.format_tb(exc.__traceback__)))
+        log.warning("delivery: %s: %s failed: %s", rid, what, error_name_and_frames(exc))
         return "failed"
 
     # ── the database's functions ─────────────────────────────────────────
 
     def _deliver(self, rid: str, claimed_at: str, text: Optional[Dict[str, Any]]) -> None:
-        """Land ``text``, or report a changed master with None. Every answer ends the row: lost covers a
-        recipe deleted meanwhile, and a lease that is another's by now."""
+        """
+        Land ``text``, or report a changed master with None. Every answer ends the row. ``lost`` covers a recipe
+        deleted meanwhile and a lease that is another's by now. It also covers two rows that stay pending, their
+        lease cleared, with no try counted and no slot spent: a text for a master that now awaits regeneration,
+        and a None for an edit the cook has undone since the claim.
+        """
         answer = self._sb.rpc(
             "deliver_recipe", {"p_id": rid, "p_claimed_at": claimed_at, "p_text": text}
         ).execute().data

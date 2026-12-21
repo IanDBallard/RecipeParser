@@ -22,6 +22,8 @@ SOURCE_COLUMNS = (
     "servings_note", "nutritional_info", "difficulty",
 )
 _LISTS = ("ingredient_lines", "direction_steps")
+# The columns of recipes_own_body_rev that this fake holds: a change to one makes the master wait for regeneration.
+_BODY_COLUMNS = ("title", "ingredient_lines", "direction_steps", "source_region")
 _PARAMS = {
     "claim_deliveries": {"p_limit"},
     "delivery_release": {"p_id", "p_claimed_at", "p_clear_lease"},
@@ -108,11 +110,22 @@ class FakeDeliveryDb:
         }
 
     def edit(self, rid: str, **columns: Any) -> None:
-        """The cook's edit of the master, with the trigger that records whether it is still as delivered."""
+        """The cook's edit of the master, with the triggers that record whether it is still as delivered and move
+        body_rev, so that a changed body is claimed by no delivery until ``regenerated``."""
+        if not set(columns) <= {*SOURCE_COLUMNS, "source_region"}:
+            raise ValueError(f"not columns a test edits: {sorted(columns)}")
         with self._lock:
-            self.recipes[rid].update(copy.deepcopy(columns))
+            recipe = self.recipes[rid]
+            if any(c in columns and columns[c] != recipe[c] for c in _BODY_COLUMNS):
+                recipe["awaiting_regeneration"] = True
+            recipe.update(copy.deepcopy(columns))
             original = self.originals[rid]
             original["master_unchanged"] = original["delivered_hash"] == self._hash(self.recipes[rid])
+
+    def regenerated(self, rid: str) -> None:
+        """The regeneration worker caught up: derived_rev is body_rev again."""
+        with self._lock:
+            self.recipes[rid]["awaiting_regeneration"] = False
 
     def delete(self, rid: str) -> None:
         with self._lock:

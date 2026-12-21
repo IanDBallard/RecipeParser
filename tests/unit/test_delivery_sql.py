@@ -51,11 +51,14 @@ class LocalRpc:
 
     def __init__(self, conn: psycopg.Connection[Any]) -> None:
         self._conn = conn
+        self.before: Dict[str, Callable[[], Any]] = {}  # what happens just before a function runs, once
 
     def rpc(self, name: str, params: Dict[str, Any]) -> _Call:
         return _Call(lambda: self._run(name, params))
 
     def _run(self, name: str, params: Dict[str, Any]) -> Any:
+        if name in self.before:
+            self.before.pop(name)()
         found = self._conn.execute(
             "select p.proretset, p.prorettype = 'void'::regtype,"
             "       (select jsonb_object_agg(p.proargnames[i], format_type(p.proargtypes[i - 1], null))"
@@ -195,6 +198,30 @@ def test_a_master_edited_before_the_claim_costs_no_call(cook: Cook) -> None:
     assert cook.poll(translate) == 1
     translate.assert_not_called()
     assert cook.original(rid) == ("done", "master_changed", 0, False)
+
+
+def test_a_region_corrected_during_the_translation_drops_the_text_and_spends_nothing(cook: Cook) -> None:
+    rid, translate = cook.add(free=False), _translate()
+    cook.sb.before["deliver_recipe"] = lambda: cook.conn.execute(
+        "update public.recipes set source_region = 'CH' where id = %s", (rid,))
+    assert cook.poll(translate) == 1
+    assert translate.call_count == 1
+    assert cook.original(rid) == ("pending", None, 0, False)
+    assert cook.master(rid) == (ITALIAN["title"], "it")
+    assert cook.spent() == 0
+
+
+def test_an_edit_undone_before_it_is_reported_leaves_the_row_waiting(cook: Cook) -> None:
+    rid, translate = cook.add(free=False), _translate()
+    retitle = "update public.recipes set title = %s where id = %s"
+    cook.conn.execute(retitle, ("Il mio risotto", rid))
+    cook.conn.execute("update public.recipes set derived_rev = body_rev where id = %s", (rid,))
+    cook.sb.before["deliver_recipe"] = lambda: cook.conn.execute(retitle, (ITALIAN["title"], rid))
+    assert cook.poll(translate) == 1
+    translate.assert_not_called()
+    assert "deliver_recipe" not in cook.sb.before  # it was reported
+    assert cook.original(rid) == ("pending", None, 0, False)
+    assert cook.spent() == 0
 
 
 def test_a_recipe_deleted_during_the_translation_is_lost(cook: Cook, caplog: pytest.LogCaptureFixture) -> None:

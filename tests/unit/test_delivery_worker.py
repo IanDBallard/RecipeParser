@@ -110,6 +110,7 @@ def test_a_backlog_keeps_its_pause_between_polls() -> None:
 def test_a_changed_master_is_reported_without_an_ai_call() -> None:
     db, translate = _db(), _translate()
     db.edit("r1", title="My risotto")
+    db.regenerated("r1")
     _worker(db, translate, ai_allowed=lambda _u: False, allowance=lambda _u: None).run_once()  # step 1 comes first
     translate.assert_not_called()
     assert [c["p_text"] for c in db.called("deliver_recipe")] == [None]
@@ -237,6 +238,36 @@ def test_an_edit_during_the_translation_wins(caplog: pytest.LogCaptureFixture) -
     assert "r1" in caplog.text and "master_changed" in caplog.text
 
 
+def test_a_region_corrected_during_the_translation_waits_for_the_next_claim(caplog: pytest.LogCaptureFixture) -> None:
+    """The original was read under the wrong region: the paid text is dropped, and neither a try nor a slot is."""
+    db = _db()
+    db.before["deliver_recipe"] = lambda: db.edit("r1", source_region="CH")
+    worker = _worker(db)
+    with caplog.at_level(logging.INFO):
+        assert worker.run_once() == 1
+    assert any("r1" in m and "lost" in m for m in caplog.messages)
+    assert _state(db) == ("pending", None, 0)
+    assert db.originals["r1"]["claimed_at"] is None and db.slots["u1"] == 3
+    assert worker.run_once() == 0  # not before its regeneration
+    db.regenerated("r1")
+    assert worker.run_once() == 1
+    assert _state(db) == ("done", None, 0) and db.slots["u1"] == 2
+
+
+def test_an_edit_undone_before_it_is_reported_leaves_the_row_waiting(caplog: pytest.LogCaptureFixture) -> None:
+    db, translate = _db(), _translate()
+    db.edit("r1", title="My risotto")
+    db.regenerated("r1")
+    db.before["deliver_recipe"] = lambda: db.edit("r1", title=ITALIAN["title"])
+    with caplog.at_level(logging.INFO):
+        assert _worker(db, translate).run_once() == 1
+    translate.assert_not_called()
+    assert db.called("deliver_recipe")[0]["p_text"] is None
+    assert any("r1" in m and "lost" in m for m in caplog.messages)
+    assert _state(db) == ("pending", None, 0)
+    assert db.originals["r1"]["claimed_at"] is None and db.slots["u1"] == 3
+
+
 def test_the_last_slot_spent_during_the_translation(caplog: pytest.LogCaptureFixture) -> None:
     db = _db(slots=1)
     db.before["deliver_recipe"] = lambda: db.slots.update(u1=0)
@@ -331,7 +362,7 @@ def test_an_error_nobody_named_is_counted_and_then_propagates() -> None:
 
 @pytest.mark.parametrize("function, prepare", [
     ("claim_deliveries", lambda db: None),
-    ("deliver_recipe", lambda db: db.edit("r1", title="Mine")),
+    ("deliver_recipe", lambda db: (db.edit("r1", title="Mine"), db.regenerated("r1"))),
     ("delivery_failed", lambda db: db.originals["r1"].update(language="pt")),
 ])
 def test_an_outage_before_the_ai_call_propagates_and_counts_no_try(
@@ -441,6 +472,18 @@ def _poll_through_the_loop(worker: DeliveryWorker, caplog: pytest.LogCaptureFixt
 
     with caplog.at_level(logging.DEBUG):
         asyncio.run(one_round())
+
+
+@pytest.mark.parametrize("error", [DailyQuotaExhaustedError(3600), AiPaymentRequiredError(), JobCancelledError("x")])
+def test_a_quota_or_a_cancel_is_no_fault_in_the_worker_s_log(
+    error: Exception, caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.DEBUG), pytest.raises(type(error)):
+        _worker(_db(), _translate(error)).run_once()
+    records = [r for r in caplog.records if r.name == "recipeparser.adapters.delivery_worker"]
+    assert {r.levelno for r in records} == {logging.INFO}
+    (ending,) = [r.getMessage() for r in records if type(error).__name__ in r.getMessage()]
+    assert "r1" in ending and "File " not in ending
 
 
 def test_every_error_of_a_poll_is_logged_not_only_the_one_raised(caplog: pytest.LogCaptureFixture) -> None:
