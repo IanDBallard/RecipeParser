@@ -21,12 +21,10 @@ Every recipe gets its original, and the AI work learns the cook's language. The 
 - **The workers read under the recipe's language and region.** Regeneration and the facts queue take them from the rows the claim functions return.
 - **An import and every page or picture fetch use the cook's own base language** (`profiles.base_language`), no longer `en`.
 - **One allowance rule.** The import gate refuses on Cayenne's `allowance_left` alone, the same expression the database spends by.
+- **A package size in a line edited under a space-grouping language** (French, Swedish) closes up only a leading figure that is the line's own amount, so "1 400 g burk" with an amount of 1 keeps its 400 g as a size.
 - **The correction scripts write the original** through `correct_recipe_text` and skip a recipe that has no original: run `backfill_originals.py` first. `backfill_title_case.py`, `backfill_durations.py` and `backfill_paprika_metadata.py` no longer write a recipe's source text themselves.
 
-### 🐛 Fixed
-- **An edited package size is read right under a space-grouping language.** "1 400 g burk" with an amount of 1 lost its 400 as a digit group under French or Swedish, so a line edited to an 800 g can kept the 400 g weight. Only a leading figure that is the line's own amount is closed up now.
-
-**Deploy notes:** Cayenne migration `20261221120000` must be live first (it is). Deploy the API, then run `python scripts/backfill_originals.py` (a dry run), then with `--live`, until a run prints zero; the corrections and Cayenne's next migration wait for it. Server-only: no desktop release.
+**Deploy notes:** Cayenne migration `20261221120000` must be live first (it is). Deploy the API, then run `python scripts/backfill_originals.py` (a dry run), then with `--live`, until a run prints zero; the corrections and Cayenne's next migration wait for it. The run labels every recipe (`language`, and a region where the measuring system implies one), so every device downloads its recipe rows once more. It makes one request a recipe and takes many minutes. A recipe with a double-encoded body column is reported by id and left: repair it first. Server-only: no desktop release.
 
 ---
 

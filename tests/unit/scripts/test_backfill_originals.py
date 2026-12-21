@@ -3,6 +3,9 @@ import importlib.util
 import socket
 from pathlib import Path
 
+import pytest
+from postgrest.exceptions import APIError
+
 from tests.unit.scripts.fake_supabase import FakeSupabase
 
 _spec = importlib.util.spec_from_file_location(
@@ -135,7 +138,7 @@ def test_a_library_over_the_row_cap_is_read_whole():
     assert len(db.backfills) == 7
 
 
-def test_it_makes_no_network_call_but_the_database_ones(monkeypatch):
+def test_detection_and_the_loop_open_no_socket_of_their_own(monkeypatch):
     def refuse(*a, **k):
         raise AssertionError("a network call")
     monkeypatch.setattr(socket.socket, "connect", refuse)
@@ -147,3 +150,37 @@ def test_a_failure_message_quotes_none_of_the_body(capsys):
     db = _db({**_recipe(1), "direction_steps": '["Simmer the secret stock"]'})
     assert mod.run(db, live=True) == 1
     assert "secret" not in capsys.readouterr().out
+
+
+def test_a_failed_request_prints_the_id_the_class_and_the_code_and_nothing_the_error_says(capsys):
+    db = _db(_recipe(1))
+    def refusing(name, params):
+        raise APIError({"message": "secret message", "code": "23514", "hint": "secret hint",
+                        "details": "Failing row contains (Chicken Soup, 2 cups chicken stock)"})
+
+    db.rpc = refusing
+    assert mod.run(db, live=True) == 1
+    out = capsys.readouterr().out
+    assert ID(1) in out and "APIError" in out and "23514" in out
+    for quoted in ("secret", "Chicken Soup", "chicken stock"):
+        assert quoted not in out
+
+
+def test_a_type_error_that_is_not_a_body_column_is_not_called_one(monkeypatch):
+    monkeypatch.setattr(mod, "kind_of", lambda recipe: (_ for _ in ()).throw(TypeError("a bug")))
+    with pytest.raises(TypeError, match="a bug"):
+        mod.run(_db(_recipe(1)), live=True)
+
+
+def test_a_progress_line_of_counts_is_printed_every_so_many_recipes(monkeypatch, capsys):
+    monkeypatch.setattr(mod, "PROGRESS_EVERY", 2)
+    db = _db(*[_recipe(n) for n in range(1, 6)])
+    assert mod.run(db, live=True) == 0
+    out = capsys.readouterr().out
+    assert "2 filled so far: found: 2" in out and "4 filled so far: found: 4" in out
+    assert "Chicken Soup" not in out
+
+
+def test_a_dry_run_that_could_not_read_a_recipe_exits_1():
+    db = _db({**_recipe(1), "ingredient_lines": '["1 egg"]'}, _recipe(2))
+    assert mod.run(db, live=False) == 1

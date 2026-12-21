@@ -11,12 +11,17 @@ regeneration.
           body_rev = 0 otherwise                       found
           any other body_rev                           as_of_migration
 
-``body_rev`` misses the title-case run, so a recipe whose title alone was cased can read ``found``: a mislabel
-the spec accepts. A language the detector cannot decide is ``und``, and is passed on.
+A recipe whose body column is double-encoded (a string, not a list) is reported as a failure and not decoded:
+repair such a row first (production had none on 2026-12-21).
+
+``body_rev`` misses the title-case run, so a recipe whose title alone was cased can read ``found``: a mislabel the
+spec accepts. A language the detector cannot decide is ``und``, and is passed on.
 
 A dry run (the default) makes one pass and writes nothing; it prints the counts a live run would write. A live
-run repeats until a pass finds no recipe without an original. A request that fails for one recipe is reported
-by id and does not stop the rest; a pass that fills nothing while failures remain stops the loop and exits 1.
+run makes one request a recipe, so a library of thousands takes many minutes; it prints a counts-only line every
+500 recipes filled. It repeats until a pass finds no recipe without an original. A request that fails for one
+recipe is reported by id and does not stop the rest;
+a pass that fills nothing while failures remain stops the loop and exits 1.
 It prints no recipe title or text: it runs over every household's recipes.
 
     python scripts/backfill_originals.py            # dry run
@@ -42,6 +47,7 @@ from recipeparser.core.language import detect_language  # noqa: E402
 from recipeparser.core.regen import raw_body_column  # noqa: E402
 from scripts import original_text  # noqa: E402
 
+PROGRESS_EVERY = 500
 COLUMNS = "id,title,ingredient_lines,direction_steps,notes,description,body_rev,copied_from_recipe_id"
 
 
@@ -78,6 +84,14 @@ class _Pass:
         return sum(self.kinds.values())
 
 
+def _cause(exc: Exception) -> str:
+    """The exception's class and its code or HTTP status: never its message, details or hint."""
+    if isinstance(exc, APIError):
+        return f"{type(exc).__name__} code {exc.code}"
+    status = getattr(getattr(exc, "response", None), "status_code", None)
+    return f"{type(exc).__name__}" + (f" status {status}" if status else "")
+
+
 def _pass(sb: Any, *, live: bool, page: int) -> _Pass:
     have = {o["id"] for o in original_text.read_originals(sb, "id", page=page)}
     result = _Pass()
@@ -85,26 +99,32 @@ def _pass(sb: Any, *, live: bool, page: int) -> _Pass:
         if recipe["id"] in have:
             continue
         result.found += 1
+        kind = kind_of(recipe)
         try:
-            kind, language = kind_of(recipe), language_of(recipe)
-            if live:
+            language = language_of(recipe)
+        except TypeError:
+            # raw_body_column refuses a body column that is not a list (double-encoded jsonb), and its message
+            # quotes the text, which this script never prints. Such a row must be repaired first.
+            result.failed += 1
+            print(f"  FAILED recipe {recipe['id']}: a body column is not a list")
+            continue
+        if live:
+            try:
                 filled = sb.rpc(
                     "backfill_original", {"p_id": recipe["id"], "p_language": language, "p_kind": kind}
                 ).execute().data
-                if filled is not True:
-                    continue            # gone, or already has one: nothing to fill
-        except (APIError, httpx.HTTPError) as exc:
-            # One bad recipe must not abandon the library. Report its id (never its text) and carry on.
-            result.failed += 1
-            print(f"  FAILED recipe {recipe['id']}: {type(exc).__name__}: {exc}")
-            continue
-        except TypeError:
-            # raw_body_column's message quotes the column's text, which this script never prints.
-            result.failed += 1
-            print(f"  FAILED recipe {recipe['id']}: a body column is not a list (double-encoded jsonb?)")
-            continue
+            except (APIError, httpx.HTTPError) as exc:
+                # One bad recipe must not abandon the library. An error can quote the row, so report only
+                # its id, the class and the code or status.
+                result.failed += 1
+                print(f"  FAILED recipe {recipe['id']}: {_cause(exc)}")
+                continue
+            if filled is not True:
+                continue                # gone, or already has one: nothing to fill
         result.kinds[kind] += 1
         result.languages[language] += 1
+        if live and result.filled % PROGRESS_EVERY == 0:
+            print(f"  ... {result.filled} filled so far: {_counts(result.kinds)}")
     return result
 
 
@@ -132,8 +152,9 @@ def run(sb: Any, *, live: bool, page: int = original_text.PAGE) -> int:
     print(f"Total {'filled' if live else 'to fill'} by language: {_counts(total_languages)}")
     if not live:
         print("DRY RUN — nothing was written. Re-run with --live to apply.")
-    if failed_last and live:
-        print(f"{failed_last} recipe(s) failed and were not retried: run again once the cause is fixed")
+    if failed_last:
+        advice = "run again once the cause is fixed" if live else "a live run would fail too"
+        print(f"{failed_last} recipe(s) failed: {advice}")
         return 1
     return 0
 
