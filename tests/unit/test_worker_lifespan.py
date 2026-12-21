@@ -30,6 +30,7 @@ def test_lifespan_does_not_start_workers_by_default(monkeypatch):
 
 def test_lifespan_starts_and_stops_workers(monkeypatch):
     monkeypatch.setenv("REGEN_WORKER_ENABLED", "1")
+    monkeypatch.setenv("DELIVERY_WORKER_ENABLED", "1")
     run = AsyncMock()
     with patch("recipeparser.adapters.regen_worker.run_workers", new=run), \
          patch.object(api, "_get_supabase_service_client", return_value=MagicMock()), \
@@ -48,6 +49,7 @@ def test_lifespan_starts_and_stops_workers(monkeypatch):
 def test_the_delivery_worker_asks_the_process_s_own_gate(monkeypatch):
     """Its defaults allow everything, so a gate left out would translate for a cook with no slot or a paused AI."""
     monkeypatch.setenv("REGEN_WORKER_ENABLED", "1")
+    monkeypatch.setenv("DELIVERY_WORKER_ENABLED", "1")
     run, service = AsyncMock(), MagicMock()
     with patch("recipeparser.adapters.regen_worker.run_workers", new=run), \
          patch.object(api, "_get_supabase_service_client", return_value=service), \
@@ -58,6 +60,66 @@ def test_the_delivery_worker_asks_the_process_s_own_gate(monkeypatch):
         assert worker._ai_allowed == api._ai_gate.ai_allowed
         assert worker._allowance == api._ai_gate.allowance
         assert worker._usage_client() is service
+
+
+def test_delivery_worker_enabled_parsing():
+    for on in ("1", "true", "yes", " TRUE "):
+        assert api._delivery_enabled({"DELIVERY_WORKER_ENABLED": on})
+    for off in ("0", "", "false", "no"):
+        assert not api._delivery_enabled({"DELIVERY_WORKER_ENABLED": off})
+    assert not api._delivery_enabled({})
+    assert not api._delivery_enabled({"REGEN_WORKER_ENABLED": "1"})
+
+
+def _started_workers(monkeypatch, caplog, delivery):
+    """The workers the lifespan hands run_workers with REGEN_WORKER_ENABLED set and the delivery flag as given."""
+    monkeypatch.setenv("REGEN_WORKER_ENABLED", "1")
+    if delivery is None:
+        monkeypatch.delenv("DELIVERY_WORKER_ENABLED", raising=False)
+    else:
+        monkeypatch.setenv("DELIVERY_WORKER_ENABLED", delivery)
+    run = AsyncMock()
+    with patch("recipeparser.adapters.regen_worker.run_workers", new=run), \
+         patch.object(api, "_get_supabase_service_client", return_value=MagicMock()), \
+         patch.object(api, "_get_client", return_value=MagicMock()), \
+         caplog.at_level(logging.INFO, logger=api.logger.name):
+        with TestClient(api.app):
+            pass
+    return [type(w).__name__ for w in run.await_args.args[0]]
+
+
+def _delivery_lines(caplog):
+    return [r for r in caplog.records if "DELIVERY_WORKER_ENABLED" in r.getMessage()]
+
+
+def test_the_delivery_worker_runs_when_its_flag_is_on(monkeypatch, caplog):
+    assert "DeliveryWorker" in _started_workers(monkeypatch, caplog, "1")
+    (line,) = _delivery_lines(caplog)
+    assert "is set" in line.getMessage()
+
+
+@pytest.mark.parametrize("delivery", ["0", "", None], ids=["off", "empty", "unset"])
+def test_the_delivery_worker_waits_for_its_flag(monkeypatch, caplog, delivery):
+    workers = _started_workers(monkeypatch, caplog, delivery)
+    assert "DeliveryWorker" not in workers and "RegenWorker" in workers
+    (line,) = _delivery_lines(caplog)
+    assert "is not set" in line.getMessage() and line.levelno == logging.WARNING
+
+
+def test_the_delivery_flag_alone_starts_no_worker(monkeypatch, caplog):
+    monkeypatch.delenv("REGEN_WORKER_ENABLED", raising=False)
+    monkeypatch.setenv("DELIVERY_WORKER_ENABLED", "1")
+    with patch("recipeparser.adapters.regen_worker.run_workers", new=AsyncMock()) as run, \
+         caplog.at_level(logging.INFO, logger=api.logger.name):
+        with TestClient(api.app):
+            pass
+    run.assert_not_called()
+    (line,) = _delivery_lines(caplog)
+    assert "REGEN_WORKER_ENABLED" in line.getMessage() and line.levelno == logging.WARNING
+
+
+def test_the_session_does_not_inherit_a_developer_delivery_flag():
+    assert not api._delivery_enabled(os.environ)
 
 
 def test_lifespan_shutdown_is_bounded_when_a_worker_ignores_stop(monkeypatch):

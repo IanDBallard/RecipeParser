@@ -92,6 +92,30 @@ def _worker_enabled(env: Mapping[str, str]) -> bool:
     return env.get("REGEN_WORKER_ENABLED", "").strip().lower() in TRUTHY
 
 
+def _delivery_enabled(env: Mapping[str, str]) -> bool:
+    """
+    DELIVERY_WORKER_ENABLED gates the DeliveryWorker, which runs only beside the others (REGEN_WORKER_ENABLED).
+    Off until Cayenne shows a translated recipe: once on, every pending delivery is translated, and charged where
+    it is not free.
+    """
+    return env.get("DELIVERY_WORKER_ENABLED", "").strip().lower() in TRUTHY
+
+
+def _log_delivery_state(env: Mapping[str, str], workers_run: bool) -> None:
+    """Says once, at start-up, whether recipes that wait for their cook's language are translated."""
+    if not _delivery_enabled(env):
+        logger.warning(
+            "DELIVERY_WORKER_ENABLED is not set: no recipe waiting for its cook's language is translated."
+        )
+    elif not workers_run:
+        logger.warning(
+            "DELIVERY_WORKER_ENABLED is set, but without REGEN_WORKER_ENABLED no recipe waiting for its "
+            "cook's language is translated."
+        )
+    else:
+        logger.info("DELIVERY_WORKER_ENABLED is set: recipes waiting for their cook's language are translated.")
+
+
 # What the lifespan actually did, published by /health. "disabled" until a
 # lifespan runs, so a server that never started its workers never claims to.
 # Two reachable states: "disabled" (flag unset) and "started" (flag set,
@@ -186,13 +210,14 @@ async def _lifespan(_app: FastAPI):
                 ai_allowed=_ai_gate.ai_allowed,
                 usage_client=lambda: _get_supabase_service_client(),
             ),
-            DeliveryWorker(
+        ]
+        if _delivery_enabled(os.environ):
+            workers.append(DeliveryWorker(
                 supabase, _get_client(),
                 ai_allowed=_ai_gate.ai_allowed,
                 allowance=_ai_gate.allowance,
                 usage_client=lambda: _get_supabase_service_client(),
-            ),
-        ]
+            ))
         task = asyncio.create_task(_rw.run_workers(workers, stop, polls=_worker_polls))
         _regen_worker_state = "started"
         logger.info("Background workers started: %s", [type(w).__name__ for w in workers])
@@ -203,6 +228,7 @@ async def _lifespan(_app: FastAPI):
             "REGEN_WORKER_ENABLED is not set: no regeneration worker will run, and an edited "
             "recipe stays stale until one does."
         )
+    _log_delivery_state(os.environ, workers_run=task is not None)
     # Ingest liveness runs whatever the regen flag says: a dead import blocks every device and
     # every api deploy either way (Cayenne F-001). It needs only the service client.
     liveness: Optional[asyncio.Task] = None
