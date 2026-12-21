@@ -19,6 +19,7 @@ from typing import Any, Callable, Dict, List, Optional, Protocol, Sequence
 
 from recipeparser import usage
 from recipeparser.core.citation import host_of
+from recipeparser.core.convention import Convention
 from recipeparser.core.count_tokens import yield_numbers
 from recipeparser.core.regen import build_extraction, build_update
 from recipeparser.core.stages.embed import embed
@@ -109,6 +110,7 @@ class RegenWorker:
                 refinement = self._refine(
                     build_extraction(row),
                     self._client,
+                    conv=Convention(row["language"], row["region"]),
                     source_host=host_of(row["source_url"]) if row.get("source_url") else None,
                 )
                 vector = self._embed(recipe=refinement, client=self._client)
