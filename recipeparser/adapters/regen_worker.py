@@ -15,8 +15,11 @@ import asyncio
 import datetime
 import logging
 import time
+import traceback
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Dict, List, Optional, Protocol, Sequence
+
+from postgrest.exceptions import APIError
 
 from recipeparser import usage
 from recipeparser.core.citation import host_of
@@ -36,6 +39,12 @@ CLAIM_LEASE_SECONDS = 300.0
 # own. It covers the release request's own round trip, so the release reaches
 # the database while the lease still holds.
 CLAIM_RELEASE_MARGIN_SECONDS = 60.0
+
+
+def error_name(exc: BaseException) -> str:
+    """An error as a log may hold it: its type, and the SQLSTATE or PostgREST code of a database error.
+    Never its message: the database quotes the row it refuses, and so a recipe's text."""
+    return f"{type(exc).__name__} ({exc.code})" if isinstance(exc, APIError) else type(exc).__name__
 
 
 class Worker(Protocol):
@@ -260,7 +269,9 @@ async def run_workers(
                 if polls is not None:
                     polls[type(w).__name__] = datetime.datetime.now(datetime.timezone.utc).isoformat()
             except Exception as exc:  # noqa: BLE001
-                log.error("worker %s poll failed: %s", type(w).__name__, exc, exc_info=True)
+                # Not the message, nor exc_info, which prints it: see error_name.
+                log.error("worker %s poll failed: %s\n%s", type(w).__name__, error_name(exc),
+                          "".join(traceback.format_tb(exc.__traceback__)))
             if stop.is_set():
                 return
         if busy:

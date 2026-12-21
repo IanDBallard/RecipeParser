@@ -1,0 +1,466 @@
+"""DeliveryWorker: claim_deliveries -> translate_recipe -> the numbers check -> deliver_recipe (foreign-language
+recipes D3), over the strict stand-in of delivery_fakes.py. test_delivery_sql.py drives it over the real functions."""
+from __future__ import annotations
+
+import asyncio
+import copy
+import datetime
+import logging
+import time
+from typing import Any, Callable, Dict, List, Optional
+from unittest.mock import create_autospec
+
+import httpx
+import pytest
+from postgrest.exceptions import APIError
+
+from recipeparser import usage
+from recipeparser.adapters.ai_gate import AiGate, Allowance
+from recipeparser.adapters.delivery_worker import DeliveryWorker
+from recipeparser.adapters.regen_worker import run_workers
+from recipeparser.core.translation import translate_recipe
+from recipeparser.exceptions import (
+    AiPaymentRequiredError,
+    DailyQuotaExhaustedError,
+    JobCancelledError,
+    ModelCallError,
+    TranslationShapeError,
+)
+from tests.unit.delivery_fakes import SOURCE_COLUMNS, FakeDeliveryDb, api_error
+
+SECRET = "zafferanone"
+ITALIAN = {"title": f"Risotto allo {SECRET}", "ingredient_lines": ["320 g di riso", "1,5 dl di vino"],
+           "direction_steps": ["Tostare il riso.", "Cuocere per 18 minuti."]}
+ENGLISH = {"title": "Saffron risotto", "ingredient_lines": ["320 g rice", "1.5 dl wine"],
+           "direction_steps": ["Toast the rice.", "Cook for 18 minutes."]}
+CLIENT = object()
+
+
+def _english(text: Dict[str, Any], *_: Any, **__: Any) -> Dict[str, Any]:
+    return {**text, **copy.deepcopy(ENGLISH)}
+
+
+def _translate(side_effect: Any = _english) -> Any:
+    return create_autospec(translate_recipe, side_effect=side_effect)
+
+
+class _Clock:
+    def __init__(self, *readings: float) -> None:
+        self._readings = list(readings)
+
+    def __call__(self) -> float:
+        return self._readings.pop(0) if len(self._readings) > 1 else self._readings[0]
+
+
+def _db(*rids: str, slots: Optional[int] = 3, **over: Any) -> FakeDeliveryDb:
+    db = FakeDeliveryDb()
+    db.slots["u1"] = slots
+    for rid in rids or ("r1",):
+        db.add(rid, ITALIAN, **over)
+    return db
+
+
+def _worker(db: FakeDeliveryDb, translate: Any = None, **over: Any) -> DeliveryWorker:
+    options: Dict[str, Any] = {"clock": lambda: 0.0, "allowance": db.allowance, "usage_client": lambda: db, **over}
+    return DeliveryWorker(db, CLIENT, translate=translate or _translate(), **options)
+
+
+def _state(db: FakeDeliveryDb, rid: str = "r1") -> tuple[Any, ...]:
+    o = db.originals[rid]
+    return o["delivery"], o["delivery_error"], o["delivery_attempts"]
+
+
+# ── the poll ─────────────────────────────────────────────────────────────
+
+
+def test_a_waiting_recipe_is_translated_and_delivered_for_one_slot() -> None:
+    db, translate = _db(region="CH"), _translate()
+    lease = db.now.isoformat()
+    assert _worker(db, translate).run_once() == 1
+    original = {**dict.fromkeys(SOURCE_COLUMNS), **ITALIAN}
+    translate.assert_called_once_with(original, "it", "en", CLIENT)
+    assert db.calls == [
+        ("claim_deliveries", {"p_limit": 5}),
+        ("deliver_recipe", {"p_id": "r1", "p_claimed_at": lease, "p_text": {**original, **ENGLISH}}),
+    ]
+    assert _state(db) == ("done", None, 0)
+    assert (db.recipes["r1"]["title"], db.recipes["r1"]["language"]) == ("Saffron risotto", "en")
+    assert db.slots["u1"] == 2
+
+
+def test_an_empty_queue_claims_nothing() -> None:
+    db = FakeDeliveryDb()
+    assert _worker(db).run_once() == 0
+    assert db.calls == [("claim_deliveries", {"p_limit": 5})]
+
+
+def test_the_batch_is_what_the_claim_is_asked_for() -> None:
+    db = _db("r1", "r2", "r3")
+    assert _worker(db, batch=2).run_once() == 2
+    assert db.called("claim_deliveries") == [{"p_limit": 2}]
+
+
+def test_a_backlog_keeps_its_pause_between_polls() -> None:
+    assert vars(DeliveryWorker)["keeps_loop_busy"] is False
+
+
+# ── steps 1 to 5: nothing is paid for ────────────────────────────────────
+
+
+def test_a_changed_master_is_reported_without_an_ai_call() -> None:
+    db, translate = _db(), _translate()
+    db.edit("r1", title="My risotto")
+    _worker(db, translate, ai_allowed=lambda _u: False, allowance=lambda _u: None).run_once()  # step 1 comes first
+    translate.assert_not_called()
+    assert [c["p_text"] for c in db.called("deliver_recipe")] == [None]
+    assert _state(db) == ("done", "master_changed", 0)
+    assert db.slots["u1"] == 3
+
+
+def test_a_language_that_is_not_translated_stops_the_delivery() -> None:
+    db, translate = _db(language="pt", slots=0), _translate()  # and before the allowance is asked
+    _worker(db, translate).run_once()
+    translate.assert_not_called()
+    assert _state(db) == ("stopped", "not_translatable", 0)
+
+
+@pytest.mark.parametrize("allowance", [Allowance(2000, False, 0), None], ids=["none-left", "no-row"])
+def test_no_slot_left_stops_the_delivery_before_the_ai_call(allowance: Optional[Allowance]) -> None:
+    db, translate = _db(), _translate()
+    _worker(db, translate, allowance=lambda _u: allowance, ai_allowed=lambda _u: False).run_once()
+    translate.assert_not_called()
+    assert _state(db) == ("stopped", "no_allowance", 0)
+
+
+def test_an_exempt_account_is_never_out_of_slots() -> None:
+    db = _db(slots=None)
+    _worker(db).run_once()
+    assert _state(db) == ("done", None, 0)
+    assert db.slots["u1"] is None
+
+
+def test_a_free_delivery_asks_for_no_allowance() -> None:
+    db = _db(free=True)
+    del db.slots["u1"]
+    allowance = create_autospec(AiGate.allowance)
+    _worker(db, allowance=allowance).run_once()
+    allowance.assert_not_called()
+    assert _state(db) == ("done", None, 0)
+
+
+def test_a_paused_ai_leaves_the_lease_to_lapse() -> None:
+    db, translate, asked = _db(), _translate(), []
+    lease = db.now.isoformat()
+    worker = _worker(db, translate, ai_allowed=lambda u: asked.append(u) or False)
+    assert worker.run_once() == 1
+    translate.assert_not_called()
+    assert asked == ["u1"]
+    assert _state(db) == ("pending", "ai_unavailable", 0)
+    assert db.originals["r1"]["claimed_at"] == lease
+    assert worker.run_once() == 0  # not claimed at every poll
+    db.now += datetime.timedelta(minutes=6)
+    assert worker.run_once() == 1
+
+
+@pytest.mark.parametrize("age, translated", [(239.0, 1), (240.0, 0)])
+def test_a_claim_near_its_lease_s_end_is_left_alone(age: float, translated: int) -> None:
+    db, translate = _db(), _translate()
+    _worker(db, translate, clock=_Clock(0.0, age)).run_once()
+    assert translate.call_count == translated
+    if not translated:
+        assert [name for name, _ in db.calls] == ["claim_deliveries"]
+        assert _state(db) == ("pending", None, 0)
+
+
+# ── steps 6 to 8 ─────────────────────────────────────────────────────────
+
+
+def test_the_call_is_recorded_under_translate_for_the_owner() -> None:
+    db = _db(owner="u9", slots=0)
+    db.slots["u9"] = 1
+
+    def translate(text: Dict[str, Any], *_: Any, **__: Any) -> Dict[str, Any]:
+        usage.record("translate", "a-model", None)
+        return _english(text)
+
+    _worker(db, _translate(translate)).run_once()
+    assert [(r["user_id"], r["action"], r["step"]) for r in db.usage] == [("u9", "translate", "translate")]
+    assert usage.ai_context.get() is None
+
+
+def test_a_changed_number_is_a_counted_try_and_the_log_names_the_columns(caplog: pytest.LogCaptureFixture) -> None:
+    db = _db()
+    translate = _translate(lambda text, *_, **__: {**_english(text), "ingredient_lines": ["32 g rice", "1.5 dl wine"]})
+    with caplog.at_level(logging.DEBUG):
+        _worker(db, translate).run_once()
+    assert db.called("delivery_failed")[0]["p_error"] == "numbers_changed"
+    assert db.called("deliver_recipe") == []
+    assert _state(db) == ("pending", None, 1)
+    assert "ingredient_lines" in caplog.text
+    assert "direction_steps" not in caplog.text and "rice" not in caplog.text
+
+
+def test_the_original_is_read_under_its_region_and_the_translation_under_none() -> None:
+    db = FakeDeliveryDb()
+    db.slots["u1"] = 1
+    db.add("r1", {"title": "Pane", "ingredient_lines": ["1'500 g di farina"]}, region="CH")
+    bread = {"title": "Bread", "ingredient_lines": ["1,500 g flour"]}
+    _worker(db, _translate(lambda text, *_, **__: {**text, **bread})).run_once()
+    assert _state(db) == ("done", None, 0)
+
+
+def test_the_third_refusal_stops_the_delivery() -> None:
+    db = _db()
+    worker = _worker(db, _translate(lambda text, *_, **__: {**text, "title": "3 risottos"}))
+    for _ in range(3):
+        assert worker.run_once() == 1
+    assert _state(db) == ("stopped", "numbers_changed", 3)
+    assert worker.run_once() == 0
+
+
+def test_what_the_database_cannot_hold_is_taken_out_before_the_numbers_are_checked() -> None:
+    db = _db()
+    # Without its NUL the line reads 320, which is what is stored and so what is checked.
+    lines = ["3\x0020 g rice", "1.5 dl wine"]
+    _worker(db, _translate(lambda text, *_, **__: {**_english(text), "ingredient_lines": lines})).run_once()
+    assert _state(db) == ("done", None, 0)
+    assert db.recipes["r1"]["ingredient_lines"][0] == "320 g rice"
+
+
+def test_an_edit_during_the_translation_wins(caplog: pytest.LogCaptureFixture) -> None:
+    db = _db()
+    db.before["deliver_recipe"] = lambda: db.edit("r1", title="My risotto")
+    with caplog.at_level(logging.INFO):
+        _worker(db).run_once()
+    assert _state(db) == ("done", "master_changed", 0)
+    assert db.recipes["r1"]["title"] == "My risotto" and db.slots["u1"] == 3
+    assert "r1" in caplog.text and "master_changed" in caplog.text
+
+
+def test_the_last_slot_spent_during_the_translation(caplog: pytest.LogCaptureFixture) -> None:
+    db = _db(slots=1)
+    db.before["deliver_recipe"] = lambda: db.slots.update(u1=0)
+    with caplog.at_level(logging.INFO):
+        _worker(db).run_once()
+    assert _state(db) == ("stopped", "no_allowance", 0)
+    assert "no_allowance" in caplog.text
+
+
+def test_recipe_deleted_mid_claim(caplog: pytest.LogCaptureFixture) -> None:
+    """Review Focus 5: deliver_recipe answers lost, and the worker goes on to the next row."""
+    db = _db("r1", "r2")
+    db.before["deliver_recipe"] = lambda: db.delete("r1")
+    with caplog.at_level(logging.INFO):
+        assert _worker(db, concurrency=1).run_once() == 2
+    assert "r1" not in db.originals
+    assert any("r1" in m and "lost" in m for m in caplog.messages)
+    assert _state(db, "r2") == ("done", None, 0)
+    assert db.slots["u1"] == 2
+
+
+def test_a_recipe_deleted_before_its_failure_is_recorded_is_lost_too(caplog: pytest.LogCaptureFixture) -> None:
+    db = _db("r1", "r2")
+    db.before["delivery_failed"] = lambda: db.delete("r1")
+    with caplog.at_level(logging.INFO):
+        assert _worker(db, _translate(ModelCallError("ReadTimeout")), concurrency=1).run_once() == 2
+    assert any("r1" in m and "lost" in m for m in caplog.messages)
+    assert _state(db, "r2") == ("pending", None, 1)
+
+
+# ── failures ─────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("error", [ModelCallError("ServerError"), TranslationShapeError("a key is missing")])
+def test_a_failed_or_malformed_reply_is_a_counted_try(error: Exception) -> None:
+    db = _db()
+    assert _worker(db, _translate(error)).run_once() == 1
+    assert db.called("delivery_failed")[0]["p_error"] == "failed"
+    assert _state(db) == ("pending", None, 1)
+    assert db.originals["r1"]["claimed_at"] is None
+
+
+@pytest.mark.parametrize("reply", [
+    pytest.param({"title": "Risotto"}, id="ValueError"),
+    pytest.param({**dict.fromkeys(SOURCE_COLUMNS), "title": 7}, id="TypeError"),
+])
+def test_a_numbers_check_that_raises_is_a_counted_try(reply: Dict[str, Any]) -> None:
+    db = _db()
+    assert _worker(db, _translate(lambda *_, **__: reply)).run_once() == 1
+    assert _state(db) == ("pending", None, 1)
+    assert db.called("delivery_failed")[0]["p_error"] == "failed"
+
+
+@pytest.mark.parametrize("error", [api_error("57014", "statement timeout"), httpx.ReadTimeout("too slow")])
+def test_an_error_from_deliver_recipe_is_a_counted_try_that_spends_no_slot(error: Exception) -> None:
+    db = _db()
+    db.down["deliver_recipe"] = error
+    assert _worker(db).run_once() == 1
+    assert _state(db) == ("pending", None, 1)
+    assert db.slots["u1"] == 3
+
+
+def test_a_delivery_that_landed_and_lost_its_reply_stays_landed(caplog: pytest.LogCaptureFixture) -> None:
+    db = _db()
+    db.reply_lost["deliver_recipe"] = httpx.ReadTimeout("too slow")
+    with caplog.at_level(logging.INFO):
+        assert _worker(db).run_once() == 1
+    assert _state(db) == ("done", None, 0)
+    assert db.slots["u1"] == 2
+    assert any("r1" in m and "lost" in m for m in caplog.messages)
+
+
+@pytest.mark.parametrize("error", [DailyQuotaExhaustedError(3600), AiPaymentRequiredError(), JobCancelledError("x")])
+def test_a_used_up_quota_or_a_cancel_releases_the_claim_and_ends_the_poll(error: Exception) -> None:
+    db = _db()
+    lease = db.now.isoformat()
+    with pytest.raises(type(error)):
+        _worker(db, _translate(error)).run_once()
+    assert db.called("delivery_release") == [{"p_id": "r1", "p_claimed_at": lease, "p_clear_lease": True}]
+    assert db.called("delivery_failed") == []
+    assert _state(db) == ("pending", "ai_unavailable", 0)
+    assert db.originals["r1"]["claimed_at"] is None
+
+
+def test_an_error_nobody_named_is_counted_and_then_propagates() -> None:
+    db = _db()
+    with pytest.raises(KeyError):
+        _worker(db, _translate(KeyError("a bug"))).run_once()
+    assert db.called("delivery_failed")[0]["p_error"] == "failed"
+    assert _state(db) == ("pending", None, 1)
+
+
+@pytest.mark.parametrize("function, prepare", [
+    ("claim_deliveries", lambda db: None),
+    ("deliver_recipe", lambda db: db.edit("r1", title="Mine")),
+    ("delivery_failed", lambda db: db.originals["r1"].update(language="pt")),
+])
+def test_an_outage_before_the_ai_call_propagates_and_counts_no_try(
+    function: str, prepare: Callable[[FakeDeliveryDb], None],
+) -> None:
+    db, translate = _db(), _translate()
+    prepare(db)
+    db.down[function] = httpx.ConnectError("no route")
+    with pytest.raises(httpx.ConnectError):
+        _worker(db, translate).run_once()
+    translate.assert_not_called()
+    assert _state(db) == ("pending", None, 0)
+
+
+def test_an_allowance_that_cannot_be_read_is_an_outage() -> None:
+    db, translate = _db(), _translate()
+
+    def allowance(_user: str) -> Optional[Allowance]:
+        raise httpx.ConnectError("no route")
+
+    with pytest.raises(httpx.ConnectError):
+        _worker(db, translate, allowance=allowance).run_once()
+    translate.assert_not_called()
+    assert _state(db) == ("pending", None, 0)
+
+
+def test_a_pause_that_cannot_be_recorded_is_an_outage() -> None:
+    db = _db()
+    db.down["delivery_release"] = httpx.ConnectError("no route")
+    with pytest.raises(httpx.ConnectError):
+        _worker(db, ai_allowed=lambda _u: False).run_once()
+
+
+def test_a_failure_that_cannot_be_recorded_is_an_outage() -> None:
+    db = _db()
+    db.down["delivery_failed"] = httpx.ConnectError("no route")
+    with pytest.raises(httpx.ConnectError):
+        _worker(db, _translate(ModelCallError("ServerError"))).run_once()
+    assert _state(db) == ("pending", None, 0)
+    assert db.originals["r1"]["claimed_at"] is not None  # the lease retries it
+
+
+@pytest.mark.parametrize("concurrency", [1, 2])
+def test_one_rows_error_never_stops_the_others(concurrency: int) -> None:
+    db = _db("r1", "r2", "r3", "r4", "r5", slots=None)
+    db.originals["r1"]["title"] = "the bad one"
+
+    def translate(text: Dict[str, Any], *_: Any, **__: Any) -> Dict[str, Any]:
+        if text["title"] == "the bad one":
+            raise KeyError("a bug")
+        time.sleep(0.05)  # the rows behind it are still queued when the first one raises
+        return _english(text)
+
+    with pytest.raises(KeyError):
+        _worker(db, _translate(translate), concurrency=concurrency).run_once()
+    assert _state(db, "r1") == ("pending", None, 1)
+    assert [_state(db, r)[0] for r in ("r2", "r3", "r4", "r5")] == ["done"] * 4
+
+
+# ── the logs ─────────────────────────────────────────────────────────────
+
+
+def _everything_logged(caplog: pytest.LogCaptureFixture) -> str:
+    """Every record as a handler would write it, its traceback and its arguments included."""
+    formatter = logging.Formatter()
+    return "\n".join([*(formatter.format(r) for r in caplog.records), *(repr(vars(r)) for r in caplog.records)])
+
+
+def _quoting() -> APIError:
+    return api_error("23514", f"refused: {SECRET}", f"Failing row contains (r1, {SECRET})")
+
+
+@pytest.mark.parametrize("function", ["claim_deliveries", "delivery_failed", "deliver_recipe"])
+def test_no_log_record_holds_the_recipe_s_text(function: str, caplog: pytest.LogCaptureFixture) -> None:
+    """Through run_workers, whose log is where an error the worker raises ends up."""
+    db = _db()
+    db.down["deliver_recipe"] = _quoting()  # so that delivery_failed's error has this one behind it
+    db.down[function] = _quoting()
+    _poll_through_the_loop(_worker(db), caplog)
+    logged = _everything_logged(caplog)
+    assert "APIError" in logged and "23514" in logged
+    assert SECRET not in logged
+
+
+def test_an_unnamed_error_s_message_is_in_no_log_record(caplog: pytest.LogCaptureFixture) -> None:
+    _poll_through_the_loop(_worker(_db(), _translate(RuntimeError(f"cannot read {SECRET}"))), caplog)
+    logged = _everything_logged(caplog)
+    assert "RuntimeError" in logged and "r1" in logged
+    assert SECRET not in logged
+
+
+def test_a_numbers_check_s_message_is_in_no_log_record(caplog: pytest.LogCaptureFixture) -> None:
+    reply = {**dict.fromkeys(SOURCE_COLUMNS), "title": {"it": SECRET}}  # its TypeError quotes the value
+    _poll_through_the_loop(_worker(_db(), _translate(lambda *_, **__: reply)), caplog)
+    logged = _everything_logged(caplog)
+    assert "TypeError" in logged
+    assert SECRET not in logged
+
+
+def _poll_through_the_loop(worker: DeliveryWorker, caplog: pytest.LogCaptureFixture) -> None:
+    async def one_round() -> None:
+        stop = asyncio.Event()
+        task = asyncio.create_task(run_workers([worker], stop, poll_seconds=0.01))
+        await asyncio.sleep(0.2)
+        stop.set()
+        await task
+
+    with caplog.at_level(logging.DEBUG):
+        asyncio.run(one_round())
+
+
+def test_every_error_of_a_poll_is_logged_not_only_the_one_raised(caplog: pytest.LogCaptureFixture) -> None:
+    errors: List[Exception] = [KeyError("a"), IndexError("b")]
+    with caplog.at_level(logging.INFO), pytest.raises(KeyError):
+        _worker(_db("r1", "r2"), _translate(errors), concurrency=1).run_once()
+    assert "KeyError" in caplog.text and "IndexError" in caplog.text
+
+
+# ── the stand-in is as strict as the database ────────────────────────────
+
+
+@pytest.mark.parametrize("name, params", [
+    ("claim_delivery", {"p_limit": 1}),
+    ("claim_deliveries", {}),
+    ("claim_deliveries", {"p_limit": 1, "p_owner": "u1"}),
+    ("deliver_recipe", {"p_id": "r1", "p_claimed": None, "p_text": None}),
+    ("delivery_failed", {"p_id": "r1", "p_claimed_at": None, "p_error": "timeout"}),
+    ("deliver_recipe", {"p_id": "r1", "p_claimed_at": None, "p_text": {"title": "x"}}),
+])
+def test_the_fake_refuses_what_the_database_refuses(name: str, params: Dict[str, Any]) -> None:
+    with pytest.raises(APIError):
+        _db().rpc(name, params).execute()

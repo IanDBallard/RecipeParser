@@ -649,6 +649,7 @@ def test_a_used_up_daily_quota_releases_the_claim_and_spends_no_attempt():
 def test_every_worker_run_workers_drives_declares_keeps_loop_busy():
     # run_workers reads keeps_loop_busy straight off the Worker protocol; no worker
     # may leave it to an optional-attribute default (architecture review 2026-11-25).
+    from recipeparser.adapters.delivery_worker import DeliveryWorker
     from recipeparser.adapters.embed_worker import EmbedWorker
     from recipeparser.adapters.facts_worker import FactsWorker
     from recipeparser.adapters.maintenance_worker import MaintenanceWorker
@@ -656,10 +657,11 @@ def test_every_worker_run_workers_drives_declares_keeps_loop_busy():
     from recipeparser.adapters.regen_worker import RegenWorker
     from recipeparser.adapters.share_worker import ShareWorker
     declared = {cls.__name__: vars(cls).get("keeps_loop_busy") for cls in
-                (RegenWorker, RecatWorker, ShareWorker, MaintenanceWorker, EmbedWorker, FactsWorker)}
+                (RegenWorker, RecatWorker, ShareWorker, MaintenanceWorker, EmbedWorker, FactsWorker,
+                 DeliveryWorker)}
     assert declared == {"RegenWorker": False, "RecatWorker": True,
                         "ShareWorker": True, "MaintenanceWorker": False,
-                        "EmbedWorker": False, "FactsWorker": False}
+                        "EmbedWorker": False, "FactsWorker": False, "DeliveryWorker": False}
 
 
 # ── the claim's convention (foreign-language recipes D3) ─────────────────────

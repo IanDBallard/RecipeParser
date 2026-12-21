@@ -1,7 +1,7 @@
 """One heavy Gemini job at a time in this process.
 
 Ingest holds this for the whole claimed run, including a quota wait. Regen,
-recategorise, facts, and embed skip their poll when they cannot take it.
+recategorise, facts, embed, and delivery skip their poll when they cannot take it.
 Share-copy and maintenance do not use it: they must keep ticking.
 """
 from __future__ import annotations

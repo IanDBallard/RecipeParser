@@ -40,8 +40,24 @@ def test_lifespan_starts_and_stops_workers(monkeypatch):
     workers, stop = run.await_args.args[0], run.await_args.args[1]
     assert [type(w).__name__ for w in workers] == [
         "RegenWorker", "RecatWorker", "ShareWorker", "MaintenanceWorker", "EmbedWorker", "FactsWorker",
+        "DeliveryWorker",
     ]
     assert stop.is_set()
+
+
+def test_the_delivery_worker_asks_the_process_s_own_gate(monkeypatch):
+    """Its defaults allow everything, so a gate left out would translate for a cook with no slot or a paused AI."""
+    monkeypatch.setenv("REGEN_WORKER_ENABLED", "1")
+    run, service = AsyncMock(), MagicMock()
+    with patch("recipeparser.adapters.regen_worker.run_workers", new=run), \
+         patch.object(api, "_get_supabase_service_client", return_value=service), \
+         patch.object(api, "_get_client", return_value=MagicMock()):
+        with TestClient(api.app):
+            pass
+        (worker,) = [w for w in run.await_args.args[0] if type(w).__name__ == "DeliveryWorker"]
+        assert worker._ai_allowed == api._ai_gate.ai_allowed
+        assert worker._allowance == api._ai_gate.allowance
+        assert worker._usage_client() is service
 
 
 def test_lifespan_shutdown_is_bounded_when_a_worker_ignores_stop(monkeypatch):

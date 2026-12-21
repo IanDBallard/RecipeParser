@@ -1,0 +1,199 @@
+"""
+recipeparser/adapters/delivery_worker.py — translates the recipes that wait for their cook's language
+(Cayenne's foreign-language recipes design, D3).
+
+The queue is recipe_originals: a row whose delivery is pending holds a recipe's text as it was found or
+received. claim_deliveries leases such rows; each is translated by one Gemini call, its numbers are
+checked, and deliver_recipe lands it. The database owns the rest: which rows wait, the states, the
+three tries, and the slot, which it spends only on a translation that lands. Every function takes the
+claim's own claimed_at, exactly as the claim returned it, and changes nothing once the lease is another's.
+
+A try is counted when it was, or may have been, paid for: a failed call, a refused translation or an
+error on landing it. Without that the same call would be paid for again at every lease. A used-up quota,
+a cancel and a paused AI count none, nor does a database that cannot be reached: that error propagates,
+run_workers logs it, and the lease brings the row back.
+
+No log line here holds a recipe's text. The database's errors, and pydantic's, can quote it, so an error
+is logged as its type, its SQLSTATE and where it was raised.
+"""
+from __future__ import annotations
+
+import logging
+import time
+import traceback
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, Callable, Dict, Optional
+
+import httpx
+from postgrest.exceptions import APIError
+
+from recipeparser import usage
+from recipeparser.adapters.ai_gate import Allowance
+from recipeparser.adapters.regen_worker import error_name
+from recipeparser.core.convention import Convention
+from recipeparser.core.db_text import storable_text
+from recipeparser.core.numbers_check import numbers_refused, translatable
+from recipeparser.core.translation import translate_recipe
+from recipeparser.exceptions import (
+    DailyQuotaExhaustedError,
+    JobCancelledError,
+    ModelCallError,
+    TranslationShapeError,
+)
+
+log = logging.getLogger(__name__)
+
+# claim_deliveries treats a claim older than five minutes as abandoned and hands the row to the next
+# poll (Cayenne migration recipe_originals). The two must agree.
+CLAIM_LEASE_SECONDS = 300.0
+# How long before the lease runs out this worker starts no translation: FactsWorker's margin.
+CLAIM_MARGIN_SECONDS = 60.0
+CLAIM_USABLE_SECONDS = CLAIM_LEASE_SECONDS - CLAIM_MARGIN_SECONDS
+
+
+class DeliveryWorker:
+    # Like RegenWorker, a backlog keeps its pause between polls (see run_workers).
+    keeps_loop_busy = False
+
+    def __init__(
+        self,
+        supabase: Any,
+        gemini_client: Any,
+        *,
+        translate: Callable[..., Dict[str, Any]] = translate_recipe,
+        batch: int = 5,
+        concurrency: int = 2,
+        clock: Callable[[], float] = time.monotonic,
+        ai_allowed: Callable[[str], bool] = lambda _u: True,
+        allowance: Callable[[str], Optional[Allowance]] = lambda _u: Allowance(0, True, None),
+        usage_client: Callable[[], Any] = lambda: None,
+    ) -> None:
+        self._sb = supabase
+        self._client = gemini_client
+        self._translate = translate
+        self._batch = max(1, batch)
+        self._concurrency = max(1, concurrency)
+        self._clock = clock
+        self._ai_allowed = ai_allowed
+        self._allowance = allowance
+        self._usage_client = usage_client
+
+    def run_once(self) -> int:
+        from recipeparser.adapters.heavy_slot import run_holding_slot
+        return run_holding_slot(self._run_once_body, 0)
+
+    def _run_once_body(self) -> int:
+        """One poll; how many rows it claimed."""
+        # Read before the claim is asked for, so the age measured from it is never less than the claim's.
+        claimed = self._clock()
+        rows = self._sb.rpc("claim_deliveries", {"p_limit": self._batch}).execute().data or []
+        if not rows:
+            return 0
+        log.info("delivery: claimed %d recipe(s).", len(rows))
+        with ThreadPoolExecutor(max_workers=self._concurrency) as pool:
+            # Not pool.map: once one row raises, it cancels the rows no thread has started, and they would sit
+            # out their leases. Leaving the block waits for every row.
+            tries = [pool.submit(self._process, row, claimed) for row in rows]
+        errors = {row["id"]: exc for row, t in zip(rows, tries) if (exc := t.exception()) is not None}
+        for rid, exc in errors.items():
+            log.error("delivery: %s ended the poll: %s\n%s", rid, error_name(exc),
+                      "".join(traceback.format_tb(exc.__traceback__)))
+        for exc in errors.values():
+            raise exc  # the first; run_workers counts the poll as failed
+        return len(rows)
+
+    # ── one recipe ───────────────────────────────────────────────────────
+
+    def _process(self, row: Dict[str, Any], claimed: float) -> None:
+        """The steps that cost nothing, then the paid try. A database error in the first is an outage: it propagates."""
+        rid, claimed_at, owner = row["id"], row["claimed_at"], row["user_id"]
+        if not row["master_unchanged"]:
+            self._deliver(rid, claimed_at, None)
+            return
+        if not translatable(row["original_language"]):
+            self._fail(rid, claimed_at, "not_translatable")
+            return
+        if not row["delivery_free"]:
+            allowance = self._allowance(owner)
+            if allowance is None or allowance.left == 0:
+                self._fail(rid, claimed_at, "no_allowance")
+                return
+        if not self._ai_allowed(owner):
+            # Paused (AI caps D5): the cook is told it waits, and the lease is left to lapse, so the row
+            # is not claimed again at every poll.
+            self._release(rid, claimed_at, clear_lease=False)
+            return
+        age = self._clock() - claimed
+        if age >= CLAIM_USABLE_SECONDS:  # nothing is paid for yet, so nothing is paid for twice
+            log.info("delivery: %s's claim is %.0f s old — left to its lease.", rid, age)
+            return
+
+        # What the try is recorded as, unless it settles itself. An error nobody named, a bug, leaves it
+        # "failed": the try is counted, so that the call is not paid for at every lease, and it propagates.
+        reason: Optional[str] = "failed"
+        try:
+            reason = self._try(row)
+        except (DailyQuotaExhaustedError, JobCancelledError):
+            # Not this row's failure: a used-up quota fails every row the same way. The poll ends.
+            reason = None
+            self._release(rid, claimed_at, clear_lease=True)
+            raise
+        finally:
+            if reason is not None:
+                self._fail(rid, claimed_at, reason)
+
+    def _try(self, row: Dict[str, Any]) -> Optional[str]:
+        """Translate, check and land one recipe; the reason to count the try as failed, or None once it is settled."""
+        rid, original = row["id"], row["original"]
+        source, target = row["original_language"], row["target_language"]
+        try:
+            with usage.attributed(row["user_id"], "translate", get_client=self._usage_client):
+                translation = self._translate(original, source, target, self._client)
+        except (ModelCallError, TranslationShapeError) as exc:
+            return self._failure(rid, "the translation", exc)
+        # Before the check, so that the text checked is the text stored.
+        translation = storable_text(translation)
+        try:
+            # The translation is written in its language's usual convention, so it has no region.
+            refused = numbers_refused(
+                original, translation, Convention(source, row["region"]), Convention(target, None)
+            )
+        except (ValueError, TypeError) as exc:
+            return self._failure(rid, "the numbers check", exc)
+        if refused:
+            log.info("delivery: %s: the numbers differ in %s.", rid, ", ".join(refused))
+            return "numbers_changed"
+        try:
+            self._deliver(rid, row["claimed_at"], translation)
+        except (APIError, httpx.HTTPError) as exc:
+            # It may have landed and lost only its reply: delivery_failed then answers lost.
+            return self._failure(rid, "deliver_recipe", exc)
+        return None
+
+    @staticmethod
+    def _failure(rid: str, what: str, exc: Exception) -> str:
+        log.warning("delivery: %s: %s failed: %s\n%s", rid, what, error_name(exc),
+                    "".join(traceback.format_tb(exc.__traceback__)))
+        return "failed"
+
+    # ── the database's functions ─────────────────────────────────────────
+
+    def _deliver(self, rid: str, claimed_at: str, text: Optional[Dict[str, Any]]) -> None:
+        """Land ``text``, or report a changed master with None. Every answer ends the row: lost covers a
+        recipe deleted meanwhile, and a lease that is another's by now."""
+        answer = self._sb.rpc(
+            "deliver_recipe", {"p_id": rid, "p_claimed_at": claimed_at, "p_text": text}
+        ).execute().data
+        log.info("delivery: %s: deliver_recipe answered %s.", rid, answer)
+
+    def _fail(self, rid: str, claimed_at: str, reason: str) -> None:
+        answer = self._sb.rpc(
+            "delivery_failed", {"p_id": rid, "p_claimed_at": claimed_at, "p_error": reason}
+        ).execute().data
+        log.info("delivery: %s: %s, and the delivery is %s.", rid, reason, answer)
+
+    def _release(self, rid: str, claimed_at: str, *, clear_lease: bool) -> None:
+        self._sb.rpc(
+            "delivery_release", {"p_id": rid, "p_claimed_at": claimed_at, "p_clear_lease": clear_lease}
+        ).execute()
+        log.info("delivery: %s waits for the AI service.", rid)
