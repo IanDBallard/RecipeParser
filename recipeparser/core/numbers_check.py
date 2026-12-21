@@ -5,31 +5,48 @@ Column by column, every value the translation writes must be one the original wr
 original writes must appear in the translation, as often; figures and number words count on both sides, each side read
 under its own convention. The check refuses and never repairs. It reads exactly, one value per number written,
 apart from ``unmatched_numbers``' reader, which over-counts on purpose. Pure: no I/O.
+
+A line is read from left to right as words, figures and marks. A phrase that holds a number's word but writes no
+number ("a fuego medio") is set aside first; a compound that is one value ("due e mezzo", "half a dozen", "tagliare
+in quattro") is read as that value. A phrase two readings fit refuses its column: a refusal is visible, a changed
+amount is not. tests/unit/numbers_corpus.py is the corpus it is tuned against.
 """
 from __future__ import annotations
 
+import math
 import re
 import unicodedata
 from collections import Counter
+from dataclasses import dataclass, field
 from functools import lru_cache
-from typing import Any, Callable, Dict, FrozenSet, List, Optional, Sequence, Tuple
+from typing import Any, Dict, FrozenSet, List, Mapping, Optional, Sequence, Tuple
 
 from recipeparser.core.convention import Convention
-from recipeparser.core.number_words import NUMBER_WORDS
-from recipeparser.core.numbers import counted_values, exact_figure_values, writes_decimal_comma
+from recipeparser.core.number_words import EXACT_WORDS, IDLE, NUMBER_WORDS, ExactWords
+from recipeparser.core.numbers import exact_figures, writes_decimal_comma
 
 #: The languages a recipe is translated from and to: one configuration list (Claude's call; the owner can change it).
 TRANSLATABLE: tuple[str, ...] = ("en", "fr", "de", "it", "es")
 
+#: The column whose items each open with their amount.
+_INGREDIENT_LINES = "ingredient_lines"
+
 # Whole words, letters in any script; a hyphen parts words, so "vingt-cinq" and "vingt cinq" read alike.
 _WORD = re.compile(r"[^\W\d_]+")
-# The horizontal spaces (Unicode Zs): the only whitespace that joins words into one number.
+# The horizontal spaces (Unicode Zs): the only whitespace that joins words, or figures, into one number.
 _SPACES = "\u0020\u00a0\u1680\u2000-\u200a\u202f\u205f\u3000"
-# A hyphen between two letters, with no space on either side ("quatre-vingt-dix"): it joins, as a space.
-_JOINING_HYPHEN = re.compile(r"(?<=[^\W\d_])[-\u2010\u2011](?=[^\W\d_])")
-# What ends a run of words that may make one number: anything but letters and horizontal spaces, once a joining
-# hyphen is a space. "deux cents. Vingt", "deux cents\nVingt" and "deux cents - vingt" write 200 and 20, never 220.
-_RUN_BREAK = re.compile(rf"[^\w{_SPACES}]|[\d_]")
+_LINE_BREAK = re.compile(rf"[^\S{_SPACES}]+")
+_HYPHENS = re.compile("[\u2010\u2011]")
+_APOSTROPHES = re.compile("[\u2018\u2019]")
+# A word, a run of spaces, a hyphen between two letters, which joins as a space does ("quatre-vingt-dix"), or a mark.
+_TOKEN = re.compile(r"(?P<word>[^\W\d_]+)|(?P<joins>\s+|(?<=[^\W\d_])-(?=[^\W\d_]))|(?P<mark>.)")
+# A word and the word after it, of four letters or more: a name such as "tres leches", "demi-glace".
+_TWO_WORDS = re.compile(r"\b([^\W\d_]+)[ -](?=([^\W\d_]{4,})\b)")
+#: Stands in a line's tokens for a number written in figures.
+_FIGURE = "#"
+_HALF, _QUARTER, _THREE_QUARTERS = 1 / 2, 1 / 4, 3 / 4
+#: Units too small to be halved in words: "200 g e mezza cipolla" is 200 and a half, never 200.5.
+_NEVER_HALVED = frozenset("g gram grams gramm gramme grammes grammi gramos ml cl".split())
 
 
 def translatable(language: str) -> bool:
@@ -37,87 +54,411 @@ def translatable(language: str) -> bool:
     return language in TRANSLATABLE and language in NUMBER_WORDS
 
 
-def _words(text: str) -> List[str]:
-    return _WORD.findall(unicodedata.normalize("NFC", text).lower())
+def _fold(text: str) -> str:
+    """``text`` as the check reads it: lower case, no accents, "ß" as "ss", one hyphen and one apostrophe."""
+    bare = "".join(c for c in unicodedata.normalize("NFD", text.lower()) if not unicodedata.combining(c))
+    return _APOSTROPHES.sub("'", _HYPHENS.sub("-", bare.replace("ß", "ss")))
+
+
+def _phrase(text: str) -> str:
+    return " ".join(_WORD.findall(_fold(text)))
+
+
+@dataclass(frozen=True)
+class _Lexicon:
+    """A language's number words as the check reads them, each phrase folded, its words joined by one space."""
+
+    language: str
+    cardinals: Mapping[str, float]
+    fractions: Mapping[str, float]
+    parts: FrozenSet[str]  #: the fractions a one or a conjunction may lead, never "halved" or an ordinal
+    plurals: FrozenSet[str]  #: the fractions a number leads: "three quarters" is one value
+    longest: int  #: the most words a phrase holds
+    exact: ExactWords
+
+    def reads(self, word: str) -> bool:
+        """Whether ``word`` alone is a number word."""
+        return word in self.cardinals or word in self.fractions
+
+    def phrase_at(self, words: Sequence[str], i: int) -> Optional[Tuple[str, int]]:
+        """The longest phrase that starts at ``words[i]``, and where it ends; else None."""
+        for size in range(min(self.longest, len(words) - i), 0, -1):
+            phrase = " ".join(words[i:i + size])
+            if self.reads(phrase):
+                return phrase, i + size
+        return None
 
 
 @lru_cache(maxsize=None)
-def _phrases(language: str) -> Tuple[Dict[str, float], FrozenSet[str], int]:
-    """
-    ``language``'s cardinals, counts and fractions, each spelled as its words joined by one space; which of them are
-    cardinals; and the most words a phrase holds.
-    """
-    lang = NUMBER_WORDS[language]
+def _lexicon(language: str) -> _Lexicon:
+    lang, exact = NUMBER_WORDS[language], EXACT_WORDS[language]
     # English spells its compounds ("twenty-five") only among its counts; every other entry's counts are cardinals.
-    cardinals = {" ".join(_words(w)): float(n) for w, n in [*lang.counts.items(), *lang.cardinals.items()]}
-    table = {**cardinals, **{" ".join(_words(w)): f for w, f in lang.fractions.items()}}
-    return table, frozenset(cardinals), max(len(p.split()) for p in table)
+    cardinals = {
+        _phrase(w): float(n) for table in (lang.counts, lang.cardinals, exact.cardinals) for w, n in table.items()
+        if w not in exact.groups
+    }
+    fractions = {_phrase(w): f for table in (lang.fractions, exact.fractions) for w, f in table.items()}
+    # Not "halves": two halves are the two parts of one thing, which every other language writes as 2 and a half.
+    plurals = frozenset(w for w in map(_phrase, lang.plural_fractions | exact.plural_fractions) if fractions[w] < 0.5)
+    parts = frozenset(map(_phrase, lang.fractions)) | {w for w in fractions if w.endswith("viertelstunde")}
+    longest = max(len(p.split()) for p in [*cardinals, *fractions])
+    return _Lexicon(language, cardinals, fractions, parts, plurals, longest, exact)
 
 
-def _phrase_at(words: List[str], i: int, language: str) -> Optional[Tuple[str, int]]:
-    """The longest phrase of ``language``'s table that starts at ``words[i]``, and where it ends; else None."""
-    table, _, longest = _phrases(language)
-    for size in range(min(longest, len(words) - i), 0, -1):
-        phrase = " ".join(words[i:i + size])
-        if phrase in table:
-            return phrase, i + size
-    return None
+@dataclass
+class _Reading:
+    """What a line writes: its values; whether a phrase of it reads two ways; and the lone "one" it may open with."""
+
+    values: List[float] = field(default_factory=list)
+    doubtful: bool = False
+    opens_with_article: bool = False
+    opens_with_one: bool = False
 
 
-def _cardinal_at(words: List[str], i: int, language: str) -> Optional[Tuple[float, int]]:
-    """
-    The whole number the words from ``words[i]`` spell, and where it ends; None where they start with no cardinal.
-    A cardinal before a plural fraction is their product ("tre quarti" 3/4); a number before the word for a hundred
-    or a thousand, smaller than it, is their product ("deux cents" 200, "dos mil" 2000); and a round hundred or
-    thousand takes the smaller number that follows as its sum ("trois cent cinquante" 350, "mil quinientos" 1500).
-    """
-    lang = NUMBER_WORDS[language]
-    table, cardinals, _ = _phrases(language)
-    found = _phrase_at(words, i, language)
-    if found is None or found[0] not in cardinals:
-        return None
-    phrase, i = found
-    value = table[phrase]
-    if i < len(words) and words[i] in lang.plural_fractions:
-        return value * lang.fractions[words[i]], i + 1
-    while i < len(words) and lang.cardinals.get(words[i]) in (100, 1000) and value < lang.cardinals[words[i]]:
-        value, i = value * lang.cardinals[words[i]], i + 1
-    if value >= 100 and value % 100 == 0:
-        rest = _cardinal_at(words, i, language)
-        if rest is not None and rest[0] == int(rest[0]) and rest[0] < (1000 if value % 1000 == 0 else 100):
-            value, i = value + rest[0], rest[1]
-    return value, i
+@dataclass(frozen=True)
+class _Tail:
+    """The part that a conjunction joins to a whole number before it: "e mezzo", "and a quarter", "y 1/2"."""
+
+    value: float
+    end: int
+    word: str  #: the word that writes the half, "" where another part or a figure does
+    in_figures: bool
 
 
-def _word_values(text: str, language: str) -> List[float]:
-    """
-    Every number ``text`` spells in ``language``, one value each: the longest phrase wins ("quatre-vingt-dix" is 90
-    alone, never 4, 20 and 10), and a cardinal reads with the words that make one number with it (``_cardinal_at``).
-    Only words parted by horizontal spaces, or by a hyphen between two letters, make one number: a line break, a
-    tab, a spaced hyphen, any other mark, or a figure, ends it.
-    """
-    runs = _RUN_BREAK.split(_JOINING_HYPHEN.sub(" ", text))
-    return [v for run in runs for v in _run_values(_words(run), language)]
+class _Line:
+    """One line of a text, as folded words, figures and marks, read under one language."""
 
+    def __init__(self, text: str, conv: Convention, comma_seen: bool, lexicon: _Lexicon) -> None:
+        self._lexicon = lexicon
+        self._exact = lexicon.exact
+        for pattern, replacement in self._exact.rewrites:
+            text = pattern.sub(replacement, text)
+        text, figures = exact_figures(text, conv, comma_seen)
+        self._tokens: List[str] = []
+        self._figures: Dict[int, List[float]] = {}
+        at = 0
+        for start, end, values in figures:
+            self._add_words(text, at, start)
+            self._figures[len(self._tokens)] = values
+            self._tokens.append(_FIGURE)
+            at = end
+        self._add_words(text, at, len(text))
 
-def _run_values(words: List[str], language: str) -> List[float]:
-    """``_word_values`` of one run of words."""
-    table, _, _ = _phrases(language)
-    values: List[float] = []
-    i = 0
-    while i < len(words):
-        cardinal = _cardinal_at(words, i, language)
-        if cardinal is not None:
-            values.append(cardinal[0])
-            i = cardinal[1]
-            continue
-        found = _phrase_at(words, i, language)
-        if found is None:
-            i += 1
-            continue
-        values.append(table[found[0]])
-        i = found[1]
-    return values
+    def _add_words(self, text: str, start: int, end: int) -> None:
+        for match in _TOKEN.finditer(text, start, end):
+            if match.lastgroup != "joins":
+                self._tokens.append(match.group(0))
+
+    # ── what stands at a token ───────────────────────────────────────────
+
+    def _at(self, i: int) -> str:
+        return self._tokens[i] if 0 <= i < len(self._tokens) else ""
+
+    def _is_word(self, i: int) -> bool:
+        return self._at(i).isalpha()
+
+    def _ends(self, i: int) -> bool:
+        """Whether the phrase ends before token ``i``: at the end of the line, a mark or a figure."""
+        return not self._is_word(i)
+
+    def _cardinal(self, i: int) -> Optional[Tuple[float, int]]:
+        """
+        The whole number the words from ``i`` spell, and where it ends; None where they start with no cardinal.
+        A cardinal before a plural fraction is their product ("tre quarti" 3/4); a number before the word for a
+        hundred or a thousand, smaller than it, is their product ("deux cents" 200, "dos mil" 2000); and a round
+        hundred or thousand takes the smaller number that follows as its sum ("trois cent cinquante" 350, "two
+        hundred and fifty" 250, "cent un" 101).
+        """
+        lexicon = self._lexicon
+        found = lexicon.phrase_at(self._tokens, i)
+        if found is None or found[0] not in lexicon.cardinals:
+            return None
+        phrase, i = found
+        value = lexicon.cardinals[phrase]
+        if self._at(i) in lexicon.plurals:
+            return value * lexicon.fractions[self._at(i)], i + 1
+        value, i = self._times_hundred(value, i)
+        if value >= 100 and value % 100 == 0:
+            joined = lexicon.language == "en" and self._at(i) == "and"
+            rest = self._cardinal(i + 1 if joined else i)
+            if rest is None and lexicon.language in ("fr", "es") and self._at(i) in self._exact.articles:
+                rest = (1.0, i + 1)
+            limit = 1000 if value % 1000 == 0 and not joined else 100
+            if rest is not None and rest[0] == int(rest[0]) and rest[0] < limit:
+                value, i = value + rest[0], rest[1]
+        return value, i
+
+    def _times_hundred(self, value: float, i: int) -> Tuple[float, int]:
+        """``value`` times each word for a hundred or a thousand that follows it from ``i`` ("2 thousand")."""
+        while (times := self._lexicon.cardinals.get(self._at(i), 0.0)) in (100, 1000) and value < times:
+            value, i = value * times, i + 1
+        return value, i
+
+    def _whole(self, i: int) -> Optional[Tuple[float, int]]:
+        """
+        The number written at ``i`` in figures or as a cardinal, and where it ends: with the plural fraction or the
+        group it counts ("3 quarters", "two dozen"), and with its percent sign, spelled "pour cent".
+        """
+        lexicon, exact = self._lexicon, self._exact
+        if i in self._figures:
+            values = self._figures[i]
+            if len(values) != 1:
+                return None
+            value, i = self._times_hundred(values[0], i + 1)
+        else:
+            cardinal = self._cardinal(i)
+            if cardinal is None:
+                return None
+            value, i = cardinal
+        following = self._at(i)
+        if value >= 1 and value == int(value) and following in lexicon.plurals:
+            value, i = value * lexicon.fractions[following], i + 1
+        elif value == 1 and following in lexicon.parts:  # "one half", "1 quarter"
+            value, i = lexicon.fractions[following], i + 1
+        value, i = self._times_group(value, i)
+        percent = (self._at(i), self._at(i + 1)) in exact.percent
+        if percent and (self._ends(i + 2) or self._at(i + 2) in exact.function_words):  # not "2 pour cent grammes"
+            i += 2
+        return value, i
+
+    def _times_group(self, value: float, i: int) -> Tuple[float, int]:
+        """``value`` times the group word at ``i``, an article between them or not ("half a dozen", "due dozzine")."""
+        j = i + 1 if self._at(i) in self._exact.articles else i
+        group = self._exact.groups.get(self._at(j))
+        return (value, i) if group is None else (value * group, j + 1)
+
+    def _fraction(self, i: int) -> Optional[Tuple[float, int]]:
+        """The part or the group a word at ``i`` writes alone ("half", "una dozzina"), and where it ends."""
+        if self._at(i) in self._exact.groups:
+            return float(self._exact.groups[self._at(i)]), i + 1
+        found = self._lexicon.phrase_at(self._tokens, i)
+        if found is None or found[0] not in self._lexicon.fractions:
+            return None
+        return self._times_group(self._lexicon.fractions[found[0]], found[1])
+
+    def _writes_number(self, i: int) -> bool:
+        return self._at(i) == _FIGURE or self._cardinal(i) is not None or self._fraction(i) is not None
+
+    def _counted_unit(self, i: int) -> Optional[int]:
+        """Where "un'ora", "a good hour" at ``i`` ends: an article that counts a unit is one. Else None."""
+        exact = self._exact
+        if self._at(i) in ("another", "otra", "otro"):  # with no article
+            return i + 2 if self._at(i + 1) in exact.amounts else None
+        if self._at(i) not in exact.articles:
+            return None
+        j = i + 2 if self._at(i + 1) in exact.adjectives else i + 1
+        return j + 1 if self._at(j) in exact.amounts else None
+
+    # ── a whole and its part ─────────────────────────────────────────────
+
+    def _tail(self, i: int) -> Optional[_Tail]:
+        """The part a conjunction at ``i`` joins ("e mezzo", "and a half", "et quart", "y tres cuartos"), else None."""
+        exact = self._exact
+        if self._at(i) not in exact.conjunctions:
+            return None
+        article = self._at(i + 1) in exact.articles
+        j = i + 2 if article else i + 1
+        word = self._at(j)
+        if word in exact.halves or (word == "einhalb" and not article):
+            if word != "einhalb" and article != exact.half_takes_article:
+                return None
+            tail = _Tail(_HALF, j + 1, word, in_figures=False)
+        elif j in self._figures:
+            values = self._figures[j]
+            if article or len(values) != 1 or not 0 < values[0] < 1:
+                return None
+            tail = _Tail(values[0], j + 1, "", in_figures=True)
+        else:
+            part = self._cardinal(j) or (self._fraction(j) if word in self._lexicon.parts else None)
+            if part is None or not (part[0] in (_QUARTER, _THREE_QUARTERS) or article and part[0] == 1 / 3):
+                return None
+            tail = _Tail(part[0], part[1], "", in_figures=False)
+        return tail
+
+    def _belongs(self, before: int, tail: _Tail, counted: bool) -> Optional[bool]:
+        """
+        Whether ``tail`` belongs to the noun at ``before``, the token before its conjunction ("taza y media", "2 ore
+        e mezza"), or opens the next food ("una cebolla y medio pimiento"); None where both read. ``counted`` says a
+        number stands before the noun: then either misreading differs from a faithful translation.
+        """
+        exact, after = self._exact, self._at(tail.end)
+        if self._times_group(1.0, tail.end)[1] != tail.end:
+            return False  # "due uova e mezza dozzina": the half counts the group that follows
+        unit = self._at(before) in exact.measures and self._at(before) not in _NEVER_HALVED
+        ends, spoken = self._ends(tail.end), after in exact.function_words
+        article = any(self._at(before - k) in exact.articles for k in (1, 2))
+        if after in exact.measures | exact.nouns and tail.word not in ("demi", "demie"):
+            return False  # "un uovo e mezza tazza di latte"
+        if tail.in_figures and self._lexicon.language == "en":
+            return False if counted else None
+        if self._lexicon.language == "de":
+            return ends or (unit and spoken)
+        if unit:
+            return True
+        if not tail.word:  # a quarter, or a part in figures: "e un quarto di verza" opens the next food
+            if ends:
+                return True if counted or article else False
+            return None if spoken and tail.in_figures and article and not counted else False
+        if self._lexicon.language == "fr":
+            return True  # "demi" before its noun takes a hyphen, and is rewritten
+        if ends or after in exact.prepared:
+            return True
+        if spoken:
+            return None if after == "of" else True
+        if counted or not article:
+            return False
+        # "una cebolla y media morada" is an onion and a half; "una cebolla y medio pimiento" agrees with the next.
+        noun = self._at(before)
+        agrees = self._lexicon.language == "en" or noun[-1] not in "ao" or noun[-1] == tail.word[-1]
+        return None if agrees else False
+
+    def _with_tail(self, value: float, end: int, unit: Optional[int] = None) -> Tuple[float, int]:
+        """
+        ``value``, a whole number that ends at ``end``, with the part joined to it, straight after it ("two and a
+        half", "zwei einhalb") or after what it counts ("due tazze e mezza"). ``unit`` is the token of a unit the
+        value already took ("un'ora").
+        """
+        if value < 1 or value != int(value):
+            return value, end
+        if self._at(end) == "einhalb":
+            return value + _HALF, end + 1
+        if self._at(end) == "ein" and self._at(end + 1) == "halb":
+            return value + _HALF, end + 2
+        tail = self._tail(end)
+        if tail is not None:
+            belongs = True if unit is None else self._belongs(unit, tail, counted=True)
+            return (value + tail.value, tail.end) if belongs else (value, end)
+        for i in (end, end + 1):
+            if unit is not None or not self._is_word(i) or self._writes_number(i) \
+                    or self._at(i) in self._exact.function_words | self._exact.conjunctions | self._exact.ranges:
+                break
+            tail = self._tail(i + 1)
+            if tail is not None:
+                return (value + tail.value, tail.end) if self._belongs(i, tail, counted=True) else (value, end)
+        return value, end
+
+    def _with_group_tail(self, value: float, end: int, reading: _Reading) -> Optional[Tuple[float, int]]:
+        """
+        ``value``, a number of groups that ends at ``end``, with the part of a group joined to it: "docena y media" is
+        18, never 12 and a half. None where no part of the group follows; doubtful where it may be the next food's.
+        """
+        group, tail = self._exact.groups.get(self._at(end - 1)), self._tail(end)
+        if group is None or tail is None:
+            return None
+        after, language = self._at(tail.end), self._lexicon.language
+        joined = value + group * tail.value, tail.end
+        if self._ends(tail.end) or language in ("en", "fr"):
+            return joined
+        if language == "de" or after in self._exact.measures | self._exact.nouns:
+            return None
+        reading.doubtful = reading.doubtful or after not in self._exact.function_words
+        return joined
+
+    # ── a cut ────────────────────────────────────────────────────────────
+
+    def _cut(self, i: int) -> Optional[Tuple[float, int]]:
+        """
+        A cut into two, three or four at ``i``, the number after "in", read as the part it leaves: "en deux", "in
+        half" and "in zwei Teile" are all a half. Only where nothing but plain parts, or no noun at all, follows:
+        "in 4 ciotole" and "in due ore" keep their number.
+        """
+        exact = self._exact
+        if self._at(i - 1) not in exact.into:
+            return None
+        if i in self._figures:
+            values, end = self._figures[i], i + 1
+            value = values[0] if len(values) == 1 else 0.0
+        else:
+            found = self._lexicon.phrase_at(self._tokens, i)
+            if found is None:
+                return None
+            value, end = self._lexicon.cardinals.get(found[0], 0.0), found[1]
+        if value not in (2, 3, 4) or self._tail(end) is not None:
+            return None
+        noun = end
+        while self._at(noun) in exact.evenly:
+            noun += 1
+        if self._at(noun) in exact.pieces:
+            return 1 / value, noun + 1
+        part = self._lexicon.fractions.get(self._at(noun))
+        if part is not None:  # "into two halves", "in quattro quarti", never "in tre quarti d'ora"
+            return (part, noun + 1) if math.isclose(part, 1 / value) else None
+        if noun != end or self._at(end) in exact.ranges:
+            return None
+        if self._at(end) in exact.function_words:
+            return 1 / value, end
+        return (1 / value, end) if self._ends(end) and self._at(end) not in ("-", "–", "/", _FIGURE) else None
+
+    # ── the line ─────────────────────────────────────────────────────────
+
+    def read(self) -> _Reading:
+        """Every number the line writes, one value each."""
+        reading = _Reading()
+        opening = next((i for i in range(len(self._tokens)) if self._is_word(i) or i in self._figures), -1)
+        i = 0
+        while i < len(self._tokens):
+            values, end = self._next(i, reading)
+            if i == opening:
+                self._open(i, values, end, reading)
+            reading.values += values
+            i = end
+        reading.doubtful = reading.doubtful or any(math.isnan(v) for v in reading.values)
+        return reading
+
+    def _open(self, i: int, values: List[float], end: int, reading: _Reading) -> None:
+        """Notes whether the line opens with a lone one: "1 egg", "one egg", or the article of "un uovo"."""
+        reading.opens_with_one = values == [1.0] and end == i + 1
+        reading.opens_with_article = (
+            not values and self._at(i) in self._exact.articles and not self._writes_number(i + 1)
+            and not {self._at(i + 1), self._at(i + 2)} & self._exact.vague
+        )
+
+    def _next(self, i: int, reading: _Reading) -> Tuple[List[float], int]:
+        """The values written at token ``i``, none where it is a plain word or a mark, and where reading goes on."""
+        exact = self._exact
+        if len(self._figures.get(i, (0.0,))) != 1:
+            return self._figures[i], i + 1
+        cut = self._cut(i)
+        if cut is not None:
+            return [cut[0]], cut[1]
+        whole = self._whole(i)
+        if whole is not None:
+            value, end = self._with_group_tail(*whole, reading) or self._with_tail(*whole)
+            value, end = self._times_group(value, end)  # "two and a half dozen"
+            return [value], self._past_unit(value, end)
+        part = self._fraction(i)
+        if part is not None:
+            part = self._with_group_tail(*part, reading) or part
+            return [part[0]], self._past_unit(*part)
+        counted = self._counted_unit(i)
+        if counted is not None:
+            value, end = self._with_tail(1.0, counted, counted - 1)
+            return [value], end
+        if self._at(i) in exact.articles:
+            if self._at(i + 1) in exact.ranges and self._whole(i + 2) is not None:  # "uno o due"
+                return [1.0], i + 1
+            tail = self._tail(i + 1)
+            if tail is not None:  # "uno e mezzo", "un et demi"
+                return [1.0 + tail.value], tail.end
+            return [], i + 1
+        if self._is_word(i) and self._at(i) not in exact.function_words | exact.conjunctions:
+            tail = self._tail(i + 1)
+            if tail is not None:  # "taza y media", "a cup and a half": the one is not written
+                belongs = self._belongs(i, tail, counted=False)
+                reading.doubtful = reading.doubtful or belongs is None
+                if belongs:
+                    return [1.0 + tail.value], tail.end
+        return [], i + 1
+
+    def _past_unit(self, value: float, end: int) -> int:
+        """``end``, past "an hour" of "half an hour" and "of a litre" of "1/4 of a litre": the unit a part is of."""
+        if value >= 1:
+            return end
+        if self._at(end) == "d" and self._at(end + 1) == "'":
+            unit = self._counted_unit(end + 2)
+        else:
+            unit = self._counted_unit(end + 1 if self._at(end) in ("of", "di", "de") else end)
+        return end if unit is None else unit
 
 
 @lru_cache(maxsize=None)
@@ -135,21 +476,13 @@ def _unread_glued_number(word: str, language: str) -> bool:
     "milanese", "suficiente") is no number: it must be made of pieces whole.
     """
     lang = NUMBER_WORDS[language]
-    if word in lang.cardinals or not any(stem in word for stem in lang.large_stems):
+    if word in _lexicon(language).cardinals or not any(stem in word for stem in lang.large_stems):
         return False
     pieces = _glued_pieces(language)
     made = [True] + [False] * len(word)  # made[k]: word[:k] is made of pieces
     for end in range(1, len(word) + 1):
         made[end] = any(made[start] and word[start:end] in pieces for start in range(end))
     return made[-1]
-
-
-def _guarded(texts: Sequence[str], language: str) -> bool:
-    """
-    Whether any of ``texts`` writes a glued number ``language``'s table misses: the guard for whatever the table
-    still lacks, so a value read on neither side cannot change unseen.
-    """
-    return any(_unread_glued_number(w, language) for text in texts for w in _words(text))
 
 
 def _column_texts(column: str, value: Any) -> Sequence[str]:
@@ -166,17 +499,72 @@ def _column_texts(column: str, value: Any) -> Sequence[str]:
     raise TypeError(f"column {column!r} is neither a string nor a list of strings: {value!r}")
 
 
-def _side_reader(texts: Dict[str, Sequence[str]], conv: Convention) -> Callable[[str, Convention], List[float]]:
+class _SideReader:
     """The exact reader of one side, under its convention, with its decimal-comma decision made over all its text."""
-    if conv.language is None or conv.language not in NUMBER_WORDS:
-        raise ValueError(f"the numbers check reads only a language with number words, not {conv.language!r}")
-    language = conv.language
-    seen = writes_decimal_comma("\n".join(t for column in texts.values() for t in column))
 
-    def read(text: str, c: Convention) -> List[float]:
-        return exact_figure_values(text, c, seen) + _word_values(text, language)
+    def __init__(self, texts: Dict[str, Sequence[str]], conv: Convention) -> None:
+        if conv.language is None or conv.language not in NUMBER_WORDS:
+            raise ValueError(f"the numbers check reads only a language with number words, not {conv.language!r}")
+        self.lexicon = _lexicon(conv.language)
+        self._conv = conv
+        self._comma_seen = writes_decimal_comma("\n".join(t for column in texts.values() for t in column))
 
-    return read
+    def read(self, text: str) -> List[_Reading]:
+        """Each line of a folded text."""
+        return [
+            _Line(line, self._conv, self._comma_seen, self.lexicon).read() for line in _LINE_BREAK.split(text)
+        ]
+
+    def unread(self, text: str) -> bool:
+        """
+        Whether a folded text writes a glued number the table misses: the guard for whatever the table still lacks,
+        so a value read on neither side cannot change unseen.
+        """
+        return any(_unread_glued_number(word, self.lexicon.language) for word in _WORD.findall(text))
+
+
+def _without_kept_names(
+    ours: List[str], theirs: List[str], src: _Lexicon, dst: _Lexicon,
+) -> Tuple[List[str], List[str]]:
+    """
+    ``ours`` and ``theirs``, folded texts of one column, without the names that ``src``, ``ours``' language, spells
+    with a number word and ``theirs`` holds as they are ("Pastel de tres leches", "Tres Leches Cake"): the same words
+    write the same number, which the other language cannot read. One mention is taken from each side at a time, so
+    a name dropped is still counted.
+    """
+    if src.language == dst.language:
+        return ours, theirs
+    ours, theirs = list(ours), list(theirs)
+    for i, text in enumerate(ours):
+        for match in _TWO_WORDS.finditer(text):
+            number, named = match.groups()
+            if not src.reads(number) or dst.reads(number) or src.reads(named):
+                continue
+            name = re.compile(rf"\b{number}[ -]{named}\b")
+            kept = next((j for j, other in enumerate(theirs) if name.search(other)), None)
+            if kept is not None:
+                theirs[kept] = name.sub(IDLE, theirs[kept], count=1)
+                ours[i] = name.sub(IDLE, ours[i], count=1)
+    return ours, theirs
+
+
+def _without_opening_ones(ours: List[List[_Reading]], theirs: List[List[_Reading]]) -> None:
+    """
+    Takes the one a line opens with where the same line of the other side opens with an article: "un uovo" and "1
+    egg", "one egg" and "un uovo" write the same amount. Only between lines that stand in the same place.
+    """
+    for our_line, their_line in zip(ours, theirs):
+        if not our_line or not their_line:
+            continue
+        a, b = our_line[0], their_line[0]
+        for article, one in ((a, b), (b, a)):
+            if article.opens_with_article and one.opens_with_one:
+                one.values.remove(1.0)
+
+
+def _counted(readings: List[List[_Reading]]) -> "Counter[float]":
+    """Every value read, to four places, with how often it is written."""
+    return Counter(round(v, 4) for item in readings for line in item for v in line.values)
 
 
 def numbers_refused(
@@ -184,21 +572,27 @@ def numbers_refused(
 ) -> List[str]:
     """
     The source-text columns whose values differ either way between ``original`` (read under ``src``) and
-    ``translation`` (read under ``dst``), in the original's order. A column's values are counted: "2 eggs, 2 yolks"
-    is not the original's "2 uova, 3 tuorli" though every value is present on both sides. Each item of a list
-    column is read alone, so no two items join into one number. Columns that differ between the two raise
-    ValueError, as does a convention with no language or no number words: the caller hands over the same
-    source-text columns on both sides.
+    ``translation`` (read under ``dst``), in the original's order, with those that hold a phrase the check cannot
+    settle. A column's values are counted: "2 eggs, 2 yolks" is not the original's "2 uova, 3 tuorli" though every
+    value is present on both sides. Each item of a list column, and each line of a text, is read alone, so no two
+    join into one number. Columns that differ between the two raise ValueError, as does a convention with no
+    language or no number words: the caller hands over the same source-text columns on both sides.
     """
     if set(original) != set(translation):
         raise ValueError(f"the columns differ: {sorted(original)} against {sorted(translation)}")
     ours = {k: _column_texts(k, v) for k, v in original.items()}
     theirs = {k: _column_texts(k, v) for k, v in translation.items()}
-    read_ours, read_theirs = _side_reader(ours, src), _side_reader(theirs, dst)
+    our_reader, their_reader = _SideReader(ours, src), _SideReader(theirs, dst)
     refused: List[str] = []
     for column in original:
-        written = sum((counted_values(text, src, read_ours) for text in ours[column]), Counter())
-        translated = sum((counted_values(text, dst, read_theirs) for text in theirs[column]), Counter())
-        if written != translated or _guarded(ours[column], src.language) or _guarded(theirs[column], dst.language):
+        our_texts, their_texts = [_fold(t) for t in ours[column]], [_fold(t) for t in theirs[column]]
+        unread = any(map(our_reader.unread, our_texts)) or any(map(their_reader.unread, their_texts))
+        our_texts, their_texts = _without_kept_names(our_texts, their_texts, our_reader.lexicon, their_reader.lexicon)
+        their_texts, our_texts = _without_kept_names(their_texts, our_texts, their_reader.lexicon, our_reader.lexicon)
+        written, translated = [our_reader.read(t) for t in our_texts], [their_reader.read(t) for t in their_texts]
+        if column == _INGREDIENT_LINES and len(written) == len(translated):
+            _without_opening_ones(written, translated)
+        doubtful = any(line.doubtful for item in [*written, *translated] for line in item)
+        if unread or doubtful or _counted(written) != _counted(translated):
             refused.append(column)
     return refused

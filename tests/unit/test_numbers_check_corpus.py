@@ -1,0 +1,337 @@
+"""
+The numbers check over its corpus (numbers_corpus.py), and each rule that reads a phrase as something other than its
+number word: every rule stands beside a real value, in the same or a neighbouring phrase, that must still be caught.
+"""
+import re
+from typing import Any, Dict, Iterator, List, Tuple
+
+import pytest
+
+from recipeparser.core.convention import Convention
+from recipeparser.core.number_words import EXACT_WORDS, NUMBER_WORDS
+from recipeparser.core.numbers import unmatched_numbers
+from recipeparser.core.numbers_check import numbers_refused
+from tests.unit.numbers_corpus import CORPUS, LINES, STEPS, CorpusRecipe
+
+CONV = {lang: Convention(lang, None) for lang in ("en", "fr", "de", "it", "es")}
+_IDS = [recipe.title[1] for recipe in CORPUS]
+
+
+def _refused(lang: str, original: str, translation: str, column: str = STEPS, to: str = "en") -> bool:
+    return numbers_refused({column: [original]}, {column: [translation]}, CONV[lang], CONV[to]) == [column]
+
+
+# ── the corpus ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+def test_the_corpus_is_the_size_the_design_asks_for():
+    for lang in ("it", "fr", "de", "es"):
+        assert sum(recipe.language == lang for recipe in CORPUS) >= 3
+    assert all(len(recipe.bad) >= 4 for recipe in CORPUS)
+
+
+@pytest.mark.parametrize("recipe", CORPUS, ids=_IDS)
+def test_a_faithful_translation_passes_either_way(recipe: CorpusRecipe):
+    original, translation = recipe.side(0), recipe.side(1)
+    assert numbers_refused(original, translation, CONV[recipe.language], CONV["en"]) == []
+    assert numbers_refused(translation, original, CONV["en"], CONV[recipe.language]) == []
+
+
+@pytest.mark.parametrize("recipe, bad", [
+    pytest.param(recipe, bad, id=f"{recipe.title[1]}: {bad.what}: {bad.new}") for recipe in CORPUS for bad in recipe.bad
+])
+def test_a_corrupted_translation_is_refused(recipe: CorpusRecipe, bad):
+    refused = numbers_refused(recipe.side(0), recipe.corrupted(bad), CONV[recipe.language], CONV["en"])
+    assert refused == [bad.column]
+
+
+_ENGLISH_NUMBERS = sorted(
+    {w for w in NUMBER_WORDS["en"].cardinals} | {"half", "quarter", "quarters", "third", "halve", "halved", "quartered",
+                                                 "twice", "both", "halves", "halfway"}, key=len, reverse=True)
+_WRITTEN = re.compile(rf"\d+|\b(?:{'|'.join(_ENGLISH_NUMBERS)})\b", re.IGNORECASE)
+#: "one" of these says how, not how many: the check reads none, so losing it is no lost amount.
+_NO_COUNT = ("one at a time", "one by one", "one side")
+#: A lone one dropped that leaves the same amount: an article is not read as one, and "cup and a half" still is 1 1/2.
+_SAME_AMOUNT = {" clove of garlic", " egg", " bunch of soup vegetables", " cup and a half of sugar"}
+
+
+def _mutations(text: str) -> Iterator[str]:
+    """``text`` with each number it writes changed, and with each dropped."""
+    for match in _WRITTEN.finditer(text):
+        before, number, after = text[:match.start()], match.group(0), text[match.end():]
+        yield before + (str(int(number) + 1) if number.isdigit() else "seventeen") + after
+        if not (number + after).startswith(_NO_COUNT) and not before.endswith("one by "):
+            yield before + after
+
+
+def _pairs(recipe: CorpusRecipe) -> Iterator[Tuple[str, Any, Any]]:
+    original, translation = recipe.side(0), recipe.side(1)
+    for column, value in original.items():
+        if isinstance(value, list):
+            yield from ((column, [a], [b]) for a, b in zip(value, translation[column]))
+        else:
+            yield column, value, translation[column]
+
+
+@pytest.mark.parametrize("recipe", CORPUS, ids=_IDS)
+def test_no_number_of_the_corpus_can_change_or_go_unseen(recipe: CorpusRecipe):
+    passed: List[Tuple[Any, str]] = []
+    for column, original, translation in _pairs(recipe):
+        for changed in _mutations(translation[0] if isinstance(translation, list) else translation):
+            if changed in _SAME_AMOUNT and original != ["1 œuf"]:
+                continue
+            ours: Dict[str, Any] = {column: original}
+            theirs = {column: [changed] if isinstance(translation, list) else changed}
+            if not numbers_refused(ours, theirs, CONV[recipe.language], CONV["en"]):
+                passed.append((original, changed))
+    assert passed == []
+
+
+# ── each rule, beside the value it must not hide ────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("lang, phrase, translation, value, dropped", [
+    # Heat, size and place: "medio" the adjective, and "medio" the half of what follows.
+    ("es", "Dora a fuego medio.", "Brown over medium heat.",
+     "Pon al fuego medio litro de agua.", "Put water on the heat."),
+    ("es", "Dora a fuego medio 10 minutos.", "Brown over medium heat for 10 minutes.",
+     "Dora a fuego medio 10 minutos.", "Brown over medium heat."),
+    ("es", "Baja el fuego a medio y tapa.", "Lower the heat to medium and cover.",
+     "Lleva al fuego a medio kilo de setas.", "Put mushrooms on the heat."),
+    ("es", "Horno a temperatura media.", "Oven at a medium temperature.",
+     "Hornea a temperatura media media hora.", "Bake at a medium temperature."),
+    ("es", "Con el horno medio.", "With a medium oven.", "Asa en el horno media hora.", "Roast in the oven."),
+    ("es", "Patatas de tamaño medio peladas.", "Medium potatoes, peeled.",
+     "Patatas de tamaño medio, medio kilo.", "Medium potatoes."),
+    ("es", "Llama medio-alta.", "Medium-high flame.", "Medio alioli.", "Aioli."),
+    ("es", "Cuece a medio fuego.", "Cook over medium heat.", "Cuece medio pollo.", "Cook the chicken."),
+    ("es", "Pon la olla en medio de la mesa.", "Put the pot in the middle of the table.",
+     "Disuelve en medio vaso de agua.", "Dissolve in a glass of water."),
+    ("es", "En la bandeja del medio.", "On the middle shelf.", "El zumo del medio limón.", "The juice of the lemon."),
+    ("it", "Un uovo in mezzo alla farina.", "An egg in the middle of the flour.",
+     "Sciogliere in mezzo litro d'acqua.", "Dissolve in a litre of water."),
+    ("it", "Fate un buco nel mezzo.", "Make a hole in the middle.",
+     "Versate nel mezzo litro d'acqua.", "Pour into the water."),
+    ("it", "Sul ripiano di mezzo.", "On the middle shelf.", "Il succo di mezzo limone.", "The juice of a lemon."),
+    ("it", "Caciotta di mezza stagionatura.", "Semi-mature caciotta.", "Mezza caciotta.", "Caciotta."),
+    # Names and products.
+    ("fr", "Beurre demi-sel.", "Salted butter.", "Une demi-tasse de sel.", "A cup of salt."),
+    ("fr", "Lait demi-écrémé.", "Semi-skimmed milk.", "Un demi-litre de lait.", "A litre of milk."),
+    ("fr", "Quatre-quarts.", "Pound cake.", "Coupez en quatre quarts.", "Cut the cake."),
+    ("fr", "Quatre quarts moelleux.", "Moist pound cake.", "Quatre œufs moelleux.", "Soft eggs."),
+    ("fr", "Du quatre-épices.", "Some four-spice.", "Mélangez les quatre épices.", "Mix the spices."),
+    ("fr", "Mille-feuille.", "Millefeuille.", "Mille grammes de pâte.", "Pastry."),
+    ("fr", "Mille-feuille.", "Millefeuille.", "Mille feuilles de brick.", "Brick pastry sheets."),
+    ("fr", "Le goûter, un quatre-heures.", "A teatime snack.", "Cuire quatre heures.", "Cook for hours."),
+    ("fr", "Prenez un livre.", "Take a book.", "Prenez une livre de beurre.", "Take butter."),
+    ("fr", "Avec un couteau neuf.", "With a new knife.", "Au four neuf minutes.", "In the oven for minutes."),
+    ("fr", "Avec un couteau neuf.", "With a new knife.", "Avec neuf couteaux.", "With knives."),
+    ("de", "Dreikönigskuchen.", "Three Kings' Cake.", "Drei Kuchen.", "Cakes."),
+    ("es", "Dos medias lunas.", "Two half-moons.", "Media lata.", "A tin."),
+    ("es", "Tomar a media tarde.", "Eat in the afternoon.", "Tomar media tarta.", "Eat the tart."),
+    ("es", "A temperatura de cuarto.", "At room temperature.", "Un cuarto de tarta.", "A tart."),
+    ("es", "Mil hojas.", "Cream pastry.", "Mil hojas de papel.", "Sheets of paper."),
+    # Verbs spelled as a number.
+    ("it", "Se sei di fretta, compralo.", "If you are in a hurry, buy it.",
+     "Se sei persone, dividi.", "If people, divide."),
+    ("de", "Geben Sie acht, dass es nicht kocht.", "Take care that it does not boil.",
+     "Geben Sie acht Eier dazu.", "Add eggs."),
+    ("de", "Das muss man in acht nehmen.", "Take care with it.", "In acht Stücke schneiden.", "Cut into pieces."),
+    # A manner, not a count.
+    ("es", "Añade los huevos de uno en uno.", "Add the eggs one at a time.",
+     "Añade los huevos de dos en dos.", "Add the eggs one at a time."),
+    ("it", "Uno alla volta.", "One at a time.", "Due alla volta.", "One at a time."),
+    ("fr", "D'un côté.", "On one side.", "De trois côtés.", "On one side."),
+    ("de", "Eins nach dem anderen.", "One after the other.", "Zwei nach dem anderen.", "One after the other."),
+    ("es", "Unos 120 g cada uno.", "About 120 g each.", "Diez de cada uno.", "Some of each."),
+    ("fr", "Du chocolat à 70 pour cent.", "70% chocolate.", "Comptez 2 kg pour cent personnes.", "Allow 2 kg."),
+    ("fr", "Du chocolat à 70 pour cent.", "70% chocolate.", "Comptez 2 pour cent invités.", "Allow 2 per guest."),
+    ("it", "Fino al doppio del volume.", "Until doubled in volume.", "Il doppio di farina.", "The flour."),
+])
+def test_a_phrase_that_writes_no_number_hides_none(lang, phrase, translation, value, dropped):
+    assert not _refused(lang, phrase, translation)
+    assert _refused(lang, value, dropped)
+
+
+@pytest.mark.parametrize("lang, original, faithful, changed", [
+    # A whole and its part.
+    ("it", "Due ore e mezza.", ["2 1/2 hours", "2½ hours", "two and a half hours", "two hours and a half"],
+     ["2 hours", "half an hour", "2 hours, then half an hour"]),
+    ("it", "Un'ora e mezza.", ["An hour and a half", "1.5 hours", "one and a half hours"],
+     ["Half an hour", "An hour", "2 1/2 hours"]),
+    ("it", "Un'ora e un quarto.", ["An hour and a quarter", "1 1/4 hours"], ["A quarter of an hour", "An hour"]),
+    ("it", "Una cipolla e mezza.", ["An onion and a half", "1 1/2 onions"], ["Half an onion", "An onion"]),
+    ("it", "Una cipolla e mezza tritata.", ["1 1/2 onions, chopped"], ["Half an onion, chopped"]),
+    ("fr", "Deux heures et demie.", ["2 1/2 hours", "two and a half hours"], ["2 hours", "3 hours"]),
+    ("fr", "Une heure et quart.", ["1 1/4 hours"], ["A quarter of an hour"]),
+    ("fr", "2 cuillères à café et demie.", ["2 1/2 teaspoons"], ["2 teaspoons", "2 teaspoons and 1/2"]),
+    ("de", "Zwei einhalb Tassen.", ["2 1/2 cups"], ["2 cups"]),
+    ("de", "Zwei und eine halbe Tasse.", ["2 1/2 cups"], ["2 cups", "half a cup"]),
+    ("es", "Taza y media.", ["1 1/2 cups", "A cup and a half"], ["Half a cup", "A cup"]),
+    ("es", "1 y 1/2 tazas.", ["1 1/2 cups"], ["1 cup", "1/2 cup"]),
+    ("es", "1 taza y 1/2 de leche.", ["1 1/2 cups milk"], ["1 cup milk"]),
+    ("es", "Hora y cuarto.", ["1 1/4 hours"], ["A quarter of an hour"]),
+    # ... and a half that opens the next food.
+    ("it", "Due uova e mezza cipolla.", ["Two eggs and half an onion"], ["2 1/2 eggs and an onion", "Two eggs, onion"]),
+    ("it", "Un uovo e mezzo limone.", ["An egg and half a lemon"], ["1 1/2 eggs and a lemon", "An egg and a lemon"]),
+    ("it", "200 g e mezza cipolla.", ["200 g and half an onion"], ["200.5 g onion"]),
+    ("fr", "2 œufs et demi-citron.", ["2 eggs and half a lemon"], ["2 1/2 eggs, lemon"]),
+    ("de", "Zwei Eier und eine halbe Zwiebel.", ["Two eggs and half an onion"], ["2 1/2 eggs, onion"]),
+    ("es", "Un huevo y media taza de leche.", ["An egg and half a cup of milk"], ["1 1/2 cups of milk, an egg"]),
+    ("es", "2 huevos y media docena de fresas.", ["2 eggs and half a dozen strawberries"], ["2 1/2 dozen, eggs"]),
+    # Groups.
+    ("it", "Una dozzina di uova.", ["A dozen eggs", "12 eggs"], ["Some eggs", "Ten eggs", "Half a dozen eggs"]),
+    ("it", "Due dozzine di vongole.", ["Two dozen clams", "2 dozen clams"], ["A dozen clams", "Two clams"]),
+    ("fr", "Une demi-douzaine.", ["Half a dozen"], ["A dozen", "Half"]),
+    ("fr", "Une dizaine de minutes.", ["About ten minutes"], ["A few minutes", "About twelve minutes"]),
+    ("de", "Ein halbes Dutzend Eier.", ["Half a dozen eggs", "6 eggs"], ["A dozen eggs", "Half an egg"]),
+    ("es", "Media docena.", ["Half a dozen"], ["A dozen", "Half"]),
+    ("es", "Docena y media de huevos.", ["A dozen and a half eggs", "18 eggs"],
+     ["A dozen and half an egg", "Half a dozen eggs", "A dozen eggs"]),
+    ("it", "Due dozzine e mezza.", ["Two and a half dozen", "Two dozen and a half"], ["Two dozen", "24 and 1/2"]),
+    ("it", "Una dozzina e mezzo limone.", ["A dozen and half a lemon"], ["A dozen and a half lemons", "A dozen"]),
+    # Cuts.
+    ("fr", "Coupez-les en deux.", ["Cut them in half", "Halve them", "Cut them in two"],
+     ["Cut them", "Quarter them", "Cut them into thirds"]),
+    ("fr", "Coupez 2 citrons en 2.", ["Halve 2 lemons", "Cut 2 lemons in half"],
+     ["Cut 1/2 lemon in two", "Cut 2 lemons"]),
+    ("it", "Dividete in quattro parti uguali.", ["Divide into four equal parts", "Divide into quarters"],
+     ["Divide into three equal parts", "Divide in half", "Divide up"]),
+    ("de", "In vier Teile schneiden.", ["Cut into quarters", "Cut into 4 pieces"], ["Halve", "Cut into pieces"]),
+    ("de", "Die Zwiebeln halbieren.", ["Halve the onions", "Cut the onions in half"], ["Quarter the onions", "Cut up"]),
+    ("es", "Córtalos por la mitad.", ["Cut them in half", "Halve them"], ["Cut them", "Quarter them"]),
+    ("it", "In 4 ciotole.", ["Into 4 bowls"], ["Into bowls", "Into 1/4 bowls"]),
+    ("it", "In due ore.", ["In two hours"], ["In half an hour", "In 1/2 hours"]),
+    ("it", "In tre quarti d'ora.", ["In three quarters of an hour"], ["In a third of an hour", "In an hour"]),
+    ("de", "In 2-3 Teile schneiden.", ["Cut into 2-3 pieces"], ["Cut into 2 pieces", "Halve"]),
+    ("de", "In drei Portionen unterrühren.", ["Stir in in three batches"], ["Stir in in two batches"]),
+    ("it", "Mezza cipolla.", ["Half an onion", "1 half onion"], ["1 halved onion", "1 onion", "1 quartered onion"]),
+    # An article that counts a unit, or opens a range, is one.
+    ("it", "Cuocere un'ora.", ["Cook for an hour", "Cook for 1 hour", "Cook for one hour"],
+     ["Cook", "Cook for 2 hours"]),
+    ("de", "Eine gute Stunde.", ["A good hour"], ["Two hours", "A while"]),
+    ("fr", "Encore une heure.", ["Another hour"], ["Another 2 hours", "A bit more"]),
+    ("it", "Una o due cipolle.", ["One or two onions"], ["Two onions", "One or three onions"]),
+    ("de", "Ein bis zwei Minuten.", ["One to two minutes", "1-2 minutes"], ["Two minutes", "One to three minutes"]),
+    ("it", "Uno dei due impasti.", ["One of the two doughs"], ["The two doughs", "Three of the two doughs"]),
+    ("it", "Mezz'ora.", ["Half an hour"], ["An hour", "Half an hour and an hour"]),
+    ("fr", "1/4 d'une heure.", ["1/4 of an hour"], ["1/4 hour, 1 hour"]),
+    # Words that hold a number.
+    ("de", "Zweimal wenden.", ["Turn twice"], ["Turn once", "Turn three times", "Turn"]),
+    ("de", "Doppelt so viel Wasser.", ["Twice as much water"], ["Three times as much water", "Water"]),
+    ("fr", "Des deux côtés.", ["On both sides"], ["On one side", "On all three sides"]),
+    ("de", "Eine Dreiviertelstunde.", ["Three quarters of an hour"], ["A quarter of an hour", "An hour"]),
+    ("de", "Dreistündige Ruhezeit.", ["Three-hour rest"], ["Two-hour rest", "Rest"]),
+    ("de", "Dreikornbrot.", ["Three-grain bread"], ["Bread", "Four-grain bread"]),
+    ("it", "La terza parte.", ["A third"], ["A quarter", "A part", "Half"]),
+    ("fr", "La troisième couche.", ["The third layer"], ["The fourth layer", "The layer"]),
+    ("fr", "À mi-cuisson.", ["Halfway through cooking"],
+     ["Three quarters of the way through cooking", "After cooking"]),
+    ("fr", "Cent un.", ["101"], ["100", "a hundred"]),
+    ("fr", "Mille grammes.", ["1,000 grams", "a thousand grams"], ["2 thousand grams", "100 grams"]),
+    ("fr", "Deux cent cinquante.", ["Two hundred and fifty"], ["Two hundred and fifteen", "Two hundred", "200 and 50"]),
+    ("es", "Treintaicinco minutos.", ["Thirty-five minutes"], ["Minutes", "Thirty minutes"]),
+])
+def test_a_compound_is_one_value(lang: str, original: str, faithful: List[str], changed: List[str]):
+    assert [t for t in faithful if _refused(lang, original, t)] == []
+    assert [t for t in changed if not _refused(lang, original, t)] == []
+
+
+# ── the one an ingredient line opens with ───────────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("lang, article", [("it", "un uovo"), ("fr", "un œuf"), ("de", "ein Ei"), ("es", "un huevo")])
+def test_an_ingredient_line_that_opens_with_an_article_is_one(lang, article):
+    assert not any(_refused(lang, article, t, LINES) for t in ("an egg", "1 egg", "one egg"))
+    assert not _refused("en", "one egg", article, LINES, to=lang)
+    assert all(_refused(lang, article, t, LINES) for t in ("2 eggs", "two eggs", "1 egg, 1 yolk", "1-2 eggs", "½ egg"))
+
+
+def test_an_opening_article_is_one_only_against_the_line_in_its_place():
+    original = {LINES: ["un uovo", "farina"]}
+    assert numbers_refused(original, {LINES: ["1 egg", "flour"]}, CONV["it"], CONV["en"]) == []
+    assert numbers_refused(original, {LINES: ["egg", "1 flour"]}, CONV["it"], CONV["en"]) == [LINES]
+    assert numbers_refused(original, {LINES: ["1 egg"]}, CONV["it"], CONV["en"]) == [LINES]
+    assert _refused("it", "un limone, 1 uovo", "1 lemon, egg", LINES)
+    assert _refused("it", "una lattina da 1 l", "1 tin", LINES)
+
+
+@pytest.mark.parametrize("lang, vague", [
+    ("de", "ein paar Blätter"), ("it", "un po' di sale"), ("es", "un par de hojas"),
+])
+def test_a_vague_amount_is_not_one(lang, vague):
+    assert not _refused(lang, vague, "a few leaves", LINES)
+    assert _refused(lang, vague, "1 leaf", LINES)
+
+
+def test_a_half_after_an_opening_article_is_the_amount():
+    assert not _refused("it", "un mezzo limone", "half a lemon", LINES)
+    assert _refused("it", "un mezzo limone", "1 lemon and 1/2", LINES)
+
+
+# ── a name the translation keeps ────────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("lang, original, kept, changed", [
+    ("es", "Pastel de tres leches", "Tres Leches Cake", "Leches Cake"),
+    ("it", "Pizza quattro stagioni", "Pizza Quattro Stagioni", "Pizza Stagioni"),
+    ("it", "320 g di mezze maniche", "320 g mezze maniche", "300 g mezze maniche"),
+    ("fr", "Trois demi-poulets, sauce cinq parfums", "Three half chickens, cinq parfums sauce",
+     "Three chickens, cinq parfums sauce"),
+])
+def test_a_name_kept_as_written_writes_its_number(lang, original, kept, changed):
+    assert not _refused(lang, original, kept, "title")
+    assert _refused(lang, original, changed, "title")
+
+
+def test_a_kept_name_counts_once_for_each_mention():
+    original = "Pastel de tres leches. Mezcla las tres leches."
+    assert _refused("es", original, "Tres leches cake. Mix the milks.")
+    assert not _refused("es", original, "Tres leches cake. Mix the three milks.")
+
+
+# ── a line is read alone ────────────────────────────────────────────────────────────────────────────────────────
+
+def test_a_figure_never_joins_a_fraction_on_the_next_line():
+    assert _refused("it", "per 4\n1/2 cipolla", "4 1/2 onions")
+    assert not _refused("it", "per 4\n1/2 cipolla", "for 4\n1/2 onion")
+    assert _refused("fr", "pour 1\n500 g de farine", "1500 g flour")
+
+
+# ── what stays refused ──────────────────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("lang, original, translation", [
+    # Both readings stand: an onion and a half, red; or an onion, and half of something.
+    ("es", "Una cebolla y media morada.", "A red onion and a half."),
+    ("es", "Una cebolla y media morada.", "Half a red onion."),
+    # In a step an article is not read as one, so "1" and "one" are added values; the prompt forbids them.
+    ("it", "Aggiungete un uovo.", "Add 1 egg."),
+    ("it", "Aggiungete un uovo.", "Add one egg."),
+    # A conversion, which the prompt forbids.
+    ("fr", "Un quart d'heure.", "15 minutes."),
+    ("it", "Un etto e mezzo di prosciutto.", "150 g ham."),
+    # "Quartiers" are quarters, or only wedges.
+    ("fr", "Des pommes en quartiers.", "Apples cut into quarters."),
+    ("fr", "Des deux côtés.", "On each side."),
+    ("it", "Disponete nel mezzo il ripieno.", "Put the filling in the middle."),
+    ("it", "Servite in due.", "Serve for two."),
+    ("es", "Pon el agua a fuego medio removiéndola.", "Put the water over medium heat, stirring."),
+])
+def test_what_the_check_still_refuses(lang, original, translation):
+    assert _refused(lang, original, translation)
+
+
+# ── the tables ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+def test_only_the_check_reads_the_exact_words():
+    # ``unmatched_numbers`` and Cayenne's client keep the shared table's words alone.
+    assert unmatched_numbers("una dozzina di uova", ["12 uova"], CONV["it"]) == ["12"]
+    assert unmatched_numbers("beide Seiten, zweimal", ["2"], CONV["de"]) == ["2"]
+    assert unmatched_numbers("a fuego medio", ["1/2"], CONV["es"]) == []
+    assert "twice" not in NUMBER_WORDS["en"].cardinals and "thousand" not in NUMBER_WORDS["en"].cardinals
+
+
+@pytest.mark.parametrize("lang", sorted(EXACT_WORDS))
+def test_no_exact_word_gives_a_shared_word_another_value(lang):
+    shared, exact = NUMBER_WORDS[lang], EXACT_WORDS[lang]
+    for ours, theirs in ((shared.cardinals, exact.cardinals), (shared.fractions, exact.fractions)):
+        assert all(ours.get(word, value) == value for word, value in theirs.items())
+    assert not set(exact.cardinals) & set(shared.fractions) and not set(exact.fractions) & set(shared.cardinals)
+    assert exact.plural_fractions <= set(shared.fractions) | set(exact.fractions)
+    assert set(exact.groups.values()) <= set(range(8, 101))
