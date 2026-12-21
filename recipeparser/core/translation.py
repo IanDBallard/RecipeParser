@@ -77,13 +77,13 @@ def _schema(send: Dict[str, Any]) -> Dict[str, Any]:
         column: {"type": "array", "items": {"type": "string"}} if isinstance(value, list) else {"type": "string"}
         for column, value in send.items()
     }
-    return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
+    return {"type": "object", "properties": properties, "required": list(properties)}
 
 
 def _read_reply(response: Any, send: Dict[str, Any]) -> Dict[str, Any]:
     """The reply's columns, held to ``send``'s shape. Never quotes the reply."""
     try:
-        reply = json.loads(getattr(response, "text", None) or "")
+        reply = json.loads(response.text or "")
     except (ValueError, RecursionError):
         raise TranslationShapeError("the reply is empty or not JSON") from None
     if not isinstance(reply, dict) or set(reply) != set(send):

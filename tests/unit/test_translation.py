@@ -190,3 +190,19 @@ def test_the_prompt_names_both_languages_and_states_the_rules():
     for rule in ("reorder", "dish", "number", "unit", "article", "half", "instruction"):
         assert rule in prompt
     assert "uova" in prompt
+
+
+def test_the_schema_holds_no_additional_properties_at_any_depth():
+    # The Gemini API rejects a schema that names it (gemini._strip_additional_properties).
+    _, client = run(REPLY)
+
+    def keys(node):
+        if isinstance(node, dict):
+            for key, value in node.items():
+                yield key
+                yield from keys(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from keys(value)
+
+    assert "additionalProperties" not in set(keys(client.calls[0]["config"]))
