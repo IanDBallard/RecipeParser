@@ -5,6 +5,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.71.0] — 2026-12-21
+
+Recipes are translated into the cook's language. The third part of Cayenne's foreign-language recipes work (spec D3, D6, D7, D11, D12).
+
+### ✨ Added
+- **The delivery worker** (`DeliveryWorker`) translates every recipe whose original waits for its cook's language (`recipe_originals.delivery = 'pending'`). It claims a batch of five through `claim_deliveries`, translates each with one Gemini call attributed to the owner under `translate`, checks the numbers, and hands the result to `deliver_recipe`, which spends the cook's slot only on a translation that lands. A changed master is reported without an AI call; a language that cannot be translated, or a cook with no slot left, stops at once; paused AI or a used-up quota releases the claim and counts no try. A failed call, a refused translation or an error on landing counts a try, so the same call is never paid for at every lease; the third stops the delivery. It runs under the heavy slot, two at a time, so translations wait while an import runs.
+- **`translate_recipe`** (`core/translation.py`): one call translates a recipe's source text, and the reply must have the input's shape (the same columns, lists as long, no blank where the original has text), else `TranslationShapeError`.
+- **`POST /recipes/{recipe_id}/translate`** (Translate again): `{ result }`, one of `queued`, `changed`, `no_allowance`, `refused`; 404 for a recipe that is not the caller's. It is gated as AI work, with its own window (10 an hour, 30 a day).
+- **`POST /shares/{share_id}/translation-count`** (with the items skipped so far) and **`GET /household/recipes/{recipe_id}/translation-count`**: `{ needs_translation, slots, slots_left }`, at most how many recipes would wait for translation, before Accept or Copy. `slots_left` is `null` for an exempt account and 0 for one with no allowance.
+- **A restore brings back the recipe's original.** A Cayenne archive's `_cayenne_meta` may carry the master's `language`, `source_region`, `source_region_from` and `original`; the original is written with the recipe through `write_recipe`'s `p_archive`, with its delivery state and hash, and the master's text is written exactly as archived so it reads as unchanged. A restored translation is never free. An original that does not fit is dropped with a warning that quotes no text, and the recipe is restored without it. Archives written by this version hold the master's language and region.
+
+### 🔧 Changed
+- **The numbers check reads recipe phrasing.** "A fuoco medio", "temperatura media", "deux heures et demie", "un uovo", "tagliare in due", "1 h 30", dish names such as "quatre-quarts" and the like no longer refuse a faithful translation, and a cut, a place, the middle and an ordinal are values of their own, so none can stand for an amount. Over a hand-written corpus of twelve recipes in Italian, French, German and Spanish, no faithful line is refused and no corrupted one passes. Other readers of number words are unchanged.
+- **The share worker's picture test asks `recipe_duplicate_of`**, so a recipe shared back to a cook who already has it, through any chain of unchanged copies, stores no second picture.
+- **A worker's failed poll, a sharing or household function's error and a failed share item are logged as the error's type, code and frames, never its message**, which can quote a recipe.
+- **A restore keeps a region only with a known origin**; a region with no origin is the cook's own, and an unknown origin drops both.
+
+**Deploy notes:** Cayenne's migration `20261221200000_recipe_originals_complete` must be live first: without it every share item fails, both counts answer 503, and a restore that carries an original fails. Translation starts the moment this deploys and spends cooks' allowances, so deploy it when Cayenne's screens for it (PR F) are ready. Deploy the API. Server-only: no desktop release.
+
+---
+
 ## [9.70.0] — 2026-12-21
 
 Every recipe gets its original, and the AI work learns the cook's language. The second part of Cayenne's foreign-language recipes work (spec D1, D3, D5, D10).
