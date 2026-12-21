@@ -396,6 +396,34 @@ def test_a_lost_picture_is_logged_with_label_code_and_reason(caplog):
     assert "Soup" in text and "refused" in text and "could not be downloaded: 403" in text
 
 
+def _strings(value: Any) -> List[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [s for v in value.values() for s in _strings(v)]
+    if isinstance(value, list):
+        return [s for v in value for s in _strings(v)]
+    return []
+
+
+def test_a_title_with_a_null_character_still_ends_the_job_with_its_counts():
+    """F-1098: Postgres refuses \\u0000 in jsonb and text, so the payload must carry none."""
+    sink = _sink()
+    sink.on_skip(Chunk(text="", input_type=InputType.EPUB, label="Pie\x00 Crust\x07"), "no recipe here", 0)
+    sink.on_picture_lost(LostPicture("Tart\x00\x1b", "not_stored", "why"))
+    payload = sink.finalize_payload(False, "Broke on Tart\x00")
+    assert not [s for s in _strings(payload) if any(ord(c) < 0x20 and c not in "\t\n\r" for c in s)]
+    assert payload["skipped"] == [{"label": "Pie Crust", "index": 0, "reason": "no recipe here"}]
+    assert payload["pictures_lost"] == {"count": 1, "items": [{"label": "Tart", "code": "not_stored"}]}
+    assert payload["skipped_count"] == 1 and payload["error_message"] == "Broke on Tart"
+
+
+def test_a_clean_payload_is_unchanged_tabs_and_newlines_included():
+    sink = _sink()
+    sink.on_skip(Chunk(text="", input_type=InputType.EPUB, label="Two\tlines\nhere"), "why", 0)
+    assert sink.finalize_payload(True)["skipped"][0]["label"] == "Two\tlines\nhere"
+
+
 def test_the_payload_carries_no_pictures_lost_key_without_a_loss():
     assert "pictures_lost" not in _sink().finalize_payload(True)
 

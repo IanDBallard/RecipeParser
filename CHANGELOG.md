@@ -5,7 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [9.68.2] — 2026-12-20
+## [9.69.0] — 2026-12-20
 
 A recipe's figures are read under its own language and region, and each chunk's language is detected. The first part of Cayenne's foreign-language recipes work (spec D3).
 
@@ -26,7 +26,19 @@ A recipe's figures are read under its own language and region, and each chunk's 
 - **Every page fetch asks in the base language**: the URL reader, share links, the picture fetch, the page-meta GET and the look and find checks send `Accept-Language` with the base language (`en`), no longer `en-US,en;q=0.9`.
 - **The desktop build bundles py3langid's model and Babel's locale data** (`recipeparser.spec`), which both read by package-relative path, and numpy, which py3langid imports.
 
-**Deploy notes:** deploy the API. A patch release: no desktop release.
+**Deploy notes:** deploy the API. A minor release: no desktop release yet (the desktop build is unverified with these changes).
+
+---
+
+## [9.68.2] — 2026-12-20
+
+Two fixes to what an import tells the cook, from 9.68.1's review.
+
+### 🐛 Fixed
+- **A book recipe that keeps the chunk's picture reports no lost picture** (Cayenne F-1097). `RecipePictures.book_picture` falls back to the chunk's picture when the recipe's own photo cannot be stored, and now notes the `not_stored` loss only when there is no chunk picture to fall back on.
+- **A null character in a recipe's title no longer costs the job its ending** (Cayenne F-1098). Postgres refuses U+0000 in `jsonb` and `text`, so the terminal update failed and the job was ended as interrupted with its counts lost. `JobSink.finalize_payload` now takes every control character but tab, newline and return out of the payload's strings, in one place (`job_row_text`).
+
+**Deploy notes:** deploy the API. Server-only: a patch release, no desktop release.
 
 ---
 
