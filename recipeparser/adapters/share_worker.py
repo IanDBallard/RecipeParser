@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+from recipeparser.adapters.error_log import error_name
 from recipeparser.adapters.job_claim import claim_pending
 from recipeparser.adapters.recat_worker import STALE_LEASE_MINUTES
 from recipeparser.core.clock import utc_timestamp
@@ -240,8 +241,9 @@ class ShareWorker:
         try:
             outcome = self._copy(held, item)
         except Exception as exc:  # noqa: BLE001
-            # Part 3, step 7: this item fails and the rest go on.
-            log.warning("share %s: item %s failed (%s).", held.share_id, item["id"], exc)
+            # Part 3, step 7: this item fails and the rest go on. The error's type and SQLSTATE, never its
+            # message: copy_shared_item writes recipe text into two tables, and a refusal quotes the row.
+            log.warning("share %s: item %s failed (%s).", held.share_id, item["id"], error_name(exc))
             (self._sb.table("recipe_share_items").update({"status": "failed"})
              .eq("id", item["id"]).in_("status", _OPEN).execute())
             outcome = "failed"
@@ -301,7 +303,8 @@ class ShareWorker:
         except Exception as exc:  # noqa: BLE001
             # Once more, as RecatWorker retries a batch: a dropped connection should not cost a
             # recipe. The function is idempotent, so a retry after a commit is harmless.
-            log.info("share %s: copying item %s failed (%s) — retrying once.", held.share_id, item["id"], exc)
+            log.info("share %s: copying item %s failed (%s) — retrying once.", held.share_id, item["id"],
+                     error_name(exc))
             outcome = str(self._sb.rpc("copy_shared_item", params).execute().data)
         if outcome in _NO_COPY or (stored and outcome != "accepted"):
             # The original went, or another share's copy won the race: no recipe points at
@@ -328,13 +331,13 @@ class ShareWorker:
         copy goes ahead without a picture: a missing picture is a smaller loss than a missing
         recipe.
         """
-        received = (
-            self._sb.table("recipes").select("id").eq("user_id", held.recipient_id)
-            .eq("copied_from_recipe_id", item["source_recipe_id"]).limit(1).execute().data or []
-        )
-        if received:
-            # Already in the recipient's library, from this attempt or an earlier share: the
-            # function makes no new row, so a stored picture would be an orphan.
+        duplicate = self._sb.rpc("recipe_duplicate_of", {
+            "p_source": item["source_recipe_id"], "p_recipient": held.recipient_id,
+        }).execute().data
+        if duplicate:
+            # Already in the recipient's library: received from this attempt or an earlier share, or their own
+            # come back unchanged. copy_shared_item asks the same function and makes no new row, so a stored
+            # picture would be an orphan.
             return None, None, False
         originals = (
             self._sb.table("recipes").select("image_url,image_source")

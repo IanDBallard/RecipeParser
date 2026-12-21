@@ -173,8 +173,38 @@ class FakeImageStore:
         self.removed.append(recipe_id)
 
 
+def emulate_duplicate_of(fake: FakeSupabase) -> Callable[[Dict[str, Any]], Optional[str]]:
+    """recipe_duplicate_of as 20261221200000_recipe_originals_complete.sql (section 5) defines it, over the fake's
+    ``recipes`` and ``recipe_originals`` rows: the recipient's copy of p_source, else the walk up
+    copied_from_recipe_id, past each recipe whose original says it is unchanged and is not ``as_of_migration``,
+    to one of the recipient's. The walk reads only recipes that have an original, as the SQL's join does."""
+    def duplicate_of(p: Dict[str, Any]) -> Optional[str]:
+        source, recipient = p["p_source"], p["p_recipient"]
+        recipes = {r["id"]: r for r in fake.tables.get("recipes", [])}
+        originals = {o["id"]: o for o in fake.tables.get("recipe_originals", [])}
+        copy = next((r["id"] for r in recipes.values()
+                     if r["user_id"] == recipient and r.get("copied_from_recipe_id") == source), None)
+        if copy is not None:
+            return copy
+        seen: set = set()
+        rid = source
+        while rid in recipes and rid in originals and rid not in seen:  # `union` ends a walk that comes back
+            seen.add(rid)
+            recipe, original = recipes[rid], originals[rid]
+            if recipe["user_id"] == recipient:
+                return rid
+            if not (original["master_unchanged"] and original["kind"] != "as_of_migration"):
+                return None
+            rid = recipe.get("copied_from_recipe_id")
+        return None
+    return strict({"p_source", "p_recipient"}, duplicate_of)
+
+
 def emulate_copy(fake: FakeSupabase) -> Callable[[Dict[str, Any]], str]:
-    """copy_shared_item as the database plan's Task 4 defines it, over the fake's rows."""
+    """copy_shared_item as the database plan's Task 4 defines it, with the complete migration's duplicate rule
+    (``emulate_duplicate_of``) and the copy's own original, over the fake's rows."""
+    duplicate_of = emulate_duplicate_of(fake)
+
     def copy(p: Dict[str, Any]) -> str:
         item = next(i for i in fake.tables["recipe_share_items"] if i["id"] == p["p_item"])
         if item["status"] not in ("pending", "copying"):
@@ -189,10 +219,9 @@ def emulate_copy(fake: FakeSupabase) -> Callable[[Dict[str, Any]], str]:
 
         if any(r["id"] == p["p_new_id"] and r["user_id"] == item["recipient_id"] for r in recipes):
             return settle("accepted", p["p_new_id"])
-        prior = next((r for r in recipes if r["user_id"] == item["recipient_id"]
-                      and r.get("copied_from_recipe_id") == item["source_recipe_id"]), None)
+        prior = duplicate_of({"p_source": item["source_recipe_id"], "p_recipient": item["recipient_id"]})
         if prior is not None:
-            return settle("duplicate", prior["id"])
+            return settle("duplicate", prior)
         original = next((r for r in recipes if r["id"] == item["source_recipe_id"]
                          and r["user_id"] == item["sender_id"]), None)
         if original is None:
@@ -201,6 +230,8 @@ def emulate_copy(fake: FakeSupabase) -> Callable[[Dict[str, Any]], str]:
         recipes.append({**original, "id": p["p_new_id"], "user_id": item["recipient_id"],
                         "copied_from_recipe_id": original["id"],
                         "image_url": p["p_image_url"], "image_source": p["p_image_source"]})
+        fake.tables.setdefault("recipe_originals", []).append(
+            {"id": p["p_new_id"], "master_unchanged": True, "kind": "received"})
         return settle("accepted", p["p_new_id"])
     return copy
 
