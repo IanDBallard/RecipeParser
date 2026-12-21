@@ -193,6 +193,13 @@ class ModelCallError(RecipeParserError):
     """
 
 
+class TranslationShapeError(RecipeParserError):
+    """A recipe to translate, or the model's translation of it, is not the shape asked for (``core.translation``).
+
+    The message says what is wrong (a key, a list's length), never the recipe's text or the reply's.
+    """
+
+
 class CorpusShapeError(RecipeParserError):
     """The help guide Cayenne published is not the shape the contract promises (``adapters.help_corpus``).
 
