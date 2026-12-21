@@ -243,8 +243,9 @@ def test_assemble_wraps_the_counts_the_method_writes():
         ],
     )
     r = assemble(recipe=recipe, embedding=[0.0] * 1536, source_url=None, image_url=None, grid_categories={},
-                 servings_text="Yields one 9-inch-square pan of brownies", direction_steps=["Stir in all four of the eggs.", "Cut into 16 squares."],
-                     language="en", stated_region=None)
+                 servings_text="Yields one 9-inch-square pan of brownies",
+                 direction_steps=["Stir in all four of the eggs.", "Cut into 16 squares."],
+                 language="en", stated_region=None)
     assert [d.text for d in r.tokenized_directions] == [
         "Stir in all {{ing_01|four|4}} of the {{ing_01|eggs|none}}.",
         "Cut into {{yield:16|16}} squares.",
