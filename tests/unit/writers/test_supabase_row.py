@@ -385,3 +385,55 @@ def test_a_region_and_where_it_came_from_go_together_or_not_at_all(region, origi
 def test_the_two_regions_set_together_are_accepted():
     for region, origin in (("CH", "stated"), ("GB", "measures"), (None, None)):
         assert _recipe_in("de", region, origin).source_region_from == origin
+
+
+def _unstorable(value) -> list:
+    """The strings in ``value`` the database cannot hold, escaped so a failure can print them."""
+    if isinstance(value, str):
+        return [ascii(value)] if any(c == "\x00" or "\ud800" <= c <= "\udfff" for c in value) else []
+    if isinstance(value, dict):
+        return [s for v in value.values() for s in _unstorable(v)]
+    if isinstance(value, (list, tuple)):
+        return [s for v in value for s in _unstorable(v)]
+    return []
+
+
+def _posted_row(monkeypatch, recipe: IngestResponse) -> dict:
+    monkeypatch.setenv("SUPABASE_URL", "https://x.supabase.co")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "svc")
+    monkeypatch.setenv("ALLOW_LIVE_WRITES_IN_TESTS", "1")
+    with patch(
+        "recipeparser.io.writers.supabase.httpx.post", return_value=MagicMock(status_code=201, text="")
+    ) as post:
+        write_recipe_to_supabase(recipe, user_id="u1", recipe_id="r1", ai_processed=True)
+    return post.call_args.kwargs["json"]["p_row"]
+
+
+def test_text_the_database_cannot_hold_does_not_cost_the_cook_the_recipe(monkeypatch):
+    """F-1101: Postgres refuses U+0000, and half a surrogate pair cannot be sent at all."""
+    recipe = _recipe()
+    recipe.title = "Ca\x00ke \ud83d"
+    recipe.notes = "Gran\x00's"
+    recipe.ingredient_lines = ["1 cup\x00 flour"]
+    recipe.direction_steps = ["Mix\x00 flour.\udc4d"]
+    recipe.structured_ingredients[0].name = "flour\x00"
+    recipe.tokenized_directions[0].text = "Mix\x00 {{ing_01|flour}}."
+    recipe.pans[0].raw = "a 20 cm\x00 tin"
+    row = _posted_row(monkeypatch, recipe)
+    assert _unstorable(row) == []
+    assert ascii(row["title"]) == "'Cake '" and row["notes"] == "Gran's"
+    assert row["ingredient_lines"] == ["1 cup flour"]
+    assert row["direction_steps"] == ["Mix flour."]
+    assert row["structured_ingredients"][0]["name"] == "flour"
+    assert row["tokenized_directions"][0]["text"] == "Mix {{ing_01|flour}}."
+    assert row["pans"][0]["raw"] == "a 20 cm tin"
+
+
+def test_text_the_database_can_hold_is_written_as_it_was(monkeypatch):
+    """A recipe is verbatim: only what cannot be stored is taken out, a form feed or an emoji is not."""
+    recipe = _recipe()
+    recipe.title = "Cr\u00e8me \U0001f44d"
+    recipe.notes = "One\tTwo\r\nThree\x0cFour\x0bFive"
+    row = _posted_row(monkeypatch, recipe)
+    assert row["title"] == "Cr\u00e8me \U0001f44d"
+    assert row["notes"] == "One\tTwo\r\nThree\x0cFour\x0bFive"

@@ -5,6 +5,29 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.69.2] — 2026-12-21
+
+An edited recipe is regenerated again.
+
+### 🐛 Fixed
+- **Every regeneration failed since 9.69.0.** `refine()` came to require the convention its figures are read under, and the regeneration worker did not pass one, so an edited recipe kept its old derived data. The worker now passes the language and region `claim_stale_recipes` returns with each recipe. Its tests replaced `refine()` with a mock that took any arguments; they now use one with the real signature.
+
+**Deploy notes:** deploy the API. Server-only: a patch release, no desktop release. Needs Cayenne migration `20261221120000`, which is live.
+
+---
+
+## [9.69.1] — 2026-12-21
+
+A recipe is no longer lost to one character the database cannot hold.
+
+### 🐛 Fixed
+- **A null character in a recipe's text no longer costs the cook the recipe** (Cayenne F-1101). Postgres refuses U+0000 in `text` and `jsonb`, so one in any field failed the recipe's insert and the import counted it as skipped. `write_recipe_to_supabase` now takes it out of the whole row, and `build_update` does the same for a regeneration's write-back (`core/db_text.storable_text`). Nothing else in the recipe's text changes.
+- **Half a surrogate pair (a broken emoji) is taken out in the same place.** It cannot be encoded as UTF-8, so the request was never sent. The job row's cleaning (`job_row_text`, F-1098) now drops it too, so it no longer costs the import its ending.
+
+**Deploy notes:** deploy the API. Server-only: a patch release, no desktop release.
+
+---
+
 ## [9.69.0] — 2026-12-20
 
 A recipe's figures are read under its own language and region, and each chunk's language is detected. The first part of Cayenne's foreign-language recipes work (spec D3).

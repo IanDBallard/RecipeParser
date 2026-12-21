@@ -14,6 +14,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 from recipeparser.core.convention import Convention
 from recipeparser.core.count_tokens import scalable_counts
+from recipeparser.core.db_text import storable_text
 from recipeparser.core.fat_tokens import TOKEN_RE, is_pan_id, strip_fat_tokens
 from recipeparser.core.measure_facts import carry_facts, due, dump_lines
 from recipeparser.core.pans import check_pan_tokens
@@ -208,7 +209,8 @@ def build_update(
     # own yield, which the worker reads; where the servings give none, only the ingredient counts.
     directions = scalable_counts(directions, refinement.structured_ingredients, yields or set())
     carried = carry_facts(refinement.structured_ingredients, stored_lines, conv)
-    return {
+    # REFINE's text can carry a character the database cannot hold, which would fail the write-back (Cayenne F-1101).
+    return storable_text({
         "structured_ingredients": dump_lines(carried),
         "tokenized_directions": [d.model_dump() for d in directions],
         "embedding": list(embedding),
@@ -230,4 +232,4 @@ def build_update(
         "yield_spec": _yield_to_write(
             _checked_against(refinement) if edited else refinement.yield_checked, current_yield
         ),
-    }
+    })
