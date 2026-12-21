@@ -53,6 +53,7 @@ def run(sb: Any, *, live: bool) -> int:
     plan = plan_titles(rows)
     originals = {row["id"]: row for row in rows}
     outcomes, failed = original_text.Outcomes(), 0
+    outcomes.skipped = len(original_text.without_original(sb, rows))
     for rid, old, new in plan:
         print(f"  {old!r} -> {new!r}")
         if not live:
@@ -64,8 +65,8 @@ def run(sb: Any, *, live: bool) -> int:
             failed += 1
             print(f"  FAILED to correct {rid} {old!r}: {exc}")
     print(f"{len(plan)} of {len(rows)} title(s) {'planned' if live else 'would change'}")
+    print("\n".join(outcomes.lines(live=live)))
     if live:
-        print("\n".join(outcomes.lines()))
         if failed:
             print(f"{failed} failed")
     else:

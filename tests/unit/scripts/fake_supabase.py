@@ -91,7 +91,8 @@ class _Query:
                 self._db.writes.append((self._table, row["id"], dict(self._patch)))
             return _Result([])
         lo, hi = self._range
-        rows = self._matching()[lo:hi + 1]
+        # PostgREST stops at max-rows (1,000) however wide the range asked for.
+        rows = self._matching()[lo:hi + 1][:self._db.max_rows]
         return _Result([{c: r.get(c) for c in (self._cols or [])} for r in rows])
 
 
@@ -105,6 +106,7 @@ class FakeSupabase:
         self.rpcs: List[tuple] = []
         self.writes: List[tuple] = []
         self.fail_for: set = set()
+        self.max_rows = 1000
 
     def check_columns(self, table: str, cols: List[str]) -> None:
         known = ORIGINAL_COLUMNS if table == "recipe_originals" else RECIPE_COLUMNS

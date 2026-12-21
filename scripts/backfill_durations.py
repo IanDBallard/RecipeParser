@@ -32,6 +32,9 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+import httpx
+from postgrest.exceptions import APIError
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from recipeparser.core.durations import duration_columns  # noqa: E402
@@ -81,7 +84,10 @@ def _rows(sb: Any) -> List[Dict[str, Any]]:
         ids = [o["id"] for o in originals[start:start + 100]]
         for r in sb.table("recipes").select("id,base_servings").in_("id", ids).execute().data or []:
             base[r["id"]] = r["base_servings"]
-    return [{**o, "base_servings": base.get(o["id"])} for o in originals]
+    missing = [o["id"] for o in originals if o["id"] not in base]
+    if missing:
+        raise RuntimeError(f"originals with no recipe row: {missing[:3]}")
+    return [{**o, "base_servings": base[o["id"]]} for o in originals]
 
 
 def run(sb: Any, *, live: bool, verbose: bool) -> int:
@@ -89,6 +95,7 @@ def run(sb: Any, *, live: bool, verbose: bool) -> int:
     originals = {r["id"]: r for r in rows}
     updated, failed, flagged = 0, 0, []
     outcomes = original_text.Outcomes()
+    outcomes.skipped = len(original_text.without_original(sb, rows))
     for rid, cols, note_only in plan_backfill(rows):
         title = originals[rid].get("title")
         if note_only:
@@ -100,8 +107,9 @@ def run(sb: Any, *, live: bool, verbose: bool) -> int:
                 original_text.correct(sb, rid, originals[rid], {k: cols[k] for k in TEXT}, outcomes)
                 numeric = {k: v for k, v in cols.items() if k not in TEXT and k not in NEVER_WRITTEN}
                 sb.table("recipes").update(numeric).eq("id", rid).execute()
-            except Exception as exc:  # noqa: BLE001
+            except (APIError, httpx.HTTPError) as exc:
                 # One bad row must not abandon the rest of the library. Report and carry on.
+                # (An unexpected answer from the function is a ValueError and stops the run.)
                 failed += 1
                 print(f"  FAILED to update {rid} {title!r}: {exc}")
                 continue
@@ -112,9 +120,8 @@ def run(sb: Any, *, live: bool, verbose: bool) -> int:
         f"{'updated' if live else 'would update'} {updated} recipe(s)"
         + (f", {failed} failed" if failed else "")
     )
-    if live:
-        print("\n".join(outcomes.lines()))
-    else:
+    print("\n".join(outcomes.lines(live=live)))
+    if not live:
         print("DRY RUN — nothing was written. Re-run with --live to apply.")
     if flagged:
         print(f"{len(flagged)} row(s) with note-only durations — eyeball these:")

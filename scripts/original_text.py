@@ -15,31 +15,36 @@ PAGE = 500
 
 @dataclass
 class Outcomes:
-    """What ``correct_recipe_text`` answered, run by run."""
+    """What ``correct_recipe_text`` answered, run by run, and the recipes skipped for want of an original."""
 
     both: int = 0
     original: int = 0
     not_found: int = 0
+    skipped: int = 0
 
     @property
     def total(self) -> int:
         return self.both + self.original + self.not_found
 
-    def lines(self) -> List[str]:
-        return [
-            f"{self.both} recipe(s) corrected in the original and the cook's copy",
-            f"{self.original} recipe(s) corrected in the original only",
-            f"{self.not_found} recipe(s) have no original yet",
-        ]
+    def lines(self, *, live: bool) -> List[str]:
+        """The counts to print. The no-original line is printed on a dry run and a live run alike."""
+        lines = []
+        if live:
+            lines += [
+                f"{self.both} recipe(s) corrected in the original and the cook's copy",
+                f"{self.original} recipe(s) corrected in the original only",
+            ]
+        lines.append(
+            f"{self.skipped + self.not_found} recipe(s) have no original yet and were skipped: "
+            "run scripts/backfill_originals.py first"
+        )
+        return lines
 
 
-def read_originals(
-    sb: Any, columns: str, *, user_id: Optional[str] = None, page: int = PAGE
-) -> Iterator[Dict[str, Any]]:
-    """Every row of ``recipe_originals`` (optionally one owner's), ``columns`` as PostgREST spells them."""
+def _read(sb: Any, table: str, columns: str, user_id: Optional[str], page: int) -> Iterator[Dict[str, Any]]:
     offset = 0
     while True:
-        query = sb.table("recipe_originals").select(columns)
+        query = sb.table(table).select(columns)
         if user_id is not None:
             query = query.eq("user_id", user_id)
         rows = query.order("id").range(offset, offset + page - 1).execute().data or []
@@ -47,6 +52,28 @@ def read_originals(
             return
         yield from rows
         offset += page
+
+
+def read_originals(
+    sb: Any, columns: str, *, user_id: Optional[str] = None, page: int = PAGE
+) -> Iterator[Dict[str, Any]]:
+    """Every row of ``recipe_originals`` (optionally one owner's), ``columns`` as PostgREST spells them."""
+    return _read(sb, "recipe_originals", columns, user_id, page)
+
+
+def read_recipes(
+    sb: Any, columns: str, *, user_id: Optional[str] = None, page: int = PAGE
+) -> Iterator[Dict[str, Any]]:
+    """Every row of ``recipes`` (optionally one owner's), paged by id: PostgREST stops at 1,000 rows a request."""
+    return _read(sb, "recipes", columns, user_id, page)
+
+
+def without_original(
+    sb: Any, originals: List[Dict[str, Any]], *, user_id: Optional[str] = None
+) -> List[Dict[str, Any]]:
+    """``id`` and ``title`` of each recipe in scope that has no original. A script skips these whole."""
+    have = {o["id"] for o in originals}
+    return [r for r in read_recipes(sb, "id,title", user_id=user_id) if r["id"] not in have]
 
 
 def correct(sb: Any, recipe_id: str, original: Dict[str, Any], wanted: Dict[str, Any], outcomes: Outcomes) -> None:

@@ -41,6 +41,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
+import httpx
+from postgrest.exceptions import APIError
+
 # Running this file directly puts scripts/ on sys.path rather than the repository
 # root, so `recipeparser` would not import. Make the root importable either way,
 # so the command in the docstring works from a plain checkout.
@@ -165,14 +168,11 @@ def fetch_rows(sb: Any, user_id: str) -> List[Dict[str, Any]]:
     """
     originals = list(original_text.read_originals(
         sb, "id,title," + ",".join(TEXT_FIELDS), user_id=user_id))
-    recipes = {
-        r["id"]: r
-        for r in sb.table("recipes").select("id,source,rating").eq("user_id", user_id).execute().data or []
-    }
-    return [
-        {**o, "source": recipes.get(o["id"], {}).get("source"), "rating": recipes.get(o["id"], {}).get("rating")}
-        for o in originals
-    ]
+    recipes = {r["id"]: r for r in original_text.read_recipes(sb, "id,source,rating", user_id=user_id)}
+    missing = [o["id"] for o in originals if o["id"] not in recipes]
+    if missing:
+        raise RuntimeError(f"originals with no recipe row: {missing[:3]}")
+    return [{**o, "source": recipes[o["id"]]["source"], "rating": recipes[o["id"]]["rating"]} for o in originals]
 
 
 def apply_update(sb: Any, update: RowUpdate, original: Dict[str, Any], outcomes: original_text.Outcomes) -> None:
@@ -187,6 +187,12 @@ def run(sb: Any, entries: Sequence[Dict[str, Any]], user_id: str, *, live: bool,
     rows = fetch_rows(sb, user_id)
     plan = plan_updates(entries, rows)
     originals = {row["id"]: row for row in rows}
+    outcomes = original_text.Outcomes()
+    skipped = original_text.without_original(sb, rows, user_id=user_id)
+    outcomes.skipped = len(skipped)
+    # An entry whose title matches a recipe skipped for want of an original is not missing from the library.
+    skipped_titles = {normalise_title(r["title"]) for r in skipped}
+    unmatched = [t for t in plan.unmatched if normalise_title(t) not in skipped_titles]
 
     if verbose:
         for update in plan.updates:
@@ -196,14 +202,14 @@ def run(sb: Any, entries: Sequence[Dict[str, Any]], user_id: str, *, live: bool,
 
     written = 0
     failed = 0
-    outcomes = original_text.Outcomes()
     if live:
         for update in plan.updates:
             try:
                 apply_update(sb, update, originals[update.recipe_id], outcomes)
                 written += 1
-            except Exception as exc:  # noqa: BLE001
+            except (APIError, httpx.HTTPError) as exc:
                 # One bad row must not abandon the other 700. Report and carry on.
+                # (An unexpected answer from the function is a ValueError and stops the run.)
                 failed += 1
                 log.error("failed to update %r (%s): %s", update.title, update.recipe_id, exc)
 
@@ -216,11 +222,10 @@ def run(sb: Any, entries: Sequence[Dict[str, Any]], user_id: str, *, live: bool,
         len(plan.updates),
         plan.untouched,
         len(plan.ambiguous),
-        len(plan.unmatched),
+        len(unmatched),
     )
-    if live:
-        for line in outcomes.lines():
-            log.info(line)
+    for line in outcomes.lines(live=live):
+        log.info(line)
     return 1 if failed else 0
 
 
