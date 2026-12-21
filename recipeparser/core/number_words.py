@@ -339,6 +339,7 @@ class ExactWords:
     #: the forms of the verbs that cut ("tagliate", "coupez"): "in due" after one is a cut. Listed forms, never a
     #: stem, which nouns share ("tagliatelle", "parte").
     cutters: "re.Pattern[str]"
+    clause_ends: frozenset[str]  #: what opens another clause ("que", "then"): a verb past it cuts nothing here
     cut_ends: frozenset[str]  #: what may follow a cut's number ("in due e", "en deux les")
     plural_fractions: frozenset[str]  #: those of ``fractions`` a number may lead ("three fifths")
     groups: Mapping[str, int]  #: a word for a group, which a number or a half multiplies ("half a dozen" 6)
@@ -424,7 +425,9 @@ _EXACT_EN = _exact(
     part_nouns="part", of_words="of",
     splits={"halve": 2, "halved": 2, "halving": 2, "quartered": 4, "quartering": 4},
     cutters=r"cut|cuts|cutting|slice|sliced|slicing|divide|divides|divided|dividing|split|splits|splitting|break|"
-            r"breaks|breaking|broken|tear|tears|tearing|torn|chop|chops|chopped|chopping|fold|folds|folded|folding",
+            r"breaks|breaking|broken|tear|tears|tearing|torn|chop|chops|chopped|chopping|fold|folds|folded|folding|"
+            r"carve|carves|carved|carving",
+    clause_ends="that which who where when then once while",
     cut_ends="and then the lengthwise lengthways crosswise crossways widthwise horizontally vertically",
     plurals="fifths sixths sevenths ninths tenths",
     groups={"dozen": 12},
@@ -476,7 +479,9 @@ _EXACT_FR = _exact(
     part_nouns="partie part", of_words="de d du des",
     splits={},
     cutters=r"(?:coup|divis|partag|separ|pli)(?:e|es|ez|er|ent|ons|ant|ee|ees)|tranch(?:ez|er|ons|ant|ee|ees)|"
-            r"ouvr(?:e|ez|ir|ons|ant)|ouverte?s?|fend(?:s|ez|re|ons|ant|u|ue|us|ues)",
+            r"ouvr(?:e|ez|ir|ons|ant)|ouverte?s?|fend(?:s|ez|re|ons|ant|u|ue|us|ues)|"
+            r"(?:eminc|hach|decoup)(?:e|es|ez|er|ent|ons|ant|ee|ees)",
+    clause_ends="que qui qu dont ou quand puis ensuite lorsque pendant",
     cut_ends="et puis le la les dans longitudinalement horizontalement",
     plurals="cinquiemes sixiemes septiemes neuviemes dixiemes",
     groups={"huitaine": 8, "dizaine": 10, "dizaines": 10, "douzaine": 12, "douzaines": 12, "quinzaine": 15,
@@ -556,9 +561,11 @@ _EXACT_DE = _exact(
     splits=_folded({**{w: 2 for w in "halbieren halbiere halbiert halbierte halbierten halbierter halbiertes halbvoll "
                                     "halbhoch".split()},
                     **{w: 4 for w in "vierteln viertele geviertelt geviertelte geviertelten".split()}}),
-    cutters=r"schneid(?:e|en|et|est)?|geschnitten(?:e[nmrs]?)?|(?:zer)?teil(?:e|en|t|st)|(?:zer)?geteilt(?:e[nmrs]?)?|"
+    cutters=r"(?:zer|durch|klein)?schneid(?:e|en|et|est)?|(?:zer|durch|klein)?geschnitten(?:e[nmrs]?)?|"
+            r"(?:zer)?teil(?:e|en|t|st)|(?:zer)?geteilt(?:e[nmrs]?)?|"
             r"zerteilt(?:e[nmrs]?)?|brech(?:e|en|t)|brich|gebrochen(?:e[nmrs]?)?|halbier(?:e|en|t)|"
-            r"halbiert(?:e[nmrs]?)?|falt(?:e|en|et)|gefaltet(?:e[nmrs]?)?",
+            r"halbiert(?:e[nmrs]?)?|falt(?:e|en|et)|gefaltet(?:e[nmrs]?)?|hack(?:e|en|t)|gehackt(?:e[nmrs]?)?",
+    clause_ends="deren dessen welche welcher welches dann danach wenn sobald wahrend",  # "der", "die": articles too
     cut_ends="und dann den die das langs quer waagerecht schneiden teilen brechen",
     plurals="funftel fuenftel sechstel siebtel neuntel zehntel viertelstunden",
     groups={"dutzend": 12},
@@ -602,8 +609,10 @@ _EXACT_IT = _exact(
                       7: "settimo settima", 8: "ottavo ottava", 9: "nono nona", 10: "decimo decima"}),
     part_nouns="parte", of_words="di d del dello della dell dei degli delle",
     splits={w: 2 for w in "dimezzare dimezzate dimezzato dimezzata dimezzati dimezzatele".split()},
-    cutters=r"(?:tagli|divid|spezz|sezion|pieg)(?:a|are|ate|ato|ata|ati|ando|ere|ete|endo)(?:l[aeio]|ne|gli|glie)*|"
+    cutters=r"(?:tagli|tagliuzz|affett|spacc|trit|divid|spezz|sezion|pieg)"
+            r"(?:a|are|ate|ato|ata|ati|ando|ere|ete|endo)(?:l[aeio]|ne|gli|glie)*|"
             r"dividi|divis[oaie]|apr(?:i|ire|ite|endo)(?:l[aeio]|ne)*|apert[oaie]",
+    clause_ends="che cui quando poi dopo mentre quindi",
     cut_ends="e ed poi il lo la i gli le nel longitudinalmente orizzontalmente verticalmente",
     plurals="terze quarte quinti quinte sesti seste settimi settime ottave noni none decimi decime",
     groups={"decina": 10, "decine": 10, "dozzina": 12, "dozzine": 12, "quindicina": 15, "ventina": 20, "trentina": 30,
@@ -674,7 +683,8 @@ _EXACT_ES = _exact(
             r"dobl(?:a|ar|ad|ado|ada|ados|adas|ando|amos)(?:l[oa]s?|se)*|"
             r"divid(?:e|ir|id|ido|ida|idos|idas|iendo|en|imos)(?:l[oa]s?|se)*|"
             r"part(?:ir|id|ido|ida|idos|idas|iendo|imos)(?:l[oa]s?|se)*|parte(?:l[oa]s?|se)+|abr(?:e|ir|id|en|iendo)(?:l[oa]s?)*|abiert[oa]s?|"
-            r"trocea(?:r|d|do|da|dos|das|ndo)?(?:l[oa]s?)*",
+            r"trocea(?:r|d|do|da|dos|das|ndo)?(?:l[oa]s?)*|(?:rebana|pica)(?:r|d|do|da|dos|das|ndo)?(?:l[oa]s?)*",
+    clause_ends="que cual cuales donde cuando luego despues mientras",
     cut_ends="y e luego el la los las longitudinalmente horizontalmente",
     plurals="terceras cuartas quintos quintas sextos sextas septimos septimas octavas novenos novenas decimos decimas",
     groups={"decena": 10, "decenas": 10, "docena": 12, "docenas": 12, "quincena": 15, "veintena": 20, "treintena": 30,

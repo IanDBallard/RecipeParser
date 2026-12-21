@@ -359,6 +359,15 @@ _FALSE_PASSES = [
     ("it", "en", "Cuocete le tagliatelle in due.", "Cook the tagliatelle in half."),
     ("es", "en", "Usa una parte y sirve en dos.", "Use a part and halve it."),
     ("it", "en", "Tagliate le patate e servitele in due.", "Cut the potatoes and halve them."),
+    ("es", "en", "Corta el pan que sirves en dos.", "Cut the bread you serve in half."),
+    ("fr", "en", "Coupez le pain puis servez en deux.", "Cut the bread, then halve it."),
+    # A recipe's own private-use character (a scraped icon) still parts the figures beside it.
+    ("en", "fr", "Serves 4\ue0001/2 cup sugar", "4 1/2 tasses de sucre"),
+    ("fr", "en", "1\ue000500 g", "1500 g"),
+    ("it", "en", "Aggiungete 2\ue0000 g", "Add 20 g"),
+    ("en", "fr", "\ue000Serves 4\ue0001/2 cup sugar\ue000", "4 1/2 tasses de sucre"),
+    ("fr", "en", "\ue0001\ue000500 g\ue000", "1500 g"),
+    ("it", "en", "\ue000Aggiungete 2\ue0000 g\ue000", "Add 20 g"),
 ]
 
 
@@ -401,6 +410,16 @@ def test_a_cut_a_place_or_the_middle_never_stands_for_an_amount(lang, to, origin
     ("es", "en", "Pártelos en dos.", "Cut them in half."),
     ("it", "en", "Tagliate l'arancia in 2.", "Cut the orange in half."),
     ("es", "en", "Pon a fuego medio ½ taza de leche.", "Put ½ cup of milk over medium heat."),
+    ("it", "en", "Affettate le zucchine in due.", "Slice the courgettes in half."),
+    ("it", "en", "Tagliuzzatelo in quattro.", "Cut it into quarters."),
+    ("it", "en", "Spaccate le noci in due.", "Crack the walnuts in half."),
+    ("fr", "en", "Émincez les oignons en deux.", "Slice the onions in half."),
+    ("es", "en", "Rebana el pan en dos.", "Slice the bread in half."),
+    ("de", "en", "Den Teig in zwei Hälften zerschneiden.", "Cut the dough into two halves."),
+    ("en", "fr", "Serves 4\ue0001/2 cup sugar", "Pour 4\n1/2 tasse de sucre"),
+    ("fr", "en", "1\ue000500 g", "1, 500 g"),
+    ("it", "en", "Aggiungete 2\ue0000 g", "Add 2 0 g"),  # Italian never groups "2 0": two figures either way
+    ("it", "en", "\ue000Aggiungete 2\ue0000 g\ue000", "Add 2 0 g"),
 ])
 def test_a_faithful_cut_place_or_middle_passes(lang, to, original, translation):
     assert not _refused(lang, original, translation, to=to)

@@ -64,7 +64,7 @@ _MARKED_FIGURES = {ONE.strip(): 1.0, TWO.strip(): 2.0}
 _MARKED: Dict[str, Optional[Value]] = {
     DOUBT.strip(): None, MIDDLE.strip(): ("mid", 1), CUT_IN_TWO.strip(): ("cut", 2), CUT_IN_FOUR.strip(): ("cut", 4),
 }
-#: The private use area, where the marks are: a recipe's own such characters are removed before any rewrite.
+#: The private use area, where the marks are: a recipe's own such characters (icons) stand as IDLE before any rewrite.
 _PRIVATE = re.compile("[\ue000-\uf8ff]")
 _HALF, _QUARTER, _THREE_QUARTERS = 1 / 2, 1 / 4, 3 / 4
 #: Units too small to be halved in words: "200 g e mezza cipolla" is 200 and a half, never 200.5.
@@ -153,7 +153,7 @@ class _Line:
     def __init__(self, text: str, conv: Convention, comma_seen: bool, lexicon: _Lexicon) -> None:
         self._lexicon = lexicon
         self._exact = lexicon.exact
-        text = _PRIVATE.sub(" ", text)
+        text = _PRIVATE.sub(IDLE, text)  # a scraped icon still parts the figures beside it, as a space would not
         for pattern, replacement in self._exact.rewrites:
             text = pattern.sub(replacement, text)
         text, figures = exact_figures(text, conv, comma_seen)
@@ -428,12 +428,14 @@ class _Line:
 
     def _cuts_near(self, i: int) -> bool:
         """
-        Whether a verb that cuts stands in the clause of token ``i``, between the marks or conjunctions around it:
-        "tagliatela in due", "in zwei teilen", never "tagliate le patate e servitele in due".
+        Whether a verb that cuts stands in the clause of token ``i``, between the marks, conjunctions or relative
+        words around it: "tagliatela in due", "in zwei teilen", never "tagliate le patate e servitele in due" or
+        "corta el pan que sirves en dos".
         """
+        ends = self._exact.conjunctions | self._exact.clause_ends
         for step in (-1, 1):
             k = i + step
-            while self._at(k) not in self._exact.conjunctions and (
+            while self._at(k) not in ends and (
                     self._is_word(k) or k in self._figures or self._at(k) == "'"):
                 if self._exact.cutters.fullmatch(self._at(k)):
                     return True
