@@ -420,3 +420,18 @@ def test_unedited_tins_leave_refines_checked_yield_as_it_is():
     ref = _tin_refinement([_PIE_TIN])
     spec = build_update(ref, [0.1] * 3, 3, current_pans=[_PIZZA.model_dump()])["yield_spec"]
     assert spec == ref.yield_checked
+
+
+def test_build_update_takes_out_text_the_database_cannot_hold():
+    """Cayenne F-1101: one null character, or half a surrogate pair, in REFINE's answer failed the whole write-back."""
+    ref = CayenneRefinement(
+        title="Cake", base_servings=2,
+        structured_ingredients=[StructuredIngredient(id="ing_01", kind="ingredient", name="flour\x00",
+                                                     fallback_string="1 cup flour", line_index=0)],
+        tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Mix\x00 {{ing_01|flour}}.\ud83d")],
+        grid_categories={},
+    )
+    payload = build_update(ref, [0.1] * 3, read_rev=1)
+    assert payload["structured_ingredients"][0]["name"] == "flour"
+    assert ascii(payload["tokenized_directions"][0]["text"]) == "'Mix {{ing_01|flour}}.'"
+    assert payload["embedding"] == [0.1] * 3

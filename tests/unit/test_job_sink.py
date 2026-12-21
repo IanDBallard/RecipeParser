@@ -749,3 +749,11 @@ def test_a_recipe_without_lists_makes_none():
     sink = _list_sink()
     sink.on_result(_ListRecipe("A"))
     assert sink.calls["ensure"] == [] and sink.calls["links"] == []
+
+
+def test_half_a_surrogate_pair_in_a_title_still_ends_the_job_with_its_counts():
+    """F-1101: it cannot be encoded as UTF-8, so the update could not even be sent."""
+    sink = _sink()
+    sink.on_skip(Chunk(text="", input_type=InputType.EPUB, label="Pie \ud83d"), "no recipe here", 0)
+    payload = sink.finalize_payload(True)
+    assert ascii(payload["skipped"][0]["label"]) == "'Pie '"  # escaped, so a failure can print it
