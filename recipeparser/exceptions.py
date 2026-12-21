@@ -193,6 +193,11 @@ class ModelCallError(RecipeParserError):
     """
 
 
+class ModelUnavailableError(ModelCallError):
+    """The service still would not answer when the back-off gave up: a server error (5xx), or a rate limit that is
+    not the daily quota. The same call may well succeed in a few minutes, so it counts as no try of its caller's."""
+
+
 class TranslationShapeError(RecipeParserError):
     """A recipe to translate, or the model's translation of it, is not the shape asked for (``core.translation``).
 

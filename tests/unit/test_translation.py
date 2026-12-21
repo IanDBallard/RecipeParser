@@ -8,13 +8,14 @@ import httpx
 import pytest
 from google.genai import errors as genai_errors
 
-from recipeparser import usage
+from recipeparser import gemini, usage
 from recipeparser.core import translation
 from recipeparser.exceptions import (
     AiPaymentRequiredError,
     DailyQuotaExhaustedError,
     JobCancelledError,
     ModelCallError,
+    ModelUnavailableError,
     TranslationShapeError,
 )
 
@@ -143,6 +144,32 @@ def test_an_api_or_transport_error_is_a_model_call_error_naming_its_type_only(ex
     with pytest.raises(ModelCallError) as caught:
         run(exc)
     assert str(caught.value) == type(exc).__name__
+
+
+@pytest.mark.parametrize("exc", [
+    genai_errors.ClientError(400, {"error": {"code": 400, "message": MARKER, "status": "INVALID_ARGUMENT"}}),
+    httpx.ReadTimeout(MARKER),
+    httpx.ConnectError(MARKER),
+])
+def test_a_refused_or_timed_out_call_is_not_unavailable(exc):
+    with pytest.raises(ModelCallError) as caught:
+        run(exc)
+    assert not isinstance(caught.value, ModelUnavailableError)
+
+
+@pytest.mark.parametrize("exc", [
+    genai_errors.ServerError(503, {"error": {"code": 503, "message": MARKER, "status": "UNAVAILABLE"}}),
+    genai_errors.ServerError(500, {"error": {"code": 500, "message": MARKER, "status": "INTERNAL"}}),
+    genai_errors.ClientError(429, {"error": {"code": 429, "message": MARKER, "status": "RESOURCE_EXHAUSTED"}}),
+])
+def test_a_service_that_still_will_not_answer_once_the_backoff_gives_up_is_unavailable(exc, monkeypatch):
+    monkeypatch.setattr(gemini.time, "sleep", lambda _secs: None)
+    client = FakeClient(exc)
+    with pytest.raises(ModelUnavailableError) as caught:
+        translation.translate_recipe(TEXT, "it", "en", client)
+    assert str(caught.value) == type(exc).__name__
+    assert caught.value.__cause__ is None and caught.value.__suppress_context__  # no traceback shows the cause
+    assert len(client.calls) > 1  # the ladder was climbed first
 
 
 def _everything_in(exc):

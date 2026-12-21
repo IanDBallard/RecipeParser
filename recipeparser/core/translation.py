@@ -15,7 +15,7 @@ from babel import Locale
 
 from recipeparser import gemini
 from recipeparser.config import GEMINI_MODEL
-from recipeparser.exceptions import ModelCallError, TranslationShapeError
+from recipeparser.exceptions import ModelCallError, ModelUnavailableError, TranslationShapeError
 
 if TYPE_CHECKING:
     from recipeparser.core.rate_limiter import GlobalRateLimiter
@@ -111,8 +111,9 @@ def translate_recipe(
     """``text`` translated from ``src`` to ``dst``, with the same keys; what was blank is returned as it was.
 
     Raises ``TranslationShapeError`` for an original or a reply of the wrong shape, and ``ModelCallError``
-    (the cause's type only) for a call that fails. A spent daily quota and a cancel pass through. The call is
-    recorded in ``ai_usage`` by the caller's ``usage.attributed`` context.
+    (the cause's type only) for a call that fails: ``ModelUnavailableError`` where the service still would not
+    answer when the back-off gave up (a 5xx, or a rate limit that is not the daily quota). A spent daily quota and
+    a cancel pass through. The call is recorded in ``ai_usage`` by the caller's ``usage.attributed`` context.
     """
     send = _to_send(text)
     if not send:
@@ -129,7 +130,8 @@ def translate_recipe(
             limiter=limiter,
         )
     except (gemini.genai_errors.APIError, httpx.HTTPError) as exc:
-        raise ModelCallError(type(exc).__name__) from None
+        failure = ModelUnavailableError if gemini.is_unavailable(exc) else ModelCallError
+        raise failure(type(exc).__name__) from None
     reply = _read_reply(response, send)
     out: Dict[str, Any] = {}
     for column, value in text.items():

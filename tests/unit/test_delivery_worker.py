@@ -15,15 +15,19 @@ import pytest
 from postgrest.exceptions import APIError
 
 from recipeparser import usage
+from recipeparser.adapters import delivery_worker
 from recipeparser.adapters.ai_gate import AiGate, Allowance
-from recipeparser.adapters.delivery_worker import DeliveryWorker
+from recipeparser.adapters.delivery_worker import CLAIM_USABLE_SECONDS, DeliveryWorker
 from recipeparser.adapters.regen_worker import run_workers
+from recipeparser.config import HTTP_TIMEOUT_SECS
+from recipeparser.core.numbers_check import read_side
 from recipeparser.core.translation import translate_recipe
 from recipeparser.exceptions import (
     AiPaymentRequiredError,
     DailyQuotaExhaustedError,
     JobCancelledError,
     ModelCallError,
+    ModelUnavailableError,
     TranslationShapeError,
 )
 from tests.unit.delivery_fakes import SOURCE_COLUMNS, FakeDeliveryDb, api_error
@@ -118,6 +122,43 @@ def test_a_changed_master_is_reported_without_an_ai_call() -> None:
     assert db.slots["u1"] == 3
 
 
+@pytest.mark.parametrize("text", [{"title": 7}, {"title": "Torta", "notes": {"it": SECRET}}])
+def test_an_original_of_another_shape_stops_the_delivery_before_the_ai_call(
+    text: Dict[str, Any], caplog: pytest.LogCaptureFixture,
+) -> None:
+    db, translate = FakeDeliveryDb(), _translate()
+    db.slots["u1"] = 3
+    db.add("r1", text)
+    with caplog.at_level(logging.DEBUG):
+        assert _worker(db, translate).run_once() == 1
+    translate.assert_not_called()
+    assert _state(db) == ("stopped", "not_translatable", 0)
+    assert "TypeError" in caplog.text and SECRET not in _everything_logged(caplog)
+
+
+def test_an_original_the_check_cannot_read_stops_the_delivery_before_the_ai_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    db, translate = _db(region="CH"), _translate()
+    reader = create_autospec(read_side, side_effect=ValueError("unreadable"))
+    monkeypatch.setattr(delivery_worker, "read_side", reader)
+    _worker(db, translate).run_once()
+    translate.assert_not_called()
+    assert _state(db) == ("stopped", "not_translatable", 0)
+    (text, conv), _ = reader.call_args
+    assert (conv.language, conv.region) == ("it", "CH") and text["title"] == ITALIAN["title"]
+
+
+def test_an_original_with_a_fraction_over_nought_is_still_translated_and_refused() -> None:
+    db = FakeDeliveryDb()
+    db.slots["u1"] = 3
+    db.add("r1", {"title": "Torta", "ingredient_lines": ["3/0 tazze di farina"]})
+    reply = {"title": "Cake", "ingredient_lines": ["3/0 cups flour"]}
+    _worker(db, _translate(lambda text, *_, **__: {**text, **reply})).run_once()
+    assert _state(db) == ("pending", None, 1)
+    assert db.called("delivery_failed")[0]["p_error"] == "numbers_changed"
+
+
 def test_a_language_that_is_not_translated_stops_the_delivery() -> None:
     db, translate = _db(language="pt", slots=0), _translate()  # and before the allowance is asked
     _worker(db, translate).run_once()
@@ -163,7 +204,14 @@ def test_a_paused_ai_leaves_the_lease_to_lapse() -> None:
     assert worker.run_once() == 1
 
 
-@pytest.mark.parametrize("age, translated", [(239.0, 1), (240.0, 0)])
+_LAST_START = CLAIM_USABLE_SECONDS - HTTP_TIMEOUT_SECS  # the call's own timeout, and the margin, fit the lease
+
+
+def test_a_translation_starts_only_while_its_call_still_fits_the_lease() -> None:
+    assert _LAST_START == 60.0
+
+
+@pytest.mark.parametrize("age, translated", [(_LAST_START, 1), (_LAST_START + 0.5, 0), (239.0, 0)])
 def test_a_claim_near_its_lease_s_end_is_left_alone(age: float, translated: int) -> None:
     db, translate = _db(), _translate()
     _worker(db, translate, clock=_Clock(0.0, age)).run_once()
@@ -301,7 +349,10 @@ def test_a_recipe_deleted_before_its_failure_is_recorded_is_lost_too(caplog: pyt
 # ── failures ─────────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("error", [ModelCallError("ServerError"), TranslationShapeError("a key is missing")])
+@pytest.mark.parametrize("error", [
+    ModelCallError("ReadTimeout"), ModelCallError("ClientError"), ModelCallError("ConnectError"),
+    TranslationShapeError("a key is missing"),
+])
 def test_a_failed_or_malformed_reply_is_a_counted_try(error: Exception) -> None:
     db = _db()
     assert _worker(db, _translate(error)).run_once() == 1
@@ -350,6 +401,45 @@ def test_a_used_up_quota_or_a_cancel_releases_the_claim_and_ends_the_poll(error:
     assert db.called("delivery_failed") == []
     assert _state(db) == ("pending", "ai_unavailable", 0)
     assert db.originals["r1"]["claimed_at"] is None
+
+
+def test_a_service_that_will_not_answer_leaves_the_lease_to_lapse_and_counts_no_try() -> None:
+    db = _db(slots=1, free=True)
+    lease = db.now.isoformat()
+    worker = _worker(db, _translate(ModelUnavailableError("ServerError")))
+    assert worker.run_once() == 1
+    assert db.called("delivery_release") == [{"p_id": "r1", "p_claimed_at": lease, "p_clear_lease": False}]
+    assert db.called("delivery_failed") == []
+    assert _state(db) == ("pending", "ai_unavailable", 0)
+    assert db.originals["r1"]["claimed_at"] == lease
+    assert worker.run_once() == 0  # not claimed at every poll
+
+
+def test_an_outage_of_the_service_never_stops_a_delivery() -> None:
+    db = _db()
+    outage = [ModelUnavailableError("ServerError")] * 5
+
+    def translate(text: Dict[str, Any], *_: Any, **__: Any) -> Dict[str, Any]:
+        if outage:
+            raise outage.pop()
+        return _english(text)
+
+    worker = _worker(db, _translate(translate))
+    for _ in range(5):
+        assert worker.run_once() == 1
+        assert _state(db) == ("pending", "ai_unavailable", 0)
+        db.now += datetime.timedelta(minutes=6)
+    assert worker.run_once() == 1
+    assert _state(db) == ("done", None, 0) and db.slots["u1"] == 2
+
+
+def test_a_release_that_cannot_be_recorded_after_an_unavailable_service_is_an_outage() -> None:
+    db = _db()
+    db.down["delivery_release"] = httpx.ConnectError("no route")
+    with pytest.raises(httpx.ConnectError):
+        _worker(db, _translate(ModelUnavailableError("ServerError"))).run_once()
+    assert db.called("delivery_failed") == []
+    assert _state(db) == ("pending", None, 0)
 
 
 def test_an_error_nobody_named_is_counted_and_then_propagates() -> None:

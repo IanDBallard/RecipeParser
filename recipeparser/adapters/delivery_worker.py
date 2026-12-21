@@ -10,11 +10,16 @@ claim's own claimed_at, exactly as the claim returned it, and changes nothing on
 
 A try is counted when it was, or may have been, paid for: a failed call, a refused translation or an
 error on landing it. Without that the same call would be paid for again at every lease. A used-up quota,
-a cancel and a paused AI count none, nor does a database that cannot be reached: that error propagates,
-run_workers logs it, and the lease brings the row back. Nor does a translation, though paid for, whose
-master awaits regeneration by the time it lands: the cook corrected the region, so the original was read
-under the wrong one. deliver_recipe drops the text and clears the lease, and the row is translated anew
-once it is regenerated.
+a cancel and a paused AI count none. Nor does a service that still would not answer when the back-off
+gave up (a 5xx, a rate limit), or a few minutes' outage would stop every waiting delivery: the lease is
+left to lapse, and the next one tries again. Nor does a database that cannot be reached: that error
+propagates, run_workers logs it, and the lease brings the row back. Nor does a translation, though paid
+for, whose master awaits regeneration by the time it lands: the cook corrected the region, so the original
+was read under the wrong one. deliver_recipe drops the text and clears the lease, and the row is
+translated anew once it is regenerated.
+
+An original the numbers check cannot read stops its delivery as not translatable before any call: the
+check could not read it after the call either.
 
 No log line here holds a recipe's text. The database's errors, and pydantic's, can quote it, so an error
 is logged as its type, its SQLSTATE and where it was raised.
@@ -32,14 +37,16 @@ from postgrest.exceptions import APIError
 from recipeparser import usage
 from recipeparser.adapters.ai_gate import Allowance
 from recipeparser.adapters.error_log import error_name, error_name_and_frames
+from recipeparser.config import HTTP_TIMEOUT_SECS
 from recipeparser.core.convention import Convention
 from recipeparser.core.db_text import storable_text
-from recipeparser.core.numbers_check import numbers_refused, translatable
+from recipeparser.core.numbers_check import numbers_refused, read_side, translatable
 from recipeparser.core.translation import translate_recipe
 from recipeparser.exceptions import (
     DailyQuotaExhaustedError,
     JobCancelledError,
     ModelCallError,
+    ModelUnavailableError,
     TranslationShapeError,
 )
 
@@ -48,9 +55,13 @@ log = logging.getLogger(__name__)
 # claim_deliveries treats a claim older than five minutes as abandoned and hands the row to the next
 # poll (Cayenne migration recipe_originals). The two must agree.
 CLAIM_LEASE_SECONDS = 300.0
-# How long before the lease runs out this worker starts no translation: FactsWorker's margin.
+# How long before the lease runs out this worker stops treating a claim as its own: FactsWorker's margin,
+# which covers the answer's own round trip.
 CLAIM_MARGIN_SECONDS = 60.0
 CLAIM_USABLE_SECONDS = CLAIM_LEASE_SECONDS - CLAIM_MARGIN_SECONDS
+# The oldest a claim may be when its translation starts: the call may take the whole of the Gemini client's
+# timeout, and its answer must still be recorded within the lease, or another poll would pay for it again.
+LAST_START_SECONDS = CLAIM_USABLE_SECONDS - HTTP_TIMEOUT_SECS
 
 
 class DeliveryWorker:
@@ -118,6 +129,13 @@ class DeliveryWorker:
         if not translatable(row["original_language"]):
             self._fail(rid, claimed_at, "not_translatable")
             return
+        try:
+            # What the numbers check could not read now, it could not read after the call either.
+            read_side(row["original"], Convention(row["original_language"], row["region"]))
+        except (ValueError, TypeError) as exc:
+            log.warning("delivery: %s: the numbers check cannot read the original: %s", rid, error_name(exc))
+            self._fail(rid, claimed_at, "not_translatable")
+            return
         if not row["delivery_free"]:
             allowance = self._allowance(owner)
             if allowance is None or allowance.left == 0:
@@ -129,7 +147,7 @@ class DeliveryWorker:
             self._release(rid, claimed_at, clear_lease=False)
             return
         age = self._clock() - claimed
-        if age >= CLAIM_USABLE_SECONDS:  # nothing is paid for yet, so nothing is paid for twice
+        if age > LAST_START_SECONDS:  # nothing is paid for yet, so nothing is paid for twice
             log.info("delivery: %s's claim is %.0f s old — left to its lease.", rid, age)
             return
 
@@ -138,6 +156,11 @@ class DeliveryWorker:
         reason: Optional[str] = "failed"
         try:
             reason = self._try(row)
+        except ModelUnavailableError as exc:
+            # No try is counted (see the module's docstring), and the lease is left to lapse.
+            reason = None
+            log.info("delivery: %s: the AI service did not answer: %s.", rid, error_name(exc))
+            self._release(rid, claimed_at, clear_lease=False)
         except (DailyQuotaExhaustedError, JobCancelledError):
             # Not this row's failure: a used-up quota fails every row the same way. The poll ends.
             reason = None
@@ -154,6 +177,8 @@ class DeliveryWorker:
         try:
             with usage.attributed(row["user_id"], "translate", get_client=self._usage_client):
                 translation = self._translate(original, source, target, self._client)
+        except ModelUnavailableError:
+            raise  # _process releases the claim
         except (ModelCallError, TranslationShapeError) as exc:
             return self._failure(rid, "the translation", exc)
         # Before the check, so that the text checked is the text stored.
