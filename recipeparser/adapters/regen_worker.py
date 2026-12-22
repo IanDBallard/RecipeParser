@@ -23,6 +23,7 @@ from recipeparser.adapters.error_log import error_name_and_frames
 from recipeparser.core.citation import host_of
 from recipeparser.core.convention import claimed_convention
 from recipeparser.core.count_tokens import yield_numbers
+from recipeparser.core.language import settled_system
 from recipeparser.core.regen import build_extraction, build_update
 from recipeparser.core.stages.embed import embed
 from recipeparser.core.stages.refine import refine
@@ -121,8 +122,10 @@ class RegenWorker:
                 # cook's, so the method's yield counts are wrapped against them, never REFINE's) and the stored
                 # lines, whose measure facts an unchanged line keeps. It is not wrapped: a failed read raises into
                 # the handler below, which records it, rather than writing REFINE's answer over what it could not see.
+                # Two foreign keys join recipes and recipe_originals, so PostgREST must be told which.
                 current = self._sb.table("recipes").select(
-                    "pans,yield_spec,base_servings,servings_min,servings_max,servings_note,structured_ingredients"
+                    "pans,yield_spec,base_servings,servings_min,servings_max,servings_note,structured_ingredients,"
+                    "source_region,recipe_originals!recipe_originals_id_fkey(language)"
                 ).eq("id", rid).single().execute().data
                 if not isinstance(current, dict):
                     raise TypeError("regen: {}: the row read as {}, not a dict.".format(rid, type(current).__name__))
@@ -137,6 +140,14 @@ class RegenWorker:
                 current_yield = current.get("yield_spec")
                 yields = yield_numbers(current.get("base_servings"), current.get("servings_min"),
                                        current.get("servings_max"), current.get("servings_note"))
+                # REFINE reads the master, whose words are the translator's once it is translated: the language the
+                # recipe was first written in decides the measuring system they cannot.
+                original = current.get("recipe_originals")
+                written_in = original.get("language") if isinstance(original, dict) else None
+                refinement.source_uom_system_detected, refinement.source_uom_system_evidence = settled_system(
+                    refinement.source_uom_system_detected, refinement.source_uom_system_evidence,
+                    written_in, current.get("source_region"),
+                )
                 payload = build_update(
                     refinement, vector, read_rev,
                     conv=conv,

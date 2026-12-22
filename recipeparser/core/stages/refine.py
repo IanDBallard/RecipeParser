@@ -27,6 +27,7 @@ from recipeparser.core.measure_facts import added_amount, settle_measures, work_
 from recipeparser.core.measure_words import _BRACKETED_SIZE_RE, _LEADING_COUNT_RE, _size_value
 from recipeparser.core.pans import apply_pan_checks, check_core_flags
 from recipeparser.core.rate_limiter import GlobalRateLimiter
+from recipeparser.core.stated_sizes import states_size_of
 from recipeparser.core.temperatures import find_temperatures, repair_tokens, splice
 from recipeparser.core.unit_kinds import kind
 from recipeparser.core.yields import check_used_as, check_yield
@@ -477,14 +478,6 @@ def _quoted_from(quote: str, text: str) -> bool:
 # prompt's kinds of evidence (gemini.py, SOURCE SYSTEM): a unit size the prompt names, a statement
 # naming the measures, a pre-metric British measure, or a regional ingredient name. "US" and "EU"
 # count only in capitals ("let us bake"); "AU" not at all ("au gratin").
-_SIZE = re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)\s*(ml|millilit(?:re|er)s?|fl\.?\s*oz|fluid\s+ounces?)(?![^\W\d_])")
-# A stated size and the systems it names: the US cup (and half), the metric cup (and half), the
-# Australian 20 ml tablespoon, the 568 ml / 20 fl oz Imperial pint (and half).
-_ML_SIZES = {
-    236: ("US",), 237: ("US",), 240: ("US",), 118: ("US",), 120: ("US",),
-    250: ("UK", "EU", "AU"), 125: ("UK", "EU", "AU"), 20: ("AU",), 568: ("Imperial",), 284: ("Imperial",),
-}
-_FL_OZ_SIZES = {8: ("US",), 20: ("Imperial",), 10: ("Imperial",)}
 _FRACTION = "¼-¾⅐-⅞"
 # The regional ingredient names (the prompt's "ingredient names only one country uses") are deliberately
 # a closed list: the common, unambiguous British/American pairs, each tied to the one system the prompt
@@ -515,10 +508,8 @@ _SYSTEM_CAPITALS = {"US": r"(?<![A-Za-z])U\.?S\.?(?:A\.?)?(?![A-Za-z])", "EU": r
 
 def _indicates(system: str, quote: str, written: str) -> bool:
     """True when the plain ``quote`` (``written``: as the model gave it) is evidence of ``system``."""
-    for figure, unit in _SIZE.findall(quote):
-        sizes = _ML_SIZES if unit.startswith(("ml", "millilit")) else _FL_OZ_SIZES
-        if float(figure).is_integer() and system in sizes.get(int(float(figure)), ()):
-            return True
+    if states_size_of(system, quote):
+        return True
     if re.search(_SYSTEM_WORDS[system], quote):
         return True
     capitals = _SYSTEM_CAPITALS.get(system)

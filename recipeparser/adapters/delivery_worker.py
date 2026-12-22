@@ -18,6 +18,9 @@ for, whose master awaits regeneration by the time it lands: the cook corrected t
 was read under the wrong one. deliver_recipe drops the text and clears the lease, and the row is
 translated anew once it is regenerated.
 
+An amount in an old measure of one agreed size ("1 pond", "3 ons") is written in grams before the call and the check
+(core/fixed_measures.py).
+
 An original the numbers check cannot read, or holds a phrase it doubts, stops its delivery as not
 translatable before any call: the check would refuse every translation of it.
 
@@ -40,6 +43,7 @@ from recipeparser.adapters.error_log import error_name, error_name_and_frames
 from recipeparser.config import HTTP_TIMEOUT_SECS
 from recipeparser.core.convention import Convention
 from recipeparser.core.db_text import storable_text
+from recipeparser.core.fixed_measures import restate_fixed_measures
 from recipeparser.core.numbers_check import numbers_refused, read_side, translatable
 from recipeparser.core.translation import translate_recipe
 from recipeparser.exceptions import (
@@ -129,6 +133,10 @@ class DeliveryWorker:
         if not translatable(row["original_language"]):
             self._fail(rid, claimed_at, "not_translatable")
             return
+        # A pond is 500 g and a pound 454: such an amount is translated, and checked, in grams. The stored original
+        # is not touched.
+        original = restate_fixed_measures(row["original"], row["original_language"], row["region"])
+        row = {**row, "original": original}
         try:
             # What the numbers check cannot read or doubts in the original now, it refuses after every paid call.
             doubted = read_side(row["original"], Convention(row["original_language"], row["region"]))

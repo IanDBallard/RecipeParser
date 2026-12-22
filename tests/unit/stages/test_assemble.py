@@ -297,3 +297,21 @@ def test_a_foreign_total_less_the_prep_is_the_cook_span():
 def test_one_foreign_cake_is_estimated_not_one_serving():
     r = _assemble(servings_text="1 taart")
     assert (r.base_servings, r.servings_source, r.servings_note) == (2, "estimated", "taart")
+
+
+def _in(language, region=None, detected=None, evidence=None):
+    refined = _refined()
+    refined.source_uom_system_detected, refined.source_uom_system_evidence = detected, evidence
+    r = assemble(recipe=refined, embedding=[0.0] * 1536, source_url=None, image_url=None, grid_categories={},
+                 language=language, stated_region=region)
+    return r.source_uom_system_detected, r.source_uom_system_evidence, r.source_region
+
+
+def test_a_european_recipe_measures_by_eu_unless_it_says_otherwise():
+    assert _in("nl") == ("EU", None, None)
+    assert _in("fr", "CA") == ("EU", None, "CA")
+    assert _in("es", "US") == ("US", None, "US")
+    assert _in("de", None, "UK", "British cups") == ("UK", "British cups", "GB")
+    assert _in("de", None, "US", "Zucchini") == _in("nl", None, "UK", "aubergine") == ("EU", None, None)
+    assert _in("en", None, "UK", "caster sugar") == ("UK", "caster sugar", "GB")
+    assert _in("en") == _in("und") == _in("ja") == (None, None, None)

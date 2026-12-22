@@ -5,7 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [9.72.2] — 2026-12-22
+## [9.73.1] — 2026-12-22
 
 A site that refuses automated readers is named as such when Jina read its refusal page, rather than "came back almost empty".
 
@@ -13,6 +13,22 @@ A site that refuses automated readers is named as such when Jina read its refusa
 - **A short page Jina got with a refusal status is the site's refusal** (Cayenne bug reports `ca7e047b` and `d01ee4ea`). ah.nl (Albert Heijn's Allerhande) answers every automated reader with Akamai's "Access blocked" page and HTTP 403, a browser at the same address excepted: Akamai judges the client, not the IP. Jina rendered that page as 476 characters and noted the 403 in its `Warning: Target URL returned error 403` header; the reader kept those characters, so the job ended "came back almost empty" with no `error_reason`, and one cook tried again. A page shorter than `SHORT_PAGE_CHARS` whose Jina header names a 401, 402, 403 or 451 now raises `SiteRefusedError` (`site_blocked`, the host named) unless the direct fetch reads the page. A page that long with such a status is still read as content. ah.nl still cannot be imported by link; the message asks for the recipe's text.
 
 **Deploy notes:** deploy the API. Server-only: a patch release, no desktop release.
+
+## [9.73.0] — 2026-12-22
+
+A foreign recipe's old weights and cups keep their size.
+
+### ✨ Added
+- **A measure of one agreed size is written in grams before a translation** (`core/fixed_measures.py`): the Dutch pond (500 g) and ons (100 g), the German Pfund (500 g), the Italian etto (100 g), and the French livre (500 g) where the source states a country that uses it. Translated as "pound" and "ounce" they read as 454 g and 28 g, and the numbers check compares no units. The original the cook can open is stored untouched. The AI chooses no size.
+- **A Dutch recipe in "ons" is translated.** It stopped as `not_translatable` since 9.72.0. The check still doubts an amount of ons the table does not understand ("2 flinke ons").
+
+### 🔧 Changed
+- **A recipe first written in French, German, Italian, Spanish or Dutch measures by EU** unless it, its site or its country names another system, so its cups are 250 ml where Cayenne took them for US ones (237 ml). A cook's own choice still wins.
+- **A translation's words are no evidence of a measuring system**: "all-purpose flour" is the translator's. A size the recipe states or its site still is.
+
+**Deploy notes:** none. A recipe already translated keeps its text; its system is settled at its next regeneration. A Dutch recipe that stopped over "ons" is translated when its cook presses Translate again.
+
+---
 
 ## [9.72.1] — 2026-12-22
 

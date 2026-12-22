@@ -19,6 +19,7 @@ from py3langid.langid import MODEL_FILE, LanguageIdentifier
 
 from recipeparser.core.convention import UNKNOWN, Convention
 from recipeparser.core.models import Chunk
+from recipeparser.core.stated_sizes import states_size_of
 
 #: The language of a text the detector cannot decide (BCP 47's "undetermined").
 UNDETERMINED = "und"
@@ -155,6 +156,51 @@ def chunk_convention(chunk: Chunk, base_language: str) -> Convention:
 def region_from_uom(system: Optional[str]) -> Optional[str]:
     """The country a measuring system names: US, UK (as GB) and AU; EU, Imperial and none name none (D1)."""
     return _UOM_REGIONS.get(system) if system else None
+
+
+#: The languages of the countries that cook by EU measures, where the source names none (foreign_system).
+_EU_LANGUAGES = frozenset({"fr", "de", "it", "es", "nl"})
+_REGION_SYSTEMS = {region: system for system, region in _UOM_REGIONS.items()}
+
+
+def foreign_system(original_language: Optional[str], region: Optional[str]) -> Optional[str]:
+    """
+    The measuring system of a recipe first written in French, German, Italian, Spanish or Dutch: its country's, else
+    EU, whose cup is the metric 250 ml. None for any other language. Without it Cayenne sizes the recipe's cups as US.
+    """
+    if original_language not in _EU_LANGUAGES:
+        return None
+    return _REGION_SYSTEMS.get(region or "", "EU")
+
+
+# Beside a stated size (core.stated_sizes), evidence that names a system whatever the recipe's language: the measures
+# by name ("US cups", "Australian standard measures", "cups (US)"), or the source's host.
+_SYSTEM_NAME = r"(?:u\.?s\.?a?|american|australian|british|uk|imperial|metric)"
+_MEASURE_NAME = r"(?:cups?|measures?|measurements?|spoons?|tablespoons?|teaspoons?|pints?)"
+_NAMES_A_SYSTEM = re.compile(
+    rf"\b{_SYSTEM_NAME}(?:[- ][a-z]+){{0,2}}[- ]{_MEASURE_NAME}\b"
+    rf"|\b{_MEASURE_NAME} \({_SYSTEM_NAME}\)|[a-z]\.[a-z]{{2}}",
+    re.IGNORECASE)
+
+
+def settled_system(
+    detected: Optional[str], evidence: Optional[str], original_language: Optional[str], region: Optional[str],
+) -> Tuple[Optional[str], Optional[str]]:
+    """
+    A recipe's ``source_uom_system_detected`` and its evidence, once the language it was first written in is known.
+    For a recipe ``foreign_system`` places, REFINE's detection stands only on evidence that names a system
+    (a stated size, or ``_NAMES_A_SYSTEM``). An ingredient's name does not: "Zucchini" is
+    German and "aubergine" Dutch, and in a
+    translation the words are the translator's ("all-purpose flour"). Else the system is ``foreign_system``'s, with
+    no evidence to quote. Any other recipe keeps what was detected.
+    """
+    implied = foreign_system(original_language, region)
+    if implied is None:
+        return detected, evidence
+    said = evidence or ""
+    if detected is not None and (states_size_of(detected, said.lower()) or _NAMES_A_SYSTEM.search(said)):
+        return detected, evidence
+    return implied, None
 
 
 def source_region(
