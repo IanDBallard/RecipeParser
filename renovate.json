@@ -1,7 +1,9 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended"],
+  "timezone": "America/Toronto",
   "schedule": ["before 6am on monday"],
+  "updateNotScheduled": false,
   "prConcurrentLimit": 5,
   "minimumReleaseAge": "3 days",
   "labels": ["dependencies"],
