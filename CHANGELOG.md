@@ -7,7 +7,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [9.73.3] — 2026-12-22
 
-The service, CI and the lock move from Python 3.11 to 3.14. 3.11 gets security fixes only, and its end of life is October 2027.
+The service, CI and the lock move from Python 3.11 to 3.14. 3.11 gets security fixes only, and its end of life is October 2027. The deprecation warnings 9.73.2's lock raised are cleared, and CI audits the lock.
 
 ### 🔧 Changed
 - `.python-version` names 3.14, and the image is `python:3.14-slim-bookworm`. It stays on bookworm (OpenSSL 3.0) for the reason the Dockerfile gives: trixie's OpenSSL 3.5 handshake is challenged by Dotdash Meredith's Cloudflare.
@@ -15,6 +15,14 @@ The service, CI and the lock move from Python 3.11 to 3.14. 3.11 gets security f
 - The unit-test matrix is `['3.14']`. 3.15 waits until lxml publishes wheels for it; 6.1.0 has none.
 - `requirements.txt` is compiled for 3.14 (`PYTHON_FLOOR = "3.14.0"`). pyyaml moves from 6.0.1 to 6.0.5, the first release with wheels for 3.13 and 3.14. networkx 3.7 and numpy 2.5.5 lose their 3.11 alternatives. Every locked package ships a 3.14 wheel for Linux x86_64 and Windows x86_64.
 - `README.md` names 3.14.
+
+### 🧹 Cleanup
+- The 20 `status.HTTP_422_UNPROCESSABLE_ENTITY` uses in `ingest_api.py`, `jobs_api.py`, `recipe_images_api.py` and `shares_api.py` become a module `HTTP_422 = 422`, as `household_api.py` already has it: Starlette 1.11 warns that the name is deprecated. The status codes are unchanged.
+- PyMuPDF is imported as `pymupdf`, not `fitz`, in `gemini.py`, `io/readers/image.py`, `io/readers/pdf.py` and the tests: PyMuPDF 2.3 warns that the `fitz` name will be removed. Same module, same calls.
+- `tests/unit/scripts/test_retag_axis.py` closes the plan file it reads (a `ResourceWarning`).
+
+### 🔒 CI
+- The `dependencies` job runs `pip-audit` over every pin in `requirements.txt`. It ignores GHSA-rr9w-vmjp-9cg9 (Pillow `ImageMath`, no fix released), which RecipeParser cannot reach because it never calls `ImageMath`. That was the one finding of the first audit (2026-12-22).
 
 **Deploy notes:** deploy the API; the image is rebuilt on Python 3.14. master's ruleset requires `Unit tests (Python 3.11)` and `Unit tests (Python 3.12)`. Before this merges it must require `Unit tests (Python 3.14)` instead. Server-only: a patch release, no desktop release. The next desktop installer will be built on 3.14.
 
@@ -30,14 +38,6 @@ Renovate's Python non-major group (#285), made installable, and EPUB2 books stil
 - `tenacity` stays at 9.1.4: Renovate's 9.2.1 cannot install beside google-genai, which requires `tenacity<9.2.0` up to its newest release (3.12.0).
 - `networkx` 3.7 and `numpy` 2.5.5 need Python 3.12, so the lock keeps 3.6.1 and 2.4.6 for Python 3.11 (the image's) and takes the new ones on 3.12, as `lock_requirements.py` writes it.
 - anthropic and google-genai changelogs read across the jump: no change touches RecipeParser's calls. The beta headers RecipeParser sends (`task-budgets-2026-03-13`, `server-side-fallback-2026-07-01`) are not among those anthropic removed; google-genai's raised default HTTP timeouts do not apply, since every RecipeParser call sets its own.
-
-### 🧹 Cleanup
-- The 20 `status.HTTP_422_UNPROCESSABLE_ENTITY` uses in `ingest_api.py`, `jobs_api.py`, `recipe_images_api.py` and `shares_api.py` become a module `HTTP_422 = 422`, as `household_api.py` already has it: Starlette 1.11 warns that the name is deprecated. The status codes are unchanged.
-- PyMuPDF is imported as `pymupdf`, not `fitz`, in `gemini.py`, `io/readers/image.py`, `io/readers/pdf.py` and the tests: PyMuPDF 2.3 warns that the `fitz` name will be removed. Same module, same calls.
-- `tests/unit/scripts/test_retag_axis.py` closes the plan file it reads (a `ResourceWarning`).
-
-### 🔒 CI
-- The `dependencies` job runs `pip-audit` over every pin in `requirements.txt`. It ignores GHSA-rr9w-vmjp-9cg9 (Pillow `ImageMath`, no fix released), which RecipeParser cannot reach because it never calls `ImageMath`. That was the one finding of the first audit (2026-12-22).
 
 **Deploy notes:** deploy the API. Server-only: a patch release, no desktop release.
 
