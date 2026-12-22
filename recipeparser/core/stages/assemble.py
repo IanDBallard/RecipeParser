@@ -11,7 +11,8 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from recipeparser.core.citation import Citation
 from recipeparser.core.count_tokens import scalable_counts, yield_numbers
-from recipeparser.core.durations import duration_columns, parse_duration
+from recipeparser.core.durations import Span
+from recipeparser.core.foreign_spans import english_yield, read_time, span_columns
 from recipeparser.core.language import source_region
 from recipeparser.core.models import RestoreFields, SourceMeta
 from recipeparser.core.regen import raw_lines_from_derived
@@ -145,13 +146,17 @@ def assemble(
     if spans is not None:
         cols = spans
     else:
-        cook_span = cook_time or _cook_from_total(prep_time, total_time)
-        cols = duration_columns(prep_time, cook_span, servings_text, recipe.base_servings)
+        # The source may be in any of the translatable languages, and a translation reads no time or
+        # yield again: core/foreign_spans.py.
+        cook = read_time(cook_time) if cook_time else _cook_from_total(prep_time, total_time)
+        cols = span_columns(read_time(prep_time), cook, servings_text, recipe.base_servings)
     # The recipe's own yield, then its tins, then REFINE's estimate (D44). The estimate is
     # recipe.base_servings, not cols["base_servings"]: for "Makes 1 cake" the latter is the 1.
     # A restore's spans already carry the pair, settled by the pipeline without the model.
     if spans is None:
-        sv = servings_for_recipe(servings_text, steps, recipe.pans, recipe.bake_type, recipe.base_servings)
+        sv = servings_for_recipe(
+            english_yield(servings_text), steps, recipe.pans, recipe.bake_type, recipe.base_servings
+        )
     else:
         sv = Servings(cols["base_servings"], cols.get("servings_source"))
     directions = recipe.tokenized_directions
@@ -249,7 +254,7 @@ def assemble(
     return result
 
 
-def _cook_from_total(prep_text: Optional[str], total_text: Optional[str]) -> Optional[str]:
+def _cook_from_total(prep_text: Optional[str], total_text: Optional[str]) -> Span:
     """
     The cook span a stated total gives when no cook time is known (Cayenne F-877).
 
@@ -258,10 +263,8 @@ def _cook_from_total(prep_text: Optional[str], total_text: Optional[str]) -> Opt
     whole total read 40. Anything else (a range, a note, a total no longer than the prep) is
     the total itself, as before.
     """
-    if not total_text:
-        return None
-    prep, total = parse_duration(prep_text), parse_duration(total_text)
+    prep, total = read_time(prep_text), read_time(total_text)
     single = prep.min is not None and prep.min == prep.max and total.min is not None and total.min == total.max
     if single and total.note is None and total.min > prep.min:
-        return f"{total.min - prep.min} min"
-    return total_text
+        return Span(total.min - prep.min, total.min - prep.min, None)
+    return total

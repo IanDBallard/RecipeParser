@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.72.1] — 2026-12-22
+
+A foreign recipe's times and servings are read.
+
+### 🐛 Fixed
+- **Prep, cook and total times in French, German, Italian, Spanish and Dutch become minutes** (`core/foreign_spans.py`): "10 minuten", "1 Std. 20 Min.", "une demi-heure", "2 ore e mezza". They were kept as text only, and "1,5 uur" read as one minute. An abbreviation's full stop ("20 min.") no longer loses the time, in English too.
+- **A foreign yield is read as an English one is**: "voor 4 personen" is 4, where its number was lost to an estimate, and "1 taart", "1 Kuchen" or "1 torta" is a bake to estimate, where it counted as one serving.
+
+These are read once, at import, from the source's own words, so a translation did not mend them. The text stored stays the source's. `durations.py` and `servings.py`, the contract with Cayenne's twins, are unchanged.
+
+**Deploy notes:** none. Recipes already imported keep what they have. Server-only.
+
+---
+
 ## [9.72.0] — 2026-12-22
 
 Dutch recipes are translated.
