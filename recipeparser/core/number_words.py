@@ -336,14 +336,17 @@ _NL_HUNDREDS = _glued(
 _NL_THOUSANDS = _glued(
     {1000 * t: ["duizend" if t == 1 else _NL_ONES[t] + "duizend"] for t in range(1, 10)},
     {**_NL_BELOW_100, **{n: w for n, w in _by_value(_NL_HUNDREDS).items() if n < 1000}}, joiner="en")
+_NL_PARTS = {3: "derde", 4: "vierde", 5: "vijfde", 6: "zesde", 8: "achtste"}
 _NL = _entry(
     cardinals={**{_nl(n): n for n in (0, *range(2, 100))}, **_NL_HUNDREDS, **_NL_THOUSANDS},
     # "kwartier" is a quarter of an hour, and "halfuur" half of one
     fractions={"half": 1 / 2, "halve": 1 / 2, "helft": 1 / 2, "halfuur": 1 / 2, "halfuurtje": 1 / 2,
                "derde": 1 / 3, "derden": 1 / 3, "kwart": 1 / 4, "kwarten": 1 / 4, "kwartier": 1 / 4,
-               "kwartiertje": 1 / 4, "achtste": 1 / 8, "achtsten": 1 / 8, "driekwart": 3 / 4, "tweederde": 2 / 3,
+               "kwartiertje": 1 / 4, "achtste": 1 / 8, "achtsten": 1 / 8, "driekwart": 3 / 4,
+               # "eenderde", "tweederde", "drievierde"
+               **{_NL_ONES[n] + part: n / d for d, part in _NL_PARTS.items() for n in range(1, d)},
                "anderhalf": 3 / 2, "anderhalve": 3 / 2,
-               **{_nl_and(_NL_ONES[n]) + half: n + 1 / 2 for n in range(2, 13) for half in ("half", "halve")}},
+               **{_nl_and(_NL_ONES[n]) + half: n + 1 / 2 for n in range(1, 13) for half in ("half", "halve")}},
     tens=set(_NL_TENS[2:]),
     plural_fractions={"derde", "derden", "kwart", "kwarten", "kwartier", "achtste", "achtsten"},
     large_stems={"honderd", "duizend"},
@@ -481,6 +484,7 @@ _EXACT_EN = _exact(
         (r"\bone (?:at a time|by one|after the other|after another)\b", IDLE),
         (r"\b(on|from|to|at|along) one (?=(?:side|end|edge|corner)\b)", r"\1 ; "),
         (r"\bone(?=-(?:pot|pan|tray|bowl)\b)", IDLE),
+        (r"\bin one go\b", IDLE),
         (r"\bfour-spice\b", IDLE),  # quatre-épices
         (r"\bthree kings?'?s? (?=cake\b|bread\b)", IDLE),  # Dreikönigskuchen
         (r"\bhalf[ -]moons?\b", IDLE),  # a shape
@@ -771,22 +775,25 @@ _EXACT_ES = _exact(
 )
 
 _NL_AMOUNT = (
-    r"(?:[\d\u00bc-\u00be\u2150-\u215e]|\b(?:een|één|half|halve|paar|"
-    + "|".join(sorted((w for w in _NL.fractions if w.endswith("half")), key=len, reverse=True))
-    + "|" + "|".join(_NL_ONES[2:]) + r"))"
+    r"(?:[\d\u00bc-\u00be\u2150-\u215e]|\b(?:een|één|paar|enkele|per|"
+    + "|".join(sorted({*_NL.fractions, *(w for w, n in _NL.cardinals.items() if n <= 100)}, key=len, reverse=True))
+    + r")\b)"
+    r"(?:\s*(?:ruime?|goede?|kleine?|flinke?|volle?|vol|dikke?|dik|krappe?|krap)\b)?"
 )
 
 _EXACT_NL = _exact(
     cardinals={
         "één": 1,  # the check keeps this one word's accents, which part it from the article
         "beide": 2, "beiden": 2, "allebei": 2, "tweetal": 2, "drietal": 3, "viertal": 4, "vijftal": 5, "zestal": 6,
-        "zevental": 7, "driedubbele": 3, "vijfkruiden": 5, "vijfkruidenpoeder": 5,
+        "zevental": 7, "weerszijden": 2, "driedubbele": 3, "vijfkruiden": 5, "vijfkruidenpoeder": 5,
         **{_NL_ONES[n] + "maal": n for n in range(2, 13)},
+        # "in zessen": into two, three and four are cuts (``splits``, ``rewrites``)
+        "vijven": 5, "zessen": 6, "zevenen": 7, "achten": 8, "negenen": 9, "tienen": 10, "twaalven": 12,
     },
     fractions={
-        **_parts({2: "halfgaar halfgare", 5: "vijfde vijfden", 6: "zesde zesden", 7: "zevende zevenden",
+        **_parts({2: "halfgaar halfgare halfje halfjes halveliter", 4: "kwartliter", 5: "vijfde vijfden", 6: "zesde zesden", 7: "zevende zevenden",
                   9: "negende negenden", 10: "tiende tienden"}),
-        "vierde": 1 / 4, "vierden": 1 / 4,
+        "vierde": 1 / 4, "vierden": 1 / 4, "driekwartliter": 3 / 4, "eneenhalf": 3 / 2, "eneenhalve": 3 / 2,
     },
     ordinals=_ranked({3: "derde", 4: "vierde", 5: "vijfde", 6: "zesde", 7: "zevende", 8: "achtste", 9: "negende",
                       10: "tiende"}),
@@ -804,11 +811,22 @@ _EXACT_NL = _exact(
     half_takes_article=True,
     rewrites=_rules(
         # An ons is 100 g, and a translation writes "ounce". "Bij ons" is "with us".
-        (rf"{_NL_AMOUNT}\s*(?:ons|onsje)\b", DOUBT),
-        # "zeven" is also to sift, which follows what is sifted and ends its phrase: "de bloem zeven en mengen".
-        (r"(?<=[^\W\d_] )(?<!\bof )(?<!\btot )(?<!\ba )(?<!\bom )(?<!\bmet )(?<!\bvan )zeven"
-         r"(?=\s*(?:[^\w\s-]|$)|\s+(?:en|boven|door|samen)\b)", IDLE),
-        (r"\bin acht (?=nemen\b|genomen\b|te nemen\b)|\bin acht" + _END, IDLE),  # to observe
+        (rf"{_NL_AMOUNT}\s*ons\b|\bonsjes?\b", DOUBT),
+        # "zeven" is also to sift: only straight after what is sifted, and never before what seven could count.
+        (r"\b(\w*(?:bloem|meel|suiker|poeder)|cacao|maizena|zout|kaneel|soda|mengsel|te|samen|eerst) zeven"
+         r"(?=\s*(?:[^\w\s-]|$)|\s+(?:en|boven|door|samen|in|met|op)\b)", r"\1 ; "),
+        # To observe: "neem de tijd in acht". "In acht" alone cuts in eight.
+        (r"\bin acht (?=nemen\b|genomen\b|te nemen\b)", IDLE),
+        (r"\b(neemt?|houdt?|hou)((?: (?!en\b)[^\W\d_]+){1,5}) in acht" + _END, r"\1\2 ; "),
+        # "Een minuut of tien" is about ten minutes. "Een uur of twee" may be one or two.
+        (r"\been (?:uur|uurtje|minuut|minuutje|dag|week) of "
+         rf"(?=[13-9]|2\d|(?:{'|'.join(_NL_ONES[3:] + _NL_TENS[2:])})\b)",
+         IDLE),
+        (r"\b(?:in )?(?:een|één) keer\b", IDLE),  # once, or in one go
+        (r"\been (?=(?:derde|vierde|vijfde|achtste) (?:kop|kopje|theelepel|eetlepel|tl|el|liter|kilo)\b)", ONE),
+        (r"\bverdubbel (?=de hoeveelhe(?:id|den)\b)", TWO),
+        (r"\b(vult?|vullen|gevuld)\b([^.;]*?) (?:voor|tot) de helft\b", r"\1\2" + CUT_IN_TWO),
+        (r"\b(?:voor|tot) de helft (?=(?:vullen|gevuld|vol)\b)", CUT_IN_TWO),
         # A manner, not a count.
         (r"\b(?:een|één) voor (?:een|één)\b", IDLE),
         (r"\b(aan|op|van|naar) (?:een|één) (?=(?:kant|zijde|uiteinde)\b)", r"\1 ; "),
@@ -821,7 +839,7 @@ _EXACT_NL = _exact(
         (r"\bde dubbele (?=hoeveelheid\b)|\bhet dubbele (?=van\b)", TWO),
     ),
     articles="een", definite="de het", amounts="uur uurtje minuut liter kilo kilogram pond",
-    adjectives="goed klein extra heel ruim",
+    adjectives="goed klein extra heel ruim dik krap vol",
     measures="uur uren u minuut minuten min dag dagen week weken maand maanden jaar jaren kop kopje kopjes koppen "
              "eetlepel eetlepels el theelepel theelepels tl glas glazen liter l dl cl ml kilo kilogram kg gram g pond "
              "cm centimeter",

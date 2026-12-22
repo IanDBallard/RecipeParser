@@ -610,7 +610,7 @@ DUTCH = [
              "Fry the bacon pieces one by one and place them on the third layer."),
         ],
         notes=("Ook lekker met tien procent minder zout. Schep één keer om.",
-               "Also good with ten percent less salt. Stir one time."),
+               "Also good with ten percent less salt. Stir once."),
         prep=("15 min + 1 uur weken", "15 min + 1 hour soaking"), cook=("30 min", "30 min"),
         bad=[
             Bad("a swapped decimal mark", LINES, "1.5 kg", "15 kg"),

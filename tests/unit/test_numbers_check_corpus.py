@@ -534,6 +534,21 @@ def test_no_exact_word_gives_a_shared_word_another_value(lang):
     ("In het midden van de oven.", "In the middle of the oven."), ("Doe er tweemaal zout bij.", "Add salt twice."),
     ("Twee derde van de melk.", "Two thirds of the milk."), ("De derde laag.", "The third layer."),
     ("Een tiental minuten.", "About ten minutes."), ("Duizend gram.", "1,000 grams."),
+    ("Eenderde kop melk.", "1/3 cup milk."), ("Éénderde kop melk.", "1/3 cup milk."), ("Drievierde kop.", "3/4 cup."),
+    ("Een derde kop melk.", "A third of a cup of milk."), ("Een halveliter melk.", "Half a litre of milk."),
+    ("Snijd de taart in acht.", "Cut the cake into eight."),
+    ("Verdeel het deeg in zessen.", "Divide the dough into six."),
+    ("Bloem en zout zeven in een kom.", "Sift the flour and salt into a bowl."),
+    ("De bloem zeven met het bakpoeder.", "Sift the flour with the baking powder."),
+    ("Verdeel het deeg in zeven en rol uit.", "Divide the dough into seven and roll out."),
+    ("Zet de oven op stand zeven.", "Set the oven to mark seven."),
+    ("Bak zeven, acht minuten.", "Bake for seven, eight minutes."),
+    ("Bak een minuut of tien.", "Bake for about ten minutes."), ("Een uur of drie.", "About three hours."),
+    ("Voeg de bloem in één keer toe.", "Add the flour all at once."),
+    ("Voeg het in een keer toe.", "Add it in one go."),
+    ("Keer één keer om.", "Turn once."), ("Vul de vormpjes voor de helft.", "Fill the moulds half full."),
+    ("Bak aan weerszijden.", "Bake on both sides."), ("Bak een dik uur.", "Bake for a good hour."),
+    ("Verdubbel de hoeveelheid.", "Double the amount."), ("Een halfje brood.", "Half a loaf."),
     ("Honderdvijftig gram.", "150 grams."), ("Vijftienhonderd gram.", "1,500 grams."),
     ("Tweeduizend vijfhonderd gram.", "2,500 grams."), ("Drieëntwintig.", "Twenty-three."),
 ])
@@ -551,6 +566,15 @@ def test_dutch_reads_as_english_does(dutch, english):
     ("Snijd in acht stukken.", "Cut into pieces."),
     ("Twee derde van de melk.", "A third of the milk."), ("De derde laag.", "The fourth layer."),
     ("Een ui en een halve prei.", "An onion and a half."), ("2 uien en een halve prei.", "2 1/2 onions and a leek."),
+    ("Eenderde kop melk.", "Cup of milk."), ("Drievierde kop.", "Cup."), ("Tweevijfde deel.", "Part."),
+    ("Een kwartliter melk.", "Milk."), ("Snijd de taart in acht.", "Cut the cake."),
+    ("Verdeel het deeg in zessen.", "Divide the dough."),
+    ("Verdeel het deeg in zeven en rol uit.", "Divide the dough and roll out."),
+    ("Zet de oven op stand zeven.", "Heat the oven."), ("Bak zeven, acht minuten.", "Bake for eight minutes."),
+    ("Bak ongeveer zeven.", "Bake."), ("Bak minstens zeven en keer om.", "Bake and turn."),
+    ("Bak een minuut of tien.", "Bake for about twelve minutes."), ("Keer één keer om.", "Turn twice."),
+    ("Neem het deeg en snijd het in acht.", "Take the dough and cut it."), ("Bak een dik uur.", "Bake for a while."),
+    ("Bak aan weerszijden.", "Bake on one side."), ("Verdubbel de hoeveelheid.", "Use the amount."),
     ("Honderden bessen.", "Berries."), ("Vijfentwintighonderd gram.", "Flour."),
     ("Een derde kopje suiker.", "A third cup of sugar."),  # a third of one, or one more
 ])
@@ -559,7 +583,9 @@ def test_dutch_keeps_its_numbers(dutch, english):
 
 
 @pytest.mark.parametrize("line", ["3 ons gehakt", "een ons ham", "anderhalf ons kaas", "1½ ons boter", "2,5 ons kaas",
-                                  "drie ons kip", "half ons gist"])
+                                  "drie ons kip", "half ons gist", "een kwart ons gist",
+                                  "driekwart ons kaas", "2 onsjes rookvlees", "2 flinke ons ham", "een ruim ons kaas",
+                                  "twintig ons", "enkele ons", "2 euro per ons", "vijfentwintig ons"])
 def test_the_dutch_ons_is_never_translated(line):
     # An ons is 100 g, and a translation that calls it an ounce is wrong by a factor of three and a half.
     assert read_side({LINES: [line]}, CONV["nl"]) == [LINES]
