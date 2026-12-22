@@ -1,6 +1,6 @@
 """
-The numbers check's corpus (D3): recipes as Italian, French, German and Spanish cookbooks and blogs write them, each
-beside a faithful English translation, line by line, and the corrupted translations the check must refuse.
+The numbers check's corpus (D3): recipes as Italian, French, German, Spanish and Dutch cookbooks and blogs write them,
+each beside a faithful English translation, line by line, and the corrupted translations the check must refuse.
 
 Every recipe is written for this corpus. ``Bad`` names one change to the translation: in ``column``, the line that
 holds ``old`` has it replaced by ``new``.
@@ -509,4 +509,122 @@ SPANISH = [
         ]),
 ]
 
-CORPUS = [*ITALIAN, *FRENCH, *GERMAN, *SPANISH]
+DUTCH = [
+    CorpusRecipe(
+        "nl", ("Oma's appeltaart", "Grandma's Apple Pie"),
+        lines=[
+            ("300 g zelfrijzend bakmeel", "300 g self-raising flour"),
+            ("1.500 g appels (Goudreinet)", "1,500 g apples (Goudreinet)"),
+            ("0,25 l halfvolle melk", "0.25 l semi-skimmed milk"),
+            ("anderhalve theelepel kaneel", "one and a half teaspoons of cinnamon"),
+            ("een ei", "1 egg"),
+            ("een snufje zout", "a pinch of salt"),
+            ("een halve citroen", "half a lemon"),
+            ("een paar rozijnen", "a few raisins"),
+        ],
+        steps=[
+            ("Bloem en kaneel zeven boven een kom.", "Sift the flour and cinnamon over a bowl."),
+            ("Kneed het deeg en laat het een halfuur rusten.", "Knead the dough and leave to rest for half an hour."),
+            ("Schil de appels, snijd ze in vieren en daarna in plakjes.",
+             "Peel the apples, cut them into quarters and then into slices."),
+            ("Verdeel het deeg in tweeën en rol de helft uit.",
+             "Divide the dough in two and roll out half of it."),
+            ("Bak de taart in het midden van de oven in vijfenvijftig minuten gaar.",
+             "Bake the pie in the middle of the oven for fifty-five minutes until done."),
+        ],
+        notes=("Genoeg voor twaalf punten. Blijft drie à vier dagen goed.",
+               "Enough for twelve slices. Keeps for three to four days."),
+        prep=("drie kwartier", "three quarters of an hour"), cook=("55 min.", "55 min."),
+        bad=[
+            Bad("a thousands mark read as a decimal", LINES, "1,500 g", "1.5 g"),
+            Bad("a swapped decimal mark", LINES, "0.25 l", "25 l"),
+            Bad("the half lost", LINES, "one and a half teaspoons", "one teaspoon"),
+            Bad("a changed article", LINES, "1 egg", "2 eggs"),
+            Bad("half lost", LINES, "half a lemon", "a lemon"),
+            Bad("an added amount", LINES, "a few raisins", "2 tbsp raisins"),
+            Bad("sifting read as seven", STEPS, "Sift the flour and cinnamon", "Seven flour and cinnamon"),
+            Bad("half an hour made whole", STEPS, "half an hour", "an hour"),
+            Bad("a changed cut", STEPS, "into quarters", "in half"),
+            Bad("a compound changed", STEPS, "fifty-five", "forty-five"),
+            Bad("the range changed", NOTES, "three to four", "four to five"),
+            Bad("three quarters lost", PREP, "three quarters of an hour", "a quarter of an hour"),
+        ]),
+    CorpusRecipe(
+        "nl", ("Erwtensoep met rookworst", "Pea Soup with Smoked Sausage"),
+        lines=[
+            ("tweehonderdvijftig gram spliterwten", "two hundred and fifty grams of split peas"),
+            ("1 1/2 liter water", "1 1/2 litres water"),
+            ("twee uien", "two onions"),
+            ("een half dozijn aardappels", "half a dozen potatoes"),
+            ("driekwart knolselderij", "three quarters of a celeriac"),
+            ("1 rookworst (ca. 275 g)", "1 smoked sausage (approx. 275 g)"),
+            ("een bosje selderij", "1 small bunch of celery"),
+        ],
+        steps=[
+            ("Kook de erwten in anderhalf uur gaar.", "Cook the peas for an hour and a half until done."),
+            ("Snipper een ui en een halve prei en fruit ze twee tot drie minuten.",
+             "Chop an onion and half a leek and fry them for two to three minutes."),
+            ("Pureer de helft van de soep en laat de andere helft grof.",
+             "Purée half of the soup and leave the other half coarse."),
+            ("Halveer de worst en bak beide kanten aan op middelhoog vuur.",
+             "Halve the sausage and brown both sides over medium heat."),
+            ("Voeg een derde van de bouillon toe en roer af en toe.",
+             "Add a third of the stock and stir now and then."),
+        ],
+        notes=("Lekkerder op de tweede dag. Met de dubbele hoeveelheid water wordt hij dunner.",
+               "Better on the second day. With double the amount of water it gets thinner."),
+        prep=("20 minuten", "20 minutes"), cook=("een uur en een kwartier", "an hour and a quarter"),
+        bad=[
+            Bad("a changed compound", LINES, "two hundred and fifty", "two hundred and fifteen"),
+            Bad("the whole lost", LINES, "1 1/2 litres", "1/2 litre"),
+            Bad("half a dozen changed", LINES, "half a dozen", "a dozen"),
+            Bad("a changed number word", LINES, "two onions", "ten onions"),
+            Bad("the half lost", STEPS, "an hour and a half", "an hour"),
+            Bad("half a leek made whole", STEPS, "half a leek", "a leek"),
+            Bad("an onion merged with the half", STEPS, "an onion and half a leek", "1 1/2 onions and a leek"),
+            Bad("both made one", STEPS, "both sides", "one side"),
+            Bad("the cut lost", STEPS, "Halve the sausage", "Slice the sausage"),
+            Bad("a third made a quarter", STEPS, "a third of the stock", "a quarter of the stock"),
+            Bad("double lost", NOTES, "double the amount", "the amount"),
+            Bad("the quarter lost", COOK, "an hour and a quarter", "an hour"),
+        ]),
+    CorpusRecipe(
+        "nl", ("Boerenkoolstamppot voor vier", "Kale Mash for Four"),
+        lines=[
+            ("1,5 kg kruimige aardappelen", "1.5 kg floury potatoes"),
+            ("600 g gesneden boerenkool", "600 g chopped kale"),
+            ("2½ dl melk", "2½ dl milk"),
+            ("tweeënhalve eetlepel mosterd", "two and a half tablespoons of mustard"),
+            ("één sjalot", "one shallot"),
+            ("2 à 3 augurken", "2 to 3 gherkins"),
+            ("een kwart liter jus", "a quarter of a litre of gravy"),
+        ],
+        steps=[
+            ("Schil de aardappelen en snijd ze in vier stukken.", "Peel the potatoes and cut them into four pieces."),
+            ("Kook ze met de boerenkool in vijfentwintig minuten gaar.",
+             "Boil them with the kale for twenty-five minutes until done."),
+            ("Verwarm de melk een kwartier op laag vuur.", "Warm the milk over a low heat for a quarter of an hour."),
+            ("Giet af en stamp alles door elkaar, voeg de mosterd in twee keer toe.",
+             "Drain and mash everything together, adding the mustard in two goes."),
+            ("Bak de spekjes één voor één uit en leg ze op de derde laag.",
+             "Fry the bacon pieces one by one and place them on the third layer."),
+        ],
+        notes=("Ook lekker met tien procent minder zout. Schep één keer om.",
+               "Also good with ten percent less salt. Stir once."),
+        prep=("15 min + 1 uur weken", "15 min + 1 hour soaking"), cook=("30 min", "30 min"),
+        bad=[
+            Bad("a swapped decimal mark", LINES, "1.5 kg", "15 kg"),
+            Bad("half lost", LINES, "2½ dl", "2 dl"),
+            Bad("the half lost", LINES, "two and a half tablespoons", "two tablespoons"),
+            Bad("the range changed", LINES, "2 to 3", "2 to 4"),
+            Bad("a quarter made a half", LINES, "a quarter of a litre", "half a litre"),
+            Bad("the cut lost", STEPS, "into four pieces", "into pieces"),
+            Bad("a compound changed", STEPS, "twenty-five", "thirty-five"),
+            Bad("a quarter of an hour made a half", STEPS, "a quarter of an hour", "half an hour"),
+            Bad("an ordinal changed", STEPS, "third layer", "fourth layer"),
+            Bad("a changed percentage", NOTES, "ten percent", "twenty percent"),
+            Bad("a changed soaking time", PREP, "1 hour", "2 hours"),
+        ]),
+]
+
+CORPUS = [*ITALIAN, *FRENCH, *GERMAN, *SPANISH, *DUTCH]

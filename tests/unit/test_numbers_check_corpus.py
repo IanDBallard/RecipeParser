@@ -10,10 +10,10 @@ import pytest
 from recipeparser.core.convention import Convention
 from recipeparser.core.number_words import EXACT_WORDS, NUMBER_WORDS
 from recipeparser.core.numbers import unmatched_numbers
-from recipeparser.core.numbers_check import _fold, _lexicon, _Line, numbers_refused
+from recipeparser.core.numbers_check import _fold, _lexicon, _Line, numbers_refused, read_side
 from tests.unit.numbers_corpus import CORPUS, LINES, STEPS, CorpusRecipe
 
-CONV = {lang: Convention(lang, None) for lang in ("en", "fr", "de", "it", "es")}
+CONV = {lang: Convention(lang, None) for lang in ("en", "fr", "de", "it", "es", "nl")}
 _IDS = [recipe.title[1] for recipe in CORPUS]
 
 
@@ -24,7 +24,7 @@ def _refused(lang: str, original: str, translation: str, column: str = STEPS, to
 # ── the corpus ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 def test_the_corpus_is_the_size_the_design_asks_for():
-    for lang in ("it", "fr", "de", "es"):
+    for lang in ("it", "fr", "de", "es", "nl"):
         assert sum(recipe.language == lang for recipe in CORPUS) >= 3
     assert all(len(recipe.bad) >= 4 for recipe in CORPUS)
 
@@ -51,7 +51,8 @@ _WRITTEN = re.compile(rf"\d+|\b(?:{'|'.join(_ENGLISH_NUMBERS)})\b", re.IGNORECAS
 #: "one" of these says how, not how many: the check reads none, so losing it is no lost amount.
 _NO_COUNT = ("one at a time", "one by one", "one side")
 #: A lone one dropped that leaves the same amount: an article is not read as one, and "cup and a half" still is 1 1/2.
-_SAME_AMOUNT = {" clove of garlic", " egg", " bunch of soup vegetables", " cup and a half of sugar"}
+_SAME_AMOUNT = {" clove of garlic", " egg", " bunch of soup vegetables", " small bunch of celery",
+                " cup and a half of sugar"}
 
 
 def _mutations(text: str) -> Iterator[str]:
@@ -504,3 +505,115 @@ def test_no_exact_word_gives_a_shared_word_another_value(lang):
     assert not set(exact.cardinals) & set(shared.fractions) and not set(exact.fractions) & set(shared.cardinals)
     assert exact.plural_fractions <= set(shared.fractions) | set(exact.fractions)
     assert set(exact.groups.values()) <= set(range(8, 101))
+
+
+# ── Dutch ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("dutch, english", [
+    # "zeven" is seven, and to sift.
+    ("De bloem zeven.", "Sift the flour."), ("De bloem zeven en mengen.", "Sift the flour and mix."),
+    ("Zeven eieren splitsen.", "Separate seven eggs."), ("Bak zes of zeven minuten.", "Bake for six or seven minutes."),
+    ("Zes tot zeven.", "Six to seven."), ("Bak 7 minuten.", "Bake for seven minutes."),
+    # "één" is a number, "een" the article.
+    ("Voeg één ei toe.", "Add one egg."), ("Voeg een ei toe.", "Add an egg."),
+    ("Bestrijk aan één kant.", "Brush on one side."), ("Eén voor één toevoegen.", "Add one by one."),
+    ("Een van de uien.", "One of the onions."), ("Een of twee uien.", "One or two onions."),
+    ("Eén 400 g blik.", "One 400 g tin."),
+    # Parts of an hour.
+    ("Een half uur.", "Half an hour."), ("Een halfuurtje.", "Half an hour."),
+    ("Drie kwartier.", "Three quarters of an hour."),
+    ("Vijf kwartier.", "An hour and a quarter."), ("Tweeënhalf uur.", "Two and a half hours."),
+    ("Twee en een half uur.", "Two and a half hours."), ("Een kwart van een liter.", "A quarter of a litre."),
+    # Cuts.
+    ("Snijd de ui doormidden.", "Cut the onion in half."), ("Snijd in tweeën.", "Cut in two."),
+    ("Verdeel in drieën.", "Divide in three."), ("Snijd in kwarten.", "Cut into quarters."),
+    ("Snijd in acht stukken.", "Cut into eight pieces."),
+    # Names, products and manners.
+    ("Half-om-half gehakt.", "Mixed mince."), ("Een theelepel vijfkruidenpoeder.", "A teaspoon of five-spice powder."),
+    ("Neem de tijd in acht.", "Observe the time."), ("Op half vuur.", "Over medium heat."),
+    ("In het midden van de oven.", "In the middle of the oven."), ("Doe er tweemaal zout bij.", "Add salt twice."),
+    ("Twee derde van de melk.", "Two thirds of the milk."), ("De derde laag.", "The third layer."),
+    ("Een tiental minuten.", "About ten minutes."), ("Duizend gram.", "1,000 grams."),
+    ("De bloem in een kom zeven.", "Sift the flour into a bowl."),
+    ("De poedersuiker erover zeven.", "Sift the icing sugar over it."),
+    ("Eenderde kop melk.", "1/3 cup milk."), ("Éénderde kop melk.", "1/3 cup milk."), ("Drievierde kop.", "3/4 cup."),
+    ("Een derde kop melk.", "A third of a cup of milk."), ("Een halveliter melk.", "Half a litre of milk."),
+    ("Snijd de taart in acht.", "Cut the cake into eight."),
+    ("Verdeel het deeg in zessen.", "Divide the dough into six."),
+    ("Bloem en zout zeven in een kom.", "Sift the flour and salt into a bowl."),
+    ("De bloem zeven met het bakpoeder.", "Sift the flour with the baking powder."),
+    ("Verdeel het deeg in zeven en rol uit.", "Divide the dough into seven and roll out."),
+    ("Zet de oven op stand zeven.", "Set the oven to mark seven."),
+    ("Bak zeven, acht minuten.", "Bake for seven, eight minutes."),
+    ("Bak een minuut of tien.", "Bake for about ten minutes."), ("Een uur of drie.", "About three hours."),
+    ("Voeg de bloem in één keer toe.", "Add the flour all at once."),
+    ("Voeg het in een keer toe.", "Add it in one go."),
+    ("Keer één keer om.", "Turn once."), ("Vul de vormpjes voor de helft.", "Fill the moulds half full."),
+    ("Bak aan weerszijden.", "Bake on both sides."), ("Bak een dik uur.", "Bake for a good hour."),
+    ("Verdubbel de hoeveelheid.", "Double the amount."), ("Een halfje brood.", "Half a loaf."),
+    ("Honderdvijftig gram.", "150 grams."), ("Vijftienhonderd gram.", "1,500 grams."),
+    ("Tweeduizend vijfhonderd gram.", "2,500 grams."), ("Drieëntwintig.", "Twenty-three."),
+])
+def test_dutch_reads_as_english_does(dutch, english):
+    assert not _refused("nl", dutch, english)
+    assert not _refused("en", english, dutch, to="nl")
+
+
+@pytest.mark.parametrize("dutch, english", [
+    ("Zeven eieren splitsen.", "Separate the eggs."), ("Zeven eieren.", "Six eggs."), ("Zes of zeven.", "Six."),
+    ("Voeg één ei toe.", "Add two eggs."), ("Voeg één ei toe.", "Add eggs."), ("Een of twee uien.", "Two onions."),
+    ("Een halfuur.", "An hour."), ("Drie kwartier.", "Three hours."), ("Een kwartier.", "15 minutes."),
+    ("Tweeënhalf uur.", "Two hours."), ("Anderhalf uur.", "Half an hour."), ("Anderhalf uur.", "One hour."),
+    ("Snijd in tweeën.", "Cut."), ("Verdeel in drieën.", "Divide in four."),
+    ("Snijd in acht stukken.", "Cut into pieces."),
+    ("Twee derde van de melk.", "A third of the milk."), ("De derde laag.", "The fourth layer."),
+    ("Een ui en een halve prei.", "An onion and a half."), ("2 uien en een halve prei.", "2 1/2 onions and a leek."),
+    ("Eenderde kop melk.", "Cup of milk."), ("Drievierde kop.", "Cup."), ("Tweevijfde deel.", "Part."),
+    ("Een kwartliter melk.", "Milk."), ("Snijd de taart in acht.", "Cut the cake."),
+    ("Verdeel het deeg in zessen.", "Divide the dough."),
+    ("Verdeel het deeg in zeven en rol uit.", "Divide the dough and roll out."),
+    ("Zet de oven op stand zeven.", "Heat the oven."), ("Bak zeven, acht minuten.", "Bake for eight minutes."),
+    ("Bak ongeveer zeven.", "Bake."), ("Bak minstens zeven en keer om.", "Bake and turn."),
+    ("Bak een minuut of tien.", "Bake for about twelve minutes."), ("Keer één keer om.", "Turn twice."),
+    ("Neem het deeg en snijd het in acht.", "Take the dough and cut it."), ("Bak een dik uur.", "Bake for a while."),
+    ("Bak aan weerszijden.", "Bake on one side."), ("Verdubbel de hoeveelheid.", "Use the amount."),
+    ("Laat een uur of 30 minuten rusten.", "Rest for 30 minutes."),
+    ("Een uur of drie kwartier.", "Three quarters of an hour."),
+    ("Neem de taart gesneden in acht.", "Take the cake."), ("Een halfliter melk.", "Milk."),
+    ("Klop de suiker zeven, acht minuten.", "Beat the sugar for eight minutes."),
+    ("Klop eerst zeven en dan twee eieren los.", "Beat first, then two eggs."),
+    ("Honderden bessen.", "Berries."), ("Vijfentwintighonderd gram.", "Flour."),
+    ("Een derde kopje suiker.", "A third cup of sugar."),  # a third of one, or one more
+])
+def test_dutch_keeps_its_numbers(dutch, english):
+    assert _refused("nl", dutch, english)
+
+
+@pytest.mark.parametrize("line", ["3 ons gehakt", "een ons ham", "anderhalf ons kaas", "1½ ons boter", "2,5 ons kaas",
+                                  "drie ons kip", "half ons gist", "een kwart ons gist",
+                                  "driekwart ons kaas", "2 onsjes rookvlees", "2 flinke ons ham", "een ruim ons kaas",
+                                  "twintig ons",
+                                  "1 heel ons kaas", "2 hele ons", "1 mager ons", "enkele ons", "2 euro per ons",
+                                  "vijfentwintig ons"])
+def test_the_dutch_ons_is_never_translated(line):
+    # An ons is 100 g, and a translation that calls it an ounce is wrong by a factor of three and a half.
+    assert read_side({LINES: [line]}, CONV["nl"]) == [LINES]
+
+
+@pytest.mark.parametrize("lang, whole, part, lost", [
+    ("nl", "1 tweederde kop melk", "1 2/3 cups milk", "2/3 cup milk"),
+    ("nl", "1 eenderde kop melk", "1 1/3 cups milk", "1/3 cup milk"),
+    ("nl", "1 driekwart kop melk", "1 3/4 cups milk", "3/4 cup milk"),
+    ("de", "1 dreiviertel Tasse Milch", "1 3/4 cups milk", "3/4 cup milk"),
+])
+def test_a_whole_before_a_glued_part_is_kept(lang, whole, part, lost):
+    assert not _refused(lang, whole, part)
+    assert _refused(lang, whole, lost)
+
+
+def test_ons_the_pronoun_is_no_unit():
+    assert read_side({STEPS: ["Bij ons thuis eten we dit in 2 porties.", "Volg ons recept."]}, CONV["nl"]) == []
+
+
+def test_een_without_its_accents_is_the_article():
+    assert _fold("Eén, één, éen, ÉÉN een") == "één, één, één, één een"

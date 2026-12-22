@@ -33,7 +33,7 @@ def test_untranslatable():
 
 
 def test_translatable_languages():
-    assert TRANSLATABLE == ("en", "fr", "de", "it", "es")
+    assert TRANSLATABLE == ("en", "fr", "de", "it", "es", "nl")
     assert all(translatable(lang) for lang in TRANSLATABLE)
     assert not translatable("pt") and not translatable("und")
 
@@ -117,7 +117,7 @@ def test_a_value_of_another_type_raises():
         numbers_refused({IL: ["2", 3]}, {IL: ["2", "3"]}, IT, EN)
 
 
-@pytest.mark.parametrize("lang", ["fr", "de", "it", "es"])
+@pytest.mark.parametrize("lang", ["fr", "de", "it", "es", "nl"])
 def test_new_language_entries(lang):
     words = NUMBER_WORDS[lang]
     assert all(w == w.lower() for w in [*words.cardinals, *words.fractions])
