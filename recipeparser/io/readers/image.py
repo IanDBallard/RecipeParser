@@ -5,7 +5,7 @@ import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, List, Optional
 
-import fitz  # type: ignore[import-untyped]  # PyMuPDF
+import pymupdf  # type: ignore[import-untyped]  # PyMuPDF
 
 from recipeparser.config import VISION_JPEG_QUALITY, VISION_MAX_EDGE_PX
 from recipeparser.core.models import Chunk, InputType
@@ -79,7 +79,7 @@ class ImageReader(RecipeReader):
         from recipeparser.gemini import extract_text_from_images, extract_text_via_vision  # noqa: PLC0415
 
         try:
-            doc = fitz.open(source)
+            doc = pymupdf.open(source)
         except Exception as exc:
             # The library's own text can carry the server path; it goes to the
             # log, and the user sees the predicate.
@@ -108,7 +108,7 @@ class ImageReader(RecipeReader):
                 # typed error from the call — none of them is a bad file.
                 raise
             except Exception as exc:
-                # PyMuPDF defers format validation past fitz.open(): a file
+                # PyMuPDF defers format validation past pymupdf.open(): a file
                 # that isn't really an image only fails once a page is
                 # decoded, which happens inside extract_text_via_vision.
                 log.warning("Image could not be decoded: %s", exc)

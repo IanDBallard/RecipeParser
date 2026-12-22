@@ -10,7 +10,7 @@ import io
 import math
 from pathlib import Path
 
-import fitz  # type: ignore[import-untyped]
+import pymupdf  # type: ignore[import-untyped]
 from PIL import Image, ImageDraw, ImageEnhance
 
 from recipeparser.config import MIN_PHOTO_BYTES, MIN_PHOTO_EDGE_PX
@@ -120,13 +120,13 @@ def test_keep_as_photo_logs_the_reason(caplog) -> None:
 def test_a_pdf_page_offers_the_model_its_photo_and_not_its_ornament(tmp_path: Path) -> None:
     ornament = _encode(_spiky_ornament(700))
     assert len(ornament) >= MIN_PHOTO_BYTES and len(COFFEE) >= MIN_PHOTO_BYTES  # both reach the new check
-    doc = fitz.open()
+    doc = pymupdf.open()
     page = doc.new_page()
     method = "Soften the onion, carrot and celery in the oil for ten minutes, add the stock and simmer.\n"
     text = "Perfect Minestrone\nIngredients\n1 onion\n2 carrots\n2 sticks celery\n1 litre stock\nMethod\n" + method * 4
-    page.insert_textbox(fitz.Rect(72, 320, 540, 780), text, fontsize=9)
-    page.insert_image(fitz.Rect(72, 150, 300, 300), stream=COFFEE)
-    page.insert_image(fitz.Rect(320, 150, 420, 250), stream=ornament)
+    page.insert_textbox(pymupdf.Rect(72, 320, 540, 780), text, fontsize=9)
+    page.insert_image(pymupdf.Rect(72, 150, 300, 300), stream=COFFEE)
+    page.insert_image(pymupdf.Rect(320, 150, 420, 250), stream=ornament)
     path = tmp_path / "book.pdf"
     doc.save(str(path))
     doc.close()

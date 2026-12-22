@@ -50,10 +50,11 @@ def make_epub(title: str = "Test Pancakes") -> tuple[bytes, str]:
 
 def make_pdf(title: str = "Test Beef Stew") -> tuple[bytes, str]:
     """Generate a minimal PDF. Returns (bytes, tmp_path). Caller must unlink."""
-    import fitz
     import tempfile
 
-    doc = fitz.open()
+    import pymupdf
+
+    doc = pymupdf.open()
     page = doc.new_page()
     text = "\n".join([
         title,

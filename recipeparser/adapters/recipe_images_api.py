@@ -52,6 +52,9 @@ from recipeparser.io.writers.image_store import SupabaseImageStore
 
 logger = logging.getLogger(__name__)
 
+# A literal, as idempotency.py does: the HTTP_422_UNPROCESSABLE_ENTITY name is deprecated in newer Starlette.
+HTTP_422 = 422
+
 
 class RecipeImageResponse(BaseModel):
     """Returned by POST and DELETE /recipes/{recipe_id}/image."""
@@ -364,14 +367,14 @@ def build_router(
         """
         if source is not None and source != "generated":
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=HTTP_422,
                 detail=f"Unknown picture source '{source}'.",
             )
         filename = file.filename or ""
         try:
             content_type = _select_picture_type(filename, file.content_type or "")
         except ValueError as exc:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+            raise HTTPException(status_code=HTTP_422, detail=str(exc)) from exc
 
         # The picture ceiling (config.MAX_PICTURE_BYTES, lower than an import's) and
         # `/jobs/file`'s sentence, after the type check for the same reason: a small
@@ -389,7 +392,7 @@ def build_router(
         if data is None:
             data = await file.read()
         if not data:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="That picture is empty.")
+            raise HTTPException(status_code=HTTP_422, detail="That picture is empty.")
 
         user_id: str = user.get("sub", "")
         sb = (await _owned_recipe_client(get_service_client, recipe_id, user_id))[0]
@@ -461,7 +464,7 @@ def build_router(
         """
         if not body.title.strip():
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=HTTP_422,
                 detail="A picture needs the recipe's title.",
             )
         user_id: str = user.get("sub", "")
@@ -483,7 +486,7 @@ def build_router(
                 jpeg = await asyncio.to_thread(_make_picture)
         except NoPictureError as exc:
             logger.warning("No picture for recipe %s: %s", recipe_id, exc)
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=_NO_PICTURE) from exc
+            raise HTTPException(status_code=HTTP_422, detail=_NO_PICTURE) from exc
         except httpx.TimeoutException as exc:
             raise HTTPException(
                 status_code=status.HTTP_504_GATEWAY_TIMEOUT,
@@ -526,7 +529,7 @@ def build_router(
         sb, row = await _owned_recipe_client(get_service_client, recipe_id, user_id, columns="id, source_url")
         source_url = row.get("source_url")
         if not isinstance(source_url, str) or not is_absolute_http(source_url):
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=_NO_WEB_PAGE)
+            raise HTTPException(status_code=HTTP_422, detail=_NO_WEB_PAGE)
         base_language = await _cook_base_language(sb, user_id)
         with _looking_lock:
             if user_id in _looking:
@@ -590,7 +593,7 @@ def build_router(
             url = verify(key, body.token, recipe_id=recipe_id, user_id=user_id, now=time.time())
         except TokenError as exc:
             logger.info("Recipe %s: a page-picture token was refused: %s.", recipe_id, exc)
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=_NOT_ON_OFFER) from exc
+            raise HTTPException(status_code=HTTP_422, detail=_NOT_ON_OFFER) from exc
         try:
             jpeg = await asyncio.wait_for(
                 _bounded(

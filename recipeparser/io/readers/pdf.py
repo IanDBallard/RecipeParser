@@ -6,7 +6,7 @@ import os
 import tempfile
 from typing import Any, List, Optional, Set, Tuple
 
-import fitz  # type: ignore[import-untyped]  # PyMuPDF
+import pymupdf  # type: ignore[import-untyped]  # PyMuPDF
 
 from recipeparser.config import (
     MAX_CHUNK_CHARS,
@@ -144,7 +144,7 @@ def load_pdf(path: str, output_dir: str, client: Any = None) -> Tuple[Citation, 
         (citation, image_dir, qualifying_images, raw_chunks)
     """
     try:
-        doc = fitz.open(path)
+        doc = pymupdf.open(path)
     except Exception as e:
         # The library's own text can carry the server path (PyMuPDF names the
         # file on Linux); it goes to the log, and the user sees the predicate.
@@ -187,7 +187,7 @@ def load_pdf(path: str, output_dir: str, client: Any = None) -> Tuple[Citation, 
         doc.close()
 
 
-def _check_document(doc: "fitz.Document", path: str) -> None:
+def _check_document(doc: "pymupdf.Document", path: str) -> None:
     """Raise PdfExtractionError for a document nothing can read: no pages, a password, too many pages.
 
     The messages are predicates about the file and never name ``path``, which
@@ -205,14 +205,14 @@ def _check_document(doc: "fitz.Document", path: str) -> None:
         )
 
 
-def _text_density(doc: "fitz.Document") -> Tuple[float, int]:
+def _text_density(doc: "pymupdf.Document") -> Tuple[float, int]:
     """Average extractable characters per page over the first sampled pages, and how many were sampled."""
     sample_pages = min(PDF_PREFLIGHT_SAMPLE_PAGES, doc.page_count)
     total_chars = sum(len(doc[i].get_text()) for i in range(sample_pages))
     return (total_chars / sample_pages if sample_pages else 0.0), sample_pages
 
 
-def _is_scan(doc: "fitz.Document", client: Any) -> bool:
+def _is_scan(doc: "pymupdf.Document", client: Any) -> bool:
     """True when the document has too little text to read and must be transcribed.
 
     The one scanned-PDF test, for the job reader and the CLI alike (F-069). Raises
@@ -238,15 +238,15 @@ def _is_scan(doc: "fitz.Document", client: Any) -> bool:
     return True
 
 
-def _get_book_citation(doc: "fitz.Document") -> Citation:
+def _get_book_citation(doc: "pymupdf.Document") -> Citation:
     """PDF title and author metadata as a citation; an unknown book when the title is absent."""
     meta = doc.metadata or {}
     return book_citation(meta.get("title"), meta.get("author"))
 
 
 def _extract_page_images(
-    doc: "fitz.Document",
-    page: "fitz.Page",
+    doc: "pymupdf.Document",
+    page: "pymupdf.Page",
     page_num: int,
     image_dir: str,
 ) -> List[str]:
@@ -261,7 +261,7 @@ def _extract_page_images(
         xref = img[0]
         try:
             base = doc.extract_image(xref)
-        except (ValueError, RuntimeError, fitz.mupdf.FzErrorBase) as exc:
+        except (ValueError, RuntimeError, pymupdf.mupdf.FzErrorBase) as exc:
             # ValueError: a bad xref; MuPDF raises FzErrorBase (RuntimeError before 1.24) for
             # an image stream it cannot decode. The page's other images are still taken.
             log.warning(
@@ -292,7 +292,7 @@ def extract_text_from_pdf(pdf_path: str, client: Any = None) -> str:
     - Returns a single concatenated string of all page text.
     """
     try:
-        doc = fitz.open(pdf_path)
+        doc = pymupdf.open(pdf_path)
     except Exception as e:
         log.warning("PDF could not be opened: %s", e)
         raise PdfExtractionError("could not be opened as a PDF.") from e

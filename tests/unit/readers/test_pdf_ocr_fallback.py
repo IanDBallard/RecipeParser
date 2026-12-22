@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock
 
-import fitz  # PyMuPDF
+import pymupdf  # PyMuPDF
 import pytest
 
 from recipeparser.config import MAX_CHUNK_CHARS
@@ -14,7 +14,7 @@ from recipeparser.io.readers.pdf import PdfReader, extract_text_from_pdf, load_p
 
 
 def _pdf(tmp_path: Path, text: str, name: str = "scan.pdf") -> str:
-    doc = fitz.open()
+    doc = pymupdf.open()
     page = doc.new_page()
     if text:
         page.insert_text((72, 72), text)
@@ -27,7 +27,7 @@ def _pdf(tmp_path: Path, text: str, name: str = "scan.pdf") -> str:
 
 def _two_page_pdf(tmp_path: Path, name: str = "scan.pdf") -> str:
     """A two-page (blank) PDF — pages carry no text layer, so pre-flight still sees a scan."""
-    doc = fitz.open()
+    doc = pymupdf.open()
     doc.new_page()
     doc.new_page()
     doc.set_metadata({"title": "Scanned Book", "author": "A. Cook"})
@@ -123,7 +123,7 @@ def test_a_scan_over_the_ocr_cap_is_refused_before_any_vision_call(tmp_path, mon
 
     monkeypatch.setattr(pdf_mod, "PDF_OCR_MAX_PAGES", 1)
     client = _client("must not be read")
-    doc = fitz.open()
+    doc = pymupdf.open()
     doc.new_page()
     doc.new_page()
     path = tmp_path / "two-blank-pages.pdf"
@@ -145,10 +145,10 @@ def test_a_password_protected_document_is_refused_before_any_ocr(tmp_path):
     # PyMuPDF will not save a zero-page document, so the "no pages" branch has
     # no fixture; the password branch of _check_document proves the order.
     client = _client("x")
-    doc = fitz.open()
+    doc = pymupdf.open()
     doc.new_page()
     path = tmp_path / "locked.pdf"
-    doc.save(str(path), encryption=fitz.PDF_ENCRYPT_AES_256, user_pw="secret", owner_pw="secret")
+    doc.save(str(path), encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="secret", owner_pw="secret")
     doc.close()
     with pytest.raises(PdfExtractionError, match="password-protected"):
         load_pdf(str(path), str(tmp_path / "out"), client=client)
@@ -159,10 +159,10 @@ def test_a_password_protected_document_is_refused_before_any_ocr(tmp_path):
 # server's temp path: the API prefixes the user's own filename.
 
 def test_the_password_refusal_is_one_sentence_without_the_path(tmp_path):
-    doc = fitz.open()
+    doc = pymupdf.open()
     doc.new_page()
     path = tmp_path / "locked.pdf"
-    doc.save(str(path), encryption=fitz.PDF_ENCRYPT_AES_256, user_pw="secret", owner_pw="secret")
+    doc.save(str(path), encryption=pymupdf.PDF_ENCRYPT_AES_256, user_pw="secret", owner_pw="secret")
     doc.close()
     with pytest.raises(PdfExtractionError) as excinfo:
         load_pdf(str(path), str(tmp_path / "out"), client=_client("x"))

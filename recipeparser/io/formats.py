@@ -242,7 +242,7 @@ def zip_label() -> str:
 
 
 _HEIC_SENTENCE = "Cayenne can't read HEIC photos yet. Share it as a JPEG instead."
-# The installed PyMuPDF (1.27.2) fails at fitz.open() on a real WebP file, so a
+# The installed PyMuPDF (1.27.2) fails at pymupdf.open() on a real WebP file, so a
 # WebP upload is refused plainly rather than silently becoming a failed job.
 _WEBP_SENTENCE = "Cayenne can't read WebP photos yet. Share it as a JPEG instead."
 _ZIP_SENTENCE = f"Cayenne can read a .zip only when it is a {zip_label()}."

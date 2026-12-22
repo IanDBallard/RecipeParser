@@ -18,6 +18,14 @@ Renovate's Python non-major group (#285), made installable, and EPUB2 books stil
 - `networkx` 3.7 and `numpy` 2.5.5 need Python 3.12, so the lock keeps 3.6.1 and 2.4.6 for Python 3.11 (the image's) and takes the new ones on 3.12, as `lock_requirements.py` writes it.
 - anthropic and google-genai changelogs read across the jump: no change touches RecipeParser's calls. The beta headers RecipeParser sends (`task-budgets-2026-03-13`, `server-side-fallback-2026-07-01`) are not among those anthropic removed; google-genai's raised default HTTP timeouts do not apply, since every RecipeParser call sets its own.
 
+### 🧹 Cleanup
+- The 20 `status.HTTP_422_UNPROCESSABLE_ENTITY` uses in `ingest_api.py`, `jobs_api.py`, `recipe_images_api.py` and `shares_api.py` become a module `HTTP_422 = 422`, as `household_api.py` already has it: Starlette 1.11 warns that the name is deprecated. The status codes are unchanged.
+- PyMuPDF is imported as `pymupdf`, not `fitz`, in `gemini.py`, `io/readers/image.py`, `io/readers/pdf.py` and the tests: PyMuPDF 2.3 warns that the `fitz` name will be removed. Same module, same calls.
+- `tests/unit/scripts/test_retag_axis.py` closes the plan file it reads (a `ResourceWarning`).
+
+### 🔒 CI
+- The `dependencies` job runs `pip-audit` over every pin in `requirements.txt`. It ignores GHSA-rr9w-vmjp-9cg9 (Pillow `ImageMath`, no fix released), which RecipeParser cannot reach because it never calls `ImageMath`. That was the one finding of the first audit (2026-12-22).
+
 **Deploy notes:** deploy the API. Server-only: a patch release, no desktop release.
 
 ## [9.73.1] — 2026-12-22

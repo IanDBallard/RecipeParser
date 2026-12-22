@@ -400,9 +400,9 @@ def test_ingest_pdf(base: str) -> TestResult:
     import tempfile
     import os
     try:
-        import fitz  # PyMuPDF
+        import pymupdf  # PyMuPDF
     except ImportError:
-        r.fail("PyMuPDF (fitz) not installed — run: pip install pymupdf")
+        r.fail("PyMuPDF (pymupdf) not installed — run: pip install pymupdf")
         return r
     try:
         # Build a minimal PDF in memory containing a simple recipe
@@ -424,7 +424,7 @@ def test_ingest_pdf(base: str) -> TestResult:
             "4. Roast for 60-75 minutes until juices run clear.\n"
             "5. Rest 10 minutes before carving.\n"
         )
-        doc = fitz.open()
+        doc = pymupdf.open()
         page = doc.new_page()
         page.insert_text((72, 72), pdf_text, fontsize=11)
         pdf_bytes = doc.tobytes()

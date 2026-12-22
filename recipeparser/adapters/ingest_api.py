@@ -35,6 +35,9 @@ from recipeparser.io import formats
 
 logger = logging.getLogger(__name__)
 
+# A literal, as idempotency.py does: the HTTP_422_UNPROCESSABLE_ENTITY name is deprecated in newer Starlette.
+HTTP_422 = 422
+
 # An upload is copied to its temporary file this many bytes at a time.
 COPY_CHUNK_BYTES = 1024 * 1024
 
@@ -159,7 +162,7 @@ def build_router(
             kind = formats.recognise(filename, content_type)
         except UnsupportedUploadError as exc:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=HTTP_422,
                 detail=str(exc),
             ) from exc
 
@@ -184,7 +187,7 @@ def build_router(
                 except UnsupportedUploadError as exc:
                     os.unlink(tmp_path)
                     raise HTTPException(
-                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        status_code=HTTP_422,
                         detail=str(exc),
                     ) from exc
 

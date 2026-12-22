@@ -33,6 +33,9 @@ from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
 
 log = logging.getLogger(__name__)
 
+# A literal, as idempotency.py does: the HTTP_422_UNPROCESSABLE_ENTITY name is deprecated in newer Starlette.
+HTTP_422 = 422
+
 CHECKS_PER_HOUR = 20
 # A whole library in one share (owner, 2026-10-21; Cayenne F-461). Cayenne's create_recipe_share
 # and recipe_shares.item_count check carry the same number, from migration 20261021090000.
@@ -146,7 +149,7 @@ def build_router(
             return sb.rpc(fn, params).execute().data
         except APIError as exc:
             if invalid is not None and exc.code == "22023":
-                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=invalid) from exc
+                raise HTTPException(status_code=HTTP_422, detail=invalid) from exc
             # The type, the SQLSTATE and the frames, never the message: copy_shared_item and the counts read
             # recipe text, and a database error's message can quote it.
             log.error("Sharing function %s failed: %s", fn, error_name_and_frames(exc))
@@ -161,9 +164,9 @@ def build_router(
         """D6: (the normalised address, its account's id), or the refusal Part 2's table gives."""
         email = normalise_email(raw_email)
         if "@" not in email:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Enter an email address.")
+            raise HTTPException(status_code=HTTP_422, detail="Enter an email address.")
         if email == normalise_email(user.get("email") or ""):
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=OWN_EMAIL)
+            raise HTTPException(status_code=HTTP_422, detail=OWN_EMAIL)
         # Counted only once a lookup is about to run: a malformed address or one's own teaches
         # nothing about who has an account, so neither spends one of the twenty.
         if not limiter.allow(user["sub"]):
@@ -172,7 +175,7 @@ def build_router(
         if not found:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=NO_ACCOUNT)
         if str(found) == user["sub"]:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=OWN_EMAIL)
+            raise HTTPException(status_code=HTTP_422, detail=OWN_EMAIL)
         return email, str(found)
 
     def _refusal(sb: Any, share_id: str, user_id: str, role: str) -> HTTPException:
@@ -203,14 +206,14 @@ def build_router(
         may have gone since *Next*. 404, naming no id, if any recipe is not the caller's."""
         ids = list(dict.fromkeys(str(i) for i in body.recipe_ids))
         if not ids:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            raise HTTPException(status_code=HTTP_422,
                                 detail="Choose at least one recipe to share.")
         if len(ids) > MAX_RECIPES:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            raise HTTPException(status_code=HTTP_422,
                                 detail=f"A share holds at most {MAX_RECIPES:,} recipes.")
         sender_email = normalise_email(user.get("email") or "")
         if not sender_email:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            raise HTTPException(status_code=HTTP_422,
                                 detail="Your account has no email address to share from.")
         with idempotency.once(user["sub"], idempotency_key) as slot:
             # Before the lookup: a replay must not spend one of the sender's twenty checks.

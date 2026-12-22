@@ -5,8 +5,9 @@ name: Architecture compliance
 #     that declare the ci site, on the files the pull request changed;
 #   - ruff on all of recipeparser/, and elsewhere (scripts/, tests/) on the lines the pull
 #     request changed (scripts/ci/ruff_changed_lines.py);
-#   - dependencies: requirements.txt is the lock of pyproject.toml, and every import in
-#     recipeparser/ is declared there (deptry).
+#   - dependencies: requirements.txt is the lock of pyproject.toml, every import in
+#     recipeparser/ is declared there (deptry), and no locked package has a known
+#     vulnerability (pip-audit).
 # The workflow does not run on a push to master: a pull request already checked it.
 on:
   pull_request:
@@ -46,6 +47,14 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version-file: .python-version
-      - run: pip install "uv==0.14.0" "deptry==0.25.1"
+      - run: pip install "uv==0.14.0" "deptry==0.25.1" "pip-audit==2.10.1"
       - run: python scripts/ci/lock_requirements.py --check
       - run: deptry recipeparser
+      # Every pin in the lock, against the PyPI advisory database. The lock pins every
+      # transitive package, so --no-deps resolves nothing and audits exactly what the image runs.
+      # An ignored advisory names why it cannot reach RecipeParser; drop it once a fix is locked.
+      #   GHSA-rr9w-vmjp-9cg9: Pillow ImageMath divide/modulo SIGFPE, no fix released
+      #   (2026-12-22); RecipeParser never calls ImageMath.
+      - run: >-
+          pip-audit -r requirements.txt --no-deps --disable-pip --progress-spinner off
+          --ignore-vuln GHSA-rr9w-vmjp-9cg9

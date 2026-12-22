@@ -10,17 +10,17 @@ from __future__ import annotations
 from pathlib import Path
 from typing import List, Optional
 
-import fitz  # PyMuPDF
+import pymupdf  # PyMuPDF
 
 from recipeparser.config import MAX_CHUNK_CHARS
 from recipeparser.io.readers.pdf import PdfReader
 
 
 def _text_pdf(tmp_path: Path, pages: List[str], title: Optional[str] = None, name: str = "doc.pdf") -> str:
-    doc = fitz.open()
+    doc = pymupdf.open()
     for text in pages:
         page = doc.new_page()
-        page.insert_textbox(fitz.Rect(36, 36, 576, 806), text, fontsize=6)
+        page.insert_textbox(pymupdf.Rect(36, 36, 576, 806), text, fontsize=6)
     if title:
         doc.set_metadata({"title": title, "author": "A. Cook"})
     path = tmp_path / name
