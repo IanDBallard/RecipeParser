@@ -20,15 +20,17 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from recipeparser.config import THINKING_LEVEL
 from recipeparser import gemini, usage
+from recipeparser.config import THINKING_LEVEL
 from recipeparser.exceptions import UnsupportedGenerationParameterError
 from recipeparser.gemini import _call_with_retry, _finalize_config, _log_usage_metadata
 
 
 def _usage_reply():
     reply = MagicMock()
-    reply.usage_metadata = SimpleNamespace(prompt_token_count=7, candidates_token_count=3, thoughts_token_count=0, total_token_count=10)
+    reply.usage_metadata = SimpleNamespace(
+        prompt_token_count=7, candidates_token_count=3, thoughts_token_count=0, total_token_count=10
+    )
     return reply
 
 

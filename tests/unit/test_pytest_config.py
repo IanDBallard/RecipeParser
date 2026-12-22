@@ -11,9 +11,9 @@ import os
 import pathlib
 import subprocess
 import sys
+import tomllib
 
 import pytest
-import tomllib
 
 from tests import conftest
 from tests.conftest import WORKER_CAP, default_workers, serial_reason

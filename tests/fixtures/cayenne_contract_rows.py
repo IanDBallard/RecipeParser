@@ -113,7 +113,9 @@ SCONES = {
     "pans": [],
     "ingredient_lines": ["225 g self-raising flour"],
     "direction_steps": ["Rub the flour with butter."],
-    "structured_ingredients": [_ing("ing_01", "ingredient", 0, "self-raising flour", 225, "g", "225 g self-raising flour")],
+    "structured_ingredients": [
+        _ing("ing_01", "ingredient", 0, "self-raising flour", 225, "g", "225 g self-raising flour")
+    ],
     "tokenized_directions": [{"step": 1, "kind": "step", "text": "Rub {{ing_01|the flour}} with butter."}],
     "body_rev": 1, "derived_rev": 0,
     "embedding_length": 1536,

@@ -16,8 +16,16 @@ CASES = [
 
 def test_score_counts_matches_per_run_and_agreement_across_runs():
     runs = [
-        {"a": ("component", "full", "shortcrust", None, None), "b": ("servings", None, None, None, None), "c": ("servings", "crumble", None, None, None)},
-        {"a": ("component", "full", "shortcrust", None, None), "b": ("pieces", None, None, None, None), "c": ("servings", "none", None, None, None)},
+        {
+            "a": ("component", "full", "shortcrust", None, None),
+            "b": ("servings", None, None, None, None),
+            "c": ("servings", "crumble", None, None, None),
+        },
+        {
+            "a": ("component", "full", "shortcrust", None, None),
+            "b": ("pieces", None, None, None, None),
+            "c": ("servings", "none", None, None, None),
+        },
     ]
     s = probe.score(CASES, runs)
     assert s["matches"] == [3, 1]
@@ -36,7 +44,11 @@ def test_a_blank_top_or_pastry_is_not_scored():
 
 
 def test_a_given_top_or_pastry_must_match_and_the_kind_alone_is_not_enough():
-    run = {"a": ("component", "none", "shortcrust", None, None), "b": ("servings", None, None, None, None), "c": ("servings", "crumble", None, None, None)}
+    run = {
+        "a": ("component", "none", "shortcrust", None, None),
+        "b": ("servings", None, None, None, None),
+        "c": ("servings", "crumble", None, None, None),
+    }
     s = probe.score(CASES, [run])
     assert s["matches"] == [2] and [m["id"] for m in s["misses"]] == ["a"]
     run["a"] = ("component", "full", "puff", None, None)
@@ -80,7 +92,9 @@ def test_answer_of_reads_count_and_size_from_pieces_or_area():
     assert probe.answer_of(pieces) == ("pieces", None, None, 8, 90)
     wide = {"kind": "pieces", "pieces": {"noun": "pizza", "count": 2, "diameter_mm": 305}}
     assert probe.answer_of(wide) == ("pieces", None, None, 2, 305)
-    area = {"kind": "component", "container": {"top": "none"}, "area": {"noun": "round", "count": 4, "diameter_mm": 300}}
+    area = {
+        "kind": "component", "container": {"top": "none"}, "area": {"noun": "round", "count": 4, "diameter_mm": 300}
+    }
     assert probe.answer_of(area) == ("component", "none", None, 4, 300)
 
 

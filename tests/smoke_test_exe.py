@@ -23,7 +23,6 @@ Exit codes:
     1  — one or more checks failed (details printed to stderr)
 """
 import sys
-import re
 from pathlib import Path
 
 
@@ -117,7 +116,7 @@ def main() -> int:
             # Fallback for editable installs: check for egg-info
             meta_dirs = list(bundle_dir.rglob("recipeparser.egg-info"))
             
-        if not check(f"recipeparser metadata present in bundle",
+        if not check("recipeparser metadata present in bundle",
                      len(meta_dirs) > 0,
                      "Package metadata missing — importlib.metadata version lookup will fail at runtime.\n"
                      "         Add 'copy_metadata(\"recipeparser\")' to datas in recipeparser.spec"):

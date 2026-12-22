@@ -1,18 +1,18 @@
 """Tests for recipeparser.gemini — API calls, retries, normalisation."""
-import json
-import pytest
 from unittest.mock import MagicMock, patch
 
-from tests.conftest import make_recipe, make_mock_client
+import pytest
+
 from recipeparser.config import GEMINI_MODEL
 from recipeparser.exceptions import ExtractionParseError
-from recipeparser.models import RecipeExtraction, RecipeList
 from recipeparser.gemini import (
     extract_recipe_from_text,
     extract_recipes,
     needs_table_normalisation,
     normalise_baker_table,
 )
+from recipeparser.models import RecipeExtraction, RecipeList
+from tests.conftest import make_mock_client, make_recipe
 
 
 def _make_text_response(recipe_list: RecipeList) -> MagicMock:
@@ -499,8 +499,8 @@ class TestExtractTextViaVision:
         We use a real (non-mocked) pymupdf document so the pixmap path runs normally,
         and a mock client so no real API call is made.
         """
+
         from recipeparser.gemini import extract_text_via_vision
-        from google.genai import types as genai_types
 
         doc = self._make_doc(page_count=1, pixmap_bytes=b"\x89PNG_FAKE_DATA")
         client = self._make_vision_client(["recipe text"])
@@ -548,7 +548,9 @@ class TestExtractTextViaVision:
         """A transient failure that outlived the retries drops that page; the others
         are returned and the log names the missing page."""
         import logging
+
         from google.genai import errors as genai_errors
+
         from recipeparser.gemini import extract_text_via_vision
         doc = self._make_doc(page_count=3)
 
@@ -606,6 +608,7 @@ class TestExtractTextViaVision:
     def test_all_pages_fail_raises_runtime_error(self):
         """If every page fails, RuntimeError is raised (not a silent empty string)."""
         import httpx
+
         from recipeparser.gemini import extract_text_via_vision
         doc = self._make_doc(page_count=2)
         with patch("recipeparser.gemini._call_with_retry", side_effect=httpx.ConnectError("down")):

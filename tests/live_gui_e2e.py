@@ -42,7 +42,7 @@ REPO_ROOT = HERE.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from tests.fixtures import make_epub, read_paprikarecipes
+from tests.fixtures import make_epub, read_paprikarecipes  # noqa: E402 - needs REPO_ROOT on sys.path first
 
 RUN_LIVE = os.environ.get("RECIPEPARSER_LIVE_GUI", "0") == "1"
 

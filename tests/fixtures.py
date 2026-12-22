@@ -14,8 +14,9 @@ from pathlib import Path
 
 def make_epub(title: str = "Test Pancakes") -> tuple[bytes, str]:
     """Generate a minimal valid EPUB. Returns (bytes, tmp_path). Caller must unlink."""
-    from ebooklib import epub as E
     import tempfile
+
+    from ebooklib import epub as E
 
     book = E.EpubBook()
     book.set_identifier("test-fixture-001")

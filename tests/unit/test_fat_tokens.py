@@ -24,7 +24,8 @@ from recipeparser.models import DirectionMention, StructuredIngredient, Tokenize
 FLOUR = StructuredIngredient(id="ing_02", kind="ingredient", amount=0.75, unit="cup", name="all-purpose flour",
                              fallback_string="3/4 cup (90 g) all-purpose flour",
                              also_amount=90, also_unit="g")
-RICOTTA = StructuredIngredient(id="ing_01", kind="ingredient", amount=425, unit="g", name="ricotta cheese, preferably whole milk",
+RICOTTA = StructuredIngredient(id="ing_01", kind="ingredient", amount=425, unit="g",
+                               name="ricotta cheese, preferably whole milk",
                                fallback_string="425 g ricotta cheese, preferably whole milk")
 SALT = StructuredIngredient(id="ing_03", kind="ingredient", name="Kosher salt", fallback_string="Kosher salt")
 GNOCCHI = [RICOTTA, FLOUR, SALT]
@@ -179,16 +180,20 @@ def test_refine_demotes_and_logs(caplog):
 # The first live sample (2026-10-02, 20 recipes) showed the model putting amounts on names, the whole
 # amount at every mention, and mentions out of order. Each case below is from that sample.
 class TestTheFirstSample:
-    BUTTER = StructuredIngredient(id="ing_01", kind="ingredient", amount=175, unit="g", name="butter", fallback_string="175 g butter")
+    BUTTER = StructuredIngredient(id="ing_01", kind="ingredient", amount=175, unit="g", name="butter",
+                                  fallback_string="175 g butter")
     SUGAR = StructuredIngredient(id="ing_02", kind="ingredient", amount=50, unit="g", name="confectioners' sugar",
                                  fallback_string="50 g confectioners' sugar")
-    PEEL = StructuredIngredient(id="ing_05", kind="ingredient", amount=1, name="lemon peel", fallback_string="grated peel of 1 lemon")
+    PEEL = StructuredIngredient(id="ing_05", kind="ingredient", amount=1, name="lemon peel",
+                                fallback_string="grated peel of 1 lemon")
     OIL = StructuredIngredient(id="ing_09", kind="ingredient", amount=2, unit="tablespoons", name="canola oil",
                                fallback_string="2 tablespoons canola oil")
-    PEAS = StructuredIngredient(id="ing_10", kind="ingredient", amount=1, unit="cup", name="peas", fallback_string="1 cup peas")
+    PEAS = StructuredIngredient(id="ing_10", kind="ingredient", amount=1, unit="cup", name="peas",
+                                fallback_string="1 cup peas")
     BUTTERMILK = StructuredIngredient(id="ing_11", kind="ingredient", amount=400, unit="ml", name="buttermilk",
                                       fallback_string="400 ml buttermilk")
-    RICE = StructuredIngredient(id="ing_12", kind="ingredient", amount=1.5, unit="cups", name="rice", fallback_string="1 1/2 cups rice")
+    RICE = StructuredIngredient(id="ing_12", kind="ingredient", amount=1.5, unit="cups", name="rice",
+                                fallback_string="1 1/2 cups rice")
     ALL = [BUTTER, SUGAR, PEEL, OIL, PEAS, BUTTERMILK, RICE]
 
     def _check(self, *texts):
@@ -313,9 +318,11 @@ class TestTheSecondSample:
 
 # The third live sample (after 9.6.1): a whole-amount token right after a quantity the text writes.
 class TestTheThirdSample:
-    BANANAS = StructuredIngredient(id="ing_04", kind="ingredient", amount=4, name="bananas", fallback_string="4 ripe bananas")
+    BANANAS = StructuredIngredient(id="ing_04", kind="ingredient", amount=4, name="bananas",
+                                   fallback_string="4 ripe bananas")
     WHITES = StructuredIngredient(id="ing_09", kind="ingredient", amount=2, name="eggs", fallback_string="2 eggs")
-    FLOUR = StructuredIngredient(id="ing_01", kind="ingredient", amount=2, unit="cups", name="flour", fallback_string="2 cups flour")
+    FLOUR = StructuredIngredient(id="ing_01", kind="ingredient", amount=2, unit="cups", name="flour",
+                                 fallback_string="2 cups flour")
 
     def _check(self, *texts):
         return [d.text for d in check_mentions([self.BANANAS, self.WHITES, self.FLOUR], _d(*texts))[0]]
@@ -419,7 +426,8 @@ def test_is_tagged_ignores_temperature_tokens():
 
 
 def test_check_mentions_leaves_temperature_tokens_as_they_are():
-    flour = StructuredIngredient(id="ing_01", kind="ingredient", amount=1, unit="cup", name="flour", fallback_string="1 cup flour")
+    flour = StructuredIngredient(id="ing_01", kind="ingredient", amount=1, unit="cup", name="flour",
+                                 fallback_string="1 cup flour")
     text = "Mix {{ing_01|flour|all}}; bake at {{temp:180C,oven|180°C}}."
     out, changes = check_mentions([flour], _d(text))
     assert out[0].text == text

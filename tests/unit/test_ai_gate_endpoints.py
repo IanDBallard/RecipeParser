@@ -5,8 +5,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from recipeparser.adapters import ai_gate, api
-from recipeparser.adapters import ingest_api, ingest_jobs
+from recipeparser.adapters import ai_gate, api, ingest_api, ingest_jobs
 from tests.queued_ingest import QueuedIngests
 
 #: The job owner's language read is test_ingest_base_language.py's; here every owner's is English.
@@ -58,7 +57,9 @@ def test_file_jobs_are_gated_as_imports(client, monkeypatch) -> None:
 
 def test_embed_is_gated_with_the_rate_limit(client, monkeypatch) -> None:
     seen = {}
-    monkeypatch.setattr(api._ai_gate, "check", lambda user_id, *, imports=False, embed=False: seen.update(imports=imports, embed=embed))
+    monkeypatch.setattr(
+        api._ai_gate, "check", lambda user_id, *, imports=False, embed=False: seen.update(imports=imports, embed=embed)
+    )
     with patch("recipeparser.adapters.api._get_client", return_value=MagicMock()), \
          patch("recipeparser.gemini.get_embeddings", return_value=[0.0] * 1536):
         assert client.post("/embed", json={"text": "cake"}).status_code == 200
@@ -179,9 +180,9 @@ import asyncio  # noqa: E402
 from contextlib import nullcontext  # noqa: E402
 
 from recipeparser.adapters.ai_gate import AiGate  # noqa: E402
-from recipeparser.io.category_sources import restore_paths as rp  # noqa: E402
 from recipeparser.core.fsm import PipelineController  # noqa: E402
 from recipeparser.core.models import Chunk, InputType  # noqa: E402
+from recipeparser.io.category_sources import restore_paths as rp  # noqa: E402
 
 
 def _fake_db(*, paused=False, processed=0, cap=10, exempt=False):
@@ -371,7 +372,9 @@ def test_an_embedding_less_restore_at_the_cap_still_runs(monkeypatch) -> None:
 def test_chunk_calls_ai_is_any_stage_but_assemble() -> None:
     from recipeparser.core.pipeline import chunk_calls_ai
 
-    assert [chunk_calls_ai(c) for c in (_restore_chunk(), _embedding_less_restore(), _flow_a_chunk())] == [False, True, True]
+    assert [
+        chunk_calls_ai(c) for c in (_restore_chunk(), _embedding_less_restore(), _flow_a_chunk())
+    ] == [False, True, True]
 
 
 # ── Categories created on restore (plan B task 4) ────────────────────────────

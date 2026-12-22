@@ -106,7 +106,8 @@ class Summary:
     blanks excluded); `unmatched_titles` counts one per distinct non-blank title.
     restore_source_urls.py's plan_restore — whose count the "68" was — also
     counts the blank title as one unmatched title, so its figure is
-    `restore_unmatched_titles`, one higher whenever there is a blank (F-071). `surplus_titles` are titles with more archive entries than
+    `restore_unmatched_titles`, one higher whenever there is a blank (F-071).
+    `surplus_titles` are titles with more archive entries than
     rows: select_unmatched writes none of them (it cannot tell which entry is
     the lost one), so this is the only place that reports the group at all.
     """

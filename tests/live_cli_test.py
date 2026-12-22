@@ -6,6 +6,7 @@ from RecipeParser/RecipeParser after pip install -e .
 Requires GOOGLE_API_KEY in environment or .env file.
 """
 from __future__ import annotations
+
 import os
 import subprocess
 import sys
@@ -33,7 +34,7 @@ REPO_ROOT = HERE.parent
 # Ensure tests.fixtures is importable when run as python tests/live_cli_test.py
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
-from tests.fixtures import make_epub, make_pdf, read_paprikarecipes
+from tests.fixtures import make_epub, make_pdf, read_paprikarecipes  # noqa: E402 - needs REPO_ROOT on sys.path first
 
 FIXTURES_DIR = (
     REPO_ROOT.parent.parent

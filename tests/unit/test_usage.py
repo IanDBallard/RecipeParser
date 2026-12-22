@@ -1,7 +1,7 @@
 # tests/unit/test_usage.py
-from concurrent.futures import ThreadPoolExecutor
 import contextvars
 import typing
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -57,7 +57,9 @@ def test_records_from_a_pool_worker_land_in_the_callers_buffer() -> None:
     sb = MagicMock()
     with usage.attributed("u1", "import", "j1", get_client=lambda: sb) as ctx:
         with ThreadPoolExecutor(max_workers=4) as pool:
-            futures = [pool.submit(contextvars.copy_context().run, usage.record, f"s{i}", "m", _meta()) for i in range(20)]
+            futures = [
+                pool.submit(contextvars.copy_context().run, usage.record, f"s{i}", "m", _meta()) for i in range(20)
+            ]
             for f in futures:
                 f.result()
         assert len(ctx.records) == 20

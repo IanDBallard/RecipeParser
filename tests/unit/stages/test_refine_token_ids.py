@@ -12,7 +12,9 @@ from recipeparser.models import CayenneRefinement, RecipeExtraction, StructuredI
 
 _BASE = Convention(DEFAULT_BASE_LANGUAGE, None)
 
-RAW = RecipeExtraction(name="Wings", ingredients=["1 kg wings", "2 tbsp oil"], directions=["Toss the wings in the oil."])
+RAW = RecipeExtraction(
+    name="Wings", ingredients=["1 kg wings", "2 tbsp oil"], directions=["Toss the wings in the oil."]
+)
 WINGS = StructuredIngredient(id="ing_01", kind="ingredient", amount=1, unit="kg", name="wings",
                              fallback_string="1 kg wings", line_index=0)
 OIL = StructuredIngredient(id="ing_02", kind="ingredient", amount=2, unit="tbsp", name="oil",

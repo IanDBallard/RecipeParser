@@ -15,7 +15,8 @@ NYT_PAGE = (
     "1 ounce (about ⅓ packed cup) grated Parmesan\n"
     "Coarsely ground black pepper\n"
     "1 tablespoon olive oil\n"
-    "3 ½ ounces of slab guanciale (see recipe), pancetta or bacon, sliced into pieces about ¼ inch thick by 1⅓ inch square\n"
+    "3 ½ ounces of slab guanciale (see recipe), pancetta or bacon, "
+    "sliced into pieces about ¼ inch thick by 1⅓ inch square\n"
     "12 ounces spaghetti (about ¾ box)\n"
 )
 VERBATIM = [
@@ -25,7 +26,10 @@ VERBATIM = [
     "1 ounce (about 1/3 packed cup) grated Parmesan",
     "Coarsely ground black pepper",
     "1 tablespoon olive oil",
-    "3 1/2 ounces of slab guanciale (see recipe), pancetta or bacon, sliced into pieces about 1/4 inch thick by 1 1/3 inch square",
+    (
+        "3 1/2 ounces of slab guanciale (see recipe), pancetta or bacon, "
+        "sliced into pieces about 1/4 inch thick by 1 1/3 inch square"
+    ),
     "12 ounces spaghetti (about 3/4 box)",
 ]
 # What the library stored (spec, Why).
