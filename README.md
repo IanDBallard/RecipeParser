@@ -109,7 +109,7 @@ Use **Windows Settings → Apps → RecipeParser → Uninstall**. Program files 
 
 ### Prerequisites
 
-- Python 3.11 or later (`.python-version` names the version CI and the Docker image run)
+- Python 3.14 or later (`.python-version` names the version CI and the Docker image run)
 - A [Google AI Studio](https://aistudio.google.com/) API key with the Generative Language API enabled (free tier is sufficient)
 
 **Gemini free tier:** The free tier allows **5 requests per minute** per model. Use **`--rpm 5`** (or the GUI’s “Free tier” checkbox) to cap request starts per minute; concurrency is capped at **10**. When **`--rpm`** is set, it is the constraining factor: e.g. `--rpm 10 --concurrency 10` with all 10 calls finishing in 10 seconds will sleep 50 seconds before the next batch.
@@ -502,7 +502,7 @@ Pull request / push to master / v* tag
       │
       ▼
 ┌─────────────────────────────────────────────────────┐
-│  Job 1: test  (ubuntu-26.04, Python 3.11 + 3.12)   │
+│  Job 1: test  (ubuntu-26.04, Python 3.14)          │
 │                                                     │
 │  • pip install -r requirements.txt + pytest         │
 │  • pytest tests/ --cov=recipeparser                 │

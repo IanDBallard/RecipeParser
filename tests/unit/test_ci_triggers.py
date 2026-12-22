@@ -25,5 +25,5 @@ def test_the_required_checks_still_run_on_a_pull_request() -> None:
     """master's ruleset waits for these names, so a renamed or conditional job would block every merge."""
     job = DOC["jobs"]["test"]
     assert job["name"] == "Unit tests (Python ${{ matrix.python-version }})"
-    assert job["strategy"]["matrix"]["python-version"] == ["3.11", "3.12"]
+    assert job["strategy"]["matrix"]["python-version"] == ["3.14"]
     assert "if" not in job

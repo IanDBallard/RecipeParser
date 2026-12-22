@@ -19,8 +19,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 LOCK = ROOT / "requirements.txt"
 COMMAND = "python scripts/ci/lock_requirements.py"
-# The oldest Python the lock must install on: the Docker image and CI run 3.11 and 3.12.
-PYTHON_FLOOR = "3.11.5"
+# The oldest Python the lock must install on: the Docker image and CI run 3.14.
+PYTHON_FLOOR = "3.14.0"
 
 
 def compile_lock(output: Path, upgrade: list[str]) -> None:

@@ -5,6 +5,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.73.3] — 2026-12-22
+
+The service, CI and the lock move from Python 3.11 to 3.14. 3.11 gets security fixes only, and its end of life is October 2027.
+
+### 🔧 Changed
+- `.python-version` names 3.14, and the image is `python:3.14-slim-bookworm`. It stays on bookworm (OpenSSL 3.0) for the reason the Dockerfile gives: trixie's OpenSSL 3.5 handshake is challenged by Dotdash Meredith's Cloudflare.
+- `pyproject.toml`: `requires-python = ">=3.14"`, ruff's `target-version` is `py314`, and mypy's `python_version` is `3.14`.
+- The unit-test matrix is `['3.14']`. 3.15 waits until lxml publishes wheels for it; 6.1.0 has none.
+- `requirements.txt` is compiled for 3.14 (`PYTHON_FLOOR = "3.14.0"`). pyyaml moves from 6.0.1 to 6.0.5, the first release with wheels for 3.13 and 3.14. networkx 3.7 and numpy 2.5.5 lose their 3.11 alternatives. Every locked package ships a 3.14 wheel for Linux x86_64 and Windows x86_64.
+- `README.md` names 3.14.
+
+**Deploy notes:** deploy the API; the image is rebuilt on Python 3.14. master's ruleset requires `Unit tests (Python 3.11)` and `Unit tests (Python 3.12)`. Before this merges it must require `Unit tests (Python 3.14)` instead. Server-only: a patch release, no desktop release. The next desktop installer will be built on 3.14.
+
 ## [9.73.2] — 2026-12-22
 
 Renovate's Python non-major group (#285), made installable, and EPUB2 books still open under EbookLib 0.21.
