@@ -11,7 +11,9 @@ from recipeparser.core.citation import (
     clean_source_url,
     host_of,
     normalise_key,
+    paprika_source,
     resolve_citation,
+    source_citation,
     web_citation,
 )
 
@@ -170,3 +172,15 @@ def test_resolve_citation_with_nothing_known_classifies_the_stated_source():
     assert resolve_citation(None, "cooking.nytimes.com", None).kind == "web"
     assert resolve_citation(None, "Gemini", None) == Citation("unknown", None, None, None)
     assert resolve_citation(None, None, None) == Citation("unknown", None, None, None)
+
+
+def test_paprika_source_is_the_citations_one_line():
+    assert paprika_source("Italian Food", "Elizabeth David") == "Italian Food — Elizabeth David"
+    assert paprika_source("Serious Eats", None) == "Serious Eats"
+    assert paprika_source(None, "Elizabeth David") == ""
+    assert paprika_source(None, None) == ""
+
+
+def test_source_citation_takes_only_an_http_address_as_a_page():
+    assert source_citation(None, "HTTPS://cooking.nytimes.com/r/1").key == "cooking.nytimes.com"
+    assert source_citation(None, "httpbin-notes") == Citation("unknown", None, None, None)

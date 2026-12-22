@@ -35,7 +35,7 @@ import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Set, Union
 
-from recipeparser.core.citation import Citation
+from recipeparser.core.citation import paprika_source
 from recipeparser.core.measure_facts import dump_lines
 from recipeparser.io.writers import RecipeWriter
 from recipeparser.io.writers.entry_names import unique_entry_name
@@ -184,10 +184,7 @@ class CayenneZipWriter(RecipeWriter):
                         "rating": recipe.rating or 0,
                         # Paprika's one source field, from the four citation facts (Cayenne F-1109);
                         # _cayenne_meta carries the four themselves.
-                        "source": Citation(
-                            recipe.source_kind or "unknown", recipe.source_key,
-                            recipe.source_title, recipe.source_author,
-                        ).display() or "",
+                        "source": paprika_source(recipe.source_title, recipe.source_author),
                         "source_url": recipe.source_url or "",
                         "image_url": recipe.image_url or "",
                         "categories": recipe.categories,

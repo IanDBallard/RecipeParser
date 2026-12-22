@@ -21,6 +21,8 @@
   {"input": "https://user:pw@example.com/x", "host": "example.com"},
   {"input": "www.example.com", "host": "example.com"},
   {"input": "example.com/recipes/1", "host": "example.com"},
-  {"input": "seriouseats.com", "host": "seriouseats.com"}
+  {"input": "seriouseats.com", "host": "seriouseats.com"},
+  {"input": "https://Bücher.de/x", "host": "xn--bcher-kva.de"},
+  {"input": "https://user:pw@www.Example.com:8443/x", "host": "example.com"}
 ]
 }

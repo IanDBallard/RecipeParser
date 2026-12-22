@@ -16,7 +16,8 @@ A recipe's link is stored clean, and where it came from is the four citation fac
 ### 🔧 Changed
 - **No import writes the free-text `source` column.** The row, a Cayenne archive's `_cayenne_meta` and every reader's `SourceMeta` leave it out. A Paprika export's own `source` field is now the citation's one line ("Title — Author", or the title). `CayenneRecipe.source` stays, read-only, for old archives.
 - **An untitled book and an "EPUB/PDF Auto-Import" string have no key**: `unknown-book` is no longer written (`UNKNOWN_BOOK_KEY` is deleted).
-- **`host_of` is the one host rule**: lower case, no userinfo, no port, no leading `www.`. `tests/fixtures/citation_keys.json` gains its host cases.
+- **`host_of` is the one host rule**: lower case, no userinfo, no port, no leading `www.`, and an international name in its ASCII form (`bücher.de` is `xn--bcher-kva.de`), as Cayenne's `hostOf` has it. `tests/fixtures/citation_keys.json` gains its host cases.
+- Both archive writers build Paprika's `source` field with one helper, `core.citation.paprika_source`.
 - `scripts/restore_source_urls.py` cleans a link before it writes it, and `scripts/backfill_paprika_metadata.py` no longer fills `source`.
 
 ### 🧹 Removed

@@ -55,6 +55,14 @@ class Citation:
         return self.title
 
 
+def paprika_source(title: Optional[str], author: Optional[str]) -> str:
+    """
+    Paprika's one free-text `source` field, from a recipe's citation title and author: 'Title — Author',
+    the title, or '' (Cayenne F-1109). Both archive writers use it, so a Paprika and a Cayenne export agree.
+    """
+    return Citation("unknown", None, title, author).display() or ""
+
+
 def _clean(value: Optional[str]) -> Optional[str]:
     stripped = (value or "").strip()
     return stripped or None
@@ -86,11 +94,25 @@ def host_of(url_or_host: str) -> str:
     """
     v = url_or_host.strip()
     if _HTTP.match(v):
-        host = urlparse(v).hostname or ""
+        host = _ascii_host(urlparse(v).hostname or "")
     else:
         authority = v.split("/", 1)[0]
         host = _PORT.sub("", authority[authority.rfind("@") + 1:])
     return host.lower().removeprefix("www.")
+
+
+def _ascii_host(host: str) -> str:
+    """
+    An international host name in its ASCII form ('bücher.de' -> 'xn--bcher-kva.de'), as Cayenne's `hostOf`
+    gets it from the WHATWG URL parser. A name the IDNA codec refuses is kept as given: Cayenne's `hostOf`
+    takes such an address's host by hand, unencoded, when `new URL` refuses it.
+    """
+    if host.isascii():
+        return host
+    try:
+        return host.encode("idna").decode("ascii")
+    except UnicodeError:
+        return host
 
 
 def clean_source_url(url: Optional[str]) -> Optional[str]:
@@ -164,7 +186,7 @@ def source_citation(source: Optional[str], url: Optional[str]) -> Citation:
     """A stated source first, else the web page the recipe came from, else no citation."""
     if source:
         return classify_source(source).citation
-    if url and url.lower().startswith("http"):
+    if url and _HTTP.match(url):
         return web_citation(url)
     return classify_source(None).citation
 
