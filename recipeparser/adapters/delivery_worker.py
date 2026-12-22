@@ -18,8 +18,8 @@ for, whose master awaits regeneration by the time it lands: the cook corrected t
 was read under the wrong one. deliver_recipe drops the text and clears the lease, and the row is
 translated anew once it is regenerated.
 
-An original the numbers check cannot read stops its delivery as not translatable before any call: the
-check could not read it after the call either.
+An original the numbers check cannot read, or holds a phrase it doubts, stops its delivery as not
+translatable before any call: the check would refuse every translation of it.
 
 No log line here holds a recipe's text. The database's errors, and pydantic's, can quote it, so an error
 is logged as its type, its SQLSTATE and where it was raised.
@@ -130,10 +130,14 @@ class DeliveryWorker:
             self._fail(rid, claimed_at, "not_translatable")
             return
         try:
-            # What the numbers check could not read now, it could not read after the call either.
-            read_side(row["original"], Convention(row["original_language"], row["region"]))
+            # What the numbers check cannot read or doubts in the original now, it refuses after every paid call.
+            doubted = read_side(row["original"], Convention(row["original_language"], row["region"]))
         except (ValueError, TypeError) as exc:
             log.warning("delivery: %s: the numbers check cannot read the original: %s", rid, error_name(exc))
+            self._fail(rid, claimed_at, "not_translatable")
+            return
+        if doubted:
+            log.info("delivery: %s: the numbers check doubts the original's %s.", rid, ", ".join(doubted))
             self._fail(rid, claimed_at, "not_translatable")
             return
         if not row["delivery_free"]:

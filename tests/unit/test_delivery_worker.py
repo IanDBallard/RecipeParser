@@ -149,14 +149,35 @@ def test_an_original_the_check_cannot_read_stops_the_delivery_before_the_ai_call
     assert (conv.language, conv.region) == ("it", "CH") and text["title"] == ITALIAN["title"]
 
 
-def test_an_original_with_a_fraction_over_nought_is_still_translated_and_refused() -> None:
-    db = FakeDeliveryDb()
+@pytest.mark.parametrize("language, target, step", [
+    ("it", "en", "Tagliate le uova sode in mezzo."),
+    ("it", "en", "Aggiungete un terzo bicchiere di vino."),
+    ("fr", "en", "Ajoutez un troisième œuf."),
+    ("en", "it", "Add the third of the eggs."),
+    ("de", "en", "3/0 Tassen Mehl unterheben."),
+])
+def test_an_original_the_check_doubts_stops_before_the_allowance_and_the_call(
+    language: str, target: str, step: str, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Refused whatever the translation says, so each paid try would be wasted."""
+    db, translate = FakeDeliveryDb(), _translate()
     db.slots["u1"] = 3
-    db.add("r1", {"title": "Torta", "ingredient_lines": ["3/0 tazze di farina"]})
-    reply = {"title": "Cake", "ingredient_lines": ["3/0 cups flour"]}
-    _worker(db, _translate(lambda text, *_, **__: {**text, **reply})).run_once()
-    assert _state(db) == ("pending", None, 1)
-    assert db.called("delivery_failed")[0]["p_error"] == "numbers_changed"
+    db.add("r1", {"title": "Torta", "direction_steps": ["Servire.", step]}, language=language, target=target)
+    allowance = create_autospec(AiGate.allowance)
+    with caplog.at_level(logging.DEBUG):
+        assert _worker(db, translate, allowance=allowance).run_once() == 1
+    translate.assert_not_called()
+    allowance.assert_not_called()
+    assert _state(db) == ("stopped", "not_translatable", 0)
+    assert db.slots["u1"] == 3
+    assert "direction_steps" in caplog.text and step not in _everything_logged(caplog)
+
+
+def test_a_clean_original_is_still_translated() -> None:
+    db, translate = _db(), _translate()
+    _worker(db, translate).run_once()
+    translate.assert_called_once()
+    assert _state(db) == ("done", None, 0)
 
 
 def test_a_language_that_is_not_translated_stops_the_delivery() -> None:

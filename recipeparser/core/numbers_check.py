@@ -703,17 +703,23 @@ def _differs(
     return unread or doubtful or _counted(written) != _counted(translated)
 
 
-def read_side(text: Dict[str, Any], conv: Convention) -> None:
+def read_side(text: Dict[str, Any], conv: Convention) -> List[str]:
     """
-    Reads every column of one side as ``numbers_refused`` does, and so raises where it would: TypeError for a column
-    of another shape, ValueError for a convention it cannot read under. The worker asks it of an original before
-    paying for its translation.
+    The columns of one side, read alone as ``numbers_refused`` reads them, that hold a phrase the check doubts or a
+    number it cannot read ("in mezzo", "un terzo bicchiere", "3/0"): ``numbers_refused`` refuses each of them
+    whatever the other side writes. Names only, never text. Raises where ``numbers_refused`` would: TypeError for a
+    column of another shape, ValueError for a convention it cannot read under. The worker asks it of an original
+    before paying for its translation.
     """
     texts = {k: _column_texts(k, v) for k, v in text.items()}
     reader = _SideReader(texts, conv)
-    for column in texts.values():
-        for folded in map(_fold, column):
-            reader.read(folded)
+    doubted: List[str] = []
+    for column, items in texts.items():
+        folded = [_fold(t) for t in items]
+        readings = [line for t in folded for line in reader.read(t)]
+        if any(map(reader.unread, folded)) or any(line.doubtful for line in readings):
+            doubted.append(column)
+    return doubted
 
 
 def numbers_refused(

@@ -431,8 +431,18 @@ def test_a_column_of_another_shape_names_its_type_and_not_its_value():
 
 
 def test_one_side_is_read_alone():
-    read_side({IL: ["3/0 Tassen", "1 Ei"], "title": "Kuchen", "notes": None}, DE)
+    assert read_side({IL: ["3/0 Tassen", "1 Ei"], "title": "Kuchen", "notes": None}, DE) == [IL]
+    assert read_side({IL: ["200 g Mehl"], DS: ["20 Minuten backen."], "title": "Kuchen", "notes": None}, DE) == []
     with pytest.raises(TypeError):
         read_side({"title": 7}, DE)
     with pytest.raises(ValueError):
         read_side({"title": "Bolo"}, Convention("pt", None))
+
+
+@pytest.mark.parametrize("conv, text", [
+    (IT, "Tagliate le uova sode in mezzo."), (IT, "Aggiungete un terzo bicchiere di vino."),
+    (FR, "Ajoutez un troisième œuf."), (EN, "Add the third of the eggs."), (DE, "3/0 Tassen"),
+])
+def test_an_original_the_check_doubts_names_its_columns_and_no_text(conv, text):
+    assert read_side({"title": "Torta", DS: ["Servire.", text], "notes": text}, conv) == [DS, "notes"]
+    assert numbers_refused({DS: [text]}, {DS: [text]}, conv, conv) == [DS]  # refused whatever comes back
