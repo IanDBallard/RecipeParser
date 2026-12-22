@@ -52,7 +52,7 @@ _LANGUAGES: Dict[str, _Measures] = {
     "nl": _Measures(
         sizes={r"pond(?:en|je|jes)?": 500, r"ons(?:en|je|jes)?": 100},
         halves={"1 half": _HALF, "1 kwart": _QUARTER,
-                "een half": _HALF, "half": _HALF, "een kwart": _QUARTER, "kwart": _QUARTER,
+                "een half": _HALF, "één half": _HALF, "half": _HALF, "een kwart": _QUARTER, "kwart": _QUARTER,
                 "driekwart": _THREE_QUARTERS, "drie kwart": _THREE_QUARTERS, "anderhalf": Fraction(3, 2),
                 "tweeënhalf": Fraction(5, 2), "twee en een half": Fraction(5, 2), "drieënhalf": Fraction(7, 2)},
         also="en", articles="een|één", joins="tot|à|a|of",
@@ -70,8 +70,8 @@ _LANGUAGES: Dict[str, _Measures] = {
     ),
     "it": _Measures(
         sizes={r"ett[oi]": 100},
-        halves={"mezzo": _HALF, "mezz'": _HALF, "un": Fraction(1)},
-        also="e", articles="un", joins="o|a", adjectives={}, after={"e mezzo": _HALF},
+        halves={"un mezzo": _HALF, "mezzo": _HALF, "mezz'": _HALF, "un": Fraction(1)},
+        also="e", articles="un|uno", joins="o|a", adjectives={}, after={"e mezzo": _HALF},
     ),
     "fr": _Measures(
         sizes={r"livres?": 500},
@@ -110,8 +110,11 @@ def _figure_value(text: str) -> Fraction:
 
 _GRAM_WORDS = r"(?:g|gr|gram|gramm|grammi|grammes)\b\.?"
 _WEIGHT = r"(\d+(?:[.,]\d+)?)\s*(gram(?:m|mi|mes)?|gr|g|kilo|kg)\b"
-_WEIGHT_AFTER = re.compile(rf"\s*[(/=]\s*(?:ca\.?|circa|ongeveer|etwa|environ)?\s*{_WEIGHT}", re.IGNORECASE)
-_WEIGHT_BEFORE = re.compile(rf"(?<![\d.,]){_WEIGHT}\.?\s*[(/=]\s*$", re.IGNORECASE)
+_ABOUT = r"(?:[=±~≈]\s*)?(?:(?:ca|circa|ong|ongeveer|etwa|rund|ungefähr|environ|env)\b\.?)?\s*"
+# "1 pond (450 g)", "1 pond gehakt (450 g)", "1-2 pond (450-900 g)": the weight, the last of a range.
+_WEIGHT_AFTER = re.compile(
+    rf"\s*(?:[/=]|(?:[^\W\d_]+\s+){{0,4}}\()\s*{_ABOUT}(?:\d+(?:[.,]\d+)?\s*[-–]\s*)?{_WEIGHT}", re.IGNORECASE)
+_WEIGHT_BEFORE = re.compile(rf"(?<![\d.,]){_WEIGHT}\.?\s*[(/=]\s*{_ABOUT}$", re.IGNORECASE)
 
 
 class _Restater:
@@ -127,7 +130,7 @@ class _Restater:
             rf"(?P<whole>\d{{1,2}}|{_any(whole)})\s+{measures.also}\s+(?P<part>{_any(measures.halves)}|{_FRACTION})",
             re.IGNORECASE)
         mixed = self._mixed.pattern.replace("?P<whole>", "?:").replace("?P<part>", "?:")
-        amount = rf"(?:(?<![\d.,/]){mixed}|{_FIGURE}|\b{_any(self._words)})"
+        amount = rf"(?:(?<![\w.,/]){mixed}|{_FIGURE}|\b{_any(self._words)})"
         unit = rf"(?:{'|'.join(measures.sizes)})(?![^\W\d_])"
         size = "|".join(f"(?P<u{i}>{pattern})" for i, pattern in enumerate(measures.sizes))
         self._pattern = re.compile(
@@ -143,7 +146,10 @@ class _Restater:
         self._before = re.compile(
             rf"(?:\d|{_GLYPH}|\b{numbers})(?:\s+{measures.also}\s+|\s*[-–/]\s*|\s+)?$", re.IGNORECASE)
         self._after = re.compile(
-            rf"\s*(?:{measures.also}\s+)?(?:{_FRACTION}|(?:un )?quart[oi]?\b|{_any(measures.after)}\b)"
+            rf"\s*(?:{measures.also}\s+)?(?:{_FRACTION}|{_any(measures.after)}\b"
+            r"|(?:[^\W\d_]+ )?(?:quart[oi]?s?|viertel|kwart)\b"
+            # "1 pond en een half", but not "2 ons en een half ei"
+            r"|(?:een |ein |une? )?(?:half|halbes|demie?|mezz[oa])(?=\s+d[ie']|\s*(?:[^\w\s]|$)))"
             r"|\s+sterling\b|\s+de (?:cuisine|recettes)\b", re.IGNORECASE)
         self._loose = re.compile(rf"\s+(?:{measures.joins})\s+{amount}(?P<unit>\s*{unit})?", re.IGNORECASE)
         self._sizes = list(measures.sizes.values())

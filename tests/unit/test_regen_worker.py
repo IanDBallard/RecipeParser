@@ -724,7 +724,11 @@ def test_a_claim_without_a_language_is_a_failure_and_costs_no_refine(claim):
     ({"recipe_originals": {"language": "nl"}}, "UK", "2 courgettes", ("EU", None)),
     ({"recipe_originals": {"language": "nl"}}, "US", "1.5 cups flour", ("EU", None)),
     # A size it states, its measures by name, or its site, stands.
+    ({"recipe_originals": {"language": "nl"}}, "US", "200 ml heavy cream", ("EU", None)),
     ({"recipe_originals": {"language": "nl"}}, "US", "American cups", ("US", "American cups")),
+    ({"recipe_originals": {"language": "de"}}, "US", "US-Cups", ("US", "US-Cups")),
+    ({"recipe_originals": {"language": "de"}}, "US", "US customary cups", ("US", "US customary cups")),
+    ({"recipe_originals": {"language": "de"}}, "US", "cups (US)", ("US", "cups (US)")),
     ({"recipe_originals": {"language": "nl"}}, "AU", "Australian standard cups", ("AU", "Australian standard cups")),
     ({"recipe_originals": {"language": "nl"}}, "US", "1 cup (240 ml)", ("US", "1 cup (240 ml)")),
     ({"recipe_originals": {"language": "de"}}, "UK", "kochen.co.uk", ("UK", "kochen.co.uk")),

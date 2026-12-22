@@ -61,6 +61,13 @@ def test_what_is_no_such_amount_is_left_alone(language, text):
     ("nl", "1 pond à 1,5 pond uien", "500 g à 750 g uien"), ("nl", "4 x 1,5 ons vis", "4 x 150 g vis"),
     ("nl", "2 pond (1 kg) uien", "1000 g (1 kg) uien"), ("nl", "4 uien en 1 pond gehakt", "4 uien en 500 g gehakt"),
     ("it", "2 etti e mezzo di speck", "250 g di speck"),
+    ("fr", "prune et une demi-livre de beurre", "prune et 250 g de beurre"),
+    ("de", "Zwiebeln fein und ein halbes Pfund Mehl", "Zwiebeln fein und 250 g Mehl"),
+    ("nl", "meteen en een half pond boter", "meteen en 250 g boter"), ("it", "uno o due etti", "100 o 200 g"),
+    ("it", "da uno a due etti", "da 100 a 200 g"), ("nl", "één half pond kaas", "250 g kaas"),
+    ("it", "un mezzo etto di burro", "50 g di burro"), ("nl", "1 pond gehakt (500 g)", "500 g gehakt (500 g)"),
+    ("nl", "1-2 pond (500-1000 g) uien", "500-1000 g (500-1000 g) uien"),
+    ("nl", "5 uien, 1 pond gehakt", "5 uien, 500 g gehakt"), ("nl", "1 pond uien (4 stuks)", "500 g uien (4 stuks)"),
 ])
 def test_an_amount_is_read_whole(language, text, grams):
     assert _line(language, text, "FR") == grams
@@ -71,6 +78,11 @@ def test_an_amount_is_read_whole(language, text, grams):
     ("it", "2 etti e 1/2 di burro"), ("it", "2 etti e mezzo limone"), ("nl", "1 pond (450 g) gehakt"),
     ("nl", "2 pond (900 gram) uien"), ("de", "1 Pfund (450 g) Mehl"), ("fr", "1 livre (454 g) de beurre"),
     ("nl", "450 g (1 pond) gehakt"), ("nl", "2 1 pond zakken"), ("fr", "mes 2 livres de cuisine"),
+    ("nl", "1 pond en een half"), ("de", "1 Pfund und ein halbes"), ("de", "1 Pfund und ein Viertel"),
+    ("fr", "2 livres et demi"), ("fr", "une livre et trois quarts"), ("it", "1 etto e mezza"),
+    ("nl", "1 pond gehakt (450 g)"), ("nl", "1 pond (= 450 g)"), ("nl", "1 pond (± 450 g)"),
+    ("nl", "1 pond (ong. 450 g)"),
+    ("de", "1 Pfund (rund 450 g)"), ("nl", "450 g (= 1 pond)"), ("nl", "1-2 pond (450-900 g)"),
 ])
 def test_an_amount_not_understood_whole_is_left_alone(language, text):
     assert _line(language, text, "FR") == text

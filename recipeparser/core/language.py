@@ -19,6 +19,7 @@ from py3langid.langid import MODEL_FILE, LanguageIdentifier
 
 from recipeparser.core.convention import UNKNOWN, Convention
 from recipeparser.core.models import Chunk
+from recipeparser.core.stated_sizes import states_size_of
 
 #: The language of a text the detector cannot decide (BCP 47's "undetermined").
 UNDETERMINED = "und"
@@ -172,12 +173,14 @@ def foreign_system(original_language: Optional[str], region: Optional[str]) -> O
     return _REGION_SYSTEMS.get(region or "", "EU")
 
 
-# Evidence that names a system whatever the recipe's language: a stated size ("1 cup (240 ml)"), the measures by name
-# ("US cups", "Australian standard measures"), or the source's host.
+# Beside a stated size (core.stated_sizes), evidence that names a system whatever the recipe's language: the measures
+# by name ("US cups", "Australian standard measures", "cups (US)"), or the source's host.
+_SYSTEM_NAME = r"(?:u\.?s\.?a?|american|australian|british|uk|imperial|metric)"
+_MEASURE_NAME = r"(?:cups?|measures?|measurements?|spoons?|tablespoons?|teaspoons?|pints?)"
 _NAMES_A_SYSTEM = re.compile(
-    r"\d\s*(?:ml|millilit|fl\.?\s*oz|fluid)"
-    r"|\b(?:u\.?s\.?|american|australian|british|uk|imperial|metric)\s+(?:standard\s+)?(?:cup|measure|spoon|tablespoon|pint)"
-    r"|[a-z]\.[a-z]{2}", re.IGNORECASE)
+    rf"\b{_SYSTEM_NAME}(?:[- ][a-z]+){{0,2}}[- ]{_MEASURE_NAME}\b"
+    rf"|\b{_MEASURE_NAME} \({_SYSTEM_NAME}\)|[a-z]\.[a-z]{{2}}",
+    re.IGNORECASE)
 
 
 def settled_system(
@@ -186,12 +189,16 @@ def settled_system(
     """
     A recipe's ``source_uom_system_detected`` and its evidence, once the language it was first written in is known.
     For a recipe ``foreign_system`` places, REFINE's detection stands only on evidence that names a system
-    (``_NAMES_A_SYSTEM``). An ingredient's name does not: "Zucchini" is German and "aubergine" Dutch, and in a
+    (a stated size, or ``_NAMES_A_SYSTEM``). An ingredient's name does not: "Zucchini" is
+    German and "aubergine" Dutch, and in a
     translation the words are the translator's ("all-purpose flour"). Else the system is ``foreign_system``'s, with
     no evidence to quote. Any other recipe keeps what was detected.
     """
     implied = foreign_system(original_language, region)
-    if implied is None or detected is not None and _NAMES_A_SYSTEM.search(evidence or ""):
+    if implied is None:
+        return detected, evidence
+    said = evidence or ""
+    if detected is not None and (states_size_of(detected, said.lower()) or _NAMES_A_SYSTEM.search(said)):
         return detected, evidence
     return implied, None
 
