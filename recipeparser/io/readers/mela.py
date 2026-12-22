@@ -19,11 +19,12 @@ from pathlib import Path
 from typing import Iterator, List, Optional, Tuple
 
 from recipeparser.config import MAX_UPLOAD_BYTES
+from recipeparser.core.citation import source_citation
 from recipeparser.core.models import Chunk, InputType, RestoreFields, SourceMeta
 from recipeparser.exceptions import MelaExtractionError
 from recipeparser.io.readers import RecipeReader
 from recipeparser.io.readers._pictures import PictureBudget, decode_picture
-from recipeparser.io.readers._recipe_text import UNTITLED, entry_directions, is_web_link, recipe_text, source_citation
+from recipeparser.io.readers._recipe_text import UNTITLED, entry_directions, is_web_link, recipe_text
 
 log = logging.getLogger(__name__)
 
@@ -119,7 +120,6 @@ def _entry_chunk(name: str, entry: dict, budget: PictureBudget) -> Chunk:
         meta=SourceMeta(
             prep_time=_text(entry.get("prepTime")),
             cook_time=_text(entry.get("cookTime")),
-            source=source,
             notes=clean_text(entry.get("notes")),
             nutritional_info=_text(entry.get("nutrition")),
             description=_clean_links(entry.get("text")),

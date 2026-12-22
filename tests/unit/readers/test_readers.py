@@ -584,7 +584,7 @@ class TestPaprikaLegacyMetadata:
         assert chunk.input_type == InputType.PAPRIKA_CAYENNE
         assert chunk.meta is None
 
-    def test_all_six_new_fields_reach_the_chunks_meta(self, tmp_path: Path):
+    def test_the_metadata_fields_reach_the_chunks_meta_and_the_source_its_citation(self, tmp_path: Path):
         entry = {
             "name": "Chicken Pie",
             "ingredients": "1 chicken",
@@ -598,10 +598,11 @@ class TestPaprikaLegacyMetadata:
         }
         archive = _write_paprika_archive(tmp_path, [entry])
 
-        meta = PaprikaReader().read(str(archive))[0].meta
+        chunk = PaprikaReader().read(str(archive))[0]
+        meta = chunk.meta
 
         assert meta is not None
-        assert meta.source == "Bon Appetit"
+        assert chunk.citation is not None and chunk.citation.title == "Bon Appetit"
         assert meta.notes == "Chill the dough."
         assert meta.rating == 4
         assert meta.nutritional_info == "520 kcal"
@@ -631,7 +632,7 @@ class TestReaderCitations:
         from recipeparser.io.readers.epub import get_book_citation
 
         c = get_book_citation(ebook.EpubBook())
-        assert (c.kind, c.key, c.title, c.author) == ("unknown", "unknown-book", None, None)
+        assert (c.kind, c.key, c.title, c.author) == ("unknown", None, None, None)
 
     def test_pdf_citation_from_metadata(self):
         from recipeparser.io.readers.pdf import _get_book_citation
@@ -641,7 +642,7 @@ class TestReaderCitations:
         c = _get_book_citation(doc)
         assert (c.kind, c.title, c.author) == ("book", "Classic German Baking", "Luisa Weiss")
         doc.metadata = {}
-        assert _get_book_citation(doc).key == "unknown-book"
+        assert _get_book_citation(doc).key is None
 
     def test_pdf_image_that_cannot_be_extracted_is_logged_with_page_and_xref(self, tmp_path, caplog):
         import logging

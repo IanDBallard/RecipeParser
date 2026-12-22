@@ -53,7 +53,7 @@ def test_source_url_photo_rating_nutrition():
     first, second = _read()[0], _read()[1]
     assert first.source_url == "https://example.com/lentil-soup"
     assert first.image_url == "https://example.com/lentil.jpg"
-    assert first.meta.source == "Family notebook"
+    assert first.citation.title == "Family notebook"
     assert first.meta.rating == 4
     assert first.meta.description == "A pantry soup."
     assert first.meta.nutritional_info == "Calories: 312\nFat: 9 g\nProtein: 18 g"

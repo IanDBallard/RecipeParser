@@ -78,7 +78,6 @@ def test_full_mapping(tmp_path):
     assert chunk.meta.prep_time == "15 min"
     assert chunk.meta.cook_time == "1 hr 30 min"
     assert chunk.source_url == "https://example.com/pancakes"
-    assert chunk.meta.source is None
     assert chunk.meta.notes == "Best warm."
     assert chunk.meta.nutritional_info == "200 kcal"
     assert chunk.image_bytes == TINY_PNG
@@ -89,7 +88,7 @@ def test_full_mapping(tmp_path):
 
 def test_weblink_text_is_source(tmp_path):
     chunk = _read_one(tmp_path, webLink="Grandma")
-    assert chunk.meta.source == "Grandma"
+    assert chunk.citation.title == "Grandma"
     assert chunk.source_url is None
 
 

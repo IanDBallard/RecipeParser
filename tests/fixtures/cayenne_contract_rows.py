@@ -4,9 +4,11 @@ The Cayenne side of the Paprika export contract, as the rows Cayenne stores.
 Transcribed (asserted fields only) from Cayenne's
 cayenne-web/tests/fixtures/paprika/contractRows.ts (plan A). The archive
 tests/fixtures/cayenne-export-contract.paprikarecipes is the export of these
-four rows; a restore of it must give them back. JSON columns are written here
-as the parsed values the row carries, not as JSON text.
+nine rows; a restore of it must give them back. JSON columns are written here
+as the parsed values the row carries, not as JSON text. The rev counters are what
+a restore writes: 0 and 0, or 1 and 0 for a row whose body is ahead of its derived data.
 """
+from typing import Any, Dict
 
 
 def _ing(id, kind, line_index, name, amount, unit, fallback, state=None, **over):
@@ -35,8 +37,23 @@ _NO_SPANS = {
     "yield_spec": None,
 }
 
+# The four citation facts; no row carries the free-text `source` (Cayenne F-1109).
+_NO_CITATION = {"source_kind": None, "source_key": None, "source_title": None, "source_author": None}
+
+# What every row below states the same way.
+_PLAIN: Dict[str, Any] = {
+    **_NO_SPANS, **_NO_CITATION,
+    "base_servings": 8,
+    "rating": None, "is_favourite": False,
+    "source_uom_system": None, "source_uom_system_detected": None,
+    "used_as": None, "used_as_detected": None,
+    "image_source": None,
+    "pans": [],
+    "embedding_length": 1536,
+}
+
 LEMON = {
-    **_NO_SPANS,
+    **_NO_SPANS, **_NO_CITATION,
     "title": "Lemon Drizzle Cake",
     "base_servings": 8,
     "cook_min_minutes": 45, "cook_max_minutes": 45,
@@ -75,7 +92,7 @@ LEMON = {
 }
 
 XMAS = {
-    **_NO_SPANS,
+    **_NO_SPANS, **_NO_CITATION,
     "title": "Christmas Cake",
     "base_servings": 8,
     "servings_min": 10, "servings_max": 12, "servings_note": "as a starter",
@@ -103,7 +120,7 @@ XMAS = {
 # The stale row: Cayenne has no raw lines for it (null), so a restore derives them from
 # the structured data. body_rev 1 / derived_rev 0 is what makes the regen worker re-derive it.
 SCONES = {
-    **_NO_SPANS,
+    **_NO_SPANS, **_NO_CITATION,
     "title": "grandma's best scones",
     "base_servings": 6,
     "rating": None, "is_favourite": False,
@@ -123,7 +140,7 @@ SCONES = {
 
 # The measure facts: a heading with none, an AI fact on a cup line, a writer's second measure on a count line.
 CHICKENS = {
-    **_NO_SPANS,
+    **_NO_SPANS, **_NO_CITATION,
     "title": "Floured Roast Chickens",
     "base_servings": 8,
     "rating": None, "is_favourite": False,
@@ -151,4 +168,70 @@ CHICKENS = {
     "embedding_length": 1536,
 }
 
-CONTRACT_ROWS = {r["title"]: r for r in (LEMON, XMAS, SCONES, CHICKENS)}
+# Foreign-language recipes (D12): an Italian original, done.
+NONNA = {
+    **_PLAIN,
+    "title": "Grandmother's Cake",
+    "ingredient_lines": ["200 g 00 flour", "3 eggs"],
+    "direction_steps": ["Mix the flour with the eggs.", "Bake at 180C for 40 minutes."],
+    "structured_ingredients": [
+        _ing("ing_01", "ingredient", 0, "00 flour", 200, "g", "200 g 00 flour", "solid"),
+        _ing("ing_02", "ingredient", 1, "eggs", 3, None, "3 eggs"),
+    ],
+    "tokenized_directions": [
+        {"step": 1, "kind": "step", "text": "Mix {{ing_01|the flour}} with {{ing_02|the eggs}}."},
+        {"step": 2, "kind": "step", "text": "Bake at {{temp:180C,oven|180C}} for 40 minutes."},
+    ],
+    "body_rev": 0, "derived_rev": 0,
+}
+
+# Translated, then changed by the cook (body_rev 2, derived_rev 1): a restore writes it stale.
+STOPPED = {
+    **_PLAIN,
+    "title": "Fish Soup",
+    "ingredient_lines": ["1 kg fish", "Salt, to taste"],
+    "direction_steps": ["Simmer the fish."],
+    "structured_ingredients": [
+        _ing("ing_01", "ingredient", 0, "fish", 1, "kg", "1 kg fish"),
+        _ing("ing_02", "ingredient", 1, "salt", None, None, "Salt, to taste"),
+    ],
+    "tokenized_directions": [{"step": 1, "kind": "step", "text": "Simmer {{ing_01|the fish}}."}],
+    "body_rev": 1, "derived_rev": 0,
+}
+
+# Found in German, its translation pending.
+PENDING = {
+    **_PLAIN,
+    "title": "Apfelstrudel",
+    "ingredient_lines": ["500 g Äpfel"],
+    "direction_steps": ["Die Äpfel schälen."],
+    "structured_ingredients": [_ing("ing_01", "ingredient", 0, "Äpfel", 500, "g", "500 g Äpfel")],
+    "tokenized_directions": [{"step": 1, "kind": "step", "text": "Die {{ing_01|Äpfel}} schälen."}],
+    "body_rev": 0, "derived_rev": 0,
+}
+
+# A French original with null notes and no steps: null and [] survive as they are.
+BARE = {
+    **_PLAIN,
+    "title": "Plain Crepes",
+    "ingredient_lines": ["250 g flour"],
+    "direction_steps": [],
+    "structured_ingredients": [_ing("ing_01", "ingredient", 0, "flour", 250, "g", "250 g flour", "solid")],
+    "tokenized_directions": [],
+    "body_rev": 0, "derived_rev": 0,
+}
+
+# A cited book (source integrity): the archive's _cayenne_meta carries the four facts and no `source`.
+CITED = {
+    **_PLAIN,
+    "title": "Spices, Salt and Aromatics",
+    "source_kind": "book", "source_key": "italian food",
+    "source_title": "Italian Food", "source_author": "Elizabeth David",
+    "ingredient_lines": ["2 tbsp olive oil"],
+    "direction_steps": ["Warm the oil."],
+    "structured_ingredients": [_ing("ing_01", "ingredient", 0, "olive oil", 2, "tbsp", "2 tbsp olive oil")],
+    "tokenized_directions": [{"step": 1, "kind": "step", "text": "Warm {{ing_01|the oil}}."}],
+    "body_rev": 0, "derived_rev": 0,
+}
+
+CONTRACT_ROWS = {r["title"]: r for r in (LEMON, XMAS, SCONES, CHICKENS, NONNA, STOPPED, PENDING, BARE, CITED)}

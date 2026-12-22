@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Iterator, List, Optional, Tuple
 
 from recipeparser.config import MAX_UPLOAD_BYTES
+from recipeparser.core.citation import source_citation
 from recipeparser.core.models import Chunk, InputType, SourceMeta
 from recipeparser.exceptions import CroutonExtractionError
 from recipeparser.io.readers import RecipeReader
@@ -30,7 +31,6 @@ from recipeparser.io.readers._recipe_text import (
     entry_directions,
     is_web_link,
     recipe_text,
-    source_citation,
 )
 
 log = logging.getLogger(__name__)
@@ -177,7 +177,6 @@ def _entry_chunk(name: str, entry: dict, budget: PictureBudget) -> Chunk:
         meta=SourceMeta(
             prep_time=_duration_words(entry.get("duration")),
             cook_time=_duration_words(entry.get("cookingDuration")),
-            source=source,
             notes=notes,
             nutritional_info=_text(entry.get("neutritionalInfo")) or _text(entry.get("nutritionalInfo")),
         ),

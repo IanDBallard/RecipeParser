@@ -5,22 +5,52 @@ from pathlib import Path
 import pytest
 
 from recipeparser.core.citation import (
-    UNKNOWN_BOOK_KEY,
     Citation,
     book_citation,
     classify_source,
+    clean_source_url,
     host_of,
     normalise_key,
     resolve_citation,
     web_citation,
 )
 
-FIXTURE = Path(__file__).parents[1] / "fixtures" / "citation_keys.json"
+FIXTURES = Path(__file__).parents[1] / "fixtures"
+# Both files are kept in two repositories (Cayenne cayenne-web/tests/fixtures/): the contract both sides satisfy.
+KEYS = json.loads((FIXTURES / "citation_keys.json").read_text(encoding="utf-8"))
+CLEANING = json.loads((FIXTURES / "source_url_cleaning.json").read_text(encoding="utf-8"))
 
 
-@pytest.mark.parametrize("case", json.loads(FIXTURE.read_text(encoding="utf-8")), ids=lambda c: c["input"])
+@pytest.mark.parametrize("case", KEYS["keys"], ids=lambda c: c["input"])
 def test_normalise_key_matches_the_shared_fixture(case):
     assert normalise_key(case["input"]) == case["key"]
+
+
+@pytest.mark.parametrize("case", KEYS["hosts"], ids=lambda c: c["input"])
+def test_host_of_matches_the_shared_fixture(case):
+    assert host_of(case["input"]) == case["host"]
+
+
+@pytest.mark.parametrize("case", CLEANING, ids=lambda c: c["input"])
+def test_clean_source_url_matches_the_shared_fixture(case):
+    assert clean_source_url(case["input"]) == case["clean"]
+
+
+def test_clean_source_url_of_nothing_is_none():
+    assert clean_source_url(None) is None
+    assert clean_source_url("   ") is None
+
+
+@pytest.mark.parametrize("name", [
+    "utm_medium", "fbclid", "gclid", "dclid", "msclkid", "mc_cid", "mc_eid",
+    "igsh", "igshid", "sfnsn", "jplx", "_ga", "si", "SI", "IgShId",
+])
+def test_clean_source_url_drops_every_listed_parameter_in_any_case(name):
+    assert clean_source_url(f"https://a.com/r?{name}=1&keep=2") == "https://a.com/r?keep=2"
+
+
+def test_clean_source_url_keeps_parameters_off_the_list():
+    assert clean_source_url("https://a.com/?p=123&id=&sid=4&utmx=5") == "https://a.com/?p=123&id=&sid=4&utmx=5"
 
 
 def test_normalise_key_strips_a_backtick_like_the_client_does():
@@ -40,11 +70,11 @@ def test_book_citation_with_metadata():
     assert c.display() == "Italian Food — Elizabeth David"
 
 
-def test_book_citation_without_metadata_is_unknown_book():
+def test_an_untitled_book_has_no_key():
     c = book_citation(None, None)
-    assert c == Citation("unknown", UNKNOWN_BOOK_KEY, None, None)
+    assert c == Citation("unknown", None, None, None)
     assert c.display() is None
-    assert book_citation("", "Someone") == Citation("unknown", UNKNOWN_BOOK_KEY, None, None)
+    assert book_citation("", "Someone") == Citation("unknown", None, None, None)
 
 
 def test_web_citation_title_is_site_name_else_host():
@@ -68,8 +98,8 @@ def test_web_citation_title_is_site_name_else_host():
             Citation("book", "the food of sichuan", "The Food of Sichuan", "Fuchsia Dunlop"),
         ),
         ("Italian Food — Elizabeth David", 2, Citation("book", "italian food", "Italian Food", "Elizabeth David")),
-        ("EPUB Auto-Import", 3, Citation("unknown", UNKNOWN_BOOK_KEY, None, None)),
-        ("PDF Auto-Import", 3, Citation("unknown", UNKNOWN_BOOK_KEY, None, None)),
+        ("EPUB Auto-Import", 3, Citation("unknown", None, None, None)),
+        ("PDF Auto-Import", 3, Citation("unknown", None, None, None)),
         ("cooking.nytimes.com", 4, Citation("web", "cooking.nytimes.com", "cooking.nytimes.com", None)),
         ("Cooking.nytimes.com", 4, Citation("web", "cooking.nytimes.com", "cooking.nytimes.com", None)),
         ("www.thewoksoflife.com", 4, Citation("web", "thewoksoflife.com", "thewoksoflife.com", None)),

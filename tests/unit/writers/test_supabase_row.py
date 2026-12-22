@@ -314,9 +314,10 @@ def test_contract_round_trip_rows():
             "cook_min_minutes", "cook_max_minutes", "cook_note", "servings_min", "servings_max",
             "servings_note", "rating", "is_favourite", "source_uom_system", "source_uom_system_detected",
             "used_as", "used_as_detected", "image_source", "ingredient_lines", "direction_steps", "body_rev",
-            "derived_rev", "yield_spec",
+            "derived_rev", "yield_spec", "source_kind", "source_key", "source_title", "source_author",
         ):
             assert row[key] == want[key], (row["title"], key)
+        assert "source" not in row
         assert len(row["embedding"]) == want["embedding_length"]
         assert row["tokenized_directions"] == want["tokenized_directions"]
         assert row["structured_ingredients"] == want["structured_ingredients"]

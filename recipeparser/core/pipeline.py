@@ -24,7 +24,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 from recipeparser.core import job_signal
-from recipeparser.core.citation import Citation, host_of, resolve_citation
+from recipeparser.core.citation import Citation, host_of, resolve_citation, source_citation
 from recipeparser.core.durations import Span, duration_columns
 from recipeparser.core.fsm import PipelineController
 from recipeparser.core.language import (
@@ -819,16 +819,15 @@ def _restore_language(
 
 def _source_meta_from(pr: CayenneRecipe) -> SourceMeta:
     """
-    The six metadata fields of a pre-parsed recipe, in the shape ``assemble()`` reads.
+    The metadata fields of a pre-parsed recipe, in the shape ``assemble()`` reads.
 
     ``_pre_parsed_to_refinement`` builds what ``embed()`` reads and carries none of
-    these, so without this the six would arrive from ``_cayenne_meta``
+    these, so without this they would arrive from ``_cayenne_meta``
     and then be dropped on the last hop of a restore.
     """
     return SourceMeta(
         prep_time=pr.prep_time,
         cook_time=pr.cook_time,
-        source=pr.source,
         notes=pr.notes,
         rating=pr.rating,
         nutritional_info=pr.nutritional_info,
@@ -841,12 +840,18 @@ def _citation_from(pr: CayenneRecipe) -> Optional[Citation]:
     """
     The four citation columns of a pre-parsed recipe, in the shape ``assemble()`` reads,
     so a Cayenne export restores what a cook filed with Set source rather than nulling it.
-    None when the export carries no kind (an export that predates the columns parses with
-    them None), which lets the reader's or the model's citation apply as for any other chunk.
+
+    An export that predates the columns carries no kind, only its free-text ``source`` and its
+    link: those are read by the readers' own rule (``source_citation``), so an old archive keeps
+    its citation (Cayenne F-1109). This is the one reader of ``CayenneRecipe.source``, a permanent
+    reader of a file format. None when the export carries none of the three, as for any chunk
+    with nothing known.
     """
-    if not pr.source_kind:
-        return None
-    return Citation(pr.source_kind, pr.source_key, pr.source_title, pr.source_author)
+    if pr.source_kind:
+        return Citation(pr.source_kind, pr.source_key, pr.source_title, pr.source_author)
+    if pr.source or pr.source_url:
+        return source_citation(pr.source, pr.source_url)
+    return None
 
 
 def _restored_yield(spec: Any) -> Optional[dict]:

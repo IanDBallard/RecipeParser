@@ -67,5 +67,5 @@ def test_a_long_untitled_pdf_stays_one_unknown_book(tmp_path):
     filler = "Cookbook prose about stews and braises. "
     page = (filler * (MAX_CHUNK_CHARS // 2 // len(filler) + 1))[: MAX_CHUNK_CHARS // 2]
     chunks = PdfReader().read(_text_pdf(tmp_path, [page, page, page]))
-    assert {(c.citation.kind, c.citation.key) for c in chunks if c.citation} == {("unknown", "unknown-book")}
+    assert {(c.citation.kind, c.citation.key) for c in chunks if c.citation} == {("unknown", None)}
     assert all(c.citation is not None for c in chunks)

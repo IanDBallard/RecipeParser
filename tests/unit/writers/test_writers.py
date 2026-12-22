@@ -686,13 +686,17 @@ def test_the_jsonb_columns_are_sent_as_arrays_not_strings(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# The six Paprika metadata columns (design 6.3)
+# The Paprika metadata columns (design 6.3) and the four citation facts, which
+# replace the free-text `source` (Cayenne F-1109)
 # ---------------------------------------------------------------------------
 
-#: A recipe that states all six. model_copy rather than attribute assignment,
+#: A recipe that states them all. model_copy rather than attribute assignment,
 #: matching how this suite already builds variants of the shared fixture.
 _RATED = {
-    "source": "Bon Appetit",
+    "source_kind": "book",
+    "source_key": "italian food",
+    "source_title": "Italian Food",
+    "source_author": "Elizabeth David",
     "notes": "Chill the dough.",
     "rating": 4,
     "nutritional_info": "520 kcal",
@@ -719,7 +723,7 @@ def _fake_supabase(monkeypatch):
     return response
 
 
-def test_the_supabase_row_carries_all_six(monkeypatch):
+def test_the_supabase_row_carries_them_all_and_no_source(monkeypatch):
     response = _fake_supabase(monkeypatch)
 
     with patch("recipeparser.io.writers.supabase.httpx.post", return_value=response) as mock_post:
@@ -729,7 +733,9 @@ def test_the_supabase_row_carries_all_six(monkeypatch):
         )
 
     payload = _recipes_payload(mock_post)
-    assert payload["source"] == "Bon Appetit"
+    assert "source" not in payload
+    assert (payload["source_kind"], payload["source_key"], payload["source_title"], payload["source_author"]) == (
+        "book", "italian food", "Italian Food", "Elizabeth David")
     assert payload["notes"] == "Chill the dough."
     assert payload["rating"] == 4
     assert payload["nutritional_info"] == "520 kcal"
@@ -755,13 +761,13 @@ def _read_one_entry(archive: Path) -> dict:
         return json.loads(gzip.decompress(zf.read(entries[0])))
 
 
-def test_the_paprika_writer_carries_the_six(tmp_path: Path):
+def test_the_paprika_writer_carries_them_and_the_citation_as_its_source(tmp_path: Path):
     out = tmp_path / "export.paprikarecipes"
     PaprikaWriter(out).write([_make_recipe("Chicken Pie").model_copy(update=_RATED)])
 
     entry = _read_one_entry(out)
 
-    assert entry["source"] == "Bon Appetit"
+    assert entry["source"] == "Italian Food — Elizabeth David"
     assert entry["notes"] == "Chill the dough."
     assert entry["rating"] == 4
     assert entry["nutritional_info"] == "520 kcal"
@@ -775,9 +781,12 @@ def test_the_cayenne_writer_carries_them_at_both_levels(tmp_path: Path):
 
     entry = _read_one_entry(out)
 
-    assert entry["source"] == "Bon Appetit"
+    assert entry["source"] == "Italian Food — Elizabeth David"
     assert entry["rating"] == 4
-    assert entry["_cayenne_meta"]["source"] == "Bon Appetit"
+    assert "source" not in entry["_cayenne_meta"]
+    meta = entry["_cayenne_meta"]
+    assert (meta["source_kind"], meta["source_key"], meta["source_title"], meta["source_author"]) == (
+        "book", "italian food", "Italian Food", "Elizabeth David")
     assert entry["_cayenne_meta"]["rating"] == 4
     assert entry["_cayenne_meta"]["difficulty"] == "Moderate"
 
@@ -804,7 +813,7 @@ def test_an_absent_text_field_writes_an_empty_string(tmp_path: Path):
 
 
 def test_a_cayenne_archive_round_trips_every_new_field(tmp_path: Path):
-    """Design 6.4 - write, read back, and the six survive with no Gemini call."""
+    """Design 6.4 - write, read back, and the fields survive with no Gemini call."""
     out = tmp_path / "export.paprikarecipes"
     CayenneZipWriter(out).write([_make_recipe("Chicken Pie").model_copy(update=_RATED)])
 
@@ -812,7 +821,9 @@ def test_a_cayenne_archive_round_trips_every_new_field(tmp_path: Path):
 
     assert chunk.input_type == InputType.PAPRIKA_CAYENNE
     assert chunk.pre_parsed is not None
-    assert chunk.pre_parsed.source == "Bon Appetit"
+    assert chunk.pre_parsed.source is None
+    assert (chunk.pre_parsed.source_kind, chunk.pre_parsed.source_title, chunk.pre_parsed.source_author) == (
+        "book", "Italian Food", "Elizabeth David")
     assert chunk.pre_parsed.notes == "Chill the dough."
     assert chunk.pre_parsed.rating == 4
     assert chunk.pre_parsed.nutritional_info == "520 kcal"

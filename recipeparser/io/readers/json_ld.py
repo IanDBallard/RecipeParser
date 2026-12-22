@@ -19,10 +19,10 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 from recipeparser.config import MAX_UPLOAD_BYTES
+from recipeparser.core.citation import source_citation
 from recipeparser.core.models import Chunk, InputType, SourceMeta
 from recipeparser.exceptions import JsonLdExtractionError
 from recipeparser.io.readers import RecipeReader
-from recipeparser.io.readers._recipe_text import source_citation
 from recipeparser.io.readers.url import (
     has_recipe_text,
     json_ld_language,

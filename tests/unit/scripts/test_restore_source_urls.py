@@ -39,3 +39,12 @@ def test_ambiguous_and_unmatched_are_reported_not_written():
 def test_a_non_http_entry_value_is_not_a_url():
     plan = plan_restore([_entry("Book", "Italian Food — Elizabeth David")], [_row(0, "Book")])
     assert plan.updates == [] and plan.untouched == 1
+
+
+def test_restore_source_urls_cleans_before_writing():
+    # Cayenne F-1109: a link is written clean, by the rule every import applies.
+    plan = plan_restore(
+        [_entry("Tomato Soup", "https://cooking.nytimes.com/r/1?utm_source=paprika&p=2#top")],
+        [_row(0, "Tomato Soup")],
+    )
+    assert plan.updates == [("r0", "Tomato Soup", "https://cooking.nytimes.com/r/1?p=2")]

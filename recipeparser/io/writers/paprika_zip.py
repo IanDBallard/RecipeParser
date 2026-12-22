@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Set, Tuple, Union
 
+from recipeparser.core.citation import Citation
 from recipeparser.core.fat_tokens import strip_fat_tokens
 from recipeparser.io.writers import RecipeWriter
 from recipeparser.io.writers.entry_names import unique_entry_name
@@ -317,7 +318,8 @@ def _ingest_to_paprika_dict(recipe: IngestResponse) -> Dict[str, Any]:
         # is lost. That is the format's limit, not a defect: this writer's output
         # is for Paprika.
         "rating": recipe.rating or 0,
-        "source": recipe.source or "",
+        # Paprika's one source field, from the four citation facts (Cayenne F-1109).
+        "source": _source_text(recipe),
         "source_url": recipe.source_url or "",
         "image_url": recipe.image_url or "",
         "categories": recipe.categories,
@@ -330,6 +332,12 @@ def _ingest_to_paprika_dict(recipe: IngestResponse) -> Dict[str, Any]:
 
 
 _PHOTO_EXTENSIONS = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif"}
+
+
+def _source_text(recipe: IngestResponse) -> str:
+    """The four citation facts as Paprika's one free-text source: 'Title — Author', the title, or ''."""
+    citation = Citation(recipe.source_kind or "unknown", recipe.source_key, recipe.source_title, recipe.source_author)
+    return citation.display() or ""
 
 
 def _photo_keys(recipe: IngestResponse) -> Dict[str, str]:

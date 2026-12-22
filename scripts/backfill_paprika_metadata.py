@@ -1,12 +1,13 @@
 """
-scripts/backfill_paprika_metadata.py — fill the six metadata columns on the
+scripts/backfill_paprika_metadata.py — fill the metadata columns on the
 recipes that were imported before those columns existed.
 
 Migration 012 added source, notes, rating, nutritional_info, description and
 difficulty with no backfill, which is right for a schema change and leaves every
 recipe imported before it carrying null in all six.  This reads the original
 Paprika archive, matches its entries to rows by title, and PATCHes only the
-fields that are null on the row and present in the archive.
+fields that are null on the row and present in the archive: the five other than
+``source``, which is no longer written (Cayenne F-1109).
 
     # dry run -- prints what it would do and writes nothing
     python scripts/backfill_paprika_metadata.py \\
@@ -23,8 +24,9 @@ they are decided from the recipe's ORIGINAL (a field is missing when the origina
 and written to the original through the database function ``correct_recipe_text``, which
 also corrects the cook's copy when it is unchanged and in the original's language (spec D5).
 Entries are matched to rows by the ORIGINAL's title: the archive holds the title as found,
-which the cook may since have edited or translated in the recipe itself. ``source`` and
-``rating`` are not source text and are still written to ``recipes``.
+which the cook may since have edited or translated in the recipe itself. ``rating`` is
+not source text and is still written to ``recipes``. ``source`` is no longer filled: the
+free-text column is not written (Cayenne F-1109).
 
 This script never creates a recipe.  An archive entry with no matching row is
 reported and left alone: recipes an import lost are a different repair, and
@@ -55,9 +57,11 @@ from scripts import original_text  # noqa: E402
 
 log = logging.getLogger("backfill")
 
-#: The columns migration 012 added.  Also the keys Paprika uses for them, which
-#: is why one tuple serves both the archive side and the row side.
-FIELDS = ("source", "notes", "rating", "nutritional_info", "description", "difficulty")
+#: The columns migration 012 added, but ``source``: the free-text column is no longer
+#: written (Cayenne F-1109), and a Paprika entry's source reaches the citation on import.
+#: Also the keys Paprika uses for them, which is why one tuple serves both the archive
+#: side and the row side.
+FIELDS = ("notes", "rating", "nutritional_info", "description", "difficulty")
 
 #: The fields that are recipe text: corrected on the original. The rest stay on `recipes`.
 TEXT_FIELDS = ("notes", "nutritional_info", "description", "difficulty")
@@ -164,15 +168,15 @@ def plan_updates(
 def fetch_rows(sb: Any, user_id: str) -> List[Dict[str, Any]]:
     """
     Every recipe this user owns, as plan_updates reads it: the title and the text fields
-    from its original, ``source`` and ``rating`` from the recipe itself.
+    from its original, ``rating`` from the recipe itself.
     """
     originals = list(original_text.read_originals(
         sb, "id,title," + ",".join(TEXT_FIELDS), user_id=user_id))
-    recipes = {r["id"]: r for r in original_text.read_recipes(sb, "id,source,rating", user_id=user_id)}
+    recipes = {r["id"]: r for r in original_text.read_recipes(sb, "id,rating", user_id=user_id)}
     missing = [o["id"] for o in originals if o["id"] not in recipes]
     if missing:
         raise RuntimeError(f"originals with no recipe row: {missing[:3]}")
-    return [{**o, "source": recipes[o["id"]]["source"], "rating": recipes[o["id"]]["rating"]} for o in originals]
+    return [{**o, "rating": recipes[o["id"]]["rating"]} for o in originals]
 
 
 def apply_update(sb: Any, update: RowUpdate, original: Dict[str, Any], outcomes: original_text.Outcomes) -> None:
@@ -230,7 +234,7 @@ def run(sb: Any, entries: Sequence[Dict[str, Any]], user_id: str, *, live: bool,
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Backfill the six Paprika metadata columns.")
+    parser = argparse.ArgumentParser(description="Backfill the Paprika metadata columns.")
     parser.add_argument("--archive", required=True, help="Path to the .paprikarecipes export.")
     parser.add_argument("--user-id", required=True, help="The owner whose library to fill.")
     parser.add_argument("--live", action="store_true", help="Actually write. Omit for a dry run.")

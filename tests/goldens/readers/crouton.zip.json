@@ -21,7 +21,6 @@
         "nutritional_info": "Calories: 410\nProtein: 18g\nFibre: 11g",
         "prep_time": "1 hr 15 min",
         "rating": null,
-        "source": null,
         "total_time": null
       },
       "pre_parsed_embedding_len": null,
@@ -51,7 +50,6 @@
         "nutritional_info": null,
         "prep_time": null,
         "rating": null,
-        "source": "Gran's recipe card, kept in the biscuit tin",
         "total_time": null
       },
       "pre_parsed_embedding_len": null,
@@ -81,7 +79,6 @@
         "nutritional_info": null,
         "prep_time": null,
         "rating": null,
-        "source": null,
         "total_time": null
       },
       "pre_parsed_embedding_len": null,
@@ -126,7 +123,6 @@
         "nutritional_info": null,
         "prep_time": null,
         "rating": null,
-        "source": null,
         "total_time": null
       },
       "pre_parsed_embedding_len": null,
@@ -156,7 +152,6 @@
         "nutritional_info": null,
         "prep_time": null,
         "rating": null,
-        "source": null,
         "total_time": null
       },
       "pre_parsed_embedding_len": null,

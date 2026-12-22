@@ -269,7 +269,7 @@ def _recipe_row(recipe: IngestResponse, user_id: str, rid: str, ingestion_job_id
         "image_url": recipe.image_url,
         # Plain text and smallint - not jsonb, so the array rule below does not
         # apply. rating is null when unrated; the column's check rejects 0.
-        "source": recipe.source,
+        # No `source`: the four citation columns below are the citation (Cayenne F-1109).
         "notes": recipe.notes,
         "rating": recipe.rating,
         "nutritional_info": recipe.nutritional_info,

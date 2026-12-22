@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import pytest
 
-from recipeparser.core.citation import classify_source, web_citation
-from recipeparser.io.readers._recipe_text import UNTITLED, entry_directions, is_web_link, recipe_text, source_citation
+from recipeparser.core.citation import classify_source, source_citation, web_citation
+from recipeparser.io.readers._recipe_text import UNTITLED, entry_directions, is_web_link, recipe_text
 
 
 def test_recipe_text_without_facts_is_title_ingredients_directions():
