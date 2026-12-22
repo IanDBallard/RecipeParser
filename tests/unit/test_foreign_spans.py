@@ -69,7 +69,9 @@ def test_a_counted_yield(text, base):
 
 
 
-    pytest.mark.parametrize("text", ["1 taart", "2 broden", "1 Kuchen", "1 Brot", "1 gâteau", "1 tarte", "1 torta", "1 tarta", "1 pane"])
+@pytest.mark.parametrize("text", [
+    "1 taart", "2 broden", "1 Kuchen", "1 Brot", "1 gâteau", "1 tarte", "1 torta", "1 tarta", "1 pane",
+])
 def test_one_cake_is_not_one_serving(text):
     assert servings_for_recipe(english_yield(text), [], [], None, GUESS).source == "estimated"
 
