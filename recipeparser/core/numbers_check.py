@@ -254,8 +254,12 @@ class _Line:
         following = self._at(i)
         if math.isfinite(value) and value >= 1 and value == int(value) and following in lexicon.plurals:
             value, i = value * lexicon.fractions[following], i + 1
-        elif value == 1 and (following in lexicon.parts or following in exact.ordinals):  # "one half", "1 third"
-            value, i = lexicon.fractions.get(following) or 1 / exact.ordinals[following], i + 1
+        elif value == 1 and (following in lexicon.parts or following in exact.ordinals):
+            part = lexicon.fractions.get(following) or 1 / exact.ordinals[following]
+            if following.startswith("een") or part < 1 and not math.isclose(1 / part, round(1 / part)):
+                value, i = value + part, i + 1  # "1 eenderde", "1 dreiviertel": the part has its own number
+            elif part < 1:  # "one half", "1 third"
+                value, i = part, i + 1
         value, i = self._times_group(value, i)
         percent = (self._at(i), self._at(i + 1)) in exact.percent
         if percent and (self._ends(i + 2) or self._at(i + 2) in exact.function_words):  # not "2 pour cent grammes"

@@ -15,6 +15,9 @@ Dutch recipes are translated.
 - **"In one go" writes no one** in an English text, in any translation: it is how, not how many.
 - **A Dutch recipe that measures in "ons" is not translated.** An ons is 100 g and a translation would call it an ounce (28 g), so the check doubts it and the delivery stops as `not_translatable` before any call.
 
+### 🐛 Fixed
+- **A whole before a glued part is kept.** "1 dreiviertel Tasse" read as 3/4, so a German recipe's translation could lose the 1 unseen; it reads as 1 3/4.
+
 **Deploy notes:** none. A Dutch recipe that already stopped as `not_translatable` is translated when its cook presses Translate again. Server-only: no desktop release.
 
 ---

@@ -778,7 +778,8 @@ _NL_AMOUNT = (
     r"(?:[\d\u00bc-\u00be\u2150-\u215e]|\b(?:een|één|paar|enkele|per|"
     + "|".join(sorted({*_NL.fractions, *(w for w, n in _NL.cardinals.items() if n <= 100)}, key=len, reverse=True))
     + r")\b)"
-    r"(?:\s*(?:ruime?|goede?|kleine?|flinke?|volle?|vol|dikke?|dik|krappe?|krap)\b)?"
+    # any word between ("2 flinke ons"), but not one that makes "ons" us ("een van ons")
+    r"(?:\s+(?!(?:van|voor|bij|met|en|of|is|zijn|door|als|volgens?|volg|onder|tussen)\b)[^\W\d_]+)?"
 )
 
 _EXACT_NL = _exact(
@@ -791,7 +792,8 @@ _EXACT_NL = _exact(
         "vijven": 5, "zessen": 6, "zevenen": 7, "achten": 8, "negenen": 9, "tienen": 10, "twaalven": 12,
     },
     fractions={
-        **_parts({2: "halfgaar halfgare halfje halfjes halveliter", 4: "kwartliter", 5: "vijfde vijfden", 6: "zesde zesden", 7: "zevende zevenden",
+        **_parts({2: "halfgaar halfgare halfje halfjes halveliter halfliter", 4: "kwartliter",
+                  5: "vijfde vijfden", 6: "zesde zesden", 7: "zevende zevenden",
                   9: "negende negenden", 10: "tiende tienden"}),
         "vierde": 1 / 4, "vierden": 1 / 4, "driekwartliter": 3 / 4, "eneenhalf": 3 / 2, "eneenhalve": 3 / 2,
     },
@@ -813,13 +815,15 @@ _EXACT_NL = _exact(
         # An ons is 100 g, and a translation writes "ounce". "Bij ons" is "with us".
         (rf"{_NL_AMOUNT}\s*ons\b|\bonsjes?\b", DOUBT),
         # "zeven" is also to sift: only straight after what is sifted, and never before what seven could count.
-        (r"\b(\w*(?:bloem|meel|suiker|poeder)|cacao|maizena|zout|kaneel|soda|mengsel|te|samen|eerst) zeven"
+        (r"\b(\w*(?:bloem|meel|suiker|poeder)|cacao|maizena|zout|kaneel|soda|mengsel|te|samen|kom|er(?:over|"
+         r"boven|door|bij)) zeven"
+         rf"(?!\s*,\s*(?:\d|(?:{'|'.join(_NL_ONES[2:] + _NL_TENS[2:])})\b))"
          r"(?=\s*(?:[^\w\s-]|$)|\s+(?:en|boven|door|samen|in|met|op)\b)", r"\1 ; "),
         # To observe: "neem de tijd in acht". "In acht" alone cuts in eight.
         (r"\bin acht (?=nemen\b|genomen\b|te nemen\b)", IDLE),
-        (r"\b(neemt?|houdt?|hou)((?: (?!en\b)[^\W\d_]+){1,5}) in acht" + _END, r"\1\2 ; "),
+        (r"\b(neemt?|houdt?|hou)((?: (?!en\b|\w*snij|\w*sned|verde)[^\W\d_]+){1,5}) in acht" + _END, r"\1\2 ; "),
         # "Een minuut of tien" is about ten minutes. "Een uur of twee" may be one or two.
-        (r"\been (?:uur|uurtje|minuut|minuutje|dag|week) of "
+        (r"\been (?:uur|uurtje|minuut|minuutje|dag|week) of (?!\w+ (?:kwartier|minuut|minuten|min)\b)"
          rf"(?=[13-9]|2\d|(?:{'|'.join(_NL_ONES[3:] + _NL_TENS[2:])})\b)",
          IDLE),
         (r"\b(?:in )?(?:een|één) keer\b", IDLE),  # once, or in one go

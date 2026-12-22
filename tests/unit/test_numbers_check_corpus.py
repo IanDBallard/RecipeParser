@@ -534,6 +534,8 @@ def test_no_exact_word_gives_a_shared_word_another_value(lang):
     ("In het midden van de oven.", "In the middle of the oven."), ("Doe er tweemaal zout bij.", "Add salt twice."),
     ("Twee derde van de melk.", "Two thirds of the milk."), ("De derde laag.", "The third layer."),
     ("Een tiental minuten.", "About ten minutes."), ("Duizend gram.", "1,000 grams."),
+    ("De bloem in een kom zeven.", "Sift the flour into a bowl."),
+    ("De poedersuiker erover zeven.", "Sift the icing sugar over it."),
     ("Eenderde kop melk.", "1/3 cup milk."), ("Éénderde kop melk.", "1/3 cup milk."), ("Drievierde kop.", "3/4 cup."),
     ("Een derde kop melk.", "A third of a cup of milk."), ("Een halveliter melk.", "Half a litre of milk."),
     ("Snijd de taart in acht.", "Cut the cake into eight."),
@@ -575,6 +577,11 @@ def test_dutch_reads_as_english_does(dutch, english):
     ("Bak een minuut of tien.", "Bake for about twelve minutes."), ("Keer één keer om.", "Turn twice."),
     ("Neem het deeg en snijd het in acht.", "Take the dough and cut it."), ("Bak een dik uur.", "Bake for a while."),
     ("Bak aan weerszijden.", "Bake on one side."), ("Verdubbel de hoeveelheid.", "Use the amount."),
+    ("Laat een uur of 30 minuten rusten.", "Rest for 30 minutes."),
+    ("Een uur of drie kwartier.", "Three quarters of an hour."),
+    ("Neem de taart gesneden in acht.", "Take the cake."), ("Een halfliter melk.", "Milk."),
+    ("Klop de suiker zeven, acht minuten.", "Beat the sugar for eight minutes."),
+    ("Klop eerst zeven en dan twee eieren los.", "Beat first, then two eggs."),
     ("Honderden bessen.", "Berries."), ("Vijfentwintighonderd gram.", "Flour."),
     ("Een derde kopje suiker.", "A third cup of sugar."),  # a third of one, or one more
 ])
@@ -585,10 +592,22 @@ def test_dutch_keeps_its_numbers(dutch, english):
 @pytest.mark.parametrize("line", ["3 ons gehakt", "een ons ham", "anderhalf ons kaas", "1½ ons boter", "2,5 ons kaas",
                                   "drie ons kip", "half ons gist", "een kwart ons gist",
                                   "driekwart ons kaas", "2 onsjes rookvlees", "2 flinke ons ham", "een ruim ons kaas",
-                                  "twintig ons", "enkele ons", "2 euro per ons", "vijfentwintig ons"])
+                                  "twintig ons",
+                                  "1 heel ons kaas", "2 hele ons", "1 mager ons", "enkele ons", "2 euro per ons", "vijfentwintig ons"])
 def test_the_dutch_ons_is_never_translated(line):
     # An ons is 100 g, and a translation that calls it an ounce is wrong by a factor of three and a half.
     assert read_side({LINES: [line]}, CONV["nl"]) == [LINES]
+
+
+@pytest.mark.parametrize("lang, whole, part, lost", [
+    ("nl", "1 tweederde kop melk", "1 2/3 cups milk", "2/3 cup milk"),
+    ("nl", "1 eenderde kop melk", "1 1/3 cups milk", "1/3 cup milk"),
+    ("nl", "1 driekwart kop melk", "1 3/4 cups milk", "3/4 cup milk"),
+    ("de", "1 dreiviertel Tasse Milch", "1 3/4 cups milk", "3/4 cup milk"),
+])
+def test_a_whole_before_a_glued_part_is_kept(lang, whole, part, lost):
+    assert not _refused(lang, whole, part)
+    assert _refused(lang, whole, lost)
 
 
 def test_ons_the_pronoun_is_no_unit():
