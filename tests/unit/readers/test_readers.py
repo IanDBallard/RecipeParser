@@ -355,6 +355,25 @@ def test_contract_archive_reads_as_restores() -> None:
         assert {"used_as", "used_as_detected"} <= chunk.pre_parsed.model_fields_set
 
 
+def test_a_cayenne_entry_that_lost_its_meta_restores_its_book(tmp_path):
+    """Cayenne F-1109: Cayenne's Paprika `source` is "Title — Author", so a cited book still reads as the
+    book when an archive loses `_cayenne_meta` and goes through the plain Paprika path."""
+    from recipeparser.core.citation import book_citation
+
+    path = Path(__file__).resolve().parents[2] / "fixtures" / "cayenne-export-contract.paprikarecipes"
+    with zipfile.ZipFile(path) as zf:
+        entries = [json.loads(gzip.decompress(zf.read(n))) for n in zf.namelist()]
+    entry = next(e for e in entries if e["name"] == "Spices, Salt and Aromatics")
+    del entry["_cayenne_meta"]
+    assert entry["source"] == "Italian Food — Elizabeth David"
+
+    chunks = PaprikaReader().read(str(_write_paprika_archive(tmp_path, [entry])))
+
+    assert chunks[0].input_type == InputType.PAPRIKA_LEGACY
+    assert chunks[0].citation == book_citation("Italian Food", "Elizabeth David")
+    assert chunks[0].citation.kind == "book"
+
+
 # ---------------------------------------------------------------------------
 # PaprikaReader — chunk labeling
 # ---------------------------------------------------------------------------
