@@ -196,6 +196,56 @@ def test_a_challenge_page_jina_rendered_is_a_refusal_too(public_dns: Any) -> Non
     assert excinfo.value.host == "seriouseats.com"
     assert str(excinfo.value) == f"is blocked by the site's bot-protection challenge page. {_PASTE}"
 
+
+AH_SOUP = "https://www.ah.nl/allerhande/recepten/erwtensoep"
+# What Jina answered for ah.nl on 2026-12-22 (Akamai's wall, a 403 to Jina): its header says so.
+AH_WALL = (
+    "Title: Access blocked | Ahold Delhaize\n\nURL Source: https://www.ah.nl/allerhande/recepten/erwtensoep\n\n"
+    "Warning: Target URL returned error 403: Forbidden\n\nMarkdown Content:\n## Your request has been blocked\n\n"
+    "## What can you do?\n\nTry again in a few minutes.\n\nReference number`0.d5ddc017.1797952302.1ebd4a38`\n"
+)
+
+
+def _jina_page(text: str) -> MagicMock:
+    page = MagicMock(status_code=200, text=text)
+    page.raise_for_status.return_value = None
+    return page
+
+
+def _ah_page(html: str, status: int) -> MagicMock:
+    page = _page(html, status=status)
+    page.url = AH_SOUP
+    return page
+
+
+def test_a_short_page_jina_got_with_a_refusal_status_is_the_sites_refusal(public_dns: Any) -> None:
+    """
+    Cayenne bug reports ca7e047b and d01ee4ea (2026-12-22): ah.nl answered Jina and the direct fetch 403,
+    the job said "came back almost empty" with no typed reason, and the cook tried again.
+    """
+    with page_gets(side_effect=[_jina_page(AH_WALL), _ah_page("Access blocked", status=403)]):
+        with pytest.raises(SiteRefusedError) as excinfo:
+            UrlReader("nl").read(AH_SOUP)
+    assert excinfo.value.host == "ah.nl"
+    assert str(excinfo.value) == f"refuses automated readers (HTTP 403). {_PASTE}"
+
+
+def test_jinas_refusal_stands_when_the_direct_fetch_fails_otherwise(public_dns: Any) -> None:
+    with page_gets(side_effect=[_jina_page(AH_WALL), _ah_page("Not Found", status=404)]):
+        with pytest.raises(SiteRefusedError) as excinfo:
+            UrlReader("nl").read(AH_SOUP)
+    assert excinfo.value.host == "ah.nl"
+    assert str(excinfo.value) == f"refuses automated readers (HTTP 403). {_PASTE}"
+
+
+def test_a_full_page_jina_got_with_a_refusal_status_is_still_read(public_dns: Any) -> None:
+    """Some sites send the article with a 403; a page that long is content, not a wall."""
+    full = AH_WALL.replace("## Your request has been blocked", "# Erwtensoep\n\n" + "Kook de erwten. " * 60)
+    with page_gets(side_effect=[_jina_page(full)]):
+        [chunk] = UrlReader("nl").read(AH_SOUP)
+    assert "Kook de erwten." in chunk.text
+
+
 def test_any_other_direct_failure_reports_jinas_failure(public_dns: Any) -> None:
     with page_gets(
         side_effect=[_jina_refusal(451), _page("Not Found", status=404)],

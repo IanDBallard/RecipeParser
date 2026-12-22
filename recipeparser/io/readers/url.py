@@ -152,6 +152,23 @@ def looks_like_bot_challenge(text: str) -> bool:
     return False
 
 
+_JINA_TARGET_STATUS_RE = re.compile(r"^Warning: Target URL returned error (\d{3})\b", re.MULTILINE)
+
+
+def jina_target_refusal(text: str) -> Optional[int]:
+    """The refusing status (401, 402, 403, 451) the site answered Jina with, from Jina's header, else None.
+
+    Jina renders whatever the site sends and notes a failing status in a ``Warning:`` line before
+    ``Markdown Content:``; only that header is searched, never the page's own text.
+    """
+    header = text.split("Markdown Content:", 1)[0]
+    match = _JINA_TARGET_STATUS_RE.search(header)
+    if match is None:
+        return None
+    status = int(match.group(1))
+    return status if status in _REFUSING_STATUSES else None
+
+
 _HTML_CHALLENGE_TITLE_RE = re.compile(
     r"<title[^>]*>\s*(?:Just a moment|Attention Required|Access denied|Access to this page has been denied"
     r"|Security Verification)",
@@ -728,6 +745,11 @@ class UrlReader(RecipeReader):
             raise SiteRefusedError(
                 f"is blocked by the site's bot-protection challenge page. {PASTE_INSTEAD}", host=host_of(source)
             )
+        refused = jina_target_refusal(text)
+        if refused is not None and is_short_page(text):
+            # A short page the site answered Jina with a refusal status is the site's wall, not an
+            # article (ah.nl's Akamai "Access blocked", 2026-12-22): the job names the site.
+            raise SiteRefusedError(f"refuses automated readers (HTTP {refused}). {PASTE_INSTEAD}", host=host_of(source))
         log.info("UrlReader: received %d chars for %s", len(text), source)
         return text
 
