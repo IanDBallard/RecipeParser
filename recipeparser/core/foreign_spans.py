@@ -22,7 +22,7 @@ def _any(words: str) -> str:
 
 
 def _tidy(text: str) -> str:
-    return _normalise(text).replace("\u2019", "'")
+    return re.sub("[\u2010\u2011]", "-", _normalise(text).replace("\u2019", "'"))
 
 
 # ── times ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -64,6 +64,8 @@ _ABOUT = r"(?:ca|circa|ongeveer|etwa|ungefähr|environ|env|aproximadamente|unos|
 _TIME_LEAD = re.compile(rf"^(?:{_ABOUT})?(?:(?:de|da|van|von|tussen)\s+(?=.*\d.*(?:-|\b(?:to|tot|à|a|bis)\b)))?")
 # What follows the time: "+ 2 uur rijzen", "(plus Ruhezeit)", ", dann ruhen". A comma between digits is a decimal.
 _TIME_REST = re.compile(r"\s*(?:\+|\(|,(?!\d)|\b(?:plus|zzgl|più|más)\b\.?)")
+#: "2 Std., 30 Min.": the comma joins the minutes to the hours.
+_PART_AFTER_COMMA = re.compile(rf",\s+(?=\d{{1,2}}\s*{_MINUTE})")
 _PLUS = re.compile(r"^(\(?)(?:zzgl|più|más)\b\.?")
 
 
@@ -140,14 +142,16 @@ def read_time(text: Optional[str]) -> Span:
     if not text or not text.strip():
         return span
     norm = _tidy(text)
-    decimal = re.search(r"\d,\d", norm) is not None  # parse_duration ends the time at the comma: "1,5 uur" is no 1
-    if span.min is not None and not decimal:
-        return span
+    norm = _PART_AFTER_COMMA.sub(" ", norm)
     rest = _TIME_REST.search(norm)
     head, tail = (norm[:rest.start()], norm[rest.start():].strip()) if rest else (norm, "")
+    # What parse_duration misreads: it ends a time at a decimal comma ("1,5 uur"), and adds "1/2" as half a minute.
+    misread = re.search(r"\d,\d|[^\W\d_]\.?\s+\d/\d", head) is not None
+    if span.min is not None and not misread:
+        return span
     found = _foreign_time(head)
     if found is None:
-        return Span(None, None, re.sub(r"\s+", " ", text).strip()) if decimal else span
+        return Span(None, None, re.sub(r"\s+", " ", text).strip()) if misread else span
     note = parse_duration("1 min " + _PLUS.sub(r"\1plus", tail)).note if tail else None
     return Span(found[0], found[1], note)
 
@@ -180,28 +184,45 @@ _COUNTED = _table({
             "tarro frascos frasco",
     "bottles": "flessen fles flaschen flasche bouteilles bouteille bottiglie bottiglia botellas botella",
     "litres": "litri litro litros",
+    "dozen": "dozijn dutzend dozzina dozzine docena docenas douzaine douzaines",
 })
-#: Words an English yield borrows ("6 pain au chocolat", "4 crostata slices"): a bake only as "1 torta", alone.
-_BORROWED = _table({"cake": "torte torta tarte tarta gâteau pastel crostata", "loaf": "pain pane pan"})
+#: Words an English yield borrows ("12 tartes", "4 crostata slices"): a bake only where there is one of it, and those
+#: that also name a small pastry ("pain au chocolat", "pastel de nata") only alone.
+_BORROWED = _table({"cake": "torte torta tarte tarta gâteau crostata"})
+_BORROWED_ALONE = _table({"cake": "pastel", "loaf": "pain pane pan"})
 _YIELD_WORDS = {**_PEOPLE, **_COUNTED}
 _WORD = re.compile(r"[^\W\d_]+")
 _LEAD = (r"(?:(?:goed )?voor|levert|opbrengst|aantal|für|ergibt|reicht für|pour|donne|per|dosi per|para|rinde|salen|"
-         rf"{_any(' '.join(_PEOPLE))}\s*:)")
-_SIZE = r"(?!\s*(?:g|gr|gram|gramm|kg|ml|cl|dl|l|cm|x)\b)"  # "4 Portionen à 250 g" is no range
+         rf"(?:aantal )?{_any(' '.join(_PEOPLE))}\s*:)")
+_SIZE = (  # "4 Portionen à 250 g" is no range, and "ergibt 500 g" no count
+    r"(?!\s*(?:g|gr|gram|gramm|grammes|grammi|gramos|kg|kilo|ml|cl|dl|l|cm|x|min|minuten|minutes)\b)"
+)
 _YIELD = re.compile(
-    rf"^(?P<lead>{_LEAD}\s*:?\s*)?(?P<about>{_ABOUT})?(?P<low>\d+)"
-    rf"(?:\s*(?:-|/|\b(?:tot|à|a|bis|to)\b)\s*(?P<high>\d+)\b{_SIZE})?(?![\d.,/]*\d)\s*(?P<rest>.*)$"
+    rf"^(?P<lead>{_LEAD}\s*:?\s*)?(?P<about>{_ABOUT})?(?P<low>\d+)\b{_SIZE}"
+    rf"(?:\s*(?P<by>-|/|\b(?:tot|à|a|bis|to)\b)\s*(?P<high>\d+)\b{_SIZE})?(?![\d.,/]*\d)\s*(?P<rest>.*)$"
 )
 
 
 def _foreign_yield(text: Optional[str]) -> Optional["re.Match[str]"]:
     """The yield's number, range and what it counts, where its words are not English; else None."""
     match = _YIELD.match(_tidy(text)) if text else None
-    if match is None or (match["high"] and int(match["high"]) <= int(match["low"])):
+    if match is None or match["rest"][:1].isdigit():  # "1 1/2 Blech"
         return None
-    alone = match["low"] == "1" and match["rest"] in _BORROWED
+    low, high = int(match["low"]), int(match["high"] or 0)
+    if high and (high <= low or match["by"] == "/" and (low < 2 or (low, high) in ((2, 3), (3, 4)))):  # "3/4 litro"
+        return None
     words = _WORD.findall(match["rest"])
-    return match if match["lead"] or alone or any(w in _YIELD_WORDS for w in words) else None
+    known = any(w in _YIELD_WORDS for w in words) or _one_bake(match) is not None
+    # After "für" a noun may be anything ("für 1 Auflaufform"): only a bare number, or a word that is known.
+    return match if known or match["lead"] and not words else None
+
+
+def _one_bake(match: "re.Match[str]") -> Optional[str]:
+    """What one of a borrowed word is ("1 torta di mele" a cake), else None."""
+    if match["low"] != "1" or match["high"]:
+        return None
+    first = _WORD.match(match["rest"])
+    return _BORROWED_ALONE.get(match["rest"]) or (_BORROWED.get(first.group(0)) if first else None)
 
 
 def english_yield(text: Optional[str]) -> Optional[str]:
@@ -212,8 +233,7 @@ def english_yield(text: Optional[str]) -> Optional[str]:
     match = _foreign_yield(text)
     if match is None:
         return text
-    rest = _BORROWED.get(match["rest"]) if match["low"] == "1" else None
-    rest = rest or _WORD.sub(lambda w: _YIELD_WORDS.get(w.group(0), w.group(0)), match["rest"])
+    rest = _one_bake(match) or _WORD.sub(lambda w: _YIELD_WORDS.get(w.group(0), w.group(0)), match["rest"])
     number = match["low"] + (f"-{match['high']}" if match["high"] else "")
     return f"{'about ' if match['about'] else ''}{number} {rest}".strip()
 

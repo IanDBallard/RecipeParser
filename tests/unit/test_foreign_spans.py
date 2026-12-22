@@ -16,6 +16,7 @@ GUESS = 99  # the model's estimate, which a stated yield must beat
     ("1 heure", 60), ("1 h 30", 90), ("2 heures et demie", 150), ("une demi-heure", 30), ("1 jour", 1440),
     ("trois quarts d'heure", 45), ("30 minuti", 30), ("1 ora", 60), ("mezz'ora", 30), ("un'ora e mezza", 90),
     ("2 ore e mezza", 150), ("1 ora e 20 minuti", 80), ("1 giorno", 1440), ("45 minutos", 45), ("1 hora", 60),
+    ("2 Std., 30 Min.", 150), ("1 uur, 15 minuten", 75), ("1 h 1/2", 90), ("une demi\u2011heure", 30),
     ("1 hora y media", 90), ("3 kwartier", 45), ("1 uur en 3 kwartier", 105), ("1 uur en een kwartier", 75),
     ("2 en een half uur", 150), ("2 und eine halbe Stunde", 150), ("tweeënhalf uur", 150), ("zweieinhalb Stunden", 150),
     ("1 kwartier", 15), ("1 quart d'heure", 15), ("1 Viertelstunde", 15), ("1 quarto d'ora", 15), ("1 half uur", 30),
@@ -88,6 +89,9 @@ def test_a_counted_yield(text, base):
 
 @pytest.mark.parametrize("text", [
     "1 taart", "2 broden", "1 Kuchen", "1 Brot", "1 gâteau", "1 tarte", "1 torta", "1 tarta", "1 pane",
+    "1 torta di mele", "1 tarta de queso", "1 torta da 24 cm", "1 gâteau (8 parts)", "1 tarte tatin", "für 1 Kuchen",
+    "ergibt 500 g", "levert 600 gram", "rinde 750 g", "pour 75 cl", "voor 30 minuten", "pour 1 baguette",
+    "für 1 Quiche", "Für 1 Auflaufform", "voor 1 bakplaat",
 ])
 def test_one_cake_is_not_one_serving(text):
     assert servings_for_recipe(english_yield(text), [], [], None, GUESS).source == "estimated"
@@ -104,6 +108,22 @@ def test_a_foreign_yields_span(text, span):
     assert read_servings(text) == span
 
 
+@pytest.mark.parametrize("text", ["3/4 litro", "1/2 litro", "1/2 Blech", "1/2 taart", "1 1/2 Blech", "2/3 litri"])
+def test_a_fraction_is_no_range(text):
+    assert english_yield(text) is text and read_servings(text) == parse_servings(text)
+
+
+@pytest.mark.parametrize("text, base", [
+    ("1 dozijn koekjes", 12), ("2 Dutzend Plätzchen", 24), ("Aantal personen: 4", 4),
+])
+def test_a_dozen_and_a_label(text, base):
+    assert servings_for_recipe(english_yield(text), [], [], None, GUESS).base == base
+
+
+def test_a_decimal_comma_in_a_note_leaves_the_time_alone():
+    assert read_time("30 (1,5 cups)").min == 30
+
+
 def test_what_a_yield_counts_stays_in_its_language():
     assert read_servings("12 plakken") == Span(12, 12, "plakken")
     assert read_servings("1 taart") == Span(1, 1, "taart")
@@ -113,7 +133,7 @@ def test_what_a_yield_counts_stays_in_its_language():
 @pytest.mark.parametrize("text", [None, "", "4", "serves 4", "4 people", "1 cake", "12 cookies", "1 pot",
                                   "about 12 servings", "6 parts", "1 9-inch pan", "6 pain au chocolat",
                                   "4 pain perdu", "12 tartes",
-                                  "6 pastel de nata", "4 crostata slices", "1 tarte tatin", "6 panini", "24 biscotti",
+                                  "6 pastel de nata", "4 crostata slices", "6 panini", "24 biscotti",
                                   "ca. 24 cookies",
                                   "4-6 persons", "1 loaf"])
 def test_an_english_yield_reads_as_before(text):
