@@ -13,7 +13,6 @@ from __future__ import annotations
 from typing import List
 from unittest.mock import MagicMock, patch
 
-import pytest
 from syrupy.assertion import SnapshotAssertion
 
 from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention

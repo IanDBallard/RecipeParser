@@ -309,7 +309,9 @@ class TestFinalizeTimeout:
 
         assert _finalize_config({"http_options": {"timeout": 60_000}})["http_options"]["timeout"] == 60_000
         assert _finalize_config({})["http_options"]["timeout"] == _HTTP_TIMEOUT_MS
-        assert _finalize_config({"http_options": {"timeout": 999_999_999}})["http_options"]["timeout"] == _HTTP_TIMEOUT_MS
+        assert (
+            _finalize_config({"http_options": {"timeout": 999_999_999}})["http_options"]["timeout"] == _HTTP_TIMEOUT_MS
+        )
 
     def test_a_falsy_caller_timeout_becomes_the_default_not_unbounded(self):
         """0 must not reach min() as an unbounded request, and None must not

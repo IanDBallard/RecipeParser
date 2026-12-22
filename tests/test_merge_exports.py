@@ -6,9 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from recipeparser.io.writers.paprika_zip import merge_exports, _normalise_recipe_name
 from recipeparser.exceptions import ExportError
-
+from recipeparser.io.writers.paprika_zip import _normalise_recipe_name, merge_exports
 
 # ---------------------------------------------------------------------------
 # Helpers

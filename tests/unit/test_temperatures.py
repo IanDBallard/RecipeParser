@@ -28,7 +28,8 @@ def tag(text: str) -> str:
     ("Preheat the oven. Cook until a thermometer in the centre reads 63°C.",
      "Preheat the oven. Cook until a thermometer in the centre reads {{temp:63C|63°C}}."),
     ("Bake until the loaf reads 95°C inside.", "Bake until the loaf reads {{temp:95C|95°C}} inside."),
-    ("Mix the {{ing_01|flour|all}} and bake at 200°C.", "Mix the {{ing_01|flour|all}} and bake at {{temp:200C,oven|200°C}}."),
+    ("Mix the {{ing_01|flour|all}} and bake at 200°C.",
+     "Mix the {{ing_01|flour|all}} and bake at {{temp:200C,oven|200°C}}."),
     ("Bake at 180°C (fan 160°C).", "Bake at {{temp:180C,oven,fan=160C|180°C (fan 160°C)}}."),
     ("Bake at 350°F (convection 325°F).", "Bake at {{temp:350F,oven,fan=325F|350°F (convection 325°F)}}."),
     ("Preheat oven to 350°F (convection oven 325°F).",
@@ -50,7 +51,8 @@ def tag(text: str) -> str:
      "Preheat the oven to {{temp:425F,oven|425 degrees F}} and place a 9-inch cast iron skillet inside to heat."),
     ("Bake in a water bath at 160°C.", "Bake in a water bath at {{temp:160C,oven|160°C}}."),
     # The one-character signs U+2109 and U+2103.
-    ("Bake in a preheated 300℉ oven for 35 minutes.", "Bake in a preheated {{temp:300F,oven|300℉}} oven for 35 minutes."),
+    ("Bake in a preheated 300℉ oven for 35 minutes.",
+     "Bake in a preheated {{temp:300F,oven|300℉}} oven for 35 minutes."),
     ("Preheat the oven to 180 ℃.", "Preheat the oven to {{temp:180C,oven|180 ℃}}."),
 ])
 def test_tags_the_clear_forms(step, expected):

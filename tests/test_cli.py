@@ -1,13 +1,12 @@
 """Tests for recipeparser.__main__ — CLI argument parsing and path resolution."""
 import sqlite3
-import sys
-import pytest
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
+import pytest
 import yaml
 
-from recipeparser.__main__ import _resolve_book, _cmd_sync_categories
+from recipeparser.__main__ import _cmd_sync_categories, _resolve_book
 
 
 class TestResolveEpub:
@@ -243,7 +242,9 @@ class TestConcurrencyRpmArgs:
 
 def _make_minimal_paprika(path) -> "Path":
     """Write a minimal valid .paprikarecipes archive for merge tests."""
-    import gzip, json, zipfile
+    import gzip
+    import json
+    import zipfile
     from pathlib import Path as _Path
     path = _Path(path)
     recipe = {"name": "Test Recipe", "ingredients": "flour", "directions": "mix"}
@@ -258,7 +259,6 @@ class TestMergeCommand:
     def test_merge_two_archives_calls_merge_exports(self, tmp_path):
         a = _make_minimal_paprika(tmp_path / "a.paprikarecipes")
         b = _make_minimal_paprika(tmp_path / "b.paprikarecipes")
-        merged = tmp_path / "merged_20260101_120000.paprikarecipes"
 
         with patch("recipeparser.__main__._cmd_merge") as mock_merge, \
              patch("sys.argv", ["recipeparser", "--merge", str(a), str(b),
@@ -351,7 +351,9 @@ class TestFolderCommand:
 
         import os
         os.environ["GOOGLE_API_KEY"] = "dummy-key"
-        with patch("recipeparser.__main__.run_cli_pipeline", return_value=str(tmp_path / "out.paprikarecipes")) as mock_process, \
+        with patch(
+            "recipeparser.__main__.run_cli_pipeline", return_value=str(tmp_path / "out.paprikarecipes")
+        ) as mock_process, \
              patch("google.genai.Client"), \
              patch("sys.argv", ["recipeparser", "--folder", str(tmp_path),
                                 "--output", str(tmp_path)]):
@@ -388,7 +390,9 @@ class TestFolderCommand:
 
         import os
         os.environ["GOOGLE_API_KEY"] = "dummy-key"
-        with patch("recipeparser.__main__.run_cli_pipeline", return_value=str(tmp_path / "out.paprikarecipes")) as mock_process, \
+        with patch(
+            "recipeparser.__main__.run_cli_pipeline", return_value=str(tmp_path / "out.paprikarecipes")
+        ) as mock_process, \
              patch("google.genai.Client"), \
              patch("sys.argv", ["recipeparser", "--folder", str(tmp_path),
                                 "--output", str(tmp_path)]):

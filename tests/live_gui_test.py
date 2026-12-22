@@ -8,7 +8,9 @@ Tests only the headlessly-testable pure-Python logic in gui.py.
 No display / CustomTkinter window is opened.
 """
 from __future__ import annotations
-import sys, time
+
+import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -55,7 +57,9 @@ def _run(fn) -> TestResult:
 
 def _parse_run_config(free_tier: bool, concurrency_str: str):
     """Import and call gui._parse_run_config without opening a window."""
-    import types, sys, importlib
+    import importlib
+    import sys
+    import types
 
     _noop = lambda *a, **k: None  # noqa: E731
 

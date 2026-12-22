@@ -1,6 +1,7 @@
 """
 Read-only: how well the bake type rules classify a fixed set of the owner's recipes, and how stable the
-answer is from one call to the next (Cayenne D29, docs/superpowers/specs/2026-10-14-pan-families-savoury-pies-design.md).
+answer is from one call to the next (Cayenne D29,
+docs/superpowers/specs/2026-10-14-pan-families-savoury-pies-design.md).
 
 The cases (``tests/goldens/bake_types/cases.csv``: id, title, expected; an empty expected means no bake
 type) were chosen at the boundaries the rules decide: savoury pies against casseroles and bakes, creamed
@@ -68,6 +69,7 @@ def main() -> int:
 
     bp = _load_backfill()
     from supabase import create_client  # noqa: PLC0415
+
     from recipeparser import client as gemini_client  # noqa: PLC0415
     from recipeparser.core.rate_limiter import GlobalRateLimiter  # noqa: PLC0415
     from recipeparser.gemini import tag_pans  # noqa: PLC0415

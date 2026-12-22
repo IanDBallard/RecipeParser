@@ -5,6 +5,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.73.4] — 2026-12-22
+
+The repository has no ruff finding left, and CI now holds all of it to ruff. No change to the package's behaviour.
+
+### 🧹 Cleanup
+- Cleared the 134 older ruff findings in `tests/`, `scripts/` and `tools/` (Phase 5 of `docs/architecture/ACF_ROADMAP.md`):
+  - 66 long lines are wrapped. Split strings use implicit concatenation, so they are unchanged.
+  - 37 import blocks are sorted, and 20 unused imports removed.
+  - `tests/test_gemini_cayenne.py`'s mid-file imports moved to the top.
+  - `tests/test_cli.py` drops an unused path variable.
+- Three `noqa` comments are left:
+  - `tests/live_cli_test.py` and `tests/live_gui_e2e.py` import after putting the repository on `sys.path`.
+  - `tools/build_golden_corpus.py`'s docstring keeps a shell command on one line so it can be pasted.
+
+### 🔒 CI
+- The `ruff` job runs `ruff check .` on the whole repository. `scripts/ci/ruff_changed_lines.py`, which held only changed lines to the rules while the older findings stood, is removed.
+
+**Deploy notes:** nothing to deploy beyond the image a merge rebuilds; tests, scripts and CI only.
+
 ## [9.73.3] — 2026-12-22
 
 The service, CI and the lock move from Python 3.11 to 3.14. 3.11 gets security fixes only, and its end of life is October 2027. The deprecation warnings 9.73.2's lock raised are cleared, and CI audits the lock.

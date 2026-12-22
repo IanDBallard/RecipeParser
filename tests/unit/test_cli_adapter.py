@@ -1,11 +1,12 @@
 """Unit tests for recipeparser/adapters/cli.py — run_cli_pipeline()."""
 from __future__ import annotations
 
-import pytest
 from pathlib import Path
-from recipeparser.exceptions import UnsupportedUploadError
-from unittest.mock import MagicMock, patch, call
+from unittest.mock import MagicMock, patch
 
+import pytest
+
+from recipeparser.exceptions import UnsupportedUploadError
 
 # ---------------------------------------------------------------------------
 # Helpers

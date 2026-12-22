@@ -30,7 +30,9 @@ class TestNormaliseTitle:
         # The pipeline straightened quotes, spaced an en dash and closed up a hyphen,
         # so 25 of the 82 entries that looked absent were only punctuated differently.
         assert normalise_title("Chongqing \u201cSmall\u201d Noodles") == normalise_title('Chongqing "Small" Noodles')
-        assert normalise_title("Leshan \u201cBear\u2019s Paw\u201d Tofu") == normalise_title("Leshan \"Bear's Paw\" Tofu")
+        assert normalise_title("Leshan \u201cBear\u2019s Paw\u201d Tofu") == normalise_title(
+            "Leshan \"Bear's Paw\" Tofu"
+        )
         assert normalise_title("brown butter\u2013braised giblets") == normalise_title("brown butter braised giblets")
         assert normalise_title("Homestyle Tofu") == normalise_title("Home-Style Tofu")
         assert normalise_title("all\u2019anziana") == normalise_title("all anziana")

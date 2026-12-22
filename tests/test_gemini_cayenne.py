@@ -1,12 +1,14 @@
 """Tests for Cayenne-specific Gemini functions (embeddings, refinement)."""
-import pytest
 from unittest.mock import MagicMock
+
+import pytest
+
 from recipeparser.config import GEMINI_MODEL
-from recipeparser.gemini import get_embeddings, refine_recipe_for_cayenne
-from recipeparser.models import CayenneRefinement, StructuredIngredient, TokenizedDirection
+from recipeparser.gemini import build_refine_prompt, get_embeddings, refine_recipe_for_cayenne
+from recipeparser.models import CayenneRefinement, RecipeExtraction, StructuredIngredient, TokenizedDirection
+
 
 def test_get_embeddings_success():
-    from google.genai import types as genai_types
     mock_client = MagicMock()
     mock_response = MagicMock()
     mock_values = [0.1] * 1536
@@ -97,10 +99,6 @@ def test_refine_recipe_for_cayenne_unparseable_reply_names_the_recipe():
     assert excinfo.value.__cause__ is not None
 
 
-from recipeparser.gemini import build_refine_prompt
-from recipeparser.models import RecipeExtraction, StructuredIngredient
-
-
 def test_refine_prompt_states_liquid_or_solid_and_asks_for_no_conversion():
     # Measure facts step 5: the CONVERSION rule went with the old pair; the STATE rule stays and is asked
     # before the writer's first measure.
@@ -131,7 +129,12 @@ def test_the_refinement_keeps_the_detection_and_carries_no_tags(monkeypatch):
     # cleared, and the rest of it, the detection included, survives the clearing.
     expected = CayenneRefinement(
         title="Cake", base_servings=4,
-        structured_ingredients=[StructuredIngredient(id="ing_01", kind="ingredient", amount=1.0, unit="cup", name="milk", fallback_string="1 cup (250 ml) milk")],
+        structured_ingredients=[
+            StructuredIngredient(
+                id="ing_01", kind="ingredient", amount=1.0, unit="cup", name="milk",
+                fallback_string="1 cup (250 ml) milk",
+            )
+        ],
         tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Use {{ing_01|milk}}.")],
         source_uom_system_detected="AU", source_uom_system_evidence="1 cup (250 ml)",
         grid_categories={"Cuisine": ["Italian"]},
@@ -144,9 +147,13 @@ def test_the_refinement_keeps_the_detection_and_carries_no_tags(monkeypatch):
 
 
 def test_structured_ingredient_carries_an_optional_state():
-    ing = StructuredIngredient(id="ing_01", kind="ingredient", name="milk", fallback_string="1 cup milk", state="liquid")
+    ing = StructuredIngredient(
+        id="ing_01", kind="ingredient", name="milk", fallback_string="1 cup milk", state="liquid"
+    )
     assert ing.state == "liquid"
-    assert StructuredIngredient(id="ing_02", kind="ingredient", name="flour", fallback_string="2 cups flour").state is None
+    assert StructuredIngredient(
+        id="ing_02", kind="ingredient", name="flour", fallback_string="2 cups flour"
+    ).state is None
     with pytest.raises(ValueError):
         StructuredIngredient(id="ing_03", kind="ingredient", name="x", fallback_string="x", state="wet")
 
@@ -157,7 +164,10 @@ def test_refine_prompt_names_the_imperial_evidence_and_states_no_sizes():
     raw = RecipeExtraction(name="Syllabub", ingredients=["1 gill cream"], directions=["Whip."])
     prompt = build_refine_prompt(raw, None)
     assert "gill = 142 ml" not in prompt and "dram = 1/16 oz" not in prompt
-    assert '"breakfast cup", "teacup" or "stone" as a measure, or "gill" when nothing points to the US, is Imperial' in prompt
+    assert (
+        '"breakfast cup", "teacup" or "stone" as a measure, '
+        'or "gill" when nothing points to the US, is Imperial'
+    ) in prompt
     assert '"dessertspoon" alone is not evidence' in prompt
     assert prompt.index("SOURCE SYSTEM:") < prompt.index("RAW RECIPE:")
 

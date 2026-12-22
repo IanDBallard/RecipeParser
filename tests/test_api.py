@@ -586,7 +586,9 @@ class TestPostJobsFile:
              patch("recipeparser.io.formats.PaprikaReader") as mock_reader_cls, \
              patch("recipeparser.adapters.ingest_api.MAX_UPLOAD_BYTES", 16):
             mock_reader_cls.return_value.read.return_value = [MagicMock(text="Pasta")]
-            resp = self._upload(client, "library.paprikarecipes", b"PK\x03\x04" + b"\x00" * 40, "application/octet-stream")
+            resp = self._upload(
+                client, "library.paprikarecipes", b"PK\x03\x04" + b"\x00" * 40, "application/octet-stream"
+            )
         assert resp.status_code == 202
 
     def test_a_mela_export_over_the_ceiling_is_accepted(self, client: TestClient) -> None:
@@ -759,7 +761,9 @@ class TestPostJobsFile:
             mock_reader_cls.return_value.read.return_value = [mock_chunk]
             resp = tc.post(
                 "/jobs/file",
-                files={"file": ("cayenne_export.paprikarecipes", io.BytesIO(b"PK\x03\x04"), "application/octet-stream")},
+                files={
+                    "file": ("cayenne_export.paprikarecipes", io.BytesIO(b"PK\x03\x04"), "application/octet-stream")
+                },
             )
             assert resp.status_code == 202
             job_id = resp.json()["job_id"]

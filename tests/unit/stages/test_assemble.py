@@ -10,7 +10,9 @@ def _refined() -> CayenneRefinement:
         title="Cake",
         base_servings=2,
         structured_ingredients=[
-            StructuredIngredient(id="ing_01", kind="ingredient", name="flour", fallback_string="1 cup flour", line_index=0)
+            StructuredIngredient(
+                id="ing_01", kind="ingredient", name="flour", fallback_string="1 cup flour", line_index=0
+            )
         ],
         tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Mix {{ing_01|flour}}.")],
     )
@@ -166,7 +168,9 @@ def test_assemble_uses_given_spans():
 def test_assemble_carries_restore_fields():
     from recipeparser.core.models import RestoreFields
 
-    r = _assemble(restore=RestoreFields(is_favourite=True, source_uom_system="UK", image_source="generated", stale=True))
+    r = _assemble(
+        restore=RestoreFields(is_favourite=True, source_uom_system="UK", image_source="generated", stale=True)
+    )
     assert (r.is_favourite, r.source_uom_system, r.image_source, r.stale) == (True, "UK", "generated", True)
 
 
@@ -235,7 +239,10 @@ def test_assemble_wraps_the_counts_the_method_writes():
         title="Brownies",
         base_servings=16,
         structured_ingredients=[
-            StructuredIngredient(id="ing_01", kind="ingredient", amount=4, unit="large", name="eggs", fallback_string="4 large eggs", line_index=0)
+            StructuredIngredient(
+                id="ing_01", kind="ingredient", amount=4, unit="large", name="eggs",
+                fallback_string="4 large eggs", line_index=0,
+            )
         ],
         tokenized_directions=[
             TokenizedDirection(step=1, kind="step", text="Stir in all four of the {{ing_01|eggs|none}}."),

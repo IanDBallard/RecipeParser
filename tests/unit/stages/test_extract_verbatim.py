@@ -54,7 +54,9 @@ def test_only_the_rewritten_recipe_in_a_chunk_is_dropped():
 def test_a_number_the_table_normaliser_wrote_counts_as_the_writers():
     table = "Flour 100%\nWater 70%"
     normalised = "500g flour\n350g water"
-    loaf = RecipeList(recipes=[RecipeExtraction(name="Loaf", ingredients=["500g flour", "350g water"], directions=["Mix."])])
+    loaf = RecipeList(
+        recipes=[RecipeExtraction(name="Loaf", ingredients=["500g flour", "350g water"], directions=["Mix."])]
+    )
     with patch("recipeparser.core.stages.extract.needs_table_normalisation", return_value=True), \
          patch("recipeparser.core.stages.extract.normalise_baker_table", return_value=normalised), \
          patch(_EXTRACT, return_value=loaf) as fn:

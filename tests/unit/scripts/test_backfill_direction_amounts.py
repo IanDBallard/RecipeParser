@@ -10,8 +10,10 @@ from recipeparser.models import DirectionMention
 from scripts.backfill_direction_amounts import plan_row, summarise
 
 INGREDIENTS = [
-    {"id": "ing_01", "kind": "ingredient", "amount": 2, "unit": "cups", "name": "ricotta", "fallback_string": "2 cups ricotta"},
-    {"id": "ing_02", "kind": "ingredient", "amount": 0.75, "unit": "cup", "name": "flour", "fallback_string": "3/4 cup flour"},
+    {"id": "ing_01", "kind": "ingredient", "amount": 2, "unit": "cups", "name": "ricotta",
+     "fallback_string": "2 cups ricotta"},
+    {"id": "ing_02", "kind": "ingredient", "amount": 0.75, "unit": "cup", "name": "flour",
+     "fallback_string": "3/4 cup flour"},
 ]
 STEPS = ["Drain the ricotta.", "Add about 1/2 cup flour; add more flour until sticky."]
 LEGACY = [
@@ -231,6 +233,8 @@ def test_a_recipe_carrying_a_temperature_token_is_never_rewritten_even_with_forc
     calls: List[int] = []
     legacy = [{"step": 1, "kind": "step", "text": "Bake at {{temp:350F,oven|350°F}}."}]
     for force in (False, True):
-        result = plan_row(_row(tokenized_directions=legacy, direction_steps=["Bake at 350°F."]), _tag(calls), force=force)
+        result = plan_row(
+            _row(tokenized_directions=legacy, direction_steps=["Bake at 350°F."]), _tag(calls), force=force
+        )
         assert result.status == "already-tagged"
     assert calls == []

@@ -1,19 +1,21 @@
 """Tests for recipeparser.categories — YAML taxonomy and categorisation."""
 import json
-import pytest
 from unittest.mock import MagicMock
 
-from tests.conftest import make_mock_client
-from recipeparser.exceptions import ConfigurationError, DailyQuotaExhaustedError, JobCancelledError
-from recipeparser.models import RecipeExtraction
+import pytest
+
 from recipeparser.categories import (
-    load_category_tree,
     build_paprika_categories,
     categorise_recipe,
+    load_category_tree,
 )
+from recipeparser.exceptions import ConfigurationError, DailyQuotaExhaustedError, JobCancelledError
+from recipeparser.models import RecipeExtraction
 
 # Load the bundled taxonomy for categorise tests (full tree needed for validation).
 from recipeparser.paths import get_bundled_categories_file
+from tests.conftest import make_mock_client
+
 _CATEGORY_TREE = load_category_tree(get_bundled_categories_file())
 PAPRIKA_CATEGORIES = build_paprika_categories(_CATEGORY_TREE)
 

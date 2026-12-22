@@ -7,7 +7,7 @@ Usage:
     python tools/build_golden_corpus.py --all          # needs network once, for Gutenberg
     python -c "import sys; sys.path.insert(0, '.'); from tools.build_golden_corpus import build_imperial_measures; build_imperial_measures()"
                                                        # one fixture, no network (any build_* works this way)
-"""
+"""  # noqa: E501 - the python -c command above must stay on one line to paste into a shell
 from __future__ import annotations
 
 import argparse

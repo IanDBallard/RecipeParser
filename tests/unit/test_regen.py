@@ -302,7 +302,11 @@ def test_build_update_wraps_the_counts_against_the_rows_own_yield():
     ref = CayenneRefinement(
         title="Brownies",
         base_servings=99,
-        structured_ingredients=[StructuredIngredient(id="ing_01", kind="ingredient", amount=4, unit=None, name="eggs", fallback_string="4 eggs")],
+        structured_ingredients=[
+            StructuredIngredient(
+                id="ing_01", kind="ingredient", amount=4, unit=None, name="eggs", fallback_string="4 eggs"
+            )
+        ],
         tokenized_directions=[
             TokenizedDirection(
                 step=1, kind="step", text="Beat all four of the {{ing_01|eggs|none}}, then cut into 16 squares."
@@ -310,10 +314,14 @@ def test_build_update_wraps_the_counts_against_the_rows_own_yield():
         ],
     )
     payload = build_update(ref, [0.1] * 3, read_rev=1, yields={16}, conv=EN)
-    assert payload["tokenized_directions"][0]["text"] == "Beat all {{ing_01|four|4}} of the {{ing_01|eggs|none}}, then cut into {{yield:16|16}} squares."
+    assert payload["tokenized_directions"][0]["text"] == (
+        "Beat all {{ing_01|four|4}} of the {{ing_01|eggs|none}}, then cut into {{yield:16|16}} squares."
+    )
     # Without the row's yield (a failed read) only the ingredient count is wrapped.
     payload = build_update(ref, [0.1] * 3, read_rev=1, conv=EN)
-    assert payload["tokenized_directions"][0]["text"] == "Beat all {{ing_01|four|4}} of the {{ing_01|eggs|none}}, then cut into 16 squares."
+    assert payload["tokenized_directions"][0]["text"] == (
+        "Beat all {{ing_01|four|4}} of the {{ing_01|eggs|none}}, then cut into 16 squares."
+    )
 
 
 # --- yield_spec (Cayenne yield kinds P6): the cook's kind and pills survive; the line lists are re-derived ---
@@ -345,7 +353,9 @@ def test_an_edited_yield_keeps_the_cooks_kind_and_pills_and_takes_refines_line_l
     assert spec["kind"] == "component" and spec["edited"] is True
     assert spec["area"] == _COOKS_YIELD["area"] and spec["pieces"] is None
     c = spec["container"]
-    assert (c["pastry"], c["base"], c["sides"], c["top"], c["thickness"]) == ("shortcrust", True, "short", "none", "thick")
+    assert (c["pastry"], c["base"], c["sides"], c["top"], c["thickness"]) == (
+        "shortcrust", True, "short", "none", "thick"
+    )
     assert c["component_lines"] == ["ing_07"] and c["topping_lines"] == ["ing_09"]
 
 

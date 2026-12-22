@@ -8,7 +8,6 @@ import pytest
 
 from recipeparser.paprika_db import find_paprika_db, read_categories_from_db
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -76,7 +75,8 @@ class TestFindPaprikaDb:
         newer.parent.mkdir()
         older.write_bytes(b"x")
         newer.write_bytes(b"x")
-        import os, time
+        import os
+        import time
         os.utime(older, (time.time() - 100, time.time() - 100))
         os.utime(newer, (time.time(), time.time()))
 

@@ -50,8 +50,8 @@ import httpx
 # so the command in the docstring works from a plain checkout.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from recipeparser.io.readers.paprika import PaprikaReader, _decode_photo  # noqa: E402
 from recipeparser.exceptions import ImageStoreError  # noqa: E402
+from recipeparser.io.readers.paprika import PaprikaReader, _decode_photo  # noqa: E402
 from recipeparser.io.writers.image_store import SupabaseImageStore  # noqa: E402
 
 # The title key is the matching rule, and it belongs to the backfill that worked

@@ -56,7 +56,10 @@ ING = [_ing(1, "heading"), _ing(2), _ing(3), _ing(4)]
 
 
 def test_component_lines_are_positions_mapped_to_ids_and_headings_are_dropped():
-    a = YieldAnswer(kind="servings", container=YieldContainer(pastry="shortcrust", base=True, sides="full", top="full", thickness="standard", component_lines=[1, 2, 9], topping_lines=[3]))
+    a = YieldAnswer(kind="servings", container=YieldContainer(
+        pastry="shortcrust", base=True, sides="full", top="full", thickness="standard",
+        component_lines=[1, 2, 9], topping_lines=[3],
+    ))
     spec, warnings = check_yield(a, ING)
     assert spec["container"]["component_lines"] == ["ing_02"]
     assert spec["container"]["topping_lines"] == ["ing_03"]
@@ -122,7 +125,9 @@ def test_a_container_with_no_base_and_no_top_is_dropped():
 
 
 def test_bad_numbers_validate_and_are_dropped_by_the_check():
-    for area in ({"count": None, "diameter_mm": 300}, {"count": 2.5, "diameter_mm": 300}, {"count": 2, "diameter_mm": None}):
+    for area in (
+        {"count": None, "diameter_mm": 300}, {"count": 2.5, "diameter_mm": 300}, {"count": 2, "diameter_mm": None}
+    ):
         spec, warnings = check_yield(YieldAnswer(kind="area", area=YieldArea(**area)), ING)
         assert spec["area"] is None and warnings
     spec, _ = check_yield(YieldAnswer(kind="area", area={"count": 2.0, "diameter_mm": 300}), ING)
@@ -286,7 +291,9 @@ def test_a_puff_container_with_no_base_and_no_top_is_still_dropped():
     assert spec["container"] is None
 
 def test_a_crumble_with_no_rolled_piece_moves_its_component_lines_to_the_topping():
-    c = YieldContainer(pastry="crumb", base=False, sides="none", top="crumble", component_lines=[2, 3], topping_lines=[4, 3])
+    c = YieldContainer(
+        pastry="crumb", base=False, sides="none", top="crumble", component_lines=[2, 3], topping_lines=[4, 3]
+    )
     spec, warnings = check_yield(YieldAnswer(kind="servings", container=c), ING)
     assert spec["container"]["component_lines"] == []
     assert spec["container"]["topping_lines"] == ["ing_04", "ing_02", "ing_03"]
@@ -318,7 +325,9 @@ def test_a_component_by_area_keeps_the_container_the_model_gave():
     a = YieldAnswer(
         kind="area",
         area=YieldArea(count=2, noun="round", diameter_mm=356),
-        container=YieldContainer(pastry="pizza-dough", base=True, sides="full", top="none", thickness="thin", component_lines=[2]),
+        container=YieldContainer(
+            pastry="pizza-dough", base=True, sides="full", top="none", thickness="thin", component_lines=[2]
+        ),
     )
     spec, warnings = check_yield(a, ING)
     assert spec["container"]["sides"] == "full" and spec["container"]["thickness"] == "thin"

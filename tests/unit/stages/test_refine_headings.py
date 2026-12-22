@@ -54,9 +54,16 @@ def test_a_heading_loses_every_quantity_and_gets_a_clean_name():
 
 def test_a_token_naming_a_heading_is_unwrapped_to_its_words(caplog):
     caplog.set_level(logging.WARNING, logger="recipeparser.core.stages.refine")
-    heading = StructuredIngredient(id="ing_01", kind="heading", name="For the marinade", fallback_string="For the marinade:", line_index=0)
-    salt = StructuredIngredient(id="ing_02", kind="ingredient", amount=0.25, unit="tsp", name="salt", fallback_string="1/4 tsp salt", line_index=1)
-    result = _run(_refinement([heading, salt], steps=("Combine {{ing_01|the marinade|all}} with {{ing_02|salt|all}}.",)))
+    heading = StructuredIngredient(
+        id="ing_01", kind="heading", name="For the marinade", fallback_string="For the marinade:", line_index=0
+    )
+    salt = StructuredIngredient(
+        id="ing_02", kind="ingredient", amount=0.25, unit="tsp", name="salt",
+        fallback_string="1/4 tsp salt", line_index=1,
+    )
+    result = _run(
+        _refinement([heading, salt], steps=("Combine {{ing_01|the marinade|all}} with {{ing_02|salt|all}}.",))
+    )
     assert result.tokenized_directions[0].text == "Combine the marinade with {{ing_02|salt|all}}."
     assert "ing_01" in caplog.text
 
