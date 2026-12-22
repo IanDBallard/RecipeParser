@@ -618,3 +618,41 @@ def test_every_error_of_a_poll_is_logged_not_only_the_one_raised(caplog: pytest.
 def test_the_fake_refuses_what_the_database_refuses(name: str, params: Dict[str, Any]) -> None:
     with pytest.raises(APIError):
         _db().rpc(name, params).execute()
+
+
+# ── old measures ─────────────────────────────────────────────────────────
+
+DUTCH = {"title": "Gehaktballen", "ingredient_lines": ["1 pond gehakt", "3 ons ui"], "direction_steps": ["Bak 1 pond."]}
+
+
+def _dutch_db() -> FakeDeliveryDb:
+    db = FakeDeliveryDb()
+    db.slots["u1"] = 3
+    db.add("r1", DUTCH, language="nl")
+    return db
+
+
+def test_a_pond_is_translated_and_checked_in_grams_and_the_original_is_kept() -> None:
+    db = _dutch_db()
+    seen: List[Dict[str, Any]] = []
+
+    def grams(text: Dict[str, Any], *_: Any, **__: Any) -> Dict[str, Any]:
+        seen.append(text)
+        return {**text, "title": "Meatballs", "ingredient_lines": ["500 g mince", "300 g onion"],
+                "direction_steps": ["Fry 500 g."]}
+
+    _worker(db, _translate(grams)).run_once()
+    assert seen[0]["ingredient_lines"] == ["500 g gehakt", "300 g ui"]
+    assert _state(db)[0] == "done" and db.recipes["r1"]["ingredient_lines"] == ["500 g mince", "300 g onion"]
+    assert db.originals["r1"]["ingredient_lines"] == DUTCH["ingredient_lines"]
+
+
+def test_a_pond_translated_as_a_pound_is_refused() -> None:
+    db = _dutch_db()
+
+    def pounds(text: Dict[str, Any], *_: Any, **__: Any) -> Dict[str, Any]:
+        return {**text, "title": "Meatballs", "ingredient_lines": ["1 pound mince", "3 ounces onion"],
+                "direction_steps": ["Fry 1 pound."]}
+
+    _worker(db, _translate(pounds)).run_once()
+    assert _state(db) == ("pending", None, 1)
