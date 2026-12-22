@@ -103,9 +103,11 @@ def host_of(url_or_host: str) -> str:
 
 def _ascii_host(host: str) -> str:
     """
-    An international host name in its ASCII form ('bücher.de' -> 'xn--bcher-kva.de'), as Cayenne's `hostOf`
-    gets it from the WHATWG URL parser. A name the IDNA codec refuses is kept as given: Cayenne's `hostOf`
-    takes such an address's host by hand, unencoded, when `new URL` refuses it.
+    An international host name in its ASCII form ('bücher.de' -> 'xn--bcher-kva.de'). It matches Cayenne's
+    `hostOf` (the WHATWG URL parser) for the cases in tests/fixtures/citation_keys.json; Python's IDNA 2003
+    codec differs from UTS #46 for some names ('ß', 'ς', a zero-width joiner), which the fixture does not
+    hold. A name the IDNA codec refuses is kept as given: Cayenne's `hostOf` takes such an address's host
+    by hand, unencoded, when `new URL` refuses it.
     """
     if host.isascii():
         return host

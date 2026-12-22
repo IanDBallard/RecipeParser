@@ -16,7 +16,7 @@ A recipe's link is stored clean, and where it came from is the four citation fac
 ### 🔧 Changed
 - **No import writes the free-text `source` column.** The row, a Cayenne archive's `_cayenne_meta` and every reader's `SourceMeta` leave it out. A Paprika export's own `source` field is now the citation's one line ("Title — Author", or the title). `CayenneRecipe.source` stays, read-only, for old archives.
 - **An untitled book and an "EPUB/PDF Auto-Import" string have no key**: `unknown-book` is no longer written (`UNKNOWN_BOOK_KEY` is deleted).
-- **`host_of` is the one host rule**: lower case, no userinfo, no port, no leading `www.`, and an international name in its ASCII form (`bücher.de` is `xn--bcher-kva.de`), as Cayenne's `hostOf` has it. `tests/fixtures/citation_keys.json` gains its host cases.
+- **`host_of` is the one host rule**: lower case, no userinfo, no port, no leading `www.`, and an international name in its ASCII form (`bücher.de` is `xn--bcher-kva.de`). It matches Cayenne's `hostOf` for the shared fixture's cases; Python's IDNA 2003 codec and the browser's UTS #46 differ for some names (`ß`, `ς`, a zero-width joiner), which the fixture does not hold. `tests/fixtures/citation_keys.json` gains its host cases.
 - Both archive writers build Paprika's `source` field with one helper, `core.citation.paprika_source`.
 - `scripts/restore_source_urls.py` cleans a link before it writes it, and `scripts/backfill_paprika_metadata.py` no longer fills `source`.
 
@@ -24,7 +24,7 @@ A recipe's link is stored clean, and where it came from is the four citation fac
 - `scripts/backfill_sources.py` and its test: its work is done, and it wrote `source`.
 
 ### 🧪 Tests
-- The Paprika contract archive is Cayenne's current one: nine recipes, among them the foreign-language four and a cited book whose `_cayenne_meta` carries the four facts and no `source`. `tests/fixtures/cayenne_contract_rows.py` transcribes all nine.
+- The Paprika contract archive is Cayenne's current one: nine recipes, among them the foreign-language four and a cited book whose `_cayenne_meta` carries the four facts and no `source`. Its Paprika `source` is "Title — Author", and a test reads that entry with its `_cayenne_meta` removed: it restores as the book. `tests/fixtures/cayenne_contract_rows.py` transcribes all nine.
 
 **Deploy notes:** deploy the API, and release the desktop app (a new minor). Merge after Cayenne's source-integrity client pull request. Cayenne's migration that drops `recipes.source` comes two weeks later, once every desktop install is updated (Release 2): an older desktop build fails each import loudly after it.
 
