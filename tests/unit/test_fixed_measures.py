@@ -102,6 +102,11 @@ def test_a_livre_is_half_a_kilo_only_where_the_country_says_so():
         assert _line("fr", "1 livre de beurre", region) == "1 livre de beurre"
 
 
+def test_a_livre_in_a_headnote_may_be_a_book():
+    original = {LINES: ["2 livres de veau"], "description": "Tiré des deux livres de ma tante."}
+    assert restate_fixed_measures(original, "fr", "FR") == {**original, LINES: ["1000 g de veau"]}
+
+
 def test_a_title_is_a_name_and_other_columns_keep_their_shape():
     original = {"title": "Een pond liefde", LINES: ["1 pond ui"], STEPS: ["Bak een half pond ui."], "notes": None,
                 "description": "Voor 3 ons ham."}

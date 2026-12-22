@@ -30,6 +30,8 @@ from recipeparser.core.number_words import NUMBER_WORDS
 _METRIC_LIVRE = frozenset({"FR", "BE", "CH", "LU", "MC"})
 #: The columns restated. A title is a name ("Pfundstopf", "Een pond liefde").
 _NOT_RESTATED = frozenset({"title"})
+#: The only columns a "livre" is restated in: it is also a book, which a headnote speaks of ("les deux livres de …").
+_LIVRE_COLUMNS = frozenset({"ingredient_lines", "direction_steps"})
 
 
 @dataclass(frozen=True)
@@ -209,7 +211,7 @@ def restate_fixed_measures(original: Dict[str, Any], language: str, region: Opti
     restate = _RESTATERS[language].restate
 
     def column(name: str, value: Any) -> Any:
-        if name in _NOT_RESTATED:
+        if name in _NOT_RESTATED or (language == "fr" and name not in _LIVRE_COLUMNS):
             return value
         if isinstance(value, str):
             return restate(value)
