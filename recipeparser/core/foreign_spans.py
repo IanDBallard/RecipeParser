@@ -1,158 +1,233 @@
 """
-recipeparser/core/foreign_spans.py — times and yields written in French, German, Italian, Spanish or Dutch, rewritten
-so that durations.py and servings.py, which read English and are a contract with Cayenne's twins, read their numbers.
+recipeparser/core/foreign_spans.py — times and yields written in French, German, Italian, Spanish or Dutch.
 
-A recipe's minutes and servings are read once, at import, from the text as its source wrote it: a translation brings
-no second reading. Only the numbers come from the rewritten text; what is stored as text is the source's own. A text
-with a word these tables lack is given back as it came, so nothing is guessed. Pure: no I/O.
+durations.py and servings.py read English, and are a contract with Cayenne's twins. A recipe's minutes and servings
+are read once, at import, from the text as its source wrote it, and a translation brings no second reading. So this
+module reads the other languages, and only what the English readers leave unread.
+
+A time is read whole or not at all: every word must have its place in it, so a form these tables lack leaves the time
+unread and never a wrong number. What is stored as text stays the source's own words. Pure: no I/O.
 """
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from recipeparser.core.durations import Span, _normalise, parse_duration, parse_servings
 
 
-def _table(entries: Dict[str, str]) -> Dict[str, str]:
-    """{"min": "minuten minuti"} as {"minuten": "min", "minuti": "min"}."""
-    return {word: meaning for meaning, words in entries.items() for word in words.split()}
+def _any(words: str) -> str:
+    """``words`` as a regex alternation, the longest first."""
+    return "(?:" + "|".join(sorted(words.split(), key=len, reverse=True)) + ")"
+
+
+def _tidy(text: str) -> str:
+    return _normalise(text).replace("\u2019", "'")
 
 
 # ── times ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
-_TIME_WORDS = _table({
-    "min": "min mins minute minutes minuut minuten minuutje minuutjes minuto minuti minutos mn m",
-    "hour": "h hr hrs hour hours uur uren uurtje u stunde stunden std heure heures ora ore hora horas",
-    "day": "d day days dag dagen tag tage tagen jour jours giorno giorni día dia días dias",
-    "to": "to tot à a bis",
-})
-_AND = frozenset("en und et e ed y".split())
-#: Parts of an hour, and hours and a half, as the phrase each language writes; the longest first.
-_TIME_PHRASES = [(re.compile(rf"\b{pattern}\b"), text) for pattern, text in (
-    (r"(?:drie kwartier|dreiviertelstunde|drei ?viertel ?stunden?|(?:les )?trois[ -]quarts d'heure|"
-     r"tre quarti d'ora|tres cuartos de hora)", "45 min"),
-    (r"(?:anderhalf uur|(?:anderthalb|eineinhalb) stunden?|une heure et demie|un'ora e mezz[ao]|(?:una )?hora y media)",
-     "90 min"),
-    (r"(?:(?:een )?half ?uur(?:tje)?|(?:eine )?halbe stunde|(?:une )?demi[ -]heure|mezz'ora|mezza ora|media hora)",
-     "30 min"),
-    (r"(?:(?:een )?kwartier(?:tje)?|(?:eine )?viertelstunde|(?:un )?quart d'heure|(?:un )?quarto d'ora|"
-     r"(?:un )?cuarto de hora)", "15 min"),
-    (r"(\d+) (?:heures? et demie|or[ae] e mezz[ao]|horas? y media)", r"\1 1/2 hour"),
-    (r"(?:een uur|eine stunde|une heure|un'ora|una hora)", "1 hour"),
+_DAY = _any("d day days dag dagen tag tage tagen jour jours giorno giorni día dia días dias") + r"\b"
+_HOUR = _any(
+    "h hr hrs hour hours uur uren uurtje u stunde stunden std heure heures ora ore hora horas") + r"(?![^\W\d_])\.?"
+_MINUTE = _any(
+    "min mins minute minutes minuut minuten minuutje minuutjes minuto minuti minutos mn m") + r"(?![^\W\d_])\.?"
+_AND = r"(?:(?:en|und|et|e|ed|y)\s+)?"
+_ONE = r"(?:een|eine|une|un|una)"
+# A whole number, with a half or a quarter: "1.30 uur" may be an hour and a half and "1.440" a day, so neither is read.
+_N = r"(\d{1,3}(?:[.,](?:5|25|75))?(?:\s+(?:1/2|1/3|2/3|1/4|3/4))?|1/2|1/3|2/3|1/4|3/4)(?![\d/.,]*\d)"
+_SMALL = {"een": 1, "eine": 1, "un": 1, "une": 1, "drie": 3, "drei": 3, "trois": 3, "tre": 3, "tres": 3}
+_HALVES = {"anderhalf": 1.5, "anderthalb": 1.5, "eineinhalb": 1.5, "zweieinhalb": 2.5, "dreieinhalb": 3.5,
+           "tweeënhalf": 2.5, "tweeenhalf": 2.5, "drieënhalf": 3.5, "drieenhalf": 3.5}
+_QUARTERS = r"(?:kwartier(?:tje)?|viertelstunden?|quarts? d'heure|quart[oi] d'ora|cuartos? de hora)"
+#: The pieces of a time, the first that matches read: its pattern, and what it is, by rank: a day 3, an hour 2, less 1.
+_PIECES = [(name, rank, re.compile(pattern + r"(?![^\W\d_])")) for name, rank, pattern in (
+    ("hour and part", 1, rf"(?:{_N}|{_ONE})\s*{_HOUR}\s+{_AND}(1/2|1/4|3/4)"),
+    ("hour and half", 1, rf"(?:(?:{_N}|{_ONE})\s*)?(?:heures? et demie?|or[ae] e mezz[ao]|horas? y media)"),
+    ("hour and half", 1, r"(un)'ora e mezz[ao]"),
+    ("hour and quarter", 1, rf"(?:{_N}|{_ONE})\s*(?:heures? et quart|or[ae] e un quarto|horas? y cuarto)"),
+    ("and a half hours", 1, rf"{_N}\s*(?:en een half|und eine halbe|einhalb)\s+{_HOUR}"),
+    ("halves", 1, rf"({'|'.join(_HALVES)})\s+{_HOUR}"),
+    ("three quarters", 1, r"(?:dreiviertelstunde|drei ?viertel ?stunden?)"),
+    ("half", 1, rf"(?:(?:1|{_ONE})\s+)?(?:half ?uur(?:tje)?|halbe stunde|demi[ -]heure|media hora|mezz'ora|mezza ora)"),
+    ("quarters", 1, rf"(?:([1-5]|{'|'.join(_SMALL)})\s+)?{_QUARTERS}"),
+    ("days", 3, rf"{_N}\s*{_DAY}"),
+    ("hours", 2, rf"{_N}\s*{_HOUR}"),
+    ("minutes", 1, rf"{_N}\s*{_MINUTE}"),
+    ("one hour", 2, rf"(?:(?:een|eine|une|una)\s+{_HOUR}|un'ora)"),
+    ("one day", 3, rf"{_ONE}\s+{_DAY}"),
 )]
-_TIME_TOKEN = re.compile(r"\s*(?:(\d+\s+\d+/\d+|\d+/\d+|\d+(?:\.\d+)?)|([^\W\d_]+)\.?|(-))")
+_BARE_MINUTES = re.compile(r"([0-5]?\d)(?![\d.,/]|\s*[^\W\d_])")
+_BARE = re.compile(rf"{_N}$")
+_RANGE = re.compile(r"\s*-\s*(?=\d)|\s+(?:to|tot|à|a|bis)\s+")
+_ABOUT = r"(?:ca|circa|ongeveer|etwa|ungefähr|environ|env|aproximadamente|unos|unas)\b\.?\s*"
+_TIME_LEAD = re.compile(rf"^(?:{_ABOUT})?(?:(?:de|da|van|von|tussen)\s+(?=.*\d.*(?:-|\b(?:to|tot|à|a|bis)\b)))?")
 # What follows the time: "+ 2 uur rijzen", "(plus Ruhezeit)", ", dann ruhen". A comma between digits is a decimal.
-_TIME_REST = re.compile(r"\s*(?:\+|\(|,(?!\d)|\b(?:plus|zzgl|più|más)\b)")
+_TIME_REST = re.compile(r"\s*(?:\+|\(|,(?!\d)|\b(?:plus|zzgl|più|más)\b\.?)")
+_PLUS = re.compile(r"^(\(?)(?:zzgl|più|más)\b\.?")
 
 
-def _english_time(head: str) -> Optional[str]:
-    """``head``, a time with nothing beside it, in English words; None where it holds anything else."""
-    for pattern, text in _TIME_PHRASES:
-        head = pattern.sub(text, head)
-    head = re.sub(r"(\d),(\d)", r"\1.\2", head)
-    out: List[str] = []
-    at = 0
-    while head[at:].strip():
-        token = _TIME_TOKEN.match(head, at)
-        if token is None:
+def _value(number: Optional[str]) -> float:
+    """"1 1/2", "1,5" or None, which stands for an article, as a number."""
+    if number is None or number == "un":
+        return 1.0
+    total = 0.0
+    for part in number.replace(",", ".").split():
+        top, _, bottom = part.partition("/")
+        total += float(top) / float(bottom) if bottom else float(top)
+    return total
+
+
+def _piece_minutes(name: str, match: "re.Match[str]") -> float:
+    groups = match.groups()
+    if name == "hour and part":
+        return 60 * (_value(groups[0]) + _value(groups[1]))
+    if name in ("hour and half", "and a half hours"):
+        return 60 * (_value(groups[0]) + 0.5)
+    if name == "hour and quarter":
+        return 60 * (_value(groups[0]) + 0.25)
+    if name == "halves":
+        return 60 * _HALVES[groups[0]]
+    if name == "quarters":
+        return 15 * (1 if groups[0] is None else _SMALL.get(groups[0]) or int(groups[0]))
+    fixed = {"three quarters": 45, "half": 30, "one hour": 60, "one day": 1440}
+    return fixed[name] if name in fixed else _value(groups[0]) * {"days": 1440, "hours": 60, "minutes": 1}[name]
+
+
+def _side(text: str) -> Optional[Tuple[float, str]]:
+    """The minutes of one time, read whole, and the name of its first piece; None where any of it is not understood."""
+    total, at, rank, first = 0.0, 0, 4, ""
+    while at < len(text):
+        found = next(((n, r, m) for n, r, p in _PIECES if (m := p.match(text, at)) is not None), None)
+        if found is None:
+            bare = _BARE_MINUTES.match(text, at) if rank == 2 else None  # "1 h 30"
+            if bare is None or text[bare.end():].strip():
+                return None
+            return total + int(bare.group(1)), first
+        name, own, match = found
+        if own >= rank:  # "20 minuten 1 uur", or a number no unit follows: not one time
             return None
-        number, word, dash = token.groups()
-        if number:
-            out.append(number)
-        elif dash:
-            out.append("to")
-        elif word in _TIME_WORDS:
-            out.append(_TIME_WORDS[word])
-        elif not (word in _AND and out):
-            return None
-        at = token.end()
-    return " ".join(out)
+        total, rank, first = total + _piece_minutes(name, match), own, first or name
+        at = match.end()
+        joined = re.compile(rf"\s*{_AND}").match(text, at)
+        at = joined.end() if joined else at
+    return (total, first) if first else None
+
+
+def _foreign_time(head: str) -> Optional[Tuple[int, int]]:
+    head = _TIME_LEAD.sub("", head).strip()
+    sides = _RANGE.split(head)
+    if len(sides) > 2:
+        return None
+    high = _side(sides[-1])
+    if high is None:
+        return None
+    if len(sides) == 1:
+        low: Optional[float] = high[0]
+    elif _BARE.match(sides[0]) and high[1] in ("days", "hours", "minutes"):  # "15 à 20 minuten"
+        low = _value(sides[0]) * {"days": 1440, "hours": 60, "minutes": 1}[high[1]]
+    else:
+        side = _side(sides[0])
+        low = None if side is None else side[0]
+    if low is None or not 0 < low <= high[0]:
+        return None
+    return int(round(low)), int(round(high[0]))
 
 
 def read_time(text: Optional[str]) -> Span:
-    """``parse_duration`` of a time in any of the languages, its note in the source's own words."""
+    """``parse_duration``, and where it cannot read the time, one in any of the languages; its note as written."""
     span = parse_duration(text)
-    if not text or (span.min is not None and span.note is None):
+    if not text or not text.strip():
         return span
-    norm = _normalise(text)
+    norm = _tidy(text)
+    decimal = re.search(r"\d,\d", norm) is not None  # parse_duration ends the time at the comma: "1,5 uur" is no 1
+    if span.min is not None and not decimal:
+        return span
     rest = _TIME_REST.search(norm)
     head, tail = (norm[:rest.start()], norm[rest.start():].strip()) if rest else (norm, "")
-    english = _english_time(head)
-    if english is None:
-        return span
-    read = parse_duration(f"{english} {tail}".strip())
-    return read if read.min is not None else span
+    found = _foreign_time(head)
+    if found is None:
+        return Span(None, None, re.sub(r"\s+", " ", text).strip()) if decimal else span
+    note = parse_duration("1 min " + _PLUS.sub(r"\1plus", tail)).note if tail else None
+    return Span(found[0], found[1], note)
 
 
 # ── yields ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-_YIELD_WORDS = _table({
-    "people": "personen persoon person personnes personne persone persona personas comensales eters",
-    "servings": "porties portie portionen portion porzioni porzione raciones ración racion porciones porción porcion",
-    "about": "ca circa ongeveer etwa ungefähr environ env aproximadamente unos unas",
-    "to": "à a bis tot",
-    # What a yield counts.
+def _table(entries: Dict[str, str]) -> Dict[str, str]:
+    """{"people": "personen eters"} as {"personen": "people", "eters": "people"}."""
+    return {word: meaning for meaning, words in entries.items() for word in words.split()}
+
+
+_PEOPLE = _table({
+    "people": "personen persoon personnes personne persone persona personas comensales eters",
+    "servings": "porties portie portionen porzioni porzione raciones ración racion porciones porción porcion",
+})
+_COUNTED = _table({
     "slices": "plakken plakjes punten scheiben scheibe tranches tranche fette fetta rebanadas",
-    "pieces": "stuks stukken stukjes stück stücke stk pièces pièce morceaux pezzi pezzo piezas pieza trozos parts",
-    "cookies": "koekjes plätzchen kekse biscotti galletas",
-    "rolls": "broodjes brötchen semmeln panini panecillos",
-    "pancakes": "pannenkoeken pannenkoekjes pfannkuchen gaufrettes tortitas",
+    "pieces": "stuks stukken stukjes stück stücke stk pièces pièce morceaux pezzi pezzo piezas pieza trozos",
+    "cookies": "koekjes plätzchen kekse galletas",
+    "rolls": "broodjes brötchen semmeln panecillos",
+    "pancakes": "pannenkoeken pannenkoekjes pfannkuchen tortitas",
     "waffles": "wafels waffeln gaufres",
     "balls": "ballen balletjes gehaktballen kugeln bällchen boulettes polpette albóndigas",
     # A bake whole, which the tins or the model turn into servings.
-    "cake": "taart taarten vlaai kuchen torte torten gâteau gâteaux torta torte tarta tartas pastel bizcocho crostata "
-            "crostate tarte tartes",
-    "loaf": "brood broden brot brote laib laibe pain pains pane pagnotta pan panes",
+    "cake": "taart taarten vlaai kuchen torten gâteaux bizcocho tartas",
+    "loaf": "brood broden brot brote laib laibe pagnotta",
     "tin": "bakvorm bakblik springform blech backblech kastenform moule moules teglia stampo molde moldes",
     # A container keeps its own count.
-    "jars": "potten potjes pot potje glas gläser glazen einmachgläser bocaux bocal vasetti vasetto barattoli barattolo "
-            "tarros tarro frascos frasco",
+    "jars": "potten potjes potje gläser glazen einmachgläser bocaux bocal vasetti vasetto barattoli barattolo tarros "
+            "tarro frascos frasco",
     "bottles": "flessen fles flaschen flasche bouteilles bouteille bottiglie bottiglia botellas botella",
     "litres": "litri litro litros",
 })
-#: What opens a yield and holds no count: "voor 4 personen", "ergibt 12 Stück".
-_YIELD_LEAD = re.compile(
-    r"^(?:(?:goed )?voor|levert|opbrengst|aantal|für|ergibt|reicht für|pour|donne|per|dosi per|para|rinde|salen)\b"
-    r"\s*:?\s*"
+#: Words an English yield borrows ("6 pain au chocolat", "4 crostata slices"): a bake only as "1 torta", alone.
+_BORROWED = _table({"cake": "torte torta tarte tarta gâteau pastel crostata", "loaf": "pain pane pan"})
+_YIELD_WORDS = {**_PEOPLE, **_COUNTED}
+_WORD = re.compile(r"[^\W\d_]+")
+_LEAD = (r"(?:(?:goed )?voor|levert|opbrengst|aantal|für|ergibt|reicht für|pour|donne|per|dosi per|para|rinde|salen|"
+         rf"{_any(' '.join(_PEOPLE))}\s*:)")
+_SIZE = r"(?!\s*(?:g|gr|gram|gramm|kg|ml|cl|dl|l|cm|x)\b)"  # "4 Portionen à 250 g" is no range
+_YIELD = re.compile(
+    rf"^(?P<lead>{_LEAD}\s*:?\s*)?(?P<about>{_ABOUT})?(?P<low>\d+)"
+    rf"(?:\s*(?:-|/|\b(?:tot|à|a|bis|to)\b)\s*(?P<high>\d+)\b{_SIZE})?(?![\d.,/]*\d)\s*(?P<rest>.*)$"
 )
-_WORD = re.compile(r"([^\W\d_]+)(\.?)")
-_COUNTS_PEOPLE = frozenset(("people", "servings"))
+
+
+def _foreign_yield(text: Optional[str]) -> Optional["re.Match[str]"]:
+    """The yield's number, range and what it counts, where its words are not English; else None."""
+    match = _YIELD.match(_tidy(text)) if text else None
+    if match is None or (match["high"] and int(match["high"]) <= int(match["low"])):
+        return None
+    alone = match["low"] == "1" and match["rest"] in _BORROWED
+    words = _WORD.findall(match["rest"])
+    return match if match["lead"] or alone or any(w in _YIELD_WORDS for w in words) else None
 
 
 def english_yield(text: Optional[str]) -> Optional[str]:
     """
-    A yield with its foreign words in English, for reading its number and what it counts: "voor 4 personen" is
-    "4 people", "1 taart" is "1 cake". An English yield is given back as it came.
+    A yield with its foreign words in English, for telling what its number counts: "voor 4 personen" is "4 people",
+    "1 taart" is "1 cake". Any other text is given back as it came.
     """
-    if not text or not text.strip():
+    match = _foreign_yield(text)
+    if match is None:
         return text
-    norm = _normalise(text)
-    body = _YIELD_LEAD.sub("", norm)
-    foreign = body != norm or any(_foreign(w.group(1)) for w in _WORD.finditer(body))
-    if not foreign:
-        return text
-    return _WORD.sub(lambda w: _YIELD_WORDS.get(w.group(1), w.group(0)), body)
-
-
-def _foreign(word: str) -> bool:
-    """Whether ``word`` marks a yield as foreign: not one an English yield also writes ("person", "pot", "a")."""
-    return word in _YIELD_WORDS and word not in _ENGLISH_TOO
-
-
-_ENGLISH_TOO = frozenset("person portion a to pot parts pan pains".split())
+    rest = _BORROWED.get(match["rest"]) if match["low"] == "1" else None
+    rest = rest or _WORD.sub(lambda w: _YIELD_WORDS.get(w.group(0), w.group(0)), match["rest"])
+    number = match["low"] + (f"-{match['high']}" if match["high"] else "")
+    return f"{'about ' if match['about'] else ''}{number} {rest}".strip()
 
 
 def read_servings(text: Optional[str]) -> Span:
-    """``parse_servings`` of a yield in any of the languages. What it counts stays in the source's own words."""
-    span, english = parse_servings(text), english_yield(text)
-    if english is text:
-        return span
-    read = parse_servings(english)
-    if read.min is None:
-        return span
-    note = span.note if span.min is not None else read.note
-    return Span(read.min, read.max, None if read.note is None else note)
+    """``parse_servings`` of a yield in any of the languages; what it counts stays in the source's own words."""
+    match = _foreign_yield(text)
+    if match is None:
+        return parse_servings(text)
+    kept: List[str] = [match["about"].strip()] if match["about"] else []
+    counts = re.sub(r"\s+", " ", _WORD.sub(lambda w: "" if w.group(0) in _PEOPLE else w.group(0), match["rest"]))
+    kept.append(counts.strip(" ,"))
+    low = int(match["low"])
+    return Span(low, int(match["high"] or low), " ".join(k for k in kept if k) or None)
 
 
 # ── both ────────────────────────────────────────────────────────────────────────────────────────────────────────

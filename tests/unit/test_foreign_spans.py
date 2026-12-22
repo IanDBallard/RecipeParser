@@ -16,7 +16,14 @@ GUESS = 99  # the model's estimate, which a stated yield must beat
     ("1 heure", 60), ("1 h 30", 90), ("2 heures et demie", 150), ("une demi-heure", 30), ("1 jour", 1440),
     ("trois quarts d'heure", 45), ("30 minuti", 30), ("1 ora", 60), ("mezz'ora", 30), ("un'ora e mezza", 90),
     ("2 ore e mezza", 150), ("1 ora e 20 minuti", 80), ("1 giorno", 1440), ("45 minutos", 45), ("1 hora", 60),
-    ("1 hora y 30 minutos", 90), ("hora y media", 90), ("media hora", 30), ("2 días", 2880),
+    ("1 hora y media", 90), ("3 kwartier", 45), ("1 uur en 3 kwartier", 105), ("1 uur en een kwartier", 75),
+    ("2 en een half uur", 150), ("2 und eine halbe Stunde", 150), ("tweeënhalf uur", 150), ("zweieinhalb Stunden", 150),
+    ("1 kwartier", 15), ("1 quart d'heure", 15), ("1 Viertelstunde", 15), ("1 quarto d'ora", 15), ("1 half uur", 30),
+    ("1 halbe Stunde", 30), ("1 demi-heure", 30), ("1 media hora", 30), ("2 heures 1/2", 150), ("1 ora e 1/2", 90),
+    ("1 hora y 1/2", 90), ("1 hora y 3/4", 105), ("mezz\u2019ora", 30), ("un quart d\u2019heure", 15),
+    ("ca. 30 Minuten", 30), ("environ 20 minutes", 20), ("1 heure et quart", 75), ("3 quarts d'heure", 45),
+    ("1u30", 90), ("0,5 uur", 30), ("1 hora y 30 minutos", 90), ("hora y media", 90), ("media hora", 30), ("2 días",
+    2880),
 ])
 def test_a_time_is_read_in_every_language(text, minutes):
     assert read_time(text) == Span(minutes, minutes, None)
@@ -25,6 +32,8 @@ def test_a_time_is_read_in_every_language(text, minutes):
 @pytest.mark.parametrize("text, lo, hi", [
     ("15 à 20 minuten", 15, 20), ("15 tot 20 minuten", 15, 20), ("15 bis 20 Minuten", 15, 20), ("15-20 Min.", 15, 20),
     ("20 à 25 minutes", 20, 25), ("1 bis 2 Stunden", 60, 120), ("da 10 minuti", None, None),
+    ("een half uur tot 3 kwartier", 30, 45), ("de 20 à 30 minutes", 20, 30), ("da 20 a 30 minuti", 20, 30),
+    ("ongeveer 20 tot 25 minuten", 20, 25), ("45 minuten tot 1 uur", 45, 60),
 ])
 def test_a_range(text, lo, hi):
     assert (read_time(text).min, read_time(text).max) == (lo, hi)
@@ -33,6 +42,7 @@ def test_a_range(text, lo, hi):
 @pytest.mark.parametrize("text, minutes, note", [
     ("45 minuten + 2 uur rijzen", 45, "plus 2 uur rijzen"), ("30 Minuten (plus Ruhezeit)", 30, "plus ruhezeit"),
     ("20 minuten, exclusief wachten", 20, "exclusief wachten"),
+    ("30 Min. zzgl. Ruhezeit", 30, "plus ruhezeit"), ("1,5 uur + 1 nacht", 90, "plus 1 nacht"),
 ])
 def test_what_stands_beside_a_time_stays_in_its_language(text, minutes, note):
     assert read_time(text) == Span(minutes, minutes, note)
@@ -41,6 +51,13 @@ def test_what_stands_beside_a_time_stays_in_its_language(text, minutes, note):
 @pytest.mark.parametrize("text", ["tot de kaas is gesmolten", "ongeveer een uur of drie", "über Nacht", "une nuit"])
 def test_a_time_with_an_unknown_word_is_not_guessed(text):
     assert read_time(text) == parse_duration(text) == Span(None, None, text)
+
+
+@pytest.mark.parametrize("text", ["20/25 minuti", "1.30 uur", "1.30 Std.", "1,30 h", "1.440 minuten",
+                                  "20 et 30 minutes",
+                                  "1 dreiviertel Stunde", "30 tot 20 minuten", "2 kwartier 3 uur", "5 20 minuten"])
+def test_a_time_that_may_be_misread_is_left_unread(text):
+    assert (read_time(text).min, read_time(text).max) == (None, None)
 
 
 @pytest.mark.parametrize("text", [None, "", "10 minutes", "1 hr 30 min", "25 to 30 minutes", "45 min plus chilling",
@@ -57,7 +74,7 @@ def test_an_english_time_reads_as_before(text):
 def test_a_stated_yield_beats_the_estimate(text, base):
     found = servings_for_recipe(english_yield(text), [], [], None, GUESS)
     assert (found.base, found.source) == (base, "stated")
-    assert read_servings(text).min == base and read_servings(text).note in (None, "about")
+    assert read_servings(text).min == base and read_servings(text).note in (None, "ca.")
 
 
 @pytest.mark.parametrize("text, base", [
@@ -76,6 +93,17 @@ def test_one_cake_is_not_one_serving(text):
     assert servings_for_recipe(english_yield(text), [], [], None, GUESS).source == "estimated"
 
 
+@pytest.mark.parametrize("text, span", [
+    ("4 Portionen à 250 g", Span(4, 4, "à 250 g")), ("4 à 500 ml potten", Span(4, 4, "à 500 ml potten")),
+    ("20 à 25 koekjes", Span(20, 25, "koekjes")), ("12 bis 15 Stück", Span(12, 15, "stück")),
+    ("4 tot 6 grote porties", Span(4, 6, "grote")), ("voor 12 koekjes", Span(12, 12, "koekjes")),
+    ("Ergibt 12 Stück", Span(12, 12, "stück")), ("ca. 24 koekjes", Span(24, 24, "ca. koekjes")),
+    ("per 4/6 persone", Span(4, 6, None)), ("Personen: 4", Span(4, 4, None)),
+])
+def test_a_foreign_yields_span(text, span):
+    assert read_servings(text) == span
+
+
 def test_what_a_yield_counts_stays_in_its_language():
     assert read_servings("12 plakken") == Span(12, 12, "plakken")
     assert read_servings("1 taart") == Span(1, 1, "taart")
@@ -83,7 +111,11 @@ def test_what_a_yield_counts_stays_in_its_language():
 
 
 @pytest.mark.parametrize("text", [None, "", "4", "serves 4", "4 people", "1 cake", "12 cookies", "1 pot",
-                                  "about 12 servings", "6 parts", "1 9-inch pan", "4-6 persons", "1 loaf"])
+                                  "about 12 servings", "6 parts", "1 9-inch pan", "6 pain au chocolat",
+                                  "4 pain perdu", "12 tartes",
+                                  "6 pastel de nata", "4 crostata slices", "1 tarte tatin", "6 panini", "24 biscotti",
+                                  "ca. 24 cookies",
+                                  "4-6 persons", "1 loaf"])
 def test_an_english_yield_reads_as_before(text):
     assert english_yield(text) is text
     assert read_servings(text) == parse_servings(text)
