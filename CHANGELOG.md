@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.72.2] — 2026-12-22
+
+A site that refuses automated readers is named as such when Jina read its refusal page, rather than "came back almost empty".
+
+### 🐛 Fixed
+- **A short page Jina got with a refusal status is the site's refusal** (Cayenne bug reports `ca7e047b` and `d01ee4ea`). ah.nl (Albert Heijn's Allerhande) answers every automated reader with Akamai's "Access blocked" page and HTTP 403, a browser at the same address excepted: Akamai judges the client, not the IP. Jina rendered that page as 476 characters and noted the 403 in its `Warning: Target URL returned error 403` header; the reader kept those characters, so the job ended "came back almost empty" with no `error_reason`, and one cook tried again. A page shorter than `SHORT_PAGE_CHARS` whose Jina header names a 401, 402, 403 or 451 now raises `SiteRefusedError` (`site_blocked`, the host named) unless the direct fetch reads the page. A page that long with such a status is still read as content. ah.nl still cannot be imported by link; the message asks for the recipe's text.
+
+**Deploy notes:** deploy the API. Server-only: a patch release, no desktop release.
+
 ## [9.72.1] — 2026-12-22
 
 A foreign recipe's times and servings are read.
