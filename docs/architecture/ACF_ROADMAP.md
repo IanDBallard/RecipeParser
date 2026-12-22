@@ -23,7 +23,7 @@ sit beside it (ruff, mypy, vulture), because both feed the same gates.
 | `soft.layer-imports` | ACF review rule (host prompt) | `/architecture-review` | Plain imports also checked by ruff `TID251`, declared in `recipeparser/core/ruff.toml`. |
 | `soft.state-machines` | ACF review rule | `/architecture-review` | `PipelineController.transition()` / `status`. |
 | `soft.class-cohesion` | ACF review rule | `/architecture-review` | |
-| ruff `E`, `F`, `I`, `TID`, `DTZ` | lint | CI (`ruff` job) | Since 9.52.1 on all of `recipeparser/`; `scripts/` and `tests/` on the lines a pull request changes (since 9.46.2), their older findings being Phase 5's. |
+| ruff `E`, `F`, `I`, `TID`, `DTZ` | lint | CI (`ruff` job) | Since 9.73.4 on the whole repository: the older findings in `scripts/`, `tests/` and `tools/` were cleared, and `scripts/ci/ruff_changed_lines.py` (9.46.2) was retired. |
 | `layers.model-sdk-owners` | ruff `TID251` | CI (`ruff` job) | Since 9.51.3: only the listed owners import `google.genai` / `anthropic` (doctrine "Model SDK owners"). |
 | `layers.one-clock` | ruff `DTZ` | CI (`ruff` job) | Since 9.51.3: no naive datetime under `recipeparser/` (doctrine "One clock"). |
 | dependencies | `deptry` and the lock check | CI (`dependencies` job) | Since 9.51.4: every import under `recipeparser/` is declared in `pyproject.toml`, and `requirements.txt` is its generated lock. |
@@ -85,7 +85,7 @@ Each item names its mechanism, where it runs and what "done" means.
 |---|---|---|
 | ACF on every pull request | `.github/workflows/arch-compliance.yml` using the plugin's `check-diff` action at the installed plugin version | Runs on PRs; made a required status check. **Runs on PRs since 9.46.2**; required on `master` since 2026-12-03 (decision 1). |
 | ACF before every push | `acf-check-diff --base origin/master --call-site precommit` appended to `.githooks/pre-push` (guarded, with `ACF_PREPUSH_OPTIONAL=1` for environments without the package) | A push with a new bare `except:` is refused locally. **Done in 9.46.2.** |
-| ruff in CI | `ruff check` on the PR diff in the same workflow | No new ruff finding can merge. **Done in 9.46.2:** `scripts/ci/ruff_changed_lines.py` reports ruff findings only on the lines a pull request adds or changes (ruff has no diff mode; the 236 older findings are Phase 5's). |
+| ruff in CI | `ruff check` on the PR diff in the same workflow | No new ruff finding can merge. **Done in 9.46.2:** `scripts/ci/ruff_changed_lines.py` reports ruff findings only on the lines a pull request adds or changes (ruff has no diff mode; the 236 older findings are Phase 5's). The last 134 were cleared in 9.73.4, and the job now checks the whole repository. |
 | Fix ruff's layer rule scope | Move the `TID251` ban to `recipeparser/core/**` only (per-file config), so it checks what `soft.layer-imports` describes | `ruff check` reports only real core crossings (none today). **Done in 9.46.2** (`"!recipeparser/core/**" = ["TID251"]` replaces 33 per-file exemptions). |
 | Fix the real bug ruff already sees | `recipeparser/adapters/gui.py:507` `F821` undefined `PipelineController` | Fixed. **Done in 9.46.2** (a `TYPE_CHECKING` import; it was a string annotation, so not a runtime error). |
 

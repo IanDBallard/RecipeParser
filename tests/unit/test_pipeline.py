@@ -1487,7 +1487,9 @@ def test_one_failed_recipe_costs_only_that_recipe_not_its_chunk():
         return _make_refinement(raw.name)
 
     pipeline = _make_pipeline()
-    with patch(_PATCH_EXTRACT, return_value=_three_recipes()),          patch(_PATCH_REFINE, side_effect=refine),          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
+    with patch(_PATCH_EXTRACT, return_value=_three_recipes()), \
+         patch(_PATCH_REFINE, side_effect=refine), \
+         patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
         results = pipeline.run([_book_chunk()], on_skip=lambda c, reason, index: skips.append(reason),
             base_language="en")
 
@@ -1506,7 +1508,9 @@ def test_a_recipe_that_fails_once_is_kept_on_its_second_try_in_source_order():
         return _make_refinement(raw.name)
 
     pipeline = _make_pipeline()
-    with patch(_PATCH_EXTRACT, return_value=_three_recipes()),          patch(_PATCH_REFINE, side_effect=refine),          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
+    with patch(_PATCH_EXTRACT, return_value=_three_recipes()), \
+         patch(_PATCH_REFINE, side_effect=refine), \
+         patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
         results = pipeline.run([_book_chunk()], base_language="en")
 
     assert [r.title for r in results] == ["Pakoras", "Wings", "Bhajis"]
@@ -1527,7 +1531,9 @@ def test_a_chunk_lost_to_a_503_is_tried_again_after_the_others():
     skips: List[tuple] = []
     progress: List[tuple] = []
     pipeline = _make_pipeline()
-    with patch(_PATCH_EXTRACT, side_effect=extract),          patch(_PATCH_REFINE, side_effect=lambda raw, **_: _make_refinement(raw.name)),          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
+    with patch(_PATCH_EXTRACT, side_effect=extract), \
+         patch(_PATCH_REFINE, side_effect=lambda raw, **_: _make_refinement(raw.name)), \
+         patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
         results = pipeline.run(
             [first, second],
             on_skip=lambda c, reason, index: skips.append(reason),
@@ -1573,7 +1579,10 @@ def test_the_summary_counts_the_chunks_that_failed(caplog):
         return Extraction([_named("Good", None)], [])
 
     pipeline = _make_pipeline()
-    with caplog.at_level("INFO", logger="recipeparser.core.pipeline"),          patch(_PATCH_EXTRACT, side_effect=extract),          patch(_PATCH_REFINE, side_effect=lambda raw, **_: _make_refinement(raw.name)),          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
+    with caplog.at_level("INFO", logger="recipeparser.core.pipeline"), \
+         patch(_PATCH_EXTRACT, side_effect=extract), \
+         patch(_PATCH_REFINE, side_effect=lambda raw, **_: _make_refinement(raw.name)), \
+         patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
         pipeline.run([good, bad], base_language="en")
 
     summary = [r.getMessage() for r in caplog.records if "finished" in r.getMessage()][-1]

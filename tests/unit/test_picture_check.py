@@ -18,10 +18,10 @@ from recipeparser.core.picture_check import (
     FOOD_KINDS,
     MAX_PICTURE_CANDIDATES,
     FoodVerdict,
-    check_picture,
-    first_food_picture,
     PictureDecodeError,
     bounded_jpeg,
+    check_picture,
+    first_food_picture,
     picture_for_check,
     picture_header,
 )

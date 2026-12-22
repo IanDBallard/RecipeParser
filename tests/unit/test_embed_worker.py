@@ -1,7 +1,8 @@
 """EmbedWorker: claim_stale_embeddings -> embed -> guarded write-back (Cayenne AI search §6)."""
-from typing import Any, Dict, List
-import pytest
+from typing import Any, List
 from unittest.mock import MagicMock
+
+import pytest
 
 from recipeparser.core.stages.embed import build_embedding_text
 

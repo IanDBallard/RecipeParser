@@ -2,13 +2,13 @@
 import gzip
 import json
 import zipfile
-import pytest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from recipeparser.recategorize import recategorize, _split_lines
-from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError, RecategorizationError
+import pytest
 
+from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError, RecategorizationError
+from recipeparser.recategorize import _split_lines, recategorize
 
 # ---------------------------------------------------------------------------
 # Helpers

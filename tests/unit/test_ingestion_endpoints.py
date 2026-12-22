@@ -256,7 +256,7 @@ def _drive_job(monkeypatch, allowance):
     """Run api._ingest.run once with the pipeline patched; return (sink, controller, finalized)."""
     import asyncio
     from contextlib import nullcontext
-    from unittest.mock import AsyncMock, patch
+    from unittest.mock import patch
 
     from recipeparser.core.fsm import PipelineController
 

@@ -275,9 +275,9 @@ def test_the_photo_is_turned_upright_from_its_exif_orientation(tmp_path):
 
 
 def test_a_pdf_page_still_renders_at_2x_but_never_past_the_cap():
-    import fitz
+    import pymupdf
 
-    doc = fitz.open()
+    doc = pymupdf.open()
     doc.new_page(width=595, height=842)
     doc.new_page(width=3000, height=4000)
     small = gemini.render_page_for_vision(doc[0])

@@ -1,5 +1,4 @@
 """Unit tests for recipeparser.utils — title_case() function."""
-import pytest
 
 from recipeparser.utils import title_case
 
@@ -126,7 +125,9 @@ class TestTitleCase:
         assert title_case("CLASSIC BEEF STEW WITH VEGETABLES") == "Classic Beef Stew with Vegetables"
 
     def test_real_world_lowercase_url_recipe(self):
-        assert title_case("easy one-pot pasta with garlic and olive oil") == "Easy One-Pot Pasta with Garlic and Olive Oil"
+        assert title_case("easy one-pot pasta with garlic and olive oil") == (
+            "Easy One-Pot Pasta with Garlic and Olive Oil"
+        )
 
     def test_two_word_title(self):
         assert title_case("beef stew") == "Beef Stew"

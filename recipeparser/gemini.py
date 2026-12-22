@@ -843,12 +843,12 @@ def render_page_for_vision(page: Any) -> VisionImage:
     opened as a document, 3000x4000) was doubled to 6000x8000 and sent as a lossless
     PNG, 144 MB decoded, which OOM-killed the API on 2026-10-18 (Cayenne F-426).
     """
-    import fitz  # PyMuPDF — already a dependency; imported here to keep gemini.py PDF-agnostic
+    import pymupdf  # PyMuPDF — already a dependency; imported here to keep gemini.py PDF-agnostic
 
     rect = page.rect
     long_edge = max(float(rect.width), float(rect.height)) or 1.0
     scale = min(2.0, VISION_MAX_EDGE_PX / long_edge)
-    pixmap = page.get_pixmap(matrix=fitz.Matrix(scale, scale))
+    pixmap = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale))
     return VisionImage(pixmap.tobytes("png"), "image/png", pixmap.width, pixmap.height)
 
 
@@ -861,7 +861,7 @@ def extract_text_via_vision(doc, client, *, what: str = "document") -> str:
     transcript of all pages, separated by double newlines.
 
     Args:
-        doc:    An open ``fitz.Document`` (PyMuPDF).  Must NOT be closed
+        doc:    An open ``pymupdf.Document`` (PyMuPDF).  Must NOT be closed
                 before this function returns.
         client: An initialised ``google.genai.Client`` instance.
         what:   What the cook sent, for the timeout sentence ("document", "photo").

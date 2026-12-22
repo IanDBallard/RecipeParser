@@ -639,6 +639,7 @@ def test_a_used_up_daily_quota_releases_the_claim_and_spends_no_attempt():
     # regen_failed counts an attempt against the row; a quota outage is not the row's
     # failure. The claim is released and the poll ends (run_workers logs the raise).
     import pytest
+
     from recipeparser.exceptions import DailyQuotaExhaustedError
     fake = FakeSupabase(rpc_responses={"claim_stale_recipes": [_row()]}, responses={"recipes": [{"id": "r1"}]})
     refine_fn = _refine(side_effect=DailyQuotaExhaustedError(3600))

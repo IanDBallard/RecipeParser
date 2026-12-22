@@ -17,7 +17,7 @@ import json
 import zipfile
 from pathlib import Path
 from typing import List
-from unittest.mock import MagicMock, call, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -910,7 +910,9 @@ def test_each_photo_gets_its_own_name_even_the_same_picture_twice(tmp_path: Path
 def test_a_png_photo_keeps_its_extension(tmp_path: Path):
     import re
     out = tmp_path / "export.paprikarecipes"
-    PaprikaWriter(out).write([_with_photo("Dal", data=b"\x89PNG\r\n\x1a\n" + b"\x00" * 32, filename="p9.png", content_type="image/png")])
+    PaprikaWriter(out).write([
+        _with_photo("Dal", data=b"\x89PNG\r\n\x1a\n" + b"\x00" * 32, filename="p9.png", content_type="image/png")
+    ])
 
     assert re.match(_UUID_JPG.replace(r"\.jpg", r"\.png"), _read_one_entry(out)["photo"])
 

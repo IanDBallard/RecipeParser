@@ -362,7 +362,8 @@ def test_the_plan_file_records_probability_and_apply_enforces_the_floor(tmp_path
     )
     path = str(tmp_path / "plan.csv")
     write_plan(path, "u1", plan)
-    assert "probability" in open(path, encoding="utf-8").readline()
+    with open(path, encoding="utf-8") as plan_file:
+        assert "probability" in plan_file.readline()
     back = read_plan(path, "u1")
     assert back == plan.changes
     assert [(c.recipe_id, c.tag) for c in back if writable(c)] == [("d1", "Dinner")]

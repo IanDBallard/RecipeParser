@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import fitz  # type: ignore[import-untyped]
+import pymupdf  # type: ignore[import-untyped]
 from ebooklib import epub
 
 from recipeparser.config import MIN_PHOTO_BYTES
@@ -95,14 +95,14 @@ class TestEpubReaderImages:
 
 
 def test_pdf_reader_chunks_carry_their_page_photo(tmp_path, monkeypatch):
-    pixmap = fitz.Pixmap(fitz.csRGB, 160, 160, bytes(range(256)) * 300, False)
+    pixmap = pymupdf.Pixmap(pymupdf.csRGB, 160, 160, bytes(range(256)) * 300, False)
     jpeg = pixmap.tobytes("jpeg")
     assert len(jpeg) >= MIN_PHOTO_BYTES, "fixture photo must clear the decorative-image bar"
-    doc = fitz.open()
+    doc = pymupdf.open()
     for _ in range(3):
         page = doc.new_page()
         page.insert_text((72, 72), "Scones. Ingredients: 2 cups flour, 1 tbsp sugar. Stir, then bake. " * 3)
-    doc[1].insert_image(fitz.Rect(72, 200, 232, 360), stream=jpeg)
+    doc[1].insert_image(pymupdf.Rect(72, 200, 232, 360), stream=jpeg)
     path = tmp_path / "book.pdf"
     doc.save(str(path))
 

@@ -5,6 +5,46 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.73.4] — 2026-12-22
+
+The repository has no ruff finding left, and CI now holds all of it to ruff. No change to the package's behaviour.
+
+### 🧹 Cleanup
+- Cleared the 134 older ruff findings in `tests/`, `scripts/` and `tools/` (Phase 5 of `docs/architecture/ACF_ROADMAP.md`):
+  - 66 long lines are wrapped. Split strings use implicit concatenation, so they are unchanged.
+  - 37 import blocks are sorted, and 20 unused imports removed.
+  - `tests/test_gemini_cayenne.py`'s mid-file imports moved to the top.
+  - `tests/test_cli.py` drops an unused path variable.
+- Three `noqa` comments are left:
+  - `tests/live_cli_test.py` and `tests/live_gui_e2e.py` import after putting the repository on `sys.path`.
+  - `tools/build_golden_corpus.py`'s docstring keeps a shell command on one line so it can be pasted.
+
+### 🔒 CI
+- The `ruff` job runs `ruff check .` on the whole repository. `scripts/ci/ruff_changed_lines.py`, which held only changed lines to the rules while the older findings stood, is removed.
+
+**Deploy notes:** nothing to deploy beyond the image a merge rebuilds; tests, scripts and CI only.
+
+## [9.73.3] — 2026-12-22
+
+The service, CI and the lock move from Python 3.11 to 3.14. 3.11 gets security fixes only, and its end of life is October 2027. The deprecation warnings 9.73.2's lock raised are cleared, and CI audits the lock.
+
+### 🔧 Changed
+- `.python-version` names 3.14, and the image is `python:3.14-slim-bookworm`. It stays on bookworm (OpenSSL 3.0) for the reason the Dockerfile gives: trixie's OpenSSL 3.5 handshake is challenged by Dotdash Meredith's Cloudflare.
+- `pyproject.toml`: `requires-python = ">=3.14"`, ruff's `target-version` is `py314`, and mypy's `python_version` is `3.14`.
+- The unit-test matrix is `['3.14']`. 3.15 waits until lxml publishes wheels for it; 6.1.0 has none.
+- `requirements.txt` is compiled for 3.14 (`PYTHON_FLOOR = "3.14.0"`). pyyaml moves from 6.0.1 to 6.0.5, the first release with wheels for 3.13 and 3.14. networkx 3.7 and numpy 2.5.5 lose their 3.11 alternatives. Every locked package ships a 3.14 wheel for Linux x86_64 and Windows x86_64.
+- `README.md` names 3.14.
+
+### 🧹 Cleanup
+- The 20 `status.HTTP_422_UNPROCESSABLE_ENTITY` uses in `ingest_api.py`, `jobs_api.py`, `recipe_images_api.py` and `shares_api.py` become a module `HTTP_422 = 422`, as `household_api.py` already has it: Starlette 1.11 warns that the name is deprecated. The status codes are unchanged.
+- PyMuPDF is imported as `pymupdf`, not `fitz`, in `gemini.py`, `io/readers/image.py`, `io/readers/pdf.py` and the tests: PyMuPDF 2.3 warns that the `fitz` name will be removed. Same module, same calls.
+- `tests/unit/scripts/test_retag_axis.py` closes the plan file it reads (a `ResourceWarning`).
+
+### 🔒 CI
+- The `dependencies` job runs `pip-audit` over every pin in `requirements.txt`. It ignores GHSA-rr9w-vmjp-9cg9 (Pillow `ImageMath`, no fix released), which RecipeParser cannot reach because it never calls `ImageMath`. That was the one finding of the first audit (2026-12-22).
+
+**Deploy notes:** deploy the API; the image is rebuilt on Python 3.14. master's ruleset requires `Unit tests (Python 3.11)` and `Unit tests (Python 3.12)`. Before this merges it must require `Unit tests (Python 3.14)` instead. Server-only: a patch release, no desktop release. The next desktop installer will be built on 3.14.
+
 ## [9.73.2] — 2026-12-22
 
 Renovate's Python non-major group (#285), made installable, and EPUB2 books still open under EbookLib 0.21.

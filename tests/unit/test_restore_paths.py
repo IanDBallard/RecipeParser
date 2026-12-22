@@ -131,7 +131,8 @@ class _ListsDb(_Db):
 
 
 def _run_lists(db, paths, list_paths):
-    with patch.object(rp.httpx, "get", side_effect=db.get), patch.object(rp.httpx, "post", side_effect=db.post),          patch.object(rp, "live_writes_blocked", return_value=False):
+    with patch.object(rp.httpx, "get", side_effect=db.get), patch.object(rp.httpx, "post", side_effect=db.post), \
+         patch.object(rp, "live_writes_blocked", return_value=False):
         return rp.ensure_category_paths(
             U, paths, list_paths=list_paths, supabase_url="https://x", service_key="k",
         )

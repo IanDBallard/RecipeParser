@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock
 
-import fitz  # PyMuPDF
+import pymupdf  # PyMuPDF
 import pytest
 
 from recipeparser.core.models import InputType
@@ -14,7 +14,7 @@ from recipeparser.io.readers.image import ImageReader
 
 def _png(tmp_path: Path, name: str = "IMG_4021.png") -> str:
     """A small real PNG, rendered by PyMuPDF so no binary fixture is committed."""
-    doc = fitz.open()
+    doc = pymupdf.open()
     page = doc.new_page(width=200, height=100)
     page.insert_text((20, 50), "Cake: 1 cup flour. Mix.")
     path = tmp_path / name
@@ -66,7 +66,7 @@ def test_a_file_pymupdf_cannot_open_is_an_image_extraction_error(tmp_path):
 def test_a_multi_page_pdf_renamed_jpg_is_refused_before_any_vision_call(tmp_path):
     """PyMuPDF sniffs content, not the extension, so a PDF saved as .jpg opens
     fine — and without this check would become one vision call per page."""
-    doc = fitz.open()
+    doc = pymupdf.open()
     doc.new_page()
     doc.new_page()
     path = tmp_path / "menu.jpg"

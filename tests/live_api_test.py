@@ -82,6 +82,7 @@ def _cleanup_storage_image(image_url: str) -> None:
     This is best-effort — failure is logged but does not affect test results.
     """
     import os
+
     from dotenv import load_dotenv
     load_dotenv()
 
@@ -397,12 +398,10 @@ def test_ingest_pdf(base: str) -> TestResult:
     t0 = time.perf_counter()
     recipe_id: str | None = None
     import io
-    import tempfile
-    import os
     try:
-        import fitz  # PyMuPDF
+        import pymupdf  # PyMuPDF
     except ImportError:
-        r.fail("PyMuPDF (fitz) not installed — run: pip install pymupdf")
+        r.fail("PyMuPDF (pymupdf) not installed — run: pip install pymupdf")
         return r
     try:
         # Build a minimal PDF in memory containing a simple recipe
@@ -424,7 +423,7 @@ def test_ingest_pdf(base: str) -> TestResult:
             "4. Roast for 60-75 minutes until juices run clear.\n"
             "5. Rest 10 minutes before carving.\n"
         )
-        doc = fitz.open()
+        doc = pymupdf.open()
         page = doc.new_page()
         page.insert_text((72, 72), pdf_text, fontsize=11)
         pdf_bytes = doc.tobytes()
@@ -466,8 +465,8 @@ def test_ingest_epub(base: str) -> TestResult:
     t0 = time.perf_counter()
     recipe_id: str | None = None
     import io
-    import tempfile
     import os
+    import tempfile
     try:
         from ebooklib import epub as ebooklib_epub
     except ImportError:
@@ -565,9 +564,8 @@ def test_ingest_paprika_legacy(base: str) -> TestResult:
     recipe_id: str | None = None
     import gzip
     import json
-    import io
-    import zipfile
     import os
+    import zipfile
     try:
         # Locate the legacy fixture shipped with the Cayenne app
         here = os.path.dirname(__file__)
@@ -642,9 +640,8 @@ def test_ingest_paprika_cayenne(base: str) -> TestResult:
     recipe_id: str | None = None
     import gzip
     import json
-    import io
-    import zipfile
     import os
+    import zipfile
     try:
         # Locate the Cayenne fixture shipped with the Cayenne app
         here = os.path.dirname(__file__)

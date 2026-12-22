@@ -26,6 +26,9 @@ from recipeparser.core.taxonomy import descendants_of, subtree_ids
 
 logger = logging.getLogger(__name__)
 
+# A literal, as idempotency.py does: the HTTP_422_UNPROCESSABLE_ENTITY name is deprecated in newer Starlette.
+HTTP_422 = 422
+
 
 class AsyncJobResponse(BaseModel):
     """Returned immediately by POST /jobs and POST /jobs/file (fire-and-forget)."""
@@ -128,7 +131,7 @@ def build_router(
         requested = [cid for cid in dict.fromkeys(body.category_ids) if cid]
         if not requested:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=HTTP_422,
                 detail="No categories given: a recategorise job needs at least one.",
             )
 
@@ -149,7 +152,7 @@ def build_router(
             # guessed set exist, and this is the one place a caller names rows it may
             # not own. Same reasoning as _owned_controller's 404-not-403.
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=HTTP_422,
                 detail=f"{len(unknown)} of {len(requested)} categories were not found.",
             )
 
@@ -157,13 +160,13 @@ def build_router(
         # root and anything under it before a job exists.
         if any(cid in subtree_ids("lists", rows) for cid in requested):
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=HTTP_422,
                 detail="Lists can't be tagged automatically.",
             )
         # Role follows each recipe's yield: it is never an AI axis either.
         if any(cid in subtree_ids("role", rows) for cid in requested):
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                status_code=HTTP_422,
                 detail="Role is set from each recipe's yield, not tagged automatically.",
             )
 

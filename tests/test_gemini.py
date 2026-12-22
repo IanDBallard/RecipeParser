@@ -1,18 +1,18 @@
 """Tests for recipeparser.gemini — API calls, retries, normalisation."""
-import json
-import pytest
 from unittest.mock import MagicMock, patch
 
-from tests.conftest import make_recipe, make_mock_client
+import pytest
+
 from recipeparser.config import GEMINI_MODEL
 from recipeparser.exceptions import ExtractionParseError
-from recipeparser.models import RecipeExtraction, RecipeList
 from recipeparser.gemini import (
     extract_recipe_from_text,
     extract_recipes,
     needs_table_normalisation,
     normalise_baker_table,
 )
+from recipeparser.models import RecipeExtraction, RecipeList
+from tests.conftest import make_mock_client, make_recipe
 
 
 def _make_text_response(recipe_list: RecipeList) -> MagicMock:
@@ -411,12 +411,12 @@ class TestExtractTextViaVision:
     """
     Unit tests for gemini.extract_text_via_vision().
 
-    Strategy: mock the fitz.Document object so no real PDF file is needed,
+    Strategy: mock the pymupdf.Document object so no real PDF file is needed,
     and mock the Gemini client so no real API calls are made.
     """
 
     def _make_doc(self, page_count: int = 1, pixmap_bytes: bytes = b"PNG_BYTES"):
-        """Return a minimal mock fitz.Document with `page_count` pages."""
+        """Return a minimal mock pymupdf.Document with `page_count` pages."""
         doc = MagicMock()
         doc.page_count = page_count
 
@@ -477,7 +477,6 @@ class TestExtractTextViaVision:
 
     def test_pixmap_rendered_at_2x_scale(self):
         """Verify get_pixmap is called with a 2× Matrix (144 DPI)."""
-        import fitz
         from recipeparser.gemini import extract_text_via_vision
         doc = self._make_doc(page_count=1)
         client = self._make_vision_client(["some text"])
@@ -487,7 +486,7 @@ class TestExtractTextViaVision:
         page = doc[0]
         call_kwargs = page.get_pixmap.call_args
         matrix = call_kwargs.kwargs.get("matrix") or call_kwargs.args[0]
-        # fitz.Matrix(2, 2) has .a == 2.0 and .d == 2.0
+        # pymupdf.Matrix(2, 2) has .a == 2.0 and .d == 2.0
         assert matrix.a == pytest.approx(2.0)
         assert matrix.d == pytest.approx(2.0)
 
@@ -497,11 +496,11 @@ class TestExtractTextViaVision:
 
         Strategy: inspect the ``contents`` list passed to generate_content.
         The first element must be a Part whose inline_data.mime_type is 'image/png'.
-        We use a real (non-mocked) fitz document so the pixmap path runs normally,
+        We use a real (non-mocked) pymupdf document so the pixmap path runs normally,
         and a mock client so no real API call is made.
         """
+
         from recipeparser.gemini import extract_text_via_vision
-        from google.genai import types as genai_types
 
         doc = self._make_doc(page_count=1, pixmap_bytes=b"\x89PNG_FAKE_DATA")
         client = self._make_vision_client(["recipe text"])
@@ -549,7 +548,9 @@ class TestExtractTextViaVision:
         """A transient failure that outlived the retries drops that page; the others
         are returned and the log names the missing page."""
         import logging
+
         from google.genai import errors as genai_errors
+
         from recipeparser.gemini import extract_text_via_vision
         doc = self._make_doc(page_count=3)
 
@@ -607,6 +608,7 @@ class TestExtractTextViaVision:
     def test_all_pages_fail_raises_runtime_error(self):
         """If every page fails, RuntimeError is raised (not a silent empty string)."""
         import httpx
+
         from recipeparser.gemini import extract_text_via_vision
         doc = self._make_doc(page_count=2)
         with patch("recipeparser.gemini._call_with_retry", side_effect=httpx.ConnectError("down")):

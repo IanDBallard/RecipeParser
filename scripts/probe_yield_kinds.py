@@ -5,8 +5,8 @@ docs/superpowers/specs/2026-11-03-yield-kinds-scaling-design.md).
 
 The cases (``tests/goldens/yield_kinds/cases.csv``: id, title, expected_kind, expected_top, expected_pastry,
 expected_count, expected_size; a blank top, pastry, count or size is not scored; the size is each piece's
-weight in grams, else its diameter in millimetres) were chosen at the boundaries the kind rules decide: a crust against a
-filled pie, a pie in a tin against a free-form one, a pan pizza against a topped round, a loaf in a tin
+weight in grams, else its diameter in millimetres) were chosen at the boundaries the kind rules decide: a
+crust against a filled pie, a pie in a tin against a free-form one, a pan pizza against a topped round, a loaf in a tin
 against a boule, and the plain servings recipes. Each recipe is asked through ``tag_yield`` with its stored
 structured ingredients, steps, tins and bake type, then checked by ``check_yield``, exactly as the yields
 pass would. Nothing is written: this script has no write path.
@@ -111,7 +111,9 @@ def _load_backfill() -> Any:
 
 
 def _describe(a: Any) -> str:
-    return a if isinstance(a, str) else "/".join("-" if x is None else f"{x:g}" if isinstance(x, float) else str(x) for x in a)
+    return a if isinstance(a, str) else "/".join(
+        "-" if x is None else f"{x:g}" if isinstance(x, float) else str(x) for x in a
+    )
 
 
 def main() -> int:
@@ -124,13 +126,14 @@ def main() -> int:
         sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
 
     bp = _load_backfill()
+    from supabase import create_client  # noqa: PLC0415
+
     from recipeparser import client as gemini_client  # noqa: PLC0415
     from recipeparser.core.fat_tokens import strip_fat_tokens  # noqa: PLC0415
     from recipeparser.core.rate_limiter import GlobalRateLimiter  # noqa: PLC0415
     from recipeparser.core.yields import check_yield, yield_text  # noqa: PLC0415
     from recipeparser.gemini import tag_yield  # noqa: PLC0415
     from recipeparser.models import RecipePan, StructuredIngredient  # noqa: PLC0415
-    from supabase import create_client  # noqa: PLC0415
     if gemini_client is None:
         raise SystemExit("GOOGLE_API_KEY must be set.")
     limiter = GlobalRateLimiter()

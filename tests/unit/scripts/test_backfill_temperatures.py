@@ -24,7 +24,9 @@ def row(steps, **over):
 
 def test_tags_the_clear_forms_without_asking():
     asked = []
-    result = bt.plan_row(row(["Mix the {{ing_01|flour|all}}.", "Bake at 180°C/160°C fan."]), lambda s, sys_: asked.append(s) or [])
+    result = bt.plan_row(
+        row(["Mix the {{ing_01|flour|all}}.", "Bake at 180°C/160°C fan."]), lambda s, sys_: asked.append(s) or []
+    )
     assert result.status == "tagged"
     assert result.directions[1].text == "Bake at {{temp:180C,oven,fan=160C|180°C/160°C fan}}."
     assert result.directions[0].text == "Mix the {{ing_01|flour|all}}."

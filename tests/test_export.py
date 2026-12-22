@@ -4,11 +4,9 @@ import gzip
 import json
 import zipfile
 
-import pytest
-
-from tests.conftest import make_recipe
-from recipeparser.models import RecipeExtraction
 from recipeparser.io.writers.paprika_zip import create_paprika_export
+from recipeparser.models import RecipeExtraction
+from tests.conftest import make_recipe
 
 
 class TestCreatePaprikaExport:

@@ -11,8 +11,6 @@ import os
 from typing import Any, Dict, List
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
-
 os.environ.setdefault("DISABLE_AUTH", "1")
 os.environ.setdefault("TEST_USER_ID", "00000000-0000-4000-8000-000000000001")
 
@@ -152,8 +150,9 @@ def test_the_loop_ticks_at_once_and_stops_when_told():
 
 # ── lifespan wiring ───────────────────────────────────────────────────────────
 
-import recipeparser.adapters.api as api  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
+
+import recipeparser.adapters.api as api  # noqa: E402
 
 
 def test_the_lifespan_runs_liveness_whenever_it_can_write_even_with_workers_off(monkeypatch):
