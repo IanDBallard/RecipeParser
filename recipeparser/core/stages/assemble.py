@@ -7,7 +7,7 @@ into a final IngestResponse.  Makes zero API calls.
 No imports from recipeparser.io or recipeparser.adapters are permitted here.
 """
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from recipeparser.core.citation import Citation
 from recipeparser.core.count_tokens import scalable_counts, yield_numbers
@@ -16,7 +16,7 @@ from recipeparser.core.language import source_region
 from recipeparser.core.models import RestoreFields, SourceMeta
 from recipeparser.core.regen import raw_lines_from_derived
 from recipeparser.core.servings import Servings, servings_for_recipe
-from recipeparser.models import CayenneRefinement, IngestResponse
+from recipeparser.models import CayenneRefinement, IngestResponse, RecipeOriginal
 
 log = logging.getLogger(__name__)
 
@@ -43,6 +43,9 @@ def assemble(
     *,
     language: str,
     stated_region: Optional[str],
+    region: Optional[Tuple[Optional[str], Optional[str]]] = None,
+    text: Optional[Mapping[str, Any]] = None,
+    original: Optional[RecipeOriginal] = None,
 ) -> IngestResponse:
     """
     Assemble the final IngestResponse from stage outputs.
@@ -99,6 +102,14 @@ def assemble(
         stated_region:    The region the source stated with its language, or None. With none,
                           ``source_region`` is the country the measuring system names: the
                           restore's chosen one, else the one REFINE detected (D1).
+        region:           ``source_region`` and ``source_region_from`` as a restore's archive held
+                          them with its language (core.language.restored_region), used as they
+                          stand. None for every other recipe: then ``stated_region`` decides.
+        text:             The ten source-text columns exactly as a restore's archive holds them, when
+                          it carries an original. They replace whatever was derived or tidied: the
+                          original's delivered_hash is a hash of them, and any change would make an
+                          unchanged recipe a changed one, never to be translated again.
+        original:         The archive's original, carried to the writer (write_recipe's p_archive).
 
     Returns:
         A fully-populated ``IngestResponse`` ready for persistence.
@@ -154,13 +165,22 @@ def assemble(
 
     uom_system = (restore.source_uom_system if restore is not None else None) or recipe.source_uom_system_detected
 
-    region, region_from = source_region(stated_region, uom_system)
+    region_code, region_from = region if region is not None else source_region(stated_region, uom_system)
+
+    title = recipe.title
+    difficulty = meta.difficulty if meta else None
+    if text is not None:
+        title, notes, description = text["title"], text["notes"], text["description"]
+        nutritional_info, difficulty = text["nutritional_info"], text["difficulty"]
+        lines, steps = list(text["ingredient_lines"]), list(text["direction_steps"])
+        cols = {**cols, **{c: text[c] for c in ("prep_note", "cook_note", "servings_note")}}
 
     result = IngestResponse(
-        title=recipe.title,
+        title=title,
         language=language,
-        source_region=region,
+        source_region=region_code,
         source_region_from=region_from,
+        original=original,
         prep_time=prep_time,
         cook_time=cook_time,
         # Null stays null: the spec's parse failure, picked up by the next backfill. Never the
@@ -196,7 +216,7 @@ def assemble(
         rating=meta.rating if meta else None,
         nutritional_info=nutritional_info,
         description=description,
-        difficulty=meta.difficulty if meta else None,
+        difficulty=difficulty,
         ingredient_lines=lines,
         direction_steps=steps,
         prep_min_minutes=cols["prep_min_minutes"],

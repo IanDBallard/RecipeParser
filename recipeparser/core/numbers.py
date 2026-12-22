@@ -31,6 +31,9 @@ NUMBER = re.compile(r"\d+\s+\d+/\d+|\d+/\d+|\d+(?:\.\d+)?")
 # A comma between digits that ends a figure after one or two of them ("1,5 dl" is how a Swedish writer puts 1.5):
 # the text writes a decimal comma, so where its region is unknown its three-digit groups are decimals too (D3).
 _A_DECIMAL_COMMA = re.compile(r"\d,\d{1,2}(?!\d|[.,]\d)")
+# A figure with a comma or a point in it, and one as a writer whose decimal mark is a point groups it.
+_MARKED_FIGURE = re.compile(r"\d+(?:[.,]\d+)+")
+_POINT_GROUPS = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?")
 
 # Old books spell their numbers ("HALF AN OUNCE", "A THIRD PART"), and D2 is a presence check by
 # value, so a number word in the SOURCE states that value (``number_words``). The lines side still reads
@@ -104,25 +107,34 @@ def writes_decimal_comma(text: str) -> bool:
     return _comma_seen(_normalise(text))
 
 
-def exact_figure_values(text: str, conv: Convention, comma_seen: bool) -> List[float]:
+def writes_non_group_comma(text: str) -> bool:
     """
-    Every number ``text`` writes in figures, one value each, read under ``conv``: a mixed number is its whole alone
-    ("1 1/2" is 1.5, never 1 and 1/2), a figure its one reading. The numbers check's reader (D3), apart from
-    ``unmatched_numbers``' over-counting one. ``comma_seen`` is ``writes_decimal_comma`` of the whole text the
-    figures belong to. A convention with no language raises ValueError: a figure would have two readings.
+    Whether ``text`` writes a comma between digits that a writer whose decimal mark is a point never writes: any but
+    groups of three after one to three digits ("1,500", "12,000.5"). "1,5 kg", "1,50", "1,5000" and "1234,567" are.
+    """
+    return any("," in f and not _POINT_GROUPS.fullmatch(f) for f in _MARKED_FIGURE.findall(_normalise(text)))
+
+
+def exact_figures(text: str, conv: Convention, comma_seen: bool) -> Tuple[str, List[Tuple[int, int, List[float]]]]:
+    """
+    ``text`` normalised, and every number it writes in figures: where the number starts and ends in the normalised
+    text, and its values, one each, read under ``conv``. A mixed number is its whole alone ("1 1/2" is 1.5, never 1
+    and 1/2), a figure its one reading. The numbers check's reader (D3), apart from ``unmatched_numbers``'
+    over-counting one. ``comma_seen`` is ``writes_decimal_comma`` of the whole text the figures belong to. A
+    convention with no language raises ValueError: a figure would have two readings.
     """
     if conv.language is None:
         raise ValueError("the exact reader needs a language: under an unknown one a figure has two readings")
-    values: List[float] = []
-    for token in _tokens(text, conv):
-        if "/" in token:
-            values.append(_value(token))
-            continue
-        for readings in figures(token, conv, comma_seen):
+    normalised = _normalise(text)
+    found: List[Tuple[int, int, List[float]]] = []
+    for match in _number(conv).finditer(normalised):
+        token, values = match.group(0), []
+        for readings in ((_value(token),),) if "/" in token else figures(token, conv, comma_seen):
             if len(readings) != 1:
                 raise ValueError(f"{token!r} has {len(readings)} readings under {conv}")
             values.append(readings[0])
-    return values
+        found.append((match.start(), match.end(), values))
+    return normalised, found
 
 
 def written_measures(text: str, conv: Convention) -> List[Tuple[float, str]]:

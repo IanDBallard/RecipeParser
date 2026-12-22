@@ -140,30 +140,13 @@ _TRANSIENT_STATUS_NAMES = frozenset({"UNAVAILABLE", "DEADLINE_EXCEEDED", "INTERN
 
 def _is_transient_server_error(exc: Exception) -> bool:
     """Return True if *exc* looks like a transient server-side failure worth
-    retrying through the existing back-off ladder: HTTP 500/502/503/504, or
-    the gRPC-style UNAVAILABLE/DEADLINE_EXCEEDED/INTERNAL.
+    retrying through the back-off ladder: HTTP 500/502/503/504, or the gRPC-style
+    UNAVAILABLE/DEADLINE_EXCEEDED/INTERNAL.
 
-    Detection is exclusively typed/structured — it never inspects the
-    exception message. google-genai's ``APIError.raise_error`` (google.genai
-    .errors) raises ``ClientError`` for any 4xx status and ``ServerError``
-    for any 5xx status, and every ``APIError`` carries a numeric ``.code``
-    and a string ``.status`` (e.g. "UNAVAILABLE"); that is what every real
-    call in this module actually raises on an HTTP-level failure, so typed
-    detection fully covers the defect this function exists to fix (a 504
-    aborting a recording run on attempt 1).
-
-    A message-substring fallback was deliberately rejected, not merely
-    avoided: this repo's own tests/test_gemini.py has two pre-existing,
-    unrelated tests that raise a plain ``Exception("503 Service
-    Unavailable")`` expecting it to propagate on attempt 1 with no retry
-    and no sleep. Any text-based match for "503" or "UNAVAILABLE" reclassifies
-    that plain exception as retryable and burns the real (unpatched, in
-    those tests) 5x back-off ladder — turning a ~4s suite into a ~130s one.
-    ``tests/goldens/golden_client.py``'s ``MissingRecordingError`` (whose
-    message embeds a hex sha8 path segment such as
-    ``.../gemini/f.epub/8fb1500a/extract-00.json``, containing "500") is the
-    same trap from the other direction. Typed-only detection rules out both
-    by construction: neither is a ``genai_errors.APIError``.
+    Typed only: google-genai raises ``ServerError`` for a 5xx and ``ClientError``
+    for a 4xx, each with a numeric ``.code`` and a ``.status``. The message is never
+    read, so a plain ``Exception("503 Service Unavailable")`` or a path holding
+    "500" (tests/goldens' ``MissingRecordingError``) is not retried.
     """
     if not isinstance(exc, genai_errors.APIError):
         return False
@@ -175,6 +158,11 @@ def _is_transient_server_error(exc: Exception) -> bool:
     if isinstance(code, int) and 500 <= code < 600:
         return True
     return (getattr(exc, "status", None) or "").upper() in _TRANSIENT_STATUS_NAMES
+
+
+def is_unavailable(exc: BaseException) -> bool:
+    """Whether *exc* is a failure the back-off ladder retries: a rate limit, or a transient server error."""
+    return isinstance(exc, Exception) and (_is_rate_limit_error(exc) or _is_transient_server_error(exc))
 
 
 # google-genai's GenerateContentConfig.http_options.timeout is in MILLISECONDS
@@ -393,7 +381,7 @@ def _with_backoff(
                 waited = True
                 continue
             rate_limited = _is_rate_limit_error(exc)
-            retryable = rate_limited or _is_transient_server_error(exc)
+            retryable = is_unavailable(exc)
             if retryable and attempt <= max_retries:
                 spent = _clock() - started
                 if not rate_limited and spent + delay > TRANSIENT_RETRY_BUDGET_SECS:

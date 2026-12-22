@@ -19,6 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Dict, List, Optional, Protocol, Sequence
 
 from recipeparser import usage
+from recipeparser.adapters.error_log import error_name_and_frames
 from recipeparser.core.citation import host_of
 from recipeparser.core.convention import claimed_convention
 from recipeparser.core.count_tokens import yield_numbers
@@ -260,7 +261,7 @@ async def run_workers(
                 if polls is not None:
                     polls[type(w).__name__] = datetime.datetime.now(datetime.timezone.utc).isoformat()
             except Exception as exc:  # noqa: BLE001
-                log.error("worker %s poll failed: %s", type(w).__name__, exc, exc_info=True)
+                log.error("worker %s poll failed: %s", type(w).__name__, error_name_and_frames(exc))
             if stop.is_set():
                 return
         if busy:

@@ -6,6 +6,7 @@ own behaviour is proved by Cayenne's CI probes, not here.
 """
 from __future__ import annotations
 
+import uuid
 from typing import Any, Dict, List
 
 import pytest
@@ -13,7 +14,7 @@ from fastapi.testclient import TestClient
 from postgrest.exceptions import APIError
 
 import recipeparser.adapters.api as api
-from tests.unit.share_fakes import FakeSupabase
+from tests.unit.share_fakes import FakeSupabase, strict
 
 SENDER = "11111111-1111-4111-8111-111111111111"
 RECIPIENT = "22222222-2222-4222-8222-222222222222"
@@ -413,3 +414,65 @@ def test_an_accept_racing_a_cancel_answers_one_success_and_one_409(client, fake)
     first = _as(client, RECIPIENT).post(f"/shares/{SHARE}/accept")
     second = _as(client, SENDER).post(f"/shares/{SHARE}/cancel")
     assert (first.status_code, second.status_code) == (202, 409)
+
+
+# ── POST /shares/{id}/translation-count ──────────────────────────────────────
+
+COUNT_PARAMS = {"p_caller", "p_share", "p_skip"}
+SECRET = "zafferanone"
+
+
+def _count(fake, answer):
+    fake.rpcs["share_translation_count"] = strict(COUNT_PARAMS, lambda p: answer)
+
+
+@pytest.mark.parametrize("left", [7, 0, None], ids=["slots left", "no allowance row", "exempt"])
+def test_the_count_passes_the_databases_numbers_through(client, fake, left):
+    _count(fake, [{"needs_translation": 3, "slots": 3, "slots_left": left}])
+    response = _as(client, RECIPIENT).post(f"/shares/{SHARE}/translation-count")
+    assert (response.status_code, response.json()) == (200, {"needs_translation": 3, "slots": 3, "slots_left": left})
+    assert fake.calls("share_translation_count") == [{"p_caller": RECIPIENT, "p_share": SHARE, "p_skip": []}]
+
+
+def test_the_count_leaves_out_the_items_the_recipient_skipped(client, fake):
+    _count(fake, [{"needs_translation": 0, "slots": 0, "slots_left": 5}])
+    response = _as(client, RECIPIENT).post(f"/shares/{SHARE}/translation-count", json={"skip_item_ids": [R1, R2]})
+    assert response.status_code == 200
+    assert fake.calls("share_translation_count")[0]["p_skip"] == [R1, R2]
+
+
+def test_the_count_takes_as_many_skips_as_an_accept_and_no_more(client, fake):
+    _count(fake, [{"needs_translation": 0, "slots": 0, "slots_left": 5}])
+    many = [str(uuid.UUID(int=i)) for i in range(MAX_PARSED_IDS + 1)]
+    response = _as(client, RECIPIENT).post(f"/shares/{SHARE}/translation-count", json={"skip_item_ids": many})
+    assert response.status_code == 422
+    assert fake.calls("share_translation_count") == []
+
+
+def test_the_count_of_another_cooks_share_is_404(client, fake):
+    _count(fake, [])
+    assert _not_found(_as(client, STRANGER).post(f"/shares/{SHARE}/translation-count"))
+    assert _not_found(_as(client, SENDER).post(f"/shares/{SHARE}/translation-count"))
+
+
+def test_the_count_of_the_callers_closed_or_expired_share_is_409(client, fake):
+    _count(fake, [])
+    response = _as(client, RECIPIENT).post(f"/shares/{SHARE}/translation-count")
+    assert (response.status_code, response.json()["detail"]) == (409, "This share is no longer pending.")
+
+
+def test_a_count_that_fails_is_503_and_logs_its_type_and_code_never_its_text(client, fake, caplog):
+    def down(_p):
+        raise APIError({"code": "XX000", "message": f"failing row ({SECRET})", "details": SECRET, "hint": None})
+
+    fake.rpcs["share_translation_count"] = strict(COUNT_PARAMS, down)
+    with caplog.at_level("DEBUG"):
+        response = _as(client, RECIPIENT).post(f"/shares/{SHARE}/translation-count")
+    assert response.status_code == 503
+    assert "APIError (XX000)" in caplog.text
+    assert SECRET not in caplog.text
+
+
+def test_a_count_row_of_another_shape_is_503(client, fake):
+    _count(fake, [{"needs_translation": "many", "slots": 3, "slots_left": None}])
+    assert _as(client, RECIPIENT).post(f"/shares/{SHARE}/translation-count").status_code == 503

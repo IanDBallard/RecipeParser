@@ -965,3 +965,29 @@ class TestRecipesSharingATitleEachKeepAnEntry:
             "Migas Taco" in r.getMessage() and "Migas Taco (2)" in r.getMessage()
             for r in caplog.records
         )
+
+
+def test_a_desktop_import_writes_its_language_and_region_and_no_original(tmp_path: Path):
+    """The archive of a recipe with no original holds no original key, not even a null one: a restore of it then
+    writes its original from its own text, as any import does."""
+    out = tmp_path / "export.paprikarecipes"
+    recipe = _make_recipe("Chicken Pie").model_copy(
+        update={"language": "en", "source_region": "GB", "source_region_from": "measures"})
+    CayenneZipWriter(out).write([recipe])
+
+    meta = _read_one_entry(out)["_cayenne_meta"]
+    assert "original" not in meta
+    assert (meta["language"], meta["source_region"], meta["source_region_from"]) == ("en", "GB", "measures")
+
+
+def test_a_restored_original_is_written_back_into_the_archive(tmp_path: Path):
+    from recipeparser.models import RecipeOriginal
+
+    original = RecipeOriginal(language="it", kind="received", title=" Torta ", direction_steps=[],
+                              delivered_hash="h", delivery="stopped", delivery_error="failed")
+    out = tmp_path / "export.paprikarecipes"
+    CayenneZipWriter(out).write([_make_recipe("Chicken Pie").model_copy(update={"original": original})])
+
+    assert _read_one_entry(out)["_cayenne_meta"]["original"] == original.model_dump()
+    chunk = PaprikaReader().read(str(out))[0]
+    assert chunk.pre_parsed is not None and chunk.pre_parsed.original == original

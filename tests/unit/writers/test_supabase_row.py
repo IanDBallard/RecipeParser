@@ -83,7 +83,8 @@ def test_the_function_refuses_the_three_so_the_row_never_holds_them(posted):
     assert not {"language", "source_region", "source_region_from"} & posted.keys()
 
 
-def test_p_archive_is_not_sent_yet(rpc):
+def test_a_recipe_with_no_original_sends_no_p_archive_key(rpc):
+    # Not null: write_recipe's default, so the original is written from the row's own text.
     assert "p_archive" not in rpc.call_args.kwargs["json"]
 
 
@@ -374,16 +375,18 @@ def test_a_restore_carries_both_used_as_values_to_the_row(tmp_path):
 
 @pytest.mark.parametrize(
     ("region", "origin"),
-    [("CH", None), (None, "stated"), ("CH", "guessed"), (None, "measures")],
-    ids=["region without origin", "origin without region", "unknown origin", "measures without region"],
+    [(None, "stated"), ("CH", "guessed"), (None, "measures")],
+    ids=["origin without region", "unknown origin", "measures without region"],
 )
-def test_a_region_and_where_it_came_from_go_together_or_not_at_all(region, origin):
+def test_an_origin_needs_a_region(region, origin):
+    # The database's recipes_source_region_from_has_region; an origin that is neither word is refused too.
     with pytest.raises(ValueError, match="source_region_from"):
         _recipe_in("de", region, origin)
 
 
-def test_the_two_regions_set_together_are_accepted():
-    for region, origin in (("CH", "stated"), ("GB", "measures"), (None, None)):
+def test_a_region_with_its_origin_or_with_none_is_accepted():
+    # A region with no origin is one the cook set: a restore brings it back so.
+    for region, origin in (("CH", "stated"), ("GB", "measures"), ("CH", None), (None, None)):
         assert _recipe_in("de", region, origin).source_region_from == origin
 
 

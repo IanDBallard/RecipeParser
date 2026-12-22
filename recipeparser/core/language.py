@@ -166,3 +166,20 @@ def source_region(
         return stated_region, "stated"
     implied = region_from_uom(uom_system)
     return (implied, "measures") if implied else (None, None)
+
+
+def restored_region(
+    region: Optional[str], origin: Optional[str]
+) -> Tuple[Optional[str], Optional[Literal["stated", "measures"]]]:
+    """An archive's ``source_region`` and ``source_region_from``, as a restore that keeps the archive's language
+    writes them (D12). A region that is not an ISO 3166-1 country is dropped, and so is an origin without a region.
+    A region with no origin is one the cook set, and stays so. An origin that is neither ``stated`` nor ``measures``
+    drops both: the archive does not say where its region came from, so it is not taken for one the cook set."""
+    kept = region if region in ISO_REGIONS else None
+    if kept is None:
+        return None, None
+    if origin is None:
+        return kept, None
+    if origin not in ("stated", "measures"):
+        return None, None
+    return kept, "stated" if origin == "stated" else "measures"

@@ -193,6 +193,18 @@ class ModelCallError(RecipeParserError):
     """
 
 
+class ModelUnavailableError(ModelCallError):
+    """The service still would not answer when the back-off gave up: a server error (5xx), or a rate limit that is
+    not the daily quota. The same call may well succeed in a few minutes, so it counts as no try of its caller's."""
+
+
+class TranslationShapeError(RecipeParserError):
+    """A recipe to translate, or the model's translation of it, is not the shape asked for (``core.translation``).
+
+    The message says what is wrong (a key, a list's length), never the recipe's text or the reply's.
+    """
+
+
 class CorpusShapeError(RecipeParserError):
     """The help guide Cayenne published is not the shape the contract promises (``adapters.help_corpus``).
 

@@ -1,15 +1,18 @@
 """ShareWorker: the share_accept copy job (recipe-sharing design, Part 3).
 
-copy_shared_item and finish_recipe_share are emulated over the fake's rows as the database
-plan defines them (tests/unit/share_fakes.py); Cayenne's CI probes prove the functions. These
-tests prove the worker's half: the order, the ids, the picture, and that a crash costs nothing.
+copy_shared_item, recipe_duplicate_of and finish_recipe_share are emulated over the fake's rows as
+the database plan and the migrations define them (tests/unit/share_fakes.py); Cayenne's CI probes
+prove the functions. These tests prove the worker's half: the order, the ids, the picture, and that
+a crash costs nothing.
 """
 from __future__ import annotations
 
+import logging
 import uuid
 from typing import Any, Dict, List, Optional
 
 import pytest
+from postgrest.exceptions import APIError
 
 from recipeparser.adapters.share_worker import SHARE_NAMESPACE, ShareWorker, bucket_key, copy_id
 from tests.unit.share_fakes import (
@@ -18,6 +21,7 @@ from tests.unit.share_fakes import (
     FakeImageStore,
     FakeSupabase,
     emulate_copy,
+    emulate_duplicate_of,
     emulate_finish,
 )
 
@@ -40,11 +44,19 @@ def _recipe(rid: str, owner: str = SENDER, **extra: Any) -> Dict[str, Any]:
 
 
 def _seed(fake: FakeSupabase, items: List[Dict[str, Any]], recipes: List[Dict[str, Any]], *,
-          job_status: str = "pending", updated_at: str = LONG_AGO) -> None:
+          job_status: str = "pending", updated_at: str = LONG_AGO,
+          originals: Optional[Dict[str, Dict[str, Any]]] = None) -> None:
+    """Every recipe has its original, as the complete migration requires: unchanged and ``found`` unless
+    ``originals`` says otherwise for its id."""
     fake.tables["recipe_shares"] = [{"id": SHARE, "sender_id": SENDER, "recipient_id": RECIPIENT,
                                      "status": "accepting", "accepted_count": 0}]
     fake.tables["recipe_share_items"] = items
     fake.tables["recipes"] = recipes
+    fake.tables["recipe_originals"] = [
+        {"id": r["id"], "master_unchanged": True, "kind": "found", **(originals or {}).get(r["id"], {})}
+        for r in recipes
+    ]
+    fake.rpcs["recipe_duplicate_of"] = emulate_duplicate_of(fake)
     fake.tables["ingestion_jobs"] = [{"id": JOB, "user_id": RECIPIENT, "kind": "share_accept",
                                       "status": job_status, "stage": "IDLE", "params": {"share_id": SHARE},
                                       "created_at": LONG_AGO, "updated_at": updated_at}]
@@ -340,6 +352,62 @@ def test_no_picture_is_stored_for_a_recipe_already_received():
     _run_to_end(_worker(fake, images), fake)
     assert images.puts == []
     assert _status(fake) == ["duplicate"]
+
+
+MINE = "77777777-7777-4777-8777-777777777777"
+
+
+def _came_back(fake: FakeSupabase, **original: Any) -> None:
+    """The recipient's own recipe MINE, copied by the sender as A (with a picture of the sender's), and A shared
+    back: A is the share's one item."""
+    fake.objects[f"{A}.jpg"] = b"jpeg-bytes"
+    _seed(fake, [_item(1, A)],
+          [_recipe(MINE, owner=RECIPIENT), _recipe(A, copied_from_recipe_id=MINE, image_url=f"{PUBLIC_PREFIX}{A}.jpg")],
+          originals={A: {"kind": "received", **original}})
+
+
+def test_no_picture_is_stored_for_a_recipe_that_comes_back_unchanged():
+    # Found only by the walk: the recipient has no copy of A, but A is an unchanged copy of their own.
+    fake = FakeSupabase()
+    images = FakeImageStore()
+    _came_back(fake)
+    _run_to_end(_worker(fake, images), fake)
+    assert images.puts == []
+    assert _status(fake) == ["duplicate"]
+    assert fake.tables["recipe_share_items"][0]["copied_recipe_id"] == MINE
+    assert fake.calls("recipe_duplicate_of")[0] == {"p_source": A, "p_recipient": RECIPIENT}
+
+
+@pytest.mark.parametrize("original", [{"master_unchanged": False}, {"kind": "as_of_migration"}],
+                         ids=["changed by the sender", "not known to be unchanged"])
+def test_a_copy_that_comes_back_changed_or_not_known_unchanged_is_copied_with_its_picture(original):
+    fake = FakeSupabase()
+    images = FakeImageStore()
+    _came_back(fake, **original)
+    _run_to_end(_worker(fake, images), fake)
+    new_id = copy_id(_item(1, A)["id"])
+    assert _status(fake) == ["accepted"]
+    assert [put[1] for put in images.puts] == [new_id] and images.removed == []
+    assert next(r for r in _copies(fake) if r["id"] == new_id)["image_url"] == f"{PUBLIC_PREFIX}{new_id}.jpg"
+
+
+SECRET = "zafferanone"
+
+
+def test_an_item_that_fails_logs_the_errors_type_and_code_never_its_text(caplog):
+    fake = FakeSupabase()
+    _seed(fake, [_item(1, A)], [_recipe(A)])
+
+    def refused(_p):
+        raise APIError({"code": "23514", "message": f"new row violates a check: {SECRET}",
+                        "details": f"Failing row contains ({SECRET})", "hint": None})
+
+    fake.rpcs["copy_shared_item"] = refused
+    with caplog.at_level(logging.DEBUG):
+        _run_to_end(_worker(fake), fake)
+    assert _status(fake) == ["failed"]
+    assert "APIError (23514)" in caplog.text
+    assert SECRET not in caplog.text
 
 
 def test_a_picture_stored_for_an_original_deleted_meanwhile_is_removed():

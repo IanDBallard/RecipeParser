@@ -39,6 +39,7 @@
     ]),
     'notes': None,
     'nutritional_info': None,
+    'original': None,
     'pans': list([
     ]),
     'prep_max_minutes': None,

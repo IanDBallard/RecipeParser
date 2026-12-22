@@ -7,13 +7,15 @@ with one extra key per entry: ``_cayenne_meta``.
 ``_cayenne_meta`` format::
 
     {
-        # All fields from CayenneRecipe.model_dump()
+        # All fields from CayenneRecipe.model_dump(), the master's language and region among them
         "title": "...",
         "structured_ingredients": [...],
         "tokenized_directions": [...],   # Fat Tokens PRESERVED (not stripped)
         ...
         # Plus the 1536-dim embedding vector
-        "embedding": [0.001, -0.002, ...]
+        "embedding": [0.001, -0.002, ...],
+        # Only when the recipe has one (a restore's): its recipe_originals row
+        "original": {"language": "it", "kind": "found", "title": "...", ...}
     }
 
 When ``PaprikaReader`` encounters ``_cayenne_meta`` it routes the entry to
@@ -72,6 +74,12 @@ def _build_cayenne_meta(recipe: IngestResponse) -> Dict[str, Any]:
     meta["tokenized_directions"] = [
         step.model_dump() for step in recipe.tokenized_directions
     ]
+    # The original a restore carried, as its recipe_originals row; none at all (not null) for a recipe that has
+    # none, so a restore of this archive writes its original from its own text, as any import does.
+    if recipe.original is None:
+        del meta["original"]
+    else:
+        meta["original"] = recipe.original.model_dump()
 
     # Attach the embedding vector
     meta["embedding"] = recipe.embedding

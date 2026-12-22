@@ -8,6 +8,7 @@ whether it is text the original must keep.
 from __future__ import annotations
 
 from recipeparser.io.writers.supabase import _recipe_row
+from recipeparser.models import ARRIVAL_TEXT_COLUMNS, SOURCE_TEXT_COLUMNS, RecipeOriginal
 from tests.unit.writers.test_supabase_row import _recipe
 
 SOURCE = "source"      # kept in the original, translated in a delivery
@@ -87,3 +88,12 @@ def test_the_source_and_arrival_text_columns_are_the_ones_the_original_keeps():
 def test_the_row_never_holds_what_the_function_takes_as_an_argument():
     # write_recipe raises when p_row names one of these; they travel as arguments (D1).
     assert not {"language", "source_region", "source_region_from"} & set(_recipe_row(_recipe(), "u1", "r1"))
+
+
+def test_the_originals_text_fields_are_exactly_the_source_and_arrival_columns():
+    # RecipeOriginal is an archived recipe_originals row (D12); its text is the table's twelve text columns, in order.
+    state = {"language", "kind", "delivered_hash", "delivery", "delivery_error"}
+    text = [f for f in RecipeOriginal.model_fields if f not in state]
+    assert text == [k for k, d in DISPOSITIONS.items() if d in (SOURCE, ARRIVAL)]
+    assert list(SOURCE_TEXT_COLUMNS) == [k for k, d in DISPOSITIONS.items() if d == SOURCE]
+    assert list(ARRIVAL_TEXT_COLUMNS) == [k for k, d in DISPOSITIONS.items() if d == ARRIVAL]

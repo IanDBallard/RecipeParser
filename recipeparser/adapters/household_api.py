@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from postgrest.exceptions import APIError
 from pydantic import BaseModel
 
+from recipeparser.adapters.error_log import error_name_and_frames
 from recipeparser.adapters.idempotency import HEADER as IDEMPOTENCY_HEADER
 from recipeparser.adapters.idempotency import IdempotencyCache
 from recipeparser.adapters.shares_api import (
@@ -29,6 +30,8 @@ from recipeparser.adapters.shares_api import (
     RecipientCheckLimiter,
     normalise_email,
 )
+from recipeparser.adapters.translate_api import TranslationCount, translation_count
+from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
 
 log = logging.getLogger(__name__)
 
@@ -82,7 +85,7 @@ def build_router(
     limiter: RecipientCheckLimiter,
     idempotency: IdempotencyCache,
 ) -> APIRouter:
-    """The six household endpoints. ``limiter`` is the sharing endpoints' own, so the device's
+    """The seven household endpoints. ``limiter`` is the sharing endpoints' own, so the device's
     recipient check and the invite share one budget (sharing D6)."""
     router = APIRouter()
 
@@ -100,10 +103,14 @@ def build_router(
             for (want_code, want_message), (http, detail) in (refusals or {}).items():
                 if exc.code == want_code and (want_message is None or exc.message == want_message):
                     raise HTTPException(status_code=http, detail=detail) from exc
-            log.exception("Household function %s failed.", fn)
+            # The type, the SQLSTATE and the frames, never the message: the count reads recipe text, and a
+            # database error's message can quote it.
+            log.error("Household function %s failed: %s", fn, error_name_and_frames(exc))
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=UNREACHABLE) from exc
+        except (JobCancelledError, DailyQuotaExhaustedError):
+            raise
         except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: transport or client failure: an outage, never a refusal
-            log.exception("Household function %s failed.", fn)
+            log.error("Household function %s failed: %s", fn, error_name_and_frames(exc))
             raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=UNREACHABLE) from exc
 
     def _own_email(user: Dict[str, Any]) -> str:
@@ -216,5 +223,16 @@ def build_router(
             log.info("Household copy of %s queued as job %s.", body.recipe_id, job_id)
             slot.done({"job_id": str(job_id)})
             return CopyResponse(job_id=str(job_id))
+
+    @router.get("/household/recipes/{recipe_id}/translation-count", response_model=TranslationCount)
+    def copy_translation_count(recipe_id: uuid.UUID, user: Dict[str, Any] = Depends(verify)) -> TranslationCount:
+        """Before Copy to my library (D6): whether the copy would wait for translation, at most, and the
+        caller's slots (``TranslationCount``). 404 for a recipe the caller may not copy, as the copy answers."""
+        count = translation_count(_rpc(_client(), "household_translation_count",
+                                       {"p_caller": user["sub"], "p_recipe": str(recipe_id)}),
+                                  "household_translation_count")
+        if count is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=NOT_COPYABLE)
+        return count
 
     return router

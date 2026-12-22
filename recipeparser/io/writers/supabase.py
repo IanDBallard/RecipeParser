@@ -371,6 +371,10 @@ def write_recipe_to_supabase(
                        original ``delivery_free`` when it queues a translation for a recipe the
                        import already spent an allowance on. Required: a caller must say.
 
+    A restore that carries an original sends it as ``p_archive``: its language, kind, text, delivered_hash,
+    delivery and delivery_error, and nothing else (the database takes the id and the owner from the new recipe,
+    and never trusts an archive's delivery_free).
+
     Returns:
         The UUID string of the inserted recipe row.
 
@@ -407,6 +411,10 @@ def write_recipe_to_supabase(
         "p_source_region_from": recipe.source_region_from,
         "p_ai_processed": ai_processed,
     }
+    # A restore's original (D12): write_recipe writes it as the recipe's own, the delivery state with it, and
+    # compares its delivered_hash with the master just written. Absent, not null, for every other recipe.
+    if recipe.original is not None:
+        body["p_archive"] = storable_text(recipe.original.model_dump())
 
     try:
         resp = httpx.post(

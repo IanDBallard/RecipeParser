@@ -6,7 +6,8 @@ ai_reader's password and write auth.users rows, which must never happen to a liv
 
 As postgres, the fixtures give ai_reader a throwaway password, seed two cooks (A and B) the way
 Cayenne's ``supabase/ci-assertions.sql`` does (auth.users rows, which the signup trigger turns into
-starter categories; recipes with embeddings; one category each) and one ``net.http_request_queue``
+starter categories; recipes with embeddings, written through ``write_recipe`` with their originals; one
+category each) and one ``net.http_request_queue``
 row when pg_net is installed. Everything seeded is removed afterwards, the cooks through Cayenne's
 ``admin_delete_account``.
 """
@@ -22,6 +23,7 @@ from typing import Any
 import psycopg
 import pytest
 from psycopg.conninfo import conninfo_to_dict, make_conninfo
+from psycopg.types.json import Jsonb
 
 from recipeparser.adapters.ai_search.ai_db import AiReaderDb
 
@@ -77,10 +79,12 @@ def _seed_cook(conn: psycopg.Connection[Any], cook: Cook, label: str, titles: li
     conn.execute("insert into public.categories (user_id, name) values (%s, %s)", (cook.id, f"{label} category"))
     for title in titles:
         rid = str(uuid.uuid4())
+        # Through write_recipe, as RecipeParser writes every recipe: the database refuses a recipe without its
+        # original. "und" is never translated, so no delivery waits on a seeded recipe.
         conn.execute(
-            "insert into public.recipes (id, user_id, title, structured_ingredients, tokenized_directions, embedding)"
-            " values (%s, %s, %s, '[]'::jsonb, '[]'::jsonb, %s::vector)",
-            (rid, cook.id, title, EMBEDDING),
+            "select public.write_recipe(%s, 'und', null, null, false)",
+            (Jsonb({"id": rid, "user_id": cook.id, "title": title, "structured_ingredients": [],
+                    "tokenized_directions": [], "embedding": EMBEDDING}),),
         )
         cook.recipe_ids.append(rid)
 

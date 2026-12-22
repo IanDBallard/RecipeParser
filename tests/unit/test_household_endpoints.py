@@ -13,7 +13,8 @@ from fastapi.testclient import TestClient
 from postgrest.exceptions import APIError
 
 import recipeparser.adapters.api as api
-from tests.unit.share_fakes import FakeSupabase
+from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
+from tests.unit.share_fakes import FakeSupabase, strict
 
 ME = "11111111-1111-4111-8111-111111111111"
 PARTNER = "22222222-2222-4222-8222-222222222222"
@@ -55,6 +56,16 @@ def _raises(code: str, message: str = "refused"):
     def handler(_p):
         raise APIError({"code": code, "message": message, "details": None, "hint": None})
     return handler
+
+
+@pytest.mark.parametrize("error", [DailyQuotaExhaustedError(60), JobCancelledError("stop")])
+def test_a_used_up_quota_or_a_cancel_passes_through_and_is_no_outage(client, fake, error):
+    def raises(_p):
+        raise error
+
+    fake.rpcs["user_id_for_email"] = raises
+    with pytest.raises(type(error)):
+        _as(client, ME).post("/household/invites", json={"email": "partner@example.com"})
 
 
 # ── invite ─────────────────────────────────────────────────────────────────
@@ -204,7 +215,9 @@ def test_copy_is_one_call_and_answers_the_job(client, fake):
     fake.rpcs["copy_household_recipe"] = lambda p: JOB
     r = _as(client, ME).post("/household/copy", json={"recipe_id": RECIPE})
     assert (r.status_code, r.json()) == (202, {"job_id": JOB})
-    assert fake.calls("copy_household_recipe") == [{"p_caller": ME, "p_caller_email": "cook@example.com", "p_recipe": RECIPE}]
+    assert fake.calls("copy_household_recipe") == [
+        {"p_caller": ME, "p_caller_email": "cook@example.com", "p_recipe": RECIPE}
+    ]
 
 
 def test_copy_of_a_recipe_that_is_not_a_member_s_pin_is_404(client, fake):
@@ -260,3 +273,38 @@ def test_every_endpoint_needs_a_token(client, monkeypatch):
                        ("/household/leave", None), (f"/household/members/{PARTNER}/remove", None),
                        ("/household/copy", {"recipe_id": RECIPE})]:
         assert client.post(path, json=body).status_code == 401, path
+
+
+# ── GET /household/recipes/{id}/translation-count ────────────────────────────
+
+COUNT_PARAMS = {"p_caller", "p_recipe"}
+SECRET = "zafferanone"
+
+
+@pytest.mark.parametrize("left", [7, 0, None], ids=["slots left", "no allowance row", "exempt"])
+def test_the_copy_count_passes_the_databases_numbers_through(client, fake, left):
+    fake.rpcs["household_translation_count"] = strict(
+        COUNT_PARAMS, lambda p: [{"needs_translation": 1, "slots": 1, "slots_left": left}])
+    r = _as(client, ME).get(f"/household/recipes/{RECIPE}/translation-count")
+    assert (r.status_code, r.json()) == (200, {"needs_translation": 1, "slots": 1, "slots_left": left})
+    assert fake.calls("household_translation_count") == [{"p_caller": ME, "p_recipe": RECIPE}]
+
+
+def test_the_count_of_a_recipe_the_caller_may_not_copy_is_404_as_the_copy_answers(client, fake):
+    fake.rpcs["household_translation_count"] = strict(COUNT_PARAMS, lambda p: [])
+    r = _as(client, ME).get(f"/household/recipes/{RECIPE}/translation-count")
+    assert (r.status_code, r.json()["detail"]) == (404, "This recipe is no longer shared in your household.")
+
+
+def test_a_copy_count_that_fails_is_503_and_logs_its_type_and_code_never_its_text(client, fake, caplog):
+    fake.rpcs["household_translation_count"] = strict(COUNT_PARAMS, _raises("XX000", f"failing row ({SECRET})"))
+    with caplog.at_level("DEBUG"):
+        r = _as(client, ME).get(f"/household/recipes/{RECIPE}/translation-count")
+    assert r.status_code == 503
+    assert "APIError (XX000)" in caplog.text
+    assert SECRET not in caplog.text
+
+
+def test_a_copy_count_needs_a_token(client, monkeypatch):
+    monkeypatch.setattr("recipeparser.adapters.auth.DISABLE_AUTH", False)
+    assert client.get(f"/household/recipes/{RECIPE}/translation-count").status_code == 401

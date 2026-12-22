@@ -3,9 +3,9 @@ from types import MappingProxyType
 
 import pytest
 
-from recipeparser.core.convention import UNKNOWN, Convention
+from recipeparser.core.convention import UNKNOWN, Convention, separators
 from recipeparser.core.number_words import NUMBER_WORDS
-from recipeparser.core.numbers_check import TRANSLATABLE, numbers_refused, translatable
+from recipeparser.core.numbers_check import TRANSLATABLE, numbers_refused, read_side, translatable
 
 IT, EN = Convention("it", None), Convention("en", None)
 FR, DE, ES = Convention("fr", None), Convention("de", None), Convention("es", None)
@@ -335,3 +335,114 @@ def test_a_german_glued_one_reads_as_ein_or_eins():
     assert numbers_refused({"notes": "hundertein g"}, {"notes": "tausendein g"}, DE, DE) == ["notes"]
     for words, value in (("hundertein", "101"), ("tausendein", "1001"), ("zweitausendein", "2001")):
         assert numbers_refused({"notes": f"{words} g"}, {"notes": f"{value} g"}, DE, EN) == []
+
+
+# The whole-branch review: a decimal comma under a decimal point, list items, a fraction over nought, a message.
+_POINT_TARGETS = [lang for lang in TRANSLATABLE if separators(Convention(lang, None))[0] == "."]
+
+
+def test_english_is_a_target_that_writes_a_decimal_point():
+    assert "en" in _POINT_TARGETS
+
+
+@pytest.mark.parametrize("target", _POINT_TARGETS)
+@pytest.mark.parametrize("column, original, translation", [
+    (IL, ["1,5 kg di farina"], ["1,5 kg flour"]),
+    (DS, ["Cuocere per 1,5 ore."], ["Cook for 1,5 hours."]),
+    ("notes", "Ne servono 2,25 litri.", "You need 2,25 litres."),
+    ("notes", "Ne servono 1,5000 kg.", "You need 1,5000 kg."),
+])
+def test_a_decimal_comma_where_the_target_writes_a_point_is_refused(target, column, original, translation):
+    assert numbers_refused({column: original}, {column: translation}, IT, Convention(target, None)) == [column]
+
+
+@pytest.mark.parametrize("target", _POINT_TARGETS)
+@pytest.mark.parametrize("original, translation", [
+    ("1.500 g di farina", "1,500 g flour"), ("12.000,5 g", "12,000.5 g"), ("1.500.000 g", "1,500,000 g"),
+])
+def test_a_thousands_group_where_the_target_writes_a_point_is_never_refused(target, original, translation):
+    assert numbers_refused({IL: [original]}, {IL: [translation]}, IT, Convention(target, None)) == []
+
+
+def test_a_refused_decimal_comma_decides_no_group_elsewhere():
+    """Under a decimal comma seen, "1,500" would read 1.5: it is read as the group a point-writer means."""
+    original = {IL: ["1,5 g di sale"], DS: ["Cuocere per 1,5 ore."]}
+    assert numbers_refused(original, {IL: ["1,500 g salt"], DS: ["Cook for 1,5 hours."]}, IT, EN) == [IL, DS]
+    original = {IL: ["1.500 g di farina"], DS: ["Cuocere per 1,5 ore."]}
+    assert numbers_refused(original, {IL: ["1,500 g flour"], DS: ["Cook for 1,5 hours."]}, IT, EN) == [DS]
+
+
+@pytest.mark.parametrize("target", [lang for lang in TRANSLATABLE if lang not in _POINT_TARGETS])
+def test_a_decimal_comma_where_the_target_writes_one_passes(target):
+    assert numbers_refused({IL: ["1.5 kg flour"]}, {IL: ["1,5 kg"]}, EN, Convention(target, None)) == []
+
+
+@pytest.mark.parametrize("column", [IL, DS])
+@pytest.mark.parametrize("original, translation", [
+    (["1 Ei", "2 Eier"], ["2 eggs", "1 egg"]),
+    (["200 g Mehl", "100 g Zucker"], ["100 g flour", "200 g sugar"]),
+    (["200 g Mehl", "100 g Zucker"], ["100 g sugar", "200 g flour"]),
+    (["200 g Mehl", "100 g Zucker"], ["200 g flour, 100 g sugar", ""]),
+])
+def test_a_list_column_is_compared_item_by_item(column, original, translation):
+    assert numbers_refused({column: original}, {column: translation}, DE, EN) == [column]
+
+
+@pytest.mark.parametrize("column", [IL, DS])
+def test_list_items_that_keep_their_values_pass(column):
+    original, translation = ["1 Ei", "2 Eier", "200 g Mehl"], ["1 egg", "2 eggs", "200 g flour"]
+    assert numbers_refused({column: original}, {column: translation}, DE, EN) == []
+
+
+@pytest.mark.parametrize("translation", [["200 g flour"], ["200 g flour", "100 g sugar", "fine"]])
+def test_a_list_of_another_length_is_refused(translation):
+    assert numbers_refused({IL: ["200 g Mehl", "100 g Zucker"]}, {IL: translation}, DE, EN) == [IL]
+
+
+@pytest.mark.parametrize("translation", ["200 g flour\n100 g sugar", "100 g sugar, 200 g flour"])
+def test_a_list_against_a_text_is_refused(translation):
+    assert numbers_refused({IL: ["200 g Mehl", "100 g Zucker"]}, {IL: translation}, DE, EN) == [IL]
+    assert numbers_refused({IL: translation}, {IL: ["200 g Mehl", "100 g Zucker"]}, EN, DE) == [IL]
+
+
+def test_a_text_column_is_compared_as_a_whole():
+    original = "Ruhen lassen: 10 Minuten.\nBacken: 20 Minuten."
+    assert numbers_refused({"notes": original}, {"notes": "Let it rest: 10 minutes.\nBake: 20 minutes."}, DE, EN) == []
+    assert numbers_refused({"notes": original}, {"notes": "Let it rest: 10 minutes.\nBake: 25 minutes."}, DE, EN) \
+        == ["notes"]
+
+
+@pytest.mark.parametrize("figure", ["3/0", "0/0", "2 3/0"])
+def test_a_fraction_over_nought_is_a_doubt_not_an_error(figure):
+    assert numbers_refused({DS: [f"{figure} Tassen"]}, {DS: [f"{figure} cups"]}, DE, EN) == [DS]
+    assert numbers_refused({"notes": f"{figure} Tassen"}, {"notes": "3 cups"}, DE, EN) == ["notes"]
+
+
+def test_a_figure_too_long_for_a_float_is_a_doubt_not_an_error():
+    huge, other = "9" * 400, "8" * 400
+    assert numbers_refused({"notes": f"{huge} g"}, {"notes": f"{other} g"}, DE, EN) == ["notes"]
+    assert numbers_refused({"notes": huge}, {"notes": huge}, DE, EN) == ["notes"]
+
+
+def test_a_column_of_another_shape_names_its_type_and_not_its_value():
+    with pytest.raises(TypeError) as raised:
+        numbers_refused({"title": {"it": "zafferanone"}}, {"title": "x"}, IT, EN)
+    assert "dict" in str(raised.value) and "zafferanone" not in str(raised.value)
+
+
+def test_one_side_is_read_alone():
+    assert read_side({IL: ["3/0 Tassen", "1 Ei"], "title": "Kuchen", "notes": None}, DE) == [IL]
+    assert read_side({IL: ["200 g Mehl"], DS: ["20 Minuten backen."], "title": "Kuchen", "notes": None}, DE) == []
+    with pytest.raises(TypeError):
+        read_side({"title": 7}, DE)
+    with pytest.raises(ValueError):
+        read_side({"title": "Bolo"}, Convention("pt", None))
+
+
+@pytest.mark.parametrize("conv, text", [
+    (IT, "Tagliate le uova sode in mezzo."), (IT, "Aggiungete un terzo bicchiere di vino."),
+    (FR, "Ajoutez un troisième œuf."), (EN, "Add the third of the eggs."), (DE, "3/0 Tassen"),
+])
+def test_an_original_the_check_doubts_names_its_columns_and_no_text(conv, text):
+    assert read_side({"title": "Torta", DS: ["Servire.", text], "notes": text}, conv) == [DS, "notes"]
+    assert numbers_refused({DS: [text]}, {DS: [text]}, conv, conv) == [DS]  # refused whatever comes back
