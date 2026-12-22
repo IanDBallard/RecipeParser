@@ -51,6 +51,31 @@ def test_what_is_no_such_amount_is_left_alone(language, text):
     assert _line(language, text) == text
 
 
+@pytest.mark.parametrize("language, text, grams", [
+    ("fr", "1 demi-livre de beurre", "250 g de beurre"), ("de", "1 halbes Pfund Butter", "250 g Butter"),
+    ("nl", "1 half pond kaas", "250 g kaas"), ("nl", "1 kwart pond kaas", "125 g kaas"),
+    ("nl", "2 en een half pond uien", "1250 g uien"), ("nl", "drie en een half pond uien", "1750 g uien"),
+    ("nl", "1 en 1/2 pond uien", "750 g uien"), ("de", "2 und ein halbes Pfund Mehl", "1250 g Mehl"),
+    ("de", "zwei und ein halbes Pfund Mehl", "1250 g Mehl"), ("it", "1 e mezzo etto di burro", "150 g di burro"),
+    ("de", "1\u20442 Pfund Mehl", "250 g Mehl"), ("nl", "2 ons en een half ei", "200 g en een half ei"),
+    ("nl", "1 pond à 1,5 pond uien", "500 g à 750 g uien"), ("nl", "4 x 1,5 ons vis", "4 x 150 g vis"),
+    ("nl", "2 pond (1 kg) uien", "1000 g (1 kg) uien"), ("nl", "4 uien en 1 pond gehakt", "4 uien en 500 g gehakt"),
+    ("it", "2 etti e mezzo di speck", "250 g di speck"),
+])
+def test_an_amount_is_read_whole(language, text, grams):
+    assert _line(language, text, "FR") == grams
+
+
+@pytest.mark.parametrize("language, text", [
+    ("fr", "2 demi-livres de beurre"), ("fr", "1 livre 1/2 de veau"), ("fr", "une livre et quart de veau"),
+    ("it", "2 etti e 1/2 di burro"), ("it", "2 etti e mezzo limone"), ("nl", "1 pond (450 g) gehakt"),
+    ("nl", "2 pond (900 gram) uien"), ("de", "1 Pfund (450 g) Mehl"), ("fr", "1 livre (454 g) de beurre"),
+    ("nl", "450 g (1 pond) gehakt"), ("nl", "2 1 pond zakken"), ("fr", "mes 2 livres de cuisine"),
+])
+def test_an_amount_not_understood_whole_is_left_alone(language, text):
+    assert _line(language, text, "FR") == text
+
+
 def test_a_livre_is_half_a_kilo_only_where_the_country_says_so():
     assert _line("fr", "1 livre de beurre", "FR") == "500 g de beurre"
     assert _line("fr", "une demi-livre de beurre", "BE") == "250 g de beurre"

@@ -172,18 +172,26 @@ def foreign_system(original_language: Optional[str], region: Optional[str]) -> O
     return _REGION_SYSTEMS.get(region or "", "EU")
 
 
+# Evidence that names a system whatever the recipe's language: a stated size ("1 cup (240 ml)"), the measures by name
+# ("US cups", "Australian standard measures"), or the source's host.
+_NAMES_A_SYSTEM = re.compile(
+    r"\d\s*(?:ml|millilit|fl\.?\s*oz|fluid)"
+    r"|\b(?:u\.?s\.?|american|australian|british|uk|imperial|metric)\s+(?:standard\s+)?(?:cup|measure|spoon|tablespoon|pint)"
+    r"|[a-z]\.[a-z]{2}", re.IGNORECASE)
+
+
 def settled_system(
     detected: Optional[str], evidence: Optional[str], original_language: Optional[str], region: Optional[str],
-    *, translated: bool,
 ) -> Tuple[Optional[str], Optional[str]]:
     """
     A recipe's ``source_uom_system_detected`` and its evidence, once the language it was first written in is known.
-    What REFINE detected stands, with one exception: in a translation only a stated size ("1 cup (240 ml)") or the
-    source's host does, for the other words are the translator's ("all-purpose flour" would make a Dutch recipe
-    American). Where nothing stands, ``foreign_system``, with no evidence to quote.
+    For a recipe ``foreign_system`` places, REFINE's detection stands only on evidence that names a system
+    (``_NAMES_A_SYSTEM``). An ingredient's name does not: "Zucchini" is German and "aubergine" Dutch, and in a
+    translation the words are the translator's ("all-purpose flour"). Else the system is ``foreign_system``'s, with
+    no evidence to quote. Any other recipe keeps what was detected.
     """
     implied = foreign_system(original_language, region)
-    if implied is None or detected is not None and (not translated or re.search(r"\d|\w\.\w", evidence or "")):
+    if implied is None or detected is not None and _NAMES_A_SYSTEM.search(evidence or ""):
         return detected, evidence
     return implied, None
 

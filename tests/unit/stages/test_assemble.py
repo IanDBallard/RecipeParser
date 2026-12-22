@@ -311,5 +311,7 @@ def test_a_european_recipe_measures_by_eu_unless_it_says_otherwise():
     assert _in("nl") == ("EU", None, None)
     assert _in("fr", "CA") == ("EU", None, "CA")
     assert _in("es", "US") == ("US", None, "US")
-    assert _in("de", None, "UK", "caster sugar") == ("UK", "caster sugar", "GB")
+    assert _in("de", None, "UK", "1 pint (568 ml)") == ("UK", "1 pint (568 ml)", "GB")
+    assert _in("de", None, "US", "Zucchini") == _in("nl", None, "UK", "aubergine") == ("EU", None, None)
+    assert _in("en", None, "UK", "caster sugar") == ("UK", "caster sugar", "GB")
     assert _in("en") == _in("und") == _in("ja") == (None, None, None)

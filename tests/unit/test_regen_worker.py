@@ -720,7 +720,12 @@ def test_a_claim_without_a_language_is_a_failure_and_costs_no_refine(claim):
     # A Dutch recipe in English: the translator's words name no system, and none at all is EU, not US.
     ({"recipe_originals": {"language": "nl"}}, "US", "all-purpose flour", ("EU", None)),
     ({"recipe_originals": {"language": "nl"}}, None, None, ("EU", None)),
-    # A size it states, or its site, stands.
+    ({"recipe_originals": {"language": "nl"}}, "US", "1 cup all-purpose flour", ("EU", None)),
+    ({"recipe_originals": {"language": "nl"}}, "UK", "2 courgettes", ("EU", None)),
+    ({"recipe_originals": {"language": "nl"}}, "US", "1.5 cups flour", ("EU", None)),
+    # A size it states, its measures by name, or its site, stands.
+    ({"recipe_originals": {"language": "nl"}}, "US", "American cups", ("US", "American cups")),
+    ({"recipe_originals": {"language": "nl"}}, "AU", "Australian standard cups", ("AU", "Australian standard cups")),
     ({"recipe_originals": {"language": "nl"}}, "US", "1 cup (240 ml)", ("US", "1 cup (240 ml)")),
     ({"recipe_originals": {"language": "de"}}, "UK", "kochen.co.uk", ("UK", "kochen.co.uk")),
     ({"recipe_originals": {"language": "es"}, "source_region": "US"}, None, None, ("US", None)),

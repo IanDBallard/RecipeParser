@@ -146,7 +146,7 @@ class RegenWorker:
                 written_in = original.get("language") if isinstance(original, dict) else None
                 refinement.source_uom_system_detected, refinement.source_uom_system_evidence = settled_system(
                     refinement.source_uom_system_detected, refinement.source_uom_system_evidence,
-                    written_in, current.get("source_region"), translated=written_in != conv.language,
+                    written_in, current.get("source_region"),
                 )
                 payload = build_update(
                     refinement, vector, read_rev,

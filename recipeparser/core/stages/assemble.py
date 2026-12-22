@@ -170,7 +170,7 @@ def assemble(
 
     detected, evidence = recipe.source_uom_system_detected, recipe.source_uom_system_evidence
     if restore is None:  # an archive keeps the system it was exported with
-        detected, evidence = settled_system(detected, evidence, language, stated_region, translated=False)
+        detected, evidence = settled_system(detected, evidence, language, stated_region)
     uom_system = (restore.source_uom_system if restore is not None else None) or detected
 
     region_code, region_from = region if region is not None else source_region(stated_region, uom_system)
