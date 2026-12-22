@@ -37,7 +37,7 @@ from recipeparser.core.number_words import (
 from recipeparser.core.numbers import exact_figures, writes_decimal_comma, writes_non_group_comma
 
 #: The languages a recipe is translated from and to: one configuration list (Claude's call; the owner can change it).
-TRANSLATABLE: tuple[str, ...] = ("en", "fr", "de", "it", "es")
+TRANSLATABLE: tuple[str, ...] = ("en", "fr", "de", "it", "es", "nl")
 
 #: The column whose items each open with their amount.
 _INGREDIENT_LINES = "ingredient_lines"
@@ -76,9 +76,17 @@ def translatable(language: str) -> bool:
     return language in TRANSLATABLE and language in NUMBER_WORDS
 
 
+#: The Dutch one, however its accents are written: without them it is the article "een".
+_EEN = re.compile(r"\b(?:éé|ée|eé)n\b")
+
+
 def _fold(text: str) -> str:
-    """``text`` as the check reads it: lower case, no accents, "ß" as "ss", one hyphen and one apostrophe."""
-    bare = "".join(c for c in unicodedata.normalize("NFD", text.lower()) if not unicodedata.combining(c))
+    """
+    ``text`` as the check reads it: lower case, no accents, "ß" as "ss", one hyphen and one apostrophe. One word
+    keeps its accents, the Dutch "één", which only they part from the article.
+    """
+    parts = _EEN.split(unicodedata.normalize("NFC", text.lower()))
+    bare = "één".join("".join(c for c in unicodedata.normalize("NFD", p) if not unicodedata.combining(c)) for p in parts)
     return _APOSTROPHES.sub("'", _HYPHENS.sub("-", bare.replace("ß", "ss")))
 
 
@@ -322,7 +330,7 @@ class _Line:
             return False  # "un uovo e mezza tazza di latte"
         if tail.in_figures and self._lexicon.language == "en":
             return False if counted else None
-        if self._lexicon.language == "de":
+        if self._lexicon.language in ("de", "nl"):
             return ends or (unit and spoken)
         if unit:
             return True
@@ -380,7 +388,7 @@ class _Line:
         joined = value + group * tail.value, tail.end
         if self._ends(tail.end) or language in ("en", "fr"):
             return joined
-        if language == "de" or after in self._exact.measures | self._exact.nouns:
+        if language in ("de", "nl") or after in self._exact.measures | self._exact.nouns:
             return None
         reading.doubtful = reading.doubtful or after not in self._exact.function_words
         return joined
@@ -548,7 +556,7 @@ class _Line:
         if self._at(end) == "d" and self._at(end + 1) == "'":
             unit = self._counted_unit(end + 2)
         else:
-            unit = self._counted_unit(end + 1 if self._at(end) in ("of", "di", "de") else end)
+            unit = self._counted_unit(end + 1 if self._at(end) in ("of", "di", "de", "van") else end)
         return end if unit is None else unit
 
 

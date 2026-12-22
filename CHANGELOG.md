@@ -5,6 +5,19 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.72.0] — 2026-12-22
+
+Dutch recipes are translated.
+
+### ✨ Added
+- **Dutch joins the translatable languages** (`TRANSLATABLE`, now en, fr, de, it, es, nl), with its number words, its phrases and three recipes in the numbers check's corpus. "Anderhalf", "tweeënhalf", "drie kwartier", "een halfuur", "in vieren" and "doormidden" read as the amounts and cuts they are; "zeven" is not a seven where it means to sift.
+- **"Één" is a number and "een" the article.** `_fold` keeps the accents of that one word.
+- **A Dutch recipe that measures in "ons" is not translated.** An ons is 100 g and a translation would call it an ounce (28 g), so the check doubts it and the delivery stops as `not_translatable` before any call.
+
+**Deploy notes:** none. A Dutch recipe that already stopped as `not_translatable` is translated when its cook presses Translate again. Server-only: no desktop release.
+
+---
+
 ## [9.71.0] — 2026-12-21
 
 Recipes are translated into the cook's language. The third part of Cayenne's foreign-language recipes work (spec D3, D6, D7, D11, D12).

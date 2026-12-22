@@ -309,8 +309,51 @@ _ES = _entry(
     large_stems={"cient", "mil"},
 )
 
+_NL_ONES = [
+    "nul", "een", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht", "negen", "tien", "elf", "twaalf",
+    "dertien", "veertien", "vijftien", "zestien", "zeventien", "achttien", "negentien",
+]
+_NL_TENS = ["", "", "twintig", "dertig", "veertig", "vijftig", "zestig", "zeventig", "tachtig", "negentig"]
+
+
+def _nl_and(word: str) -> str:
+    """``word`` with "en" glued to it, which takes a diaeresis after an e: "vieren", "tweeën"."""
+    return word + ("ën" if word.endswith("e") else "en")
+
+
+def _nl(n: int) -> str:
+    if n < 20:
+        return _NL_ONES[n]
+    unit = n % 10
+    return _NL_TENS[n // 10] if unit == 0 else _nl_and(_NL_ONES[unit]) + _NL_TENS[n // 10]
+
+
+_NL_BELOW_100 = {n: [_nl(n)] for n in range(1, 100)}  # "honderdeen"; "een" alone is also the article, and not read
+_NL_HUNDREDS = _glued(
+    # 1100 to 1900 also as "elfhonderd" to "negentienhonderd"
+    {100 * h: ["honderd" if h == 1 else _NL_ONES[h] + "honderd"] for h in range(1, 20) if h != 10},
+    _NL_BELOW_100, joiner="en")
+_NL_THOUSANDS = _glued(
+    {1000 * t: ["duizend" if t == 1 else _NL_ONES[t] + "duizend"] for t in range(1, 10)},
+    {**_NL_BELOW_100, **{n: w for n, w in _by_value(_NL_HUNDREDS).items() if n < 1000}}, joiner="en")
+_NL = _entry(
+    cardinals={**{_nl(n): n for n in (0, *range(2, 100))}, **_NL_HUNDREDS, **_NL_THOUSANDS},
+    # "kwartier" is a quarter of an hour, and "halfuur" half of one
+    fractions={"half": 1 / 2, "halve": 1 / 2, "helft": 1 / 2, "halfuur": 1 / 2, "halfuurtje": 1 / 2,
+               "derde": 1 / 3, "derden": 1 / 3, "kwart": 1 / 4, "kwarten": 1 / 4, "kwartier": 1 / 4,
+               "kwartiertje": 1 / 4, "achtste": 1 / 8, "achtsten": 1 / 8, "driekwart": 3 / 4, "tweederde": 2 / 3,
+               "anderhalf": 3 / 2, "anderhalve": 3 / 2,
+               **{_nl_and(_NL_ONES[n]) + half: n + 1 / 2 for n in range(2, 13) for half in ("half", "halve")}},
+    tens=set(_NL_TENS[2:]),
+    plural_fractions={"derde", "derden", "kwart", "kwarten", "kwartier", "achtste", "achtsten"},
+    large_stems={"honderd", "duizend"},
+    joiners=frozenset({"en"}),
+)
+
 #: Every language whose number words are read, by its language code.
-NUMBER_WORDS: Mapping[str, LanguageWords] = MappingProxyType({"en": _EN, "fr": _FR, "de": _DE, "it": _IT, "es": _ES})
+NUMBER_WORDS: Mapping[str, LanguageWords] = MappingProxyType({
+    "en": _EN, "fr": _FR, "de": _DE, "it": _IT, "es": _ES, "nl": _NL,
+})
 
 
 # ── what the numbers check reads beside the table ───────────────────────────────────────────────────────────────
@@ -727,7 +770,70 @@ _EXACT_ES = _exact(
     vague="poco poquito par",
 )
 
+_NL_AMOUNT = (
+    r"(?:[\d\u00bc-\u00be\u2150-\u215e]|\b(?:een|één|half|halve|paar|"
+    + "|".join(sorted((w for w in _NL.fractions if w.endswith("half")), key=len, reverse=True))
+    + "|" + "|".join(_NL_ONES[2:]) + r"))"
+)
+
+_EXACT_NL = _exact(
+    cardinals={
+        "één": 1,  # the check keeps this one word's accents, which part it from the article
+        "beide": 2, "beiden": 2, "allebei": 2, "tweetal": 2, "drietal": 3, "viertal": 4, "vijftal": 5, "zestal": 6,
+        "zevental": 7, "driedubbele": 3, "vijfkruiden": 5, "vijfkruidenpoeder": 5,
+        **{_NL_ONES[n] + "maal": n for n in range(2, 13)},
+    },
+    fractions={
+        **_parts({2: "halfgaar halfgare", 5: "vijfde vijfden", 6: "zesde zesden", 7: "zevende zevenden",
+                  9: "negende negenden", 10: "tiende tienden"}),
+        "vierde": 1 / 4, "vierden": 1 / 4,
+    },
+    ordinals=_ranked({3: "derde", 4: "vierde", 5: "vijfde", 6: "zesde", 7: "zevende", 8: "achtste", 9: "negende",
+                      10: "tiende"}),
+    part_nouns="deel", of_words="van",
+    splits={**{w: 2 for w in "halveer halveert halveren halverend gehalveerd gehalveerde halfvol".split()},
+            "tweeen": 2, "drieen": 3},
+    cutters=r"(?:door|open|fijn|af)?(?:snijd?|snijdt|snijden|gesneden)|(?:ver)?deelt?|verdelen|verdeeld|"
+            r"breekt?|breken|gebroken|vouwt?|vouwen|gevouwen|hakt?|hakken|scheurt?|scheuren|gescheurd",
+    clause_ends="die dat welke waar wanneer als dan daarna vervolgens zodra terwijl",
+    cut_ends="en dan de het overlangs overdwars",
+    plurals="vijfde vijfden zesde zesden zevende zevenden negende negenden tiende tienden vierde vierden",
+    groups={"tiental": 10, "dozijn": 12, "vijftiental": 15, "twintigtal": 20, "dertigtal": 30, "veertigtal": 40,
+            "vijftigtal": 50, "honderdtal": 100},
+    percent=(),
+    half_takes_article=True,
+    rewrites=_rules(
+        # An ons is 100 g, and a translation writes "ounce". "Bij ons" is "with us".
+        (rf"{_NL_AMOUNT}\s*(?:ons|onsje)\b", DOUBT),
+        # "zeven" is also to sift, which follows what is sifted and ends its phrase: "de bloem zeven en mengen".
+        (r"(?<=[^\W\d_] )(?<!\bof )(?<!\btot )(?<!\ba )(?<!\bom )(?<!\bmet )(?<!\bvan )zeven"
+         r"(?=\s*(?:[^\w\s-]|$)|\s+(?:en|boven|door|samen)\b)", IDLE),
+        (r"\bin acht (?=nemen\b|genomen\b|te nemen\b)|\bin acht" + _END, IDLE),  # to observe
+        # A manner, not a count.
+        (r"\b(?:een|één) voor (?:een|één)\b", IDLE),
+        (r"\b(aan|op|van|naar) (?:een|één) (?=(?:kant|zijde|uiteinde)\b)", r"\1 ; "),
+        (r"\been (?=van (?:de|die|deze|hen|mijn|je|jouw|onze)\b)", ONE),
+        (r"\bhalf[ -]om[ -]half\b", IDLE),  # mixed mince
+        (r"\bhalf vuur\b|\bhalve maan(?:tjes?)?\b", IDLE),  # medium heat; a shape
+        (r"\bin vieren\b", CUT_IN_FOUR),
+        (r"\bdoormidden\b|\bmiddendoor\b|\bhalverwege\b", CUT_IN_TWO),
+        (r"\bmidden\b", MIDDLE),
+        (r"\bde dubbele (?=hoeveelheid\b)|\bhet dubbele (?=van\b)", TWO),
+    ),
+    articles="een", definite="de het", amounts="uur uurtje minuut liter kilo kilogram pond",
+    adjectives="goed klein extra heel ruim",
+    measures="uur uren u minuut minuten min dag dagen week weken maand maanden jaar jaren kop kopje kopjes koppen "
+             "eetlepel eetlepels el theelepel theelepels tl glas glazen liter l dl cl ml kilo kilogram kg gram g pond cm "
+             "centimeter",
+    conjunctions="en", halves="half halve", ranges="of tot a", into="in",
+    pieces="stukken stukjes delen parten partjes", evenly="gelijke even grote",
+    function_words="en van voor naar met bij op in aan de het dat die na dan tot door om uit over per ongeveer overlangs "
+                   "overdwars laten rusten koken bakken",
+    nouns="", prepared="", vague="paar beetje weinig",
+)
+
 #: What the numbers check reads beside ``NUMBER_WORDS``, by language code. No other reader reads it.
 EXACT_WORDS: Mapping[str, ExactWords] = MappingProxyType({
     "en": _EXACT_EN, "fr": _EXACT_FR, "de": _EXACT_DE, "it": _EXACT_IT, "es": _EXACT_ES,
+    "nl": _EXACT_NL,
 })
