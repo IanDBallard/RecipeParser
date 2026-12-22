@@ -280,3 +280,20 @@ def test_recipe_keeper_extraction_error_is_an_unreadable_input():
     from recipeparser.exceptions import RecipeKeeperExtractionError, UnreadableInputError
 
     assert issubclass(RecipeKeeperExtractionError, UnreadableInputError)
+
+
+def test_a_dutch_recipes_times_and_yield_are_read_and_its_words_kept():
+    r = _assemble(prep_time="10 minuten", cook_time="1,5 uur", servings_text="voor 4 personen")
+    assert (r.prep_min_minutes, r.cook_min_minutes, r.cook_note) == (10, 90, None)
+    assert (r.prep_time, r.cook_time) == ("10 minuten", "1,5 uur")
+    assert (r.base_servings, r.servings_source, r.servings_min) == (4, "stated", 4)
+
+
+def test_a_foreign_total_less_the_prep_is_the_cook_span():
+    r = _assemble(prep_time="10 Minuten", total_time="1 Stunde")
+    assert (r.prep_min_minutes, r.cook_min_minutes) == (10, 50)
+
+
+def test_one_foreign_cake_is_estimated_not_one_serving():
+    r = _assemble(servings_text="1 taart")
+    assert (r.base_servings, r.servings_source, r.servings_note) == (2, "estimated", "taart")
