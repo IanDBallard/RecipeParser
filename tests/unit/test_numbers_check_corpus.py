@@ -593,7 +593,8 @@ def test_dutch_keeps_its_numbers(dutch, english):
                                   "drie ons kip", "half ons gist", "een kwart ons gist",
                                   "driekwart ons kaas", "2 onsjes rookvlees", "2 flinke ons ham", "een ruim ons kaas",
                                   "twintig ons",
-                                  "1 heel ons kaas", "2 hele ons", "1 mager ons", "enkele ons", "2 euro per ons", "vijfentwintig ons"])
+                                  "1 heel ons kaas", "2 hele ons", "1 mager ons", "enkele ons", "2 euro per ons",
+                                  "vijfentwintig ons"])
 def test_the_dutch_ons_is_never_translated(line):
     # An ons is 100 g, and a translation that calls it an ounce is wrong by a factor of three and a half.
     assert read_side({LINES: [line]}, CONV["nl"]) == [LINES]
