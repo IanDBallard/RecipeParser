@@ -823,12 +823,12 @@ _EXACT_NL = _exact(
     articles="een", definite="de het", amounts="uur uurtje minuut liter kilo kilogram pond",
     adjectives="goed klein extra heel ruim",
     measures="uur uren u minuut minuten min dag dagen week weken maand maanden jaar jaren kop kopje kopjes koppen "
-             "eetlepel eetlepels el theelepel theelepels tl glas glazen liter l dl cl ml kilo kilogram kg gram g pond cm "
-             "centimeter",
+             "eetlepel eetlepels el theelepel theelepels tl glas glazen liter l dl cl ml kilo kilogram kg gram g pond "
+             "cm centimeter",
     conjunctions="en", halves="half halve", ranges="of tot a", into="in",
     pieces="stukken stukjes delen parten partjes", evenly="gelijke even grote",
-    function_words="en van voor naar met bij op in aan de het dat die na dan tot door om uit over per ongeveer overlangs "
-                   "overdwars laten rusten koken bakken",
+    function_words="en van voor naar met bij op in aan de het dat die na dan tot door om uit over per ongeveer "
+                   "overlangs overdwars laten rusten koken bakken",
     nouns="", prepared="", vague="paar beetje weinig",
 )
 

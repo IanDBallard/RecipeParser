@@ -86,7 +86,9 @@ def _fold(text: str) -> str:
     keeps its accents, the Dutch "één", which only they part from the article.
     """
     parts = _EEN.split(unicodedata.normalize("NFC", text.lower()))
-    bare = "één".join("".join(c for c in unicodedata.normalize("NFD", p) if not unicodedata.combining(c)) for p in parts)
+    bare = "één".join(
+        "".join(c for c in unicodedata.normalize("NFD", part) if not unicodedata.combining(c)) for part in parts
+    )
     return _APOSTROPHES.sub("'", _HYPHENS.sub("-", bare.replace("ß", "ss")))
 
 

@@ -51,7 +51,8 @@ _WRITTEN = re.compile(rf"\d+|\b(?:{'|'.join(_ENGLISH_NUMBERS)})\b", re.IGNORECAS
 #: "one" of these says how, not how many: the check reads none, so losing it is no lost amount.
 _NO_COUNT = ("one at a time", "one by one", "one side")
 #: A lone one dropped that leaves the same amount: an article is not read as one, and "cup and a half" still is 1 1/2.
-_SAME_AMOUNT = {" clove of garlic", " egg", " bunch of soup vegetables", " small bunch of celery", " cup and a half of sugar"}
+_SAME_AMOUNT = {" clove of garlic", " egg", " bunch of soup vegetables", " small bunch of celery",
+                " cup and a half of sugar"}
 
 
 def _mutations(text: str) -> Iterator[str]:
@@ -519,7 +520,8 @@ def test_no_exact_word_gives_a_shared_word_another_value(lang):
     ("Een van de uien.", "One of the onions."), ("Een of twee uien.", "One or two onions."),
     ("Eén 400 g blik.", "One 400 g tin."),
     # Parts of an hour.
-    ("Een half uur.", "Half an hour."), ("Een halfuurtje.", "Half an hour."), ("Drie kwartier.", "Three quarters of an hour."),
+    ("Een half uur.", "Half an hour."), ("Een halfuurtje.", "Half an hour."),
+    ("Drie kwartier.", "Three quarters of an hour."),
     ("Vijf kwartier.", "An hour and a quarter."), ("Tweeënhalf uur.", "Two and a half hours."),
     ("Twee en een half uur.", "Two and a half hours."), ("Een kwart van een liter.", "A quarter of a litre."),
     # Cuts.
@@ -545,7 +547,8 @@ def test_dutch_reads_as_english_does(dutch, english):
     ("Voeg één ei toe.", "Add two eggs."), ("Voeg één ei toe.", "Add eggs."), ("Een of twee uien.", "Two onions."),
     ("Een halfuur.", "An hour."), ("Drie kwartier.", "Three hours."), ("Een kwartier.", "15 minutes."),
     ("Tweeënhalf uur.", "Two hours."), ("Anderhalf uur.", "Half an hour."), ("Anderhalf uur.", "One hour."),
-    ("Snijd in tweeën.", "Cut."), ("Verdeel in drieën.", "Divide in four."), ("Snijd in acht stukken.", "Cut into pieces."),
+    ("Snijd in tweeën.", "Cut."), ("Verdeel in drieën.", "Divide in four."),
+    ("Snijd in acht stukken.", "Cut into pieces."),
     ("Twee derde van de melk.", "A third of the milk."), ("De derde laag.", "The fourth layer."),
     ("Een ui en een halve prei.", "An onion and a half."), ("2 uien en een halve prei.", "2 1/2 onions and a leek."),
     ("Honderden bessen.", "Berries."), ("Vijfentwintighonderd gram.", "Flour."),

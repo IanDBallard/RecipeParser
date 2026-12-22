@@ -1,6 +1,6 @@
 """
-The numbers check's corpus (D3): recipes as Italian, French, German, Spanish and Dutch cookbooks and blogs write them, each
-beside a faithful English translation, line by line, and the corrupted translations the check must refuse.
+The numbers check's corpus (D3): recipes as Italian, French, German, Spanish and Dutch cookbooks and blogs write them,
+each beside a faithful English translation, line by line, and the corrupted translations the check must refuse.
 
 Every recipe is written for this corpus. ``Bad`` names one change to the translation: in ``column``, the line that
 holds ``old`` has it replaced by ``new``.
