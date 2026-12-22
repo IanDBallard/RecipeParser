@@ -13,6 +13,7 @@ from typing import List, Optional, Set, Tuple
 import ebooklib  # type: ignore[import-untyped]
 from bs4 import BeautifulSoup  # type: ignore[import-untyped]
 from ebooklib import epub
+from ebooklib.utils import parse_string
 from lxml import etree  # type: ignore[import-untyped]
 
 from recipeparser.config import MAX_CHUNK_CHARS, MIN_PHOTO_BYTES
@@ -36,11 +37,15 @@ class _TolerantEpubReader(epub.EpubReader):  # type: ignore[misc]
     no EPUB3 nav document, which is every EPUB2. The chapters and metadata of such a
     book are intact, and no import reads the TOC (chunking works from the text), so
     the TOC is the only thing worth losing.
+
+    ebooklib 0.21 reads an NCX without a navMap as an empty TOC itself, but still fails on
+    one that holds no element or is not XML. ``parse_string`` is ebooklib's own parser,
+    from ``ebooklib.utils``: 0.21 stopped re-exporting it from ``ebooklib.epub``.
     """
 
     def _parse_ncx(self, data: bytes) -> None:
         try:
-            root = epub.parse_string(data).getroot()
+            root = parse_string(data).getroot()
         except etree.XMLSyntaxError as exc:
             log.warning("EPUB NCX is not parseable XML (%s); table of contents left empty.", exc)
             return

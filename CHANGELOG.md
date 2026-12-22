@@ -5,6 +5,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.73.2] — 2026-12-22
+
+Renovate's Python non-major group (#285), made installable, and EPUB2 books still open under EbookLib 0.21.
+
+### 🐛 Fixed
+- **An EPUB2 book opens under EbookLib 0.21.** 0.21 split `ebooklib/epub.py` into modules and no longer re-exports `parse_string` from `ebooklib.epub`, so `_TolerantEpubReader._parse_ncx` raised `AttributeError` and every book with an NCX would have failed as "could not be opened as an EPUB." It now takes `parse_string` from `ebooklib.utils`, where 0.18 had it too. Ten `tests/test_epub.py` tests caught it. 0.21 reads an NCX without a `navMap` as an empty TOC itself, but still fails on one that holds no element or is not XML, so the tolerant reader stays.
+
+### 🔧 Changed
+- `requirements.txt`: anthropic 2.14.0 → 2.23.0, google-genai 2.8.0 → 2.34.0, ebooklib 0.18 → 0.21, beautifulsoup4 4.12.2 → 4.15.0, pydantic 2.11.9 → 2.14.4, fastapi 0.165.0 → 0.168.3, starlette 1.10.0 → 1.11.2, uvicorn 0.55.0 → 0.58.0, pymupdf 2.2 → 2.3, supabase 2.34.1 → 2.34.3, and patch releases of the rest. `six` leaves the lock (EbookLib 0.21 dropped it).
+- `tenacity` stays at 9.1.4: Renovate's 9.2.1 cannot install beside google-genai, which requires `tenacity<9.2.0` up to its newest release (3.12.0).
+- `networkx` 3.7 and `numpy` 2.5.5 need Python 3.12, so the lock keeps 3.6.1 and 2.4.6 for Python 3.11 (the image's) and takes the new ones on 3.12, as `lock_requirements.py` writes it.
+- anthropic and google-genai changelogs read across the jump: no change touches RecipeParser's calls. The beta headers RecipeParser sends (`task-budgets-2026-03-13`, `server-side-fallback-2026-07-01`) are not among those anthropic removed; google-genai's raised default HTTP timeouts do not apply, since every RecipeParser call sets its own.
+
+**Deploy notes:** deploy the API. Server-only: a patch release, no desktop release.
+
 ## [9.73.1] — 2026-12-22
 
 A site that refuses automated readers is named as such when Jina read its refusal page, rather than "came back almost empty".
