@@ -111,9 +111,12 @@ def _figure_value(text: str) -> Fraction:
 _GRAM_WORDS = r"(?:g|gr|gram|gramm|grammi|grammes)\b\.?"
 _WEIGHT = r"(\d+(?:[.,]\d+)?)\s*(gram(?:m|mi|mes)?|gr|g|kilo|kg)\b"
 _ABOUT = r"(?:[=±~≈]\s*)?(?:(?:ca|circa|ong|ongeveer|etwa|rund|ungefähr|environ|env)\b\.?)?\s*"
-# "1 pond (450 g)", "1 pond gehakt (450 g)", "1-2 pond (450-900 g)": the weight, the last of a range.
-_WEIGHT_AFTER = re.compile(
-    rf"\s*(?:[/=]|(?:[^\W\d_]+\s+){{0,4}}\()\s*{_ABOUT}(?:\d+(?:[.,]\d+)?\s*[-–]\s*)?{_WEIGHT}", re.IGNORECASE)
+_ENDS_AT = rf"{_ABOUT}(?:\d+(?:[.,]\d+)?\s*[-–]\s*)?{_WEIGHT}"  # a weight, or the last of a range
+# "1 pond (450 g)", "1-2 pond (450-900 g)"; and after the food only alone in its bracket: "1 pond gehakt (450 g)" is
+# the pound's weight, and "1 pond prei (250 g schoongemaakt)" the cleaned leek's.
+_WEIGHT_AFTER = re.compile(rf"\s*[(/=]\s*{_ENDS_AT}", re.IGNORECASE)
+_WEIGHT_AFTER_FOOD = re.compile(
+    rf"\s*(?:[^\W\d_]+(?:-[^\W\d_]+)*\s+){{1,4}}\(\s*{_ENDS_AT}\.?\s*\)", re.IGNORECASE)
 _WEIGHT_BEFORE = re.compile(rf"(?<![\d.,]){_WEIGHT}\.?\s*[(/=]\s*{_ABOUT}$", re.IGNORECASE)
 
 
@@ -148,8 +151,8 @@ class _Restater:
         self._after = re.compile(
             rf"\s*(?:{measures.also}\s+)?(?:{_FRACTION}|{_any(measures.after)}\b"
             r"|(?:[^\W\d_]+ )?(?:quart[oi]?s?|viertel|kwart)\b"
-            # "1 pond en een half", but not "2 ons en een half ei"
-            r"|(?:een |ein |une? )?(?:half|halbes|demie?|mezz[oa])(?=\s+d[ie']|\s*(?:[^\w\s]|$)))"
+            # "1 pond en een half", but not "2 ons en een half ei" nor "1 pond half-om-half gehakt"
+            r"|(?:een |ein |une? )?(?:half|halbes|demie?|mezz[oa])(?=\s+d[ie']|\s*(?:[^\w\s-]|$)))"
             r"|\s+sterling\b|\s+de (?:cuisine|recettes)\b", re.IGNORECASE)
         self._loose = re.compile(rf"\s+(?:{measures.joins})\s+{amount}(?P<unit>\s*{unit})?", re.IGNORECASE)
         self._sizes = list(measures.sizes.values())
@@ -167,7 +170,8 @@ class _Restater:
         loose = self._loose.match(after)
         if self._before.search(before) or self._after.match(after) or (loose and not loose["unit"]):
             return False
-        beside = _WEIGHT_AFTER.match(after) or _WEIGHT_BEFORE.search(before)  # "1 pond (450 g)": a pound, not a pond
+        beside = _WEIGHT_AFTER.match(after) or _WEIGHT_AFTER_FOOD.match(after) or _WEIGHT_BEFORE.search(before)
+        # "1 pond (450 g)" is a pound, not a pond.
         return beside is None or round(_figure_value(beside[1]) * (1000 if beside[2][0] in "kK" else 1)) in weights
 
     def _grams(self, match: "re.Match[str]") -> str:

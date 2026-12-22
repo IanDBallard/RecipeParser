@@ -67,6 +67,11 @@ def test_what_is_no_such_amount_is_left_alone(language, text):
     ("it", "da uno a due etti", "da 100 a 200 g"), ("nl", "één half pond kaas", "250 g kaas"),
     ("it", "un mezzo etto di burro", "50 g di burro"), ("nl", "1 pond gehakt (500 g)", "500 g gehakt (500 g)"),
     ("nl", "1-2 pond (500-1000 g) uien", "500-1000 g (500-1000 g) uien"),
+    ("nl", "1 pond half-om-half gehakt", "500 g half-om-half gehakt"),
+    ("nl", "3 ons half-om-half", "300 g half-om-half"),
+    ("nl", "1 pond prei (250 g schoongemaakt)", "500 g prei (250 g schoongemaakt)"),
+    ("nl", "1 pond gehakt (200 g rund, 300 g varkens)", "500 g gehakt (200 g rund, 300 g varkens)"),
+    ("fr", "2 livres et une demi-livre", "1000 g et 250 g"),
     ("nl", "5 uien, 1 pond gehakt", "5 uien, 500 g gehakt"), ("nl", "1 pond uien (4 stuks)", "500 g uien (4 stuks)"),
 ])
 def test_an_amount_is_read_whole(language, text, grams):
@@ -82,7 +87,8 @@ def test_an_amount_is_read_whole(language, text, grams):
     ("fr", "2 livres et demi"), ("fr", "une livre et trois quarts"), ("it", "1 etto e mezza"),
     ("nl", "1 pond gehakt (450 g)"), ("nl", "1 pond (= 450 g)"), ("nl", "1 pond (± 450 g)"),
     ("nl", "1 pond (ong. 450 g)"),
-    ("de", "1 Pfund (rund 450 g)"), ("nl", "450 g (= 1 pond)"), ("nl", "1-2 pond (450-900 g)"),
+    ("de", "1 Pfund TK-Erbsen (450 g)"), ("de", "1 Pfund (rund 450 g)"), ("nl", "450 g (= 1 pond)"),
+    ("nl", "1-2 pond (450-900 g)"),
 ])
 def test_an_amount_not_understood_whole_is_left_alone(language, text):
     assert _line(language, text, "FR") == text
