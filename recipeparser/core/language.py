@@ -157,6 +157,37 @@ def region_from_uom(system: Optional[str]) -> Optional[str]:
     return _UOM_REGIONS.get(system) if system else None
 
 
+#: The languages of the countries that cook by EU measures, where the source names none (foreign_system).
+_EU_LANGUAGES = frozenset({"fr", "de", "it", "es", "nl"})
+_REGION_SYSTEMS = {region: system for system, region in _UOM_REGIONS.items()}
+
+
+def foreign_system(original_language: Optional[str], region: Optional[str]) -> Optional[str]:
+    """
+    The measuring system of a recipe first written in French, German, Italian, Spanish or Dutch: its country's, else
+    EU, whose cup is the metric 250 ml. None for any other language. Without it Cayenne sizes the recipe's cups as US.
+    """
+    if original_language not in _EU_LANGUAGES:
+        return None
+    return _REGION_SYSTEMS.get(region or "", "EU")
+
+
+def settled_system(
+    detected: Optional[str], evidence: Optional[str], original_language: Optional[str], region: Optional[str],
+    *, translated: bool,
+) -> Tuple[Optional[str], Optional[str]]:
+    """
+    A recipe's ``source_uom_system_detected`` and its evidence, once the language it was first written in is known.
+    What REFINE detected stands, with one exception: in a translation only a stated size ("1 cup (240 ml)") or the
+    source's host does, for the other words are the translator's ("all-purpose flour" would make a Dutch recipe
+    American). Where nothing stands, ``foreign_system``, with no evidence to quote.
+    """
+    implied = foreign_system(original_language, region)
+    if implied is None or detected is not None and (not translated or re.search(r"\d|\w\.\w", evidence or "")):
+        return detected, evidence
+    return implied, None
+
+
 def source_region(
     stated_region: Optional[str], uom_system: Optional[str]
 ) -> Tuple[Optional[str], Optional[Literal["stated", "measures"]]]:

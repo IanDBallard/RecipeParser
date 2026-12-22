@@ -5,6 +5,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.73.0] — 2026-12-22
+
+A foreign recipe's old weights and cups keep their size.
+
+### ✨ Added
+- **A measure of one agreed size is written in grams before a translation** (`core/fixed_measures.py`): the Dutch pond (500 g) and ons (100 g), the German Pfund (500 g), the Italian etto (100 g), and the French livre (500 g) where the source states a country that uses it. Translated as "pound" and "ounce" they read as 454 g and 28 g, and the numbers check compares no units. The original the cook can open is stored untouched. The AI chooses no size.
+- **A Dutch recipe in "ons" is translated.** It stopped as `not_translatable` since 9.72.0. The check still doubts an amount of ons the table does not understand ("2 flinke ons").
+
+### 🔧 Changed
+- **A recipe first written in French, German, Italian, Spanish or Dutch measures by EU** unless it, its site or its country names another system, so its cups are 250 ml where Cayenne took them for US ones (237 ml). A cook's own choice still wins.
+- **A translation's words are no evidence of a measuring system**: "all-purpose flour" is the translator's. A size the recipe states or its site still is.
+
+**Deploy notes:** none. A recipe already translated keeps its text; its system is settled at its next regeneration. A Dutch recipe that stopped over "ons" is translated when its cook presses Translate again.
+
+---
+
 ## [9.72.1] — 2026-12-22
 
 A foreign recipe's times and servings are read.

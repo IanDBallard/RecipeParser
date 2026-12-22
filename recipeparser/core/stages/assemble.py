@@ -13,7 +13,7 @@ from recipeparser.core.citation import Citation
 from recipeparser.core.count_tokens import scalable_counts, yield_numbers
 from recipeparser.core.durations import Span
 from recipeparser.core.foreign_spans import english_yield, read_time, span_columns
-from recipeparser.core.language import source_region
+from recipeparser.core.language import settled_system, source_region
 from recipeparser.core.models import RestoreFields, SourceMeta
 from recipeparser.core.regen import raw_lines_from_derived
 from recipeparser.core.servings import Servings, servings_for_recipe
@@ -168,7 +168,10 @@ def assemble(
             yield_numbers(sv.base, cols["servings_min"], cols["servings_max"], cols["servings_note"]),
         )
 
-    uom_system = (restore.source_uom_system if restore is not None else None) or recipe.source_uom_system_detected
+    detected, evidence = recipe.source_uom_system_detected, recipe.source_uom_system_evidence
+    if restore is None:  # an archive keeps the system it was exported with
+        detected, evidence = settled_system(detected, evidence, language, stated_region, translated=False)
+    uom_system = (restore.source_uom_system if restore is not None else None) or detected
 
     region_code, region_from = region if region is not None else source_region(stated_region, uom_system)
 
@@ -210,8 +213,8 @@ def assemble(
         source_key=citation.key if citation else None,
         source_title=citation.title if citation else None,
         source_author=citation.author if citation else None,
-        source_uom_system_detected=recipe.source_uom_system_detected,
-        source_uom_system_evidence=recipe.source_uom_system_evidence,
+        source_uom_system_detected=detected,
+        source_uom_system_evidence=evidence,
         used_as_detected=recipe.used_as_detected,
         pans=recipe.pans,
         bake_type=recipe.bake_type,

@@ -498,7 +498,7 @@ def test_regen_reads_the_rows_current_tins_and_keeps_an_edited_one():
     )
     _worker(fake, refine_fn=_refine(return_value=_tin_refinement())).run_once()
     columns = ("pans,yield_spec,base_servings,servings_min,servings_max,servings_note,"
-               "structured_ingredients")
+               "structured_ingredients,source_region,recipe_originals!recipe_originals_id_fkey(language)")
     assert _selects(fake, "recipes") == [[("select", (columns,), {}), ("eq", ("id", "r1"), {}), ("single", (), {})]]
     payload = _ops(fake, "recipes")[0][0][1][0]
     assert payload["pans"] == cooks
@@ -541,7 +541,7 @@ def test_regen_reads_the_stored_lines_with_the_tins():
     )
     _worker(fake, refine_fn=_refine(return_value=_measured_refinement())).run_once()
     select = _selects(fake, "recipes")[0][0]
-    assert select[1][0].endswith(",servings_note,structured_ingredients")
+    assert ",servings_note,structured_ingredients," in select[1][0]
     payload = _ops(fake, "recipes")[0][0][1][0]
     assert payload["structured_ingredients"][0]["g_per_ml"] == 0.5
     assert payload["facts_due"] is False
@@ -714,3 +714,27 @@ def test_a_claim_without_a_language_is_a_failure_and_costs_no_refine(claim):
     refine_fn.assert_not_called()
     assert [(n, p["p_id"]) for n, p in fake.rpcs if n == "regen_failed"] == [("regen_failed", "r1")]
     assert _ops(fake, "recipes") == []
+
+
+@pytest.mark.parametrize("current, detected, evidence, written", [
+    # A Dutch recipe in English: the translator's words name no system, and none at all is EU, not US.
+    ({"recipe_originals": {"language": "nl"}}, "US", "all-purpose flour", ("EU", None)),
+    ({"recipe_originals": {"language": "nl"}}, None, None, ("EU", None)),
+    # A size it states, or its site, stands.
+    ({"recipe_originals": {"language": "nl"}}, "US", "1 cup (240 ml)", ("US", "1 cup (240 ml)")),
+    ({"recipe_originals": {"language": "de"}}, "UK", "kochen.co.uk", ("UK", "kochen.co.uk")),
+    ({"recipe_originals": {"language": "es"}, "source_region": "US"}, None, None, ("US", None)),
+    # An English recipe, and one with no original read, are as REFINE found them.
+    ({"recipe_originals": {"language": "en"}}, "US", "all-purpose flour", ("US", "all-purpose flour")),
+    ({"recipe_originals": {"language": "en"}}, None, None, (None, None)),
+    ({}, None, None, (None, None)),
+])
+def test_a_translated_recipes_measuring_system_is_that_of_its_original(current, detected, evidence, written):
+    refinement = _refinement()
+    refinement.source_uom_system_detected, refinement.source_uom_system_evidence = detected, evidence
+    fake = _TwoTable(
+        current, rpc_responses={"claim_stale_recipes": [_row()]}, responses={"recipes": [{"id": "r1"}]}
+    )
+    _worker(fake, refine_fn=_refine(return_value=refinement)).run_once()
+    payload = _ops(fake, "recipes")[0][0][1][0]
+    assert (payload["source_uom_system_detected"], payload["source_uom_system_evidence"]) == written
