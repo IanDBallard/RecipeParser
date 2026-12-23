@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.74.1] — 2026-12-23
+
+A recipe that rests "une nuit" is no longer refused as a changed number when its translation says "for one night".
+
+### 🐛 Fixed
+- **The numbers check read a one in "for one night"** that no original writes: "une nuit", "eine Nacht" and "una notte" are articles, and "overnight" has no number. A faithful translation was refused as `numbers_changed`. English "one night" now writes no number (`core/number_words.py`). "Two nights" still writes its two, and "one night and a half" its one and a half.
+
+**Deploy notes:** deploy the API, then press Translate again on a recipe that stopped.
+
+---
+
 ## [9.74.0] — 2026-12-22
 
 A recipe's link is stored clean, and where it came from is the four citation facts alone (Cayenne F-1109, source integrity design 2026-12-20, Release 1).
