@@ -302,8 +302,10 @@ def test_leaf_to_leaf_keeps_the_count_and_is_a_rename(table: FoodTable) -> None:
     assert isinstance(result, Converted) and result.new_line is not None
     assert (result.new_line.amount, result.new_line.unit) == (1, None)
     assert result.note == "Use the same 1 leaf: a leaf weighs about 1.6 g here against 2 g in the recipe."
-    # The same product: its facts stand.
-    assert result.new_line.g_each == 2.0
+    # The local leaf weighs differently: its facts are worked out again.
+    assert (result.new_line.measure_food, result.new_line.g_each) == (None, None)
+    # One leaf is written with the singular name.
+    assert (result.new_line.name, result.new_line.fallback_string) == ("gelatine leaf", "1 gelatine leaf, soaked")
     # The engine: beyond the leaf weight's tolerance the rule is an adjust, but the amounts are kept.
     got = convert_line(line, "cay:gelatine-leaf", SourceCountry("GB", "stated"), "AU", "en", "metric", table,
                        line_index=2)
@@ -365,7 +367,7 @@ def test_a_guard_kept_unchecked_carries_its_family_note(tmp_path: Path) -> None:
     assert got.note == f"Not checked for AU yet. {GELATINE_NOTE}"
 
 
-def test_a_guard_kept_unchecked_puts_the_target_note_first(tmp_path: Path) -> None:
+def test_a_guard_kept_unchecked_says_so_first_then_the_target_note(tmp_path: Path) -> None:
     def edit(data: dict) -> None:
         entry = data["concepts"]["cay:gelatine-leaf"]["countries"]["AU"]
         _unconfirm(entry)
@@ -375,7 +377,41 @@ def test_a_guard_kept_unchecked_puts_the_target_note_first(tmp_path: Path) -> No
     got = convert_line(line, "cay:gelatine-leaf", SourceCountry("GB", "stated"), "AU", "en", "metric",
                        _edited(tmp_path, edit), line_index=2)
     assert got is not None
-    assert got.note == f"Sold in packs of 12. {GELATINE_NOTE}"
+    assert got.note == f"Not checked for AU yet. Sold in packs of 12. {GELATINE_NOTE}"
+
+
+def test_an_unchecked_cell_without_a_guard_still_says_so_first(tmp_path: Path) -> None:
+    def edit(data: dict) -> None:
+        entry = data["concepts"]["cay:scallion"]["countries"]["GB"]
+        _unconfirm(entry)
+        entry["note"] = "Sold in bunches."
+
+    line = _line("3 scallions", "scallions", 3, None)
+    got = convert_line(line, "cay:scallion", SourceCountry("US", "stated"), "GB", "en", "metric",
+                       _edited(tmp_path, edit), line_index=2)
+    assert got is not None
+    assert got.kind == "keep_note"
+    assert got.note == "Not checked for GB yet. Sold in bunches."
+
+
+def test_a_leaf_rename_that_changes_no_text_gives_no_new_line(table: FoodTable) -> None:
+    for text, name, count in (("4 gelatine leaves", "gelatine leaves", 4), ("1 gelatine leaf", "gelatine leaf", 1)):
+        line = _line(text, name, count, None)
+        result = gelatine(_input(table, "cay:gelatine-leaf", "GB", "cay:gelatine-leaf", "AU", line, "gelatine leaves"))
+        assert isinstance(result, Converted)
+        assert result.new_line is None
+        got = convert_line(line, "cay:gelatine-leaf", SourceCountry("GB", "stated"), "AU", "en", "metric", table,
+                           line_index=2)
+        assert got is not None
+        assert (got.kind, got.new_line, got.added_line) == ("rename_note", None, None)
+        assert got.note is not None and "1.6 g here against 2 g" in got.note
+
+
+def test_powder_to_one_leaf_is_written_singular(table: FoodTable) -> None:
+    line = _line("2 g unflavored gelatin", "unflavored gelatin", 2, "g")
+    result = gelatine(_input(table, "cay:gelatine-powder", "US", "cay:gelatine-leaf", "FR", line, "gelatine leaves"))
+    assert isinstance(result, Converted) and result.new_line is not None
+    assert (result.new_line.amount, result.new_line.fallback_string) == (1, "1 gelatine leaf")
 
 
 def test_a_guard_kept_for_words_not_found_carries_its_family_note(table: FoodTable) -> None:

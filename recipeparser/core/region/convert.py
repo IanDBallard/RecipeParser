@@ -7,7 +7,7 @@ is the work of the family's conversion, registered here by name (``register``) a
 allows only ``rename``, ``rename_note`` and ``keep_note``.
 """
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict
@@ -42,7 +42,10 @@ class Adjustment(BaseModel):
 
 @dataclass(frozen=True)
 class Converted:
-    """A conversion's answer: the line it becomes, any line it adds, and the note for the cook."""
+    """A conversion's answer: the line it becomes, any line it adds, and the note for the cook.
+
+    ``new_line`` is ``None`` where the line stays as it is and only the note is added.
+    """
 
     new_line: StructuredIngredient | None
     added_line: StructuredIngredient | None
@@ -63,7 +66,9 @@ class ConversionInput:
     ``target_name`` is the target concept's name for the cook's language and country, and the conversion
     returns its ``new_line`` already renamed to it. Where it is ``None`` the engine keeps the line with the
     conversion's note and uses no line the conversion returns. ``family`` is confirmed; a figure of its own
-    is read through ``confirmed_figure``, and the conversion refuses where that gives ``None``.
+    is read through ``confirmed_figure``, and the conversion refuses where that gives ``None``. ``name_of`` gives
+    another concept's name for the same cook, by its id, for a line the conversion adds; ``None`` where it has
+    none.
     """
 
     line: StructuredIngredient
@@ -74,6 +79,7 @@ class ConversionInput:
     family: Family
     uom_system: str
     target_name: str | None
+    name_of: Callable[[str], str | None] = field(default=lambda concept_id: None, kw_only=True)
 
 
 ConversionFn = Callable[[ConversionInput], Converted | Refusal]
@@ -154,8 +160,8 @@ def _within(family: Family, source: CountryEntry, target: CountryEntry, shared: 
 
 
 def _keeps_amounts(was: StructuredIngredient, result: Converted) -> bool:
-    """Whether a conversion left the amounts and units alone and added no line."""
-    return result.new_line is not None and result.added_line is None and same_amounts(was, result.new_line)
+    """Whether a conversion left the amounts and units alone (or the line as it is) and added no line."""
+    return result.added_line is None and (result.new_line is None or same_amounts(was, result.new_line))
 
 
 @dataclass(frozen=True)
@@ -198,9 +204,10 @@ class _Case:
         return self.adjustment("keep_note", note)
 
     def unchecked(self, *entries: CountryEntry | None) -> Adjustment:
-        """Kept with the first of the entries' notes, or a note that the target is not checked."""
+        """Kept, saying first that the target is not checked, then the first of the entries' notes."""
         note = next((entry.note for entry in entries if entry is not None and entry.note), None)
-        return self.kept(note or f"Not checked for {self.target_country} yet.")
+        unchecked = f"Not checked for {self.target_country} yet."
+        return self.kept(f"{unchecked} {note}" if note else unchecked)
 
     def says(self, name: str) -> bool:
         """Whether the line already calls the food ``name``: its own words, or the source country's name."""
@@ -210,6 +217,10 @@ class _Case:
     def not_found(self, name: str) -> Adjustment:
         """Kept, not half-renamed: the line's text does not hold the source's words."""
         return self.kept(f"Sold in {self.target_country} as {name}.")
+
+    def name_of(self, concept_id: str) -> str | None:
+        """Another concept's name for the cook; a concept the table lacks is a fault in it."""
+        return target_name(self.table.concept(concept_id), self.target_language, self.target_country)
 
     def family(self) -> Family:
         if self.concept.family is None:
@@ -227,7 +238,8 @@ class _Case:
                 f"family {family.name} names the conversion {family.conversion}, which is not registered"
             )
         name = target_name(to, self.target_language, self.target_country)
-        given = ConversionInput(self.line, self.concept, to, self.source_entry, to_entry, family, self.uom_system, name)
+        given = ConversionInput(self.line, self.concept, to, self.source_entry, to_entry, family, self.uom_system, name,
+                                name_of=self.name_of)
         result = function(given)
         if isinstance(result, Refusal) or name is None:
             return self.kept(result.note)

@@ -143,7 +143,7 @@ def test_unconfirmed_keeps_line(table: FoodTable, tmp_path: Path) -> None:
     assert got.note == "Not checked for GB yet."
 
 
-def test_unconfirmed_source_keeps_line_with_the_target_note(tmp_path: Path) -> None:
+def test_unconfirmed_source_keeps_line_saying_so_then_the_target_note(tmp_path: Path) -> None:
     def edit(data: dict) -> None:
         _unconfirm(data["concepts"]["cay:scallion"]["countries"]["US"])
         data["concepts"]["cay:scallion"]["countries"]["GB"]["note"] = "Use the green parts."
@@ -151,7 +151,7 @@ def test_unconfirmed_source_keeps_line_with_the_target_note(tmp_path: Path) -> N
     got = _convert(_line("3 scallions", "scallions", 3), "cay:scallion", STATED_US, "GB", _edited(tmp_path, edit))
     assert got is not None
     assert got.kind == "keep_note"
-    assert got.note == "Use the green parts."
+    assert got.note == "Not checked for GB yet. Use the green parts."
 
 
 def test_use_converts(table: FoodTable, stub_cream: None) -> None:

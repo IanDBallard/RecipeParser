@@ -24,6 +24,30 @@ families:
         status: confirmed
         confirmed_by: fixture  # flour figure
         confirmed_on: 2026-12-23
+      baking_powder_per_100g_g:
+        value: 5
+        unit: g/100g
+        basis: typical
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      baking_powder_tsp_g:
+        value: 4
+        unit: g/tsp
+        basis: typical
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      salt_tsp_g:
+        value: 6
+        unit: g/tsp
+        basis: typical
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
     status: confirmed
     confirmed_by: fixture
     confirmed_on: 2026-12-23  # wheat-flour family
@@ -71,7 +95,31 @@ families:
     conversion: yeast
     note: "Fresh, active dry and instant yeast are used in different amounts and ways."
     tolerance: {}
-    figures: {}
+    figures:
+      'cay:yeast-fresh':
+        value: 1
+        unit: ratio
+        basis: typical
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      'cay:yeast-active-dry':
+        value: 0.5
+        unit: ratio
+        basis: typical
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      'cay:yeast-instant':
+        value: 0.4
+        unit: ratio
+        basis: typical
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
     status: confirmed
     confirmed_by: fixture
     confirmed_on: 2026-12-23  # yeast family
@@ -163,6 +211,7 @@ concepts:
   cay:self-raising-flour:
     label: self-raising flour
     family: wheat-flour
+    properties: [co2_pct]
     guard: true
     names:
       en: [{text: self-raising flour, regions: [GB, IE, AU, NZ]}]
@@ -413,7 +462,7 @@ concepts:
     properties: [sheet_g]
     guard: true
     names:
-      en: [gelatine leaves, leaf gelatine]
+      en: [gelatine leaves, leaf gelatine, gelatine leaf]
       de: [Blattgelatine]
     countries:
       DE:
@@ -520,7 +569,7 @@ concepts:
         confirmed_on: 2026-12-23
       US:
         sold: false
-        use: cay:yeast-active-dry
+        use: cay:yeast-instant
         source: *fx
         status: confirmed
         confirmed_by: fixture
@@ -540,7 +589,8 @@ concepts:
         confirmed_by: fixture
         confirmed_on: 2026-12-23
       DE:
-        sold: true
+        sold: false
+        use: cay:yeast-fresh
         source: *fx
         status: confirmed
         confirmed_by: fixture

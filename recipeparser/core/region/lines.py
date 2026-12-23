@@ -11,11 +11,11 @@ import re
 import unicodedata
 from collections.abc import Iterable
 
-from recipeparser.core.measure_facts import cleared_facts, restated, scaled
+from recipeparser.core.measure_facts import cleared_facts, line_density, restated, scaled
 from recipeparser.core.region.table import fold_name
 from recipeparser.models import StructuredIngredient
 
-__all__ = ["cleared_facts", "find_words", "renamed", "restated", "scaled"]
+__all__ = ["cleared_facts", "find_words", "line_density", "renamed", "restated", "scaled"]
 
 
 def _folded_with_positions(text: str) -> tuple[str, list[int]]:

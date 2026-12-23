@@ -13,16 +13,18 @@ product's name would be the wrong dose.
 import math
 
 from recipeparser.core.region.convert import ConversionInput, Converted, Refusal, confirmed_figure, register
-from recipeparser.core.region.lines import cleared_facts, find_words, renamed, restated, scaled
-from recipeparser.core.region.table import CountryEntry, Figure
+from recipeparser.core.region.lines import cleared_facts, find_words, line_density, renamed, restated, scaled
+from recipeparser.core.region.table import CountryEntry, Figure, fold_name
 from recipeparser.core.unit_kinds import kind as unit_kind
-from recipeparser.exceptions import FoodTableError
+from recipeparser.exceptions import FoodTableError, RegionConversionError
 from recipeparser.models import StructuredIngredient
 
 _TEASPOONS = frozenset({"tsp", "tsps", "teaspoon", "teaspoons"})
 _GRAMS = frozenset({"g", "gm", "gms", "gram", "grams"})
 # The words a count of gelatine leaves may carry in its unit ("4 sheets"); no unit at all is a count too.
 _LEAVES = frozenset({"leaf", "leaves", "sheet", "sheets", "blatt"})
+# The last word of a name that writes one leaf ("gelatine leaf"), not many.
+_ONE_LEAF = frozenset({"leaf", "sheet", "blatt"})
 
 
 def _figures(value: float) -> str:
@@ -38,6 +40,13 @@ def _word(unit: str | None) -> str:
 
 def _capital(text: str) -> str:
     return text[:1].upper() + text[1:]
+
+
+def _ratio(factor: float, target: str, source: str) -> str:
+    """How much of ``target`` to use for ``source``, for a factor of ``factor``, as the cook is told it."""
+    if factor >= 1:
+        return f"Use about {_figures(factor)} times as much {target} as {source}"
+    return f"Use about 1 part {target} for every {_figures(1 / factor)} parts {source}"
 
 
 def _value(figure: Figure, key: str, unit: str, owner: str) -> float:
@@ -69,14 +78,15 @@ def _written_anew(line: StructuredIngredient, name: str) -> StructuredIngredient
     return line.model_copy(update={"name": name, "fallback_string": _text(line, name)})
 
 
-def _renamed(given: ConversionInput) -> StructuredIngredient:
-    """The line with its amount kept and its food renamed; another product's facts are worked out again.
+def _renamed(given: ConversionInput, name: str | None = None, *, clear: bool = False) -> StructuredIngredient | None:
+    """The line with its amount kept and its food renamed to ``name`` (else the target's); ``None`` for no change.
 
     The source's words are found in the text by the source concept's names in every language and by the
     line's own name, longest first; a text that holds none of them is written anew from the line's figures.
+    Another product's facts, or any where ``clear`` is set, are worked out again.
     """
     line = given.line
-    name = _target(given)
+    name = name or _target(given)
     languages = list(given.source_concept.names) or ["en"]
     words = [(entry.text, language) for language, names in given.source_concept.names.items() for entry in names]
     words += [(line.name, language) for language in languages if line.name.strip()]
@@ -86,7 +96,9 @@ def _renamed(given: ConversionInput) -> StructuredIngredient:
             break
     else:
         new_line = line.model_copy(update={"name": name, "fallback_string": _text(line, name)})
-    return new_line if given.target_concept.id == given.source_concept.id else cleared_facts(new_line)
+    if clear or given.target_concept.id != given.source_concept.id:
+        new_line = cleared_facts(new_line)
+    return None if new_line == line else new_line
 
 
 # Curing salt -------------------------------------------------------------------------------------------------
@@ -124,11 +136,7 @@ def curing_salt(given: ConversionInput) -> Converted | Refusal:
         return Refusal(f"The nitrite content of {missing} is not in the table, so how much {target} to use for "
                        f"{source} cannot be worked out: follow the dose on the {target} packet.")
     factor = here[0] / there[0]
-    if factor >= 1:
-        ratio = f"Use about {_figures(factor)} times as much {target} as {source}"
-    else:
-        ratio = f"Use about 1 part {target} for every {_figures(1 / factor)} parts {source}"
-    said = f"{ratio}: {target} holds {there[1]}, {source} {here[1]}."
+    said = f"{_ratio(factor, target, source)}: {target} holds {there[1]}, {source} {here[1]}."
     amount = line.amount
     if line.kind == "heading" or amount is None or amount <= 0:
         return Refusal(f"{said} The line gives no amount, so it is kept as written.")
@@ -207,6 +215,26 @@ def _leaves(count: float) -> str:
     return f"{count:g} {'leaf' if count == 1 else 'leaves'}"
 
 
+def _leaf_name(given: ConversionInput, count: float) -> str:
+    """The target's name for ``count`` leaves: for one, its singular name ("gelatine leaf") where it has one.
+
+    The singular is a name of the target concept in the same language and regions as the target's name, not
+    only recognised, whose last word is a single leaf.
+    """
+    name = _target(given)
+    if count != 1:
+        return name
+    for names in given.target_concept.names.values():
+        chosen = next((entry for entry in names if entry.text == name), None)
+        if chosen is None:
+            continue
+        for entry in names:
+            words = fold_name(entry.text).split()
+            if not entry.recognise_only and entry.regions == chosen.regions and words and words[-1] in _ONE_LEAF:
+                return entry.text
+    return name
+
+
 @register("gelatine")
 def gelatine(given: ConversionInput) -> Converted | Refusal:
     """Leaves to powder and back by a leaf's weight, to the half leaf; leaves to leaves keep their count.
@@ -236,7 +264,9 @@ def gelatine(given: ConversionInput) -> Converted | Refusal:
             # Leaf to leaf keeps the count: a leaf of any grade is made to set about the same liquid.
             note = (f"Use the same {_leaves(amount)}: a leaf weighs about {_figures(per_target)} g here against "
                     f"{_figures(per_source)} g in the recipe.")
-            return Converted(new_line=_renamed(given), added_line=None, note=note)
+            # The local leaf weighs differently: its facts are worked out again.
+            return Converted(new_line=_renamed(given, _leaf_name(given, amount), clear=True), added_line=None,
+                             note=note)
         new_line = _written_anew(scaled(restated(line, amount, "g"), per_source), target)
         note = (f"{_leaves(amount)} at {_figures(per_source)} g each weigh {_figures(amount * per_source)} g: "
                 f"use that weight of {target}.")
@@ -244,7 +274,7 @@ def gelatine(given: ConversionInput) -> Converted | Refusal:
     if amount is not None and weighed and per_source is None and per_target is not None \
             and _word(line.unit) in _GRAMS:
         leaves = amount / per_target
-        new_line = _written_anew(restated(line, _half_leaves(leaves), None), target)
+        new_line = _written_anew(restated(line, _half_leaves(leaves), None), _leaf_name(given, _half_leaves(leaves)))
         note = (f"{_figures(amount)} g of {source} is about {_figures(leaves)} leaves at {_figures(per_target)} g "
                 f"each, so {_leaves(_half_leaves(leaves))} of {target}.")
         return Converted(new_line=new_line, added_line=None, note=note)
@@ -254,3 +284,205 @@ def gelatine(given: ConversionInput) -> Converted | Refusal:
         return Converted(new_line=_renamed(given), added_line=None, note=f"Use the same weight of {target}.")
     return Refusal(f"Leaves weigh about {_figures(per)} g each: weigh the gelatine, and use 1 leaf for each "
                    f"{_figures(per)} g, or {_figures(per)} g of powder for each leaf.")
+
+
+# Flour -------------------------------------------------------------------------------------------------------
+
+# A flour that carries a raising agent lists its strength among its properties.
+_RAISING = "co2_pct"
+# The concept a raising flour's added line is: its name is the cook's.
+_BAKING_POWDER = "cay:baking-powder"
+_CUPS = frozenset({"cup", "cups", "c"})
+_MILLILITRES = frozenset({"ml", "mls", "millilitre", "millilitres", "milliliter", "milliliters"})
+# The measuring systems an added line is written in spoons, and those it is written in grams.
+_SPOON_SYSTEMS = frozenset({"US", "UK", "AU", "Imperial"})
+_GRAM_SYSTEMS = frozenset({"EU"})
+
+
+def _family_value(given: ConversionInput, key: str, unit: str) -> float | None:
+    """The family's figure ``key`` where it is confirmed; ``None`` where it is missing or not."""
+    figure = confirmed_figure(given.family, key)
+    return None if figure is None else _value(figure, key, unit, given.family.name)
+
+
+def _salt_pct(entry: CountryEntry, owner: str) -> float:
+    figure = entry.figures.get("salt_pct")
+    return 0.0 if figure is None else _value(figure, "salt_pct", "pct", owner)
+
+
+def _quarter(value: float) -> float:
+    """``value`` to the nearest quarter, halves rounded up, and never less than a quarter."""
+    return max(0.25, math.floor(value * 4 + 0.5) / 4)
+
+
+def _whole(value: float) -> float:
+    """``value`` to the nearest whole, halves rounded up, and never less than 1."""
+    return max(1.0, math.floor(value + 0.5))
+
+
+def _flour_grams(given: ConversionInput, amount: float) -> tuple[float, str] | str:
+    """The flour line's weight in grams and how it was found, or why it cannot be found.
+
+    Grams are read as they are; cups by the family's ``flour_cup_g``; millilitres by the line's own density.
+    No other unit is weighed: no unit's size is held here.
+    """
+    word = _word(given.line.unit)
+    if word in _GRAMS:
+        return amount, ""
+    if word in _CUPS:
+        per_cup = _family_value(given, "flour_cup_g", "g/cup")
+        if per_cup is None:
+            return "The weight of a cup of flour is not checked: weigh the flour to convert it."
+        grams = amount * per_cup
+        return grams, f" ({_figures(amount)} {given.line.unit} of flour weigh about {_figures(grams)} g at " \
+                      f"{_figures(per_cup)} g a cup)"
+    if word in _MILLILITRES:
+        density = line_density(given.line)
+        if density is None:
+            return "The weight of this flour is not known: weigh it to convert it."
+        grams = amount * density
+        return grams, f" ({_figures(amount)} ml of flour weigh about {_figures(grams)} g at {_figures(density)} g " \
+                      "a millilitre)"
+    return f"An amount in {given.line.unit or 'no unit'} is not converted: weigh the flour in grams to convert it."
+
+
+def _added_amount(given: ConversionInput, grams: float, key: str) -> tuple[float, str] | None:
+    """``grams`` of a powder as the cook measures it: teaspoons by the family's ``key``, or grams."""
+    if given.uom_system in _GRAM_SYSTEMS:
+        return _whole(grams), "g"
+    per_tsp = _family_value(given, key, "g/tsp")
+    return None if per_tsp is None else (_quarter(grams / per_tsp), "tsp")
+
+
+@register("wheat_flour")
+def wheat_flour(given: ConversionInput) -> Converted | Refusal:
+    """A raising flour to a plain one: the flour renamed, its amount kept, and baking powder added.
+
+    The baking powder is the family's ``baking_powder_per_100g_g`` of the flour's weight, in the cook's teaspoons
+    (``baking_powder_tsp_g``, to the quarter) or grams (to the gram). Where the source holds salt (US self-rising),
+    the note says how much to add; no line is added for it. Between raising flours whose salt differs by no more
+    than the family's tolerance the line is renamed only. No amount, a heading, or an amount that cannot be
+    weighed is refused with the figure per 100 g.
+    """
+    if given.uom_system not in _SPOON_SYSTEMS | _GRAM_SYSTEMS:
+        raise RegionConversionError(f"the flour conversion writes no line in the measuring system {given.uom_system}")
+    line, target, source = given.line, _target(given), _source(given)
+    here_raising = _RAISING in given.source_concept.properties
+    there_raising = _RAISING in given.target_concept.properties
+    salt_here = _salt_pct(given.source_entry, given.source_concept.id)
+    salt_there = _salt_pct(given.target_entry, given.target_concept.id)
+    note = given.target_entry.note or given.family.note
+    if here_raising == there_raising:
+        if abs(salt_here - salt_there) <= given.family.tolerance.get("salt_pct", 0):
+            return Converted(new_line=_renamed(given), added_line=None, note=note)
+        return Refusal(f"{_capital(source)} holds about {_figures(salt_here)} % salt and {target} about "
+                       f"{_figures(salt_there)} %: use {target} and change the recipe's salt by the difference.")
+    if there_raising:
+        return Refusal(f"{_capital(target)} holds a raising agent and {source} none, so the line is kept as written.")
+    per_100g = _family_value(given, "baking_powder_per_100g_g", "g/100g")
+    if per_100g is None:
+        return Refusal(f"How much baking powder makes {target} into {source} is not checked, so the line is kept "
+                       "as written.")
+    rule = f"Use {target} with about {_figures(per_100g)} g baking powder for each 100 g of flour"
+    if salt_here > 0:
+        rule += f", and {_figures(salt_here)} g salt: {source} holds about {_figures(salt_here)} % salt"
+    rule += "."
+    amount = line.amount
+    if line.kind == "heading" or amount is None or amount <= 0:
+        return Refusal(f"{rule} The line gives no amount, so it is kept as written.")
+    weighed = _flour_grams(given, amount)
+    if isinstance(weighed, str):
+        return Refusal(f"{rule} {weighed}")
+    grams, how = weighed
+    powder_name = given.name_of(_BAKING_POWDER)
+    if powder_name is None:
+        return Refusal(f"{rule} Baking powder has no name here, so the line is kept as written.")
+    powder = _added_amount(given, grams * per_100g / 100, "baking_powder_tsp_g")
+    salt = _added_amount(given, grams * salt_here / 100, "salt_tsp_g") if salt_here > 0 else None
+    if powder is None or (salt_here > 0 and salt is None):
+        return Refusal(f"{rule} The weight of a teaspoon of baking powder or salt is not checked, so the line is "
+                       "kept as written.")
+    added_text = f"{powder[0]:g} {powder[1]} {powder_name}"
+    added = StructuredIngredient(id=f"{line.id}_rgn", kind="ingredient", name=powder_name, amount=powder[0],
+                                 unit=powder[1], fallback_string=added_text, line_index=line.line_index)
+    said = (f"{_capital(source)} is {target} with baking powder{' and salt' if salt else ''}: use "
+            f"{_text(line, target)}{how} and add {added_text}, about {_figures(per_100g)} g for each 100 g of flour.")
+    if salt is not None:
+        said += (f" Also add about {salt[0]:g} {salt[1]} salt: {source} holds about {_figures(salt_here)} % salt. "
+                 "No line is added for it.")
+    return Converted(new_line=_renamed(given), added_line=added, note=said)
+
+
+# Raising agent -----------------------------------------------------------------------------------------------
+
+
+def _co2(entry: CountryEntry, owner: str) -> float | None:
+    figure = entry.figures.get("co2_pct")
+    if figure is None:
+        return None
+    value = _value(figure, "co2_pct", "pct", owner)
+    if value <= 0:
+        raise FoodTableError(f"{owner}: a raising agent's co2_pct must be above 0, not {value}")
+    return value
+
+
+@register("raising_agent")
+def raising_agent(given: ConversionInput) -> Converted | Refusal:
+    """Scale by the ratio of the powders' strengths, source ``co2_pct`` over target's, in the line's own unit.
+
+    The same powder is measured alike by weight or by spoon, so a weighed or measured amount keeps its unit; a
+    count (a sachet), no amount, or a heading is refused with the ratio.
+    """
+    line, target, source = given.line, _target(given), _source(given)
+    here = _co2(given.source_entry, given.source_concept.id)
+    there = _co2(given.target_entry, given.target_concept.id)
+    if here is None or there is None:
+        missing = source if here is None else target
+        return Refusal(f"The strength of {missing} is not in the table, so how much {target} to use for {source} "
+                       f"cannot be worked out: follow the {target} packet.")
+    factor = here / there
+    said = (f"{_ratio(factor, target, source)}: {target} here gives about {_figures(there)} % CO2, against "
+            f"{_figures(here)} % CO2 in the recipe's.")
+    amount = line.amount
+    if line.kind == "heading" or amount is None or amount <= 0:
+        return Refusal(f"{said} The line gives no amount, so it is kept as written.")
+    if unit_kind(line.unit) not in ("weight", "volume"):
+        return Refusal(f"{said} An amount in {line.unit or 'no unit'} is not converted: measure it to convert it.")
+    return Converted(new_line=_written_anew(scaled(line, factor), target), added_line=None, note=said)
+
+
+# Yeast -------------------------------------------------------------------------------------------------------
+
+# How each kind of yeast is used, told to the cook who is to use it.
+_YEAST_METHODS = {
+    "cay:yeast-fresh": "Crumble fresh yeast into some of the recipe's warm liquid and let it start before mixing.",
+    "cay:yeast-active-dry": "Proof active dry yeast in some of the recipe's warm water for 5 to 10 minutes before "
+                            "adding it.",
+    "cay:yeast-instant": "Mix instant yeast straight into the flour: it needs no proofing.",
+}
+
+
+@register("yeast")
+def yeast(given: ConversionInput) -> Converted | Refusal:
+    """Fresh, active dry and instant yeast by the family's figures, by weight, with a note on method.
+
+    Each figure, filed under its concept's id, is the weight of that yeast that does the work of 1 g of fresh
+    yeast. A weighed amount keeps its unit; a spoon, a count (a cube, a packet), no amount, or a heading is
+    refused with the ratio.
+    """
+    line, target, source = given.line, _target(given), _source(given)
+    method = _YEAST_METHODS.get(given.target_concept.id)
+    if method is None:
+        raise FoodTableError(f"{given.target_concept.id}: the yeast conversion has no method for it")
+    here = _family_value(given, given.source_concept.id, "ratio")
+    there = _family_value(given, given.target_concept.id, "ratio")
+    if here is None or there is None or here <= 0 or there <= 0:
+        return Refusal(f"How much {target} does the work of {source} is not checked, so the line is kept as written.")
+    factor = there / here
+    said = f"{_ratio(factor, target, source)}, by weight. {method}"
+    amount = line.amount
+    if line.kind == "heading" or amount is None or amount <= 0:
+        return Refusal(f"{said} The line gives no amount, so it is kept as written.")
+    if unit_kind(line.unit) != "weight":
+        return Refusal(f"{said} An amount in {line.unit or 'no unit'} is not converted: weigh it to convert it.")
+    return Converted(new_line=_written_anew(scaled(line, factor), target), added_line=None, note=said)

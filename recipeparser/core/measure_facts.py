@@ -756,6 +756,14 @@ def same_amounts(a: StructuredIngredient, b: StructuredIngredient) -> bool:
     return (a.amount, a.unit, a.also_amount, a.also_unit) == (b.amount, b.unit, b.also_amount, b.also_unit)
 
 
+def line_density(line: StructuredIngredient) -> Optional[float]:
+    """
+    The line's own ``g_per_ml``, its food's grams in a millilitre; None where it has none. A caller weighs only a
+    line measured in millilitres by it: no unit's size is held here (*No unit sizes*).
+    """
+    return line.g_per_ml
+
+
 def dump_lines(lines: Sequence[StructuredIngredient]) -> list[dict[str, Any]]:
     """
     The lines as they are stored, in place of ``model_dump`` by every writer of them. Only refuses: the
