@@ -154,6 +154,10 @@ class RegionDecisionError(RecipeParserError):
     """The region step's Decisions call (``core.region.classify``) failed, or its reply could not be used."""
 
 
+class RegionConversionError(RecipeParserError):
+    """A family conversion (``core.region.convert``) is registered twice, or a family names one never registered."""
+
+
 class ExportError(RecipeParserError):
     """Raised when the Paprika export bundle cannot be written."""
 
