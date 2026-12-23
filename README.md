@@ -138,13 +138,13 @@ GOOGLE_API_KEY=your_api_key_here
 git config core.hooksPath .githooks
 ```
 
-The pre-push hook runs two checks. A pushed release tag (`v*`) must match the version in `pyproject.toml` and `installer.iss`. A pushed branch must pass the architecture-compliance gate (`acf-check-diff`, the mandates in `config/architecture/mandates.yml`). The gate comes from the arch-compliance package. Install it into the same Python that has this project's dependencies:
+The pre-push hook runs two checks. A pushed release tag (`v*`) must match the version in `pyproject.toml` and `installer.iss`. A pushed branch must pass the architecture-compliance gate (`acf-check-diff`, the mandates in `config/architecture/mandates.yml`). The gate comes from the arch-compliance package. Install the version CI pins in `.github/workflows/arch-compliance.yml` into the same Python that has this project's dependencies:
 
 ```bash
-pip install "git+https://github.com/IanDBallard/arch-compliance-for-superpowers@v0.6.0"
+pip install "git+https://github.com/IanDBallard/arch-compliance-for-superpowers@v0.7.0"
 ```
 
-Pull requests run the same gate, and ruff (all of `recipeparser/`, and changed lines elsewhere), in CI (`.github/workflows/arch-compliance.yml`).
+Pull requests run the same gate in CI (`.github/workflows/arch-compliance.yml`), with ruff on the whole repository and the dependency checks described under [Dependency Management](#dependency-management).
 
 ---
 
@@ -269,6 +269,17 @@ stops advancing is a stuck worker. Cayenne's deploy requires `"auth_mode":"verif
 > the writer, so leaving that flag unset does not protect you. The same holds for
 > Cayenne's `20261201010000_measure_facts_queue.sql`: every INSERT writes `facts_due`,
 > and every regeneration writes `facts_claimed_at` too.
+>
+> Three later Cayenne migrations are deploy blockers in the same way:
+>
+> - `20261017090000_servings_source.sql`: every INSERT writes `servings_source`.
+> - `20261221120000_recipe_originals.sql`: every import is written through its
+>   `write_recipe` function and reads `profiles.base_language`, and the AI gate reads
+>   its `allowance_left`. Without it every import fails and all AI work is refused.
+> - `20261221200000_recipe_originals_complete.sql`: without it every share item fails,
+>   both translation-count endpoints answer 503, and a restore that carries an original fails.
+>
+> [ARCHITECTURE.md](ARCHITECTURE.md) §13 has the detail.
 
 **Required environment variables:**
 
@@ -293,6 +304,11 @@ stops advancing is a stuck worker. Cayenne's deploy requires `"auth_mode":"verif
 | `REGEN_WORKER_ENABLED` | `0` | Set to `1` to run the background workers inside the API process: regen, bulk recategorise, sharing, embedding, the delivery worker (only with `DELIVERY_WORKER_ENABLED` too), which translates a recipe found or received in another language, and the facts worker, which asks for the measure facts (what relates a line's weight, volume and count) of every recipe's lines, new, regenerated, restored or a shared copy still due. With it off no recipe gets them, and each stays queued. Requires `SUPABASE_SERVICE_ROLE_KEY` and Cayenne migration 014 (`regen_rpcs`) on top of the mandatory 013 above — without 014 the `claim_stale_recipes` / `regen_failed` RPCs do not exist and every poll raises. The facts worker's `claim_due_facts` / `facts_failed` RPCs come with `20261201010000_measure_facts_queue.sql`, and the delivery worker's with `20261221120000_recipe_originals.sql`. This flag gates only the workers; migration 013 is required regardless of its value. |
 | `DELIVERY_WORKER_ENABLED` | `0` | Set to `1`, beside `REGEN_WORKER_ENABLED`, to run the delivery worker, which translates a recipe found or received in another language into its cook's. Off by default; the start-up log says which it is. Set it only once Cayenne shows a translated recipe: every delivery left pending since 9.70.0 is then translated, and charged a slot where it is not free. |
 | `PAGE_FETCH_PROXY` | unset | HTTP proxy for recipe-page fetches only (`UrlReader`'s direct fetch and the page-meta GET), e.g. `http://proxy.example:8888`. Jina, Gemini and Supabase never use it; an unreachable proxy is skipped. See CHANGELOG 9.35.0. |
+| `CORS_ORIGINS` | the local dev servers (`http://localhost:5173`, `:4173`, `:4174`) | Comma-separated browser origins allowed to call the API. A deployment whose app is served from another origin must set it. Never a wildcard. |
+| `LOG_LEVEL` | `INFO` | The level of the package's own loggers. uvicorn's `--log-level` sets only uvicorn's. |
+| `GEMINI_THINKING_LEVEL` | `minimal` | The thinking level sent with Gemini calls: `minimal`, `low`, `medium` or `high`. |
+| `AISLE_MIN_CONFIDENCE` | `0.5` | Below this confidence `POST /shopping/aisles` answers `other`. |
+| `GEMINI_DECISIONS_URL` | Google's `v1beta/decisions` address | The Decisions API endpoint. Override it for a test server. |
 
 ### Authentication
 
@@ -374,11 +390,11 @@ from google import genai
 from recipeparser.adapters.cli import run_cli_pipeline
 
 client = genai.Client(api_key=os.environ["GOOGLE_API_KEY"])
-output_path = run_cli_pipeline("path/to/cookbook.epub", "./output", client, rpm=5)
+output_path = run_cli_pipeline("path/to/cookbook.epub", "./output", client, rpm=5, base_language="en")
 print(f"Exported to: {output_path}")
 ```
 
-This is the function the CLI and the Windows app call. It raises `RecipeParserError`, `RuntimeError` or `ValueError` when a book cannot be processed.
+This is the function the CLI and the Windows app call. `base_language` is required: it is the two-letter code of the language a chunk's figures are read under when its own language cannot be detected. It raises `RecipeParserError`, `RuntimeError` or `ValueError` when a book cannot be processed.
 
 ---
 
@@ -391,7 +407,7 @@ The EPUB is opened with `ebooklib`. Each HTML chapter is parsed with BeautifulSo
 Some books (e.g. Paul Hollywood's *Pies & Puds*) place the hero photograph on a standalone page immediately before the recipe text. That tiny page contains no recipe content, so it would normally be skipped. The reader (EPUB and PDF alike) detects these "image-only stubs" and prepends the image filename as a `[HERO IMAGE: ...]` marker into the following recipe chunk, giving the LLM a definitive signal.
 
 ### 3. Recipe Candidate Filtering
-A fast heuristic (`is_recipe_candidate`) checks each chunk for the co-presence of quantity keywords (`cup`, `tbsp`, `gram`, `ml`, `oz`, etc.) and structural keywords (`preheat`, `bake`, `stir`, `method`, `ingredients`, etc.) before any API call is made. Author bios, glossaries, copyright pages and the back-of-book index are left out without spending any API quota. The filter applies to EPUBs; every page of a PDF is sent.
+A fast heuristic (`is_recipe_candidate`) checks each chunk for the co-presence of quantity keywords (`cup`, `tbsp`, `gram`, `ml`, `oz`, etc.) and structural keywords (`preheat`, `bake`, `stir`, `method`, `ingredients`, etc.) before any API call is made. It knows the same kinds of word in French, German, Italian, Spanish and Dutch, and a chapter in any other language is read rather than dropped. Author bios, glossaries, copyright pages and the back-of-book index are left out without spending any API quota. The filter applies to EPUBs; every page of a PDF is sent.
 
 ### 4. Pre-Normalisation for Complex Tables
 Cookbooks that use baker's percentage tables (columnar `INGREDIENT / QUANTITY / BAKER'S %` layouts — common in professional bread books) are detected and sent through a separate Gemini normalisation pass before extraction. The table is converted to a readable `ingredient: quantity — percentage` format that the extraction prompt can handle reliably.
@@ -447,7 +463,7 @@ Top-level entries and subcategories are both valid Paprika category names. A new
 ```
 recipeparser/
 ├── __main__.py        CLI entry point (argparse)
-├── core/              The pipeline and its stages (extract, refine, embed, assemble, tag); no file or network code
+├── core/              The pipeline and its stages (extract, refine, embed, assemble, tag); no file or database code
 ├── io/
 │   ├── readers/       EPUB, PDF, web page, photo, Paprika, Mela, Recipe Keeper, Copy Me That, Plan to Eat, JSON-LD and Crouton
 │   ├── writers/       Paprika archive, Cayenne archive, Supabase and image storage
@@ -456,7 +472,7 @@ recipeparser/
 │   ├── cli.py         Runs the pipeline for the CLI and the Windows app
 │   ├── gui.py         CustomTkinter app: parse window and category editor
 │   ├── api.py         The FastAPI server; its routes live in the *_api.py files beside it
-│   ├── *_worker.py    Background workers (regenerate, recategorise, embed, share, facts)
+│   ├── *_worker.py    Background workers (regenerate, recategorise, embed, share, facts, delivery, maintenance)
 │   └── ai_search/     The agent behind Cayenne's AI search
 ├── gemini.py          Gemini calls, prompts and retries
 ├── config.py          Tuneable constants and model names

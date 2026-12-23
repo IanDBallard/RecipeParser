@@ -1,7 +1,7 @@
 # Recipe source citation — design
 
 **Date:** 2026-09-11
-**Status:** decided 2026-09-11 (the sheet as collapsed groups and the four-step repair approved on the canvas). Not yet planned.
+**Status:** decided 2026-09-11 (the sheet as collapsed groups and the four-step repair approved on the canvas). RecipeParser's half was planned and built from 2026-09-11 (`recipeparser/core/citation.py`).
 **Amends:** [Library](../../../SpecificationDocumentation/UI_UX_LIBRARY.md), *Sort and filter* (the "no source filter" paragraph is reversed); the Paprika metadata import design (P5, "No source facet")
 **Canvas:** the Library canvas, *Sort & filter* and *Set source* boards (<https://claude.ai/code/artifact/b36c7ac9-0b10-45cb-9d8f-a543749f1e97>); the Add Recipe canvas, *Recent imports* (<https://claude.ai/code/artifact/fdfd75ec-c003-4b31-9968-71c90190e087>)
 

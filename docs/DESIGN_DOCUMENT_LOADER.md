@@ -2,7 +2,7 @@
 
 This document describes how RecipeParser loads cookbooks from different document formats and processes them through a unified pipeline. **EPUB** and **PDF** are supported; the design allows additional document types to be added later. Each loader produces the same output shape, so all downstream steps (TOC extraction, chunking, extraction, categorisation, export) are format-agnostic.
 
-> **Status, 2026-11-25:** `recipeparser/toc.py` (TOC extraction, `segment_by_toc`, `run_recon`) had no production caller and was deleted. The TOC sections below describe a design that no longer has code behind it.
+> **Status, 2026-12-23: historical.** The file layout described here (`recipeparser/pipeline.py`, `epub.py`, `pdf.py`, `gui.py`, `export.py`) moved into `core/`, `io/` and `adapters/`. `recipeparser/toc.py` (TOC extraction, `segment_by_toc`, `run_recon`) had no production caller and was deleted on 2026-11-25, so every TOC section, and each line saying `segment_by_toc` is implemented, describes a design with no code behind it. For the current readers and pipeline, see [ARCHITECTURE.md](../ARCHITECTURE.md) §3 and §7.
 
 ---
 

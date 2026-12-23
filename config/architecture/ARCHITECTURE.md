@@ -18,17 +18,15 @@ Check these first:
 - `GEMINI.md` *Development Conventions*:
   - `recipeparser/core/` never imports from `recipeparser/io/` or
     `recipeparser/adapters/`;
-  - errors use the hierarchy in `recipeparser/exceptions.py`, and providers return
-    `None` on transient failures;
+  - errors use the hierarchy in `recipeparser/exceptions.py`, and a `None` from a Gemini
+    call that got no usable answer is handled by its caller;
   - recipe data uses the Pydantic models in `recipeparser/models.py`, which Cayenne
     shares;
   - tuneable constants live in `recipeparser/config.py`.
-- The provider-interface convention in `GEMINI.md` (all LLM and embedding calls go
-  through `LLMProvider` / `EmbeddingProvider`) describes a design that was never built.
-  The root `ARCHITECTURE.md` §5 says so ("a design that was never built"):
-  `recipeparser/core/providers/` holds an empty `__init__.py`, and the Gemini calls are
-  made directly from `recipeparser/gemini.py` and `recipeparser/categories.py`. Do not
-  cite that convention as a rule a spec must meet.
+- There is no provider interface. `LLMProvider` and `EmbeddingProvider` were designed and
+  never built (`PROVIDER_GUIDE.md` keeps the design), and `recipeparser/core/providers/`
+  holds an empty `__init__.py`. Do not cite them as a rule a spec must meet. The rule that
+  stands is *Model SDK owners*, below.
 - `ARCHITECTURE.md` §4 (Externalized FSM), §10 (Adapter Contracts) and §12 (Ingestion
   Job Status).
 
@@ -36,9 +34,9 @@ Check these first:
 
 Failures must not disappear. Errors raise a class from the `RecipeParserError` hierarchy
 in `recipeparser/exceptions.py`. Do not use a bare `except:`, or an `except Exception:`
-that swallows the error, unless it is exempted with a reason. A provider call is the
-one sanctioned exception (`GEMINI.md`, Error Handling): on a transient API failure it
-returns `None`, and the adapter handles the `None` case.
+that swallows the error, unless it is exempted with a reason. The one
+sanctioned exception is a Gemini call that gets no usable answer (`GEMINI.md`, *Error
+handling*): it may return `None`, and its caller handles the `None` case.
 
 ## Fail-loud ratchet
 
@@ -244,8 +242,9 @@ branch is `master`.
   together with the worktree path. The readiness endpoint is `GET http://127.0.0.1:<port>/health`.
   `Stop-Process -Id <pid>` stops one on Windows.
 - **Post-merge CI and deploy verification:** a push to `master` runs two workflows:
-  - `Build Windows Installer` runs the unit tests on Python 3.11 and 3.12. It builds and
-    publishes the installer only for a `v*` tag.
+  - `Build Windows Installer` runs the unit tests on the Python that `.python-version`
+    names (3.14). On `master` it also tags a new minor version and starts its release. It
+    builds and publishes the installer only for a `v*` tag or a manual run.
   - `Deploy` builds the API image, pushes it to ghcr, and deploys it to the Cayenne VM
     over Tailscale. The VM's `deploy.sh` verifies the API through `/health`.
 

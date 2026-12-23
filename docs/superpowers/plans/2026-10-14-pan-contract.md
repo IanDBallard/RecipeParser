@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** planned 2026-10-14, not executed.
+**Status:** executed; released in 9.12.0 (2026-10-14, #109).
 
 **Goal:** REFINE (new ingest and regen) emits the Cayenne pan-aware scaling contract: `pans`, `bake_type`, `bake_step`, `{{pan_NN|words}}` tokens and a `,core` flag on internal-temperature `temp:` tokens. A pans-only backfill (D22) gives existing recipes the same fields without re-running REFINE.
 

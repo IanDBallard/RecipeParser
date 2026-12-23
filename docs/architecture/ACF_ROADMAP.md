@@ -1,6 +1,6 @@
 # Architecture compliance roadmap
 
-**Status:** in progress: Phases 0 to 2 done, Phase 3 started; two outside reviews of 2026-11-28 folded in as Phases 3b and 3c (updated 2026-11-28). **Owner:** the repository owner.
+**Status:** in progress: Phases 0 to 2 done, Phase 3 started; two outside reviews of 2026-11-28 folded in as Phases 3b and 3c (updated 2026-12-23). **Owner:** the repository owner.
 **Scope:** what RecipeParser checks automatically about its own code, and in what order
 the remaining checks are added. It covers the Architecture Compliance Framework (ACF:
 `config/architecture/`, the `arch-compliance` plugin) and the standard Python tools that
@@ -8,7 +8,7 @@ sit beside it (ruff, mypy, vulture), because both feed the same gates.
 
 ## 1. Where we are
 
-### What is checked today (9.51.3)
+### What is checked today (9.75.2)
 
 | Rule | Kind | Runs where | Notes |
 |---|---|---|---|
@@ -27,6 +27,8 @@ sit beside it (ruff, mypy, vulture), because both feed the same gates.
 | `layers.model-sdk-owners` | ruff `TID251` | CI (`ruff` job) | Since 9.51.3: only the listed owners import `google.genai` / `anthropic` (doctrine "Model SDK owners"). |
 | `layers.one-clock` | ruff `DTZ` | CI (`ruff` job) | Since 9.51.3: no naive datetime under `recipeparser/` (doctrine "One clock"). |
 | dependencies | `deptry` and the lock check | CI (`dependencies` job) | Since 9.51.4: every import under `recipeparser/` is declared in `pyproject.toml`, and `requirements.txt` is its generated lock. |
+| `module-size.ratchet` | host detector, BLOCK | `ci`, `precommit` | Since 9.55.2: a module over 1,000 lines may not grow, and no other may cross 1,000. Only `gemini.py` (1,845) is recorded. |
+| `measure.fact-owner` | host detector, BLOCK | `ci`, `precommit` | The measure-fact fields are named only by their owners (doctrine "Measure facts"). |
 | mypy | types | nobody | 208 errors in 29 files at 2026-11-25; the stale `baseline_*.txt` snapshots were deleted in 9.66.2. |
 | pytest (+ coverage) | tests | CI (`build-installer.yml`) | |
 
@@ -40,7 +42,7 @@ and the baseline are committed (`docs/reviews/architecture/`,
 
 - **Nothing finds dead code.** `recipeparser/toc.py` (about 260 lines) and
   `PaprikaReader.read_entries_with_images` lived on with no production caller until the
-  2026-11-25 fail-loud review happened to notice them (Phase 5).
+  2026-11-25 fail-loud review happened to notice them; both are deleted (Phase 5).
 - **Most rules specific to this app are written down but unchecked:** one writer of
   recipes, the server as sole writer of derived columns (Phases 3 and 4). Quota and cancel
   propagation is checked since 9.51.2; model SDK owners and one clock since 9.51.3.
@@ -49,10 +51,9 @@ and the baseline are committed (`docs/reviews/architecture/`,
   `refine` and `embed` stages import `recipeparser.gemini`. The layer ban covers only
   `io/` and `adapters/`, so this passes unseen, and `import recipeparser` loads `.env` and,
   when a key is set, builds a `genai.Client` as a side effect (Phase 3b).
-- **Nothing limits a module's size or mix of duties.** `soft.class-cohesion` reads class
-  bodies only, so `adapters/api.py` (2,398 lines) and `gemini.py` (1,814), which are mostly
-  module-level functions, pass it. They are also the two most-changed modules: about 75 and 55
-  commits from 2026-08-28 to 2026-11-28 (`git log --name-only`; Phase 3c).
+- **Nothing checks a module's mix of duties.** `soft.class-cohesion` reads class bodies
+  only, so a module of functions passes it. Size is held since 9.55.2, and `adapters/api.py`
+  was split (705 lines now); `gemini.py` (1,845) is still to do (Phase 3c).
 
 ## 2. Principles
 
@@ -130,7 +131,7 @@ table order. The docs rewrite comes last so it describes the shape the boundary 
 | Dead models and package-wide ruff | Delete `TocEntry`, `TocList`, `TocRecipeClassification` from `models.py` (no production reference; the prompt-snapshot tests used two of them); clear the 38 findings `ruff check recipeparser` reported; prompt text is exempt from E501 with a reason, since wrapping it changes what the model reads | `ruff check recipeparser` is clean, so CI runs it on the whole package, not only on changed lines; `scripts/` and `tests/` stay diff-only. **Done in 9.52.1.** |
 | `core/` takes its model calls by injection | A typed protocol for the model calls (`LLMCalls`, or one callable per stage) passed into `RecipePipeline`, as `CategorySource`, `ImageStore` and `AskFood` already are; `core/` stops importing `recipeparser.gemini`. It must also cover the two private error classifiers `core/pipeline.py:842` imports (`_is_rate_limit_error`, `_is_transient_server_error`) and `core/engine.py`'s docstring, which lists `recipeparser.gemini` as an allowed import; delete the empty `core/providers/`. It covers `core/stored_facts.py` too, added by the measure-facts work after this item was written: `ask_batch` calls the private `gemini._call_with_retry` and builds its prompt and schema from `gemini`. That file stays the one place a line's measure facts are asked (the `measure-two-askers` mandate), and the class 3 run (Cayenne measure-facts step 4) goes through it, so its change lands last, in a step of its own, after class 3 has run. The spec decides whether `core/picture_gen.py`'s call moves too; if it does, it keeps skipping `_call_with_retry`, since a cook is waiting (its docstring, D8). Pillow in `core/` is not part of this: it works on bytes in memory. A real refactor: spec first, through `/adversarial-design-review` | `recipeparser.gemini` joins the banned-api list in `recipeparser/core/ruff.toml`, and ruff reports nothing. |
 | No import side effects | `load_dotenv()` and `genai.Client(...)` move out of `recipeparser/__init__.py`, and `load_dotenv()` out of `io/writers/supabase.py:29`, into the entry points (`__main__`/`adapters/cli.py`, `adapters/gui.py`, `adapters/api.py`); the 7 scripts that read `recipeparser.client` build their own | A test imports every `recipeparser` module in a subprocess and finds no `.env` read and no client built; `tests/conftest.py` no longer needs to blank `REGEN_WORKER_ENABLED` before its import; `__init__.py` leaves the model SDK owners (`pyproject.toml` per-file-ignores, doctrine "Model SDK owners"). |
-| Rewrite `GEMINI.md`, prune `ARCHITECTURE.md` | `GEMINI.md` describes 9.51+ (`RecipePipeline`, `PipelineController`, the current model ids, no package-root shims or `api.py`); `ARCHITECTURE.md` loses the design blocks that were never built and names each model once, pointing at `config.py` | Both match the code; `soft.layer-imports`, which cites `GEMINI.md`, reads current guidance. |
+| Rewrite `GEMINI.md`, prune `ARCHITECTURE.md` | `GEMINI.md` describes 9.51+ (`RecipePipeline`, `PipelineController`, the current model ids, no package-root shims or `api.py`); `ARCHITECTURE.md` loses the design blocks that were never built and names each model once, pointing at `config.py` | Both match the code; `soft.layer-imports`, which cites `GEMINI.md`, reads current guidance. **Done 2026-12-23**, ahead of the two items above it: each of them updates the docs for the shape it leaves. |
 
 ### Phase 3c — Split the modules and classes that mix duties (from the second 2026-11-28 outside review)
 
