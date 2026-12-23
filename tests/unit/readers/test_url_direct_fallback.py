@@ -22,6 +22,7 @@ import urllib3
 from recipeparser.exceptions import SiteRefusedError, UrlFetchError
 from recipeparser.io.readers.guarded_fetch import _resolves_to_public
 from recipeparser.io.readers.url import (
+    SHORT_PAGE_CHARS,
     UrlReader,
     _duration,
     find_json_ld_recipe,
@@ -238,9 +239,44 @@ def test_jinas_refusal_stands_when_the_direct_fetch_fails_otherwise(public_dns: 
     assert str(excinfo.value) == f"refuses automated readers (HTTP 403). {_PASTE}"
 
 
+IAMBAKER = "https://iambaker.net/pfeffernusse-cookies/"
+# What Jina answered for iambaker.net on 2026-12-23: Cloudflare's wall, a 403, over SHORT_PAGE_CHARS and no Ray ID.
+IAMBAKER_WALL = (
+    "Title: Just a moment...\n\nURL Source: https://iambaker.net/pfeffernusse-cookies/\n\n"
+    "Warning: Target URL returned error 403: Forbidden\n\nMarkdown Content:\n## iambaker.net\n\n"
+    "## Performing security verification\n\nThis website uses a security service to protect against malicious bots. "
+    + "Your browser extensions or network settings have blocked the security verification process. " * 14
+)
+
+
+@pytest.mark.parametrize("title", ["Just a moment...", "Access blocked | Ahold Delhaize", "Attention Required!"])
+def test_a_wall_titled_page_jina_got_with_a_refusal_status_is_a_refusal_at_any_length(
+    public_dns: Any, title: str
+) -> None:
+    """Cayenne job of 2026-12-17: iambaker.net's 1,577-character wall was read as the recipe's page."""
+    wall = IAMBAKER_WALL.replace("Just a moment...", title, 1)
+    assert len(wall) > SHORT_PAGE_CHARS
+    page = _page("Just a moment...", status=403)
+    page.url = IAMBAKER
+    with page_gets(side_effect=[_jina_page(wall), page]):
+        with pytest.raises(SiteRefusedError) as excinfo:
+            UrlReader("en").read(IAMBAKER)
+    assert excinfo.value.host == "iambaker.net"
+
+
+def test_a_wall_title_without_a_refusal_status_is_still_read(public_dns: Any) -> None:
+    """A recipe called "Just a moment" is a recipe: only Jina's refusal status makes the title a wall."""
+    page = IAMBAKER_WALL.replace("Warning: Target URL returned error 403: Forbidden\n\n", "")
+    with page_gets(side_effect=[_jina_page(page)]):
+        [chunk] = UrlReader("en").read(IAMBAKER)
+    assert "Performing security verification" in chunk.text
+
+
 def test_a_full_page_jina_got_with_a_refusal_status_is_still_read(public_dns: Any) -> None:
     """Some sites send the article with a 403; a page that long is content, not a wall."""
-    full = AH_WALL.replace("## Your request has been blocked", "# Erwtensoep\n\n" + "Kook de erwten. " * 60)
+    full = AH_WALL.replace("Access blocked | Ahold Delhaize", "Erwtensoep | Allerhande").replace(
+        "## Your request has been blocked", "# Erwtensoep\n\n" + "Kook de erwten. " * 60
+    )
     with page_gets(side_effect=[_jina_page(full)]):
         [chunk] = UrlReader("nl").read(AH_SOUP)
     assert "Kook de erwten." in chunk.text
