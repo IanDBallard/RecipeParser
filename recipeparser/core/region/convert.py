@@ -191,6 +191,10 @@ class _Case:
         )
 
     def kept(self, note: str | None) -> Adjustment:
+        """Kept with ``note``; a guarded concept's note ends with its family's, so it is never shown bare."""
+        family_note = self.family().note if self.concept.guard else None
+        if family_note and (note is None or family_note not in note):
+            note = f"{note} {family_note}" if note else family_note
         return self.adjustment("keep_note", note)
 
     def unchecked(self, *entries: CountryEntry | None) -> Adjustment:

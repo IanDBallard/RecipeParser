@@ -350,3 +350,39 @@ def _input(table: FoodTable, source_id: str, source_country: str, target_id: str
     assert source.family is not None
     return ConversionInput(line, source, target, source.countries[source_country], target.countries[target_country],
                            table.families[source.family], "metric", name)
+
+
+GELATINE_NOTE = "Gelatine leaves differ in weight from country to country: check the packet."
+
+
+def test_a_guard_kept_unchecked_carries_its_family_note(tmp_path: Path) -> None:
+    edited = _edited(tmp_path, lambda data: _unconfirm(data["concepts"]["cay:gelatine-leaf"]["countries"]["AU"]))
+    line = _line("4 gelatine leaves", "gelatine leaves", 4, None)
+    got = convert_line(line, "cay:gelatine-leaf", SourceCountry("GB", "stated"), "AU", "en", "metric", edited,
+                       line_index=2)
+    assert got is not None
+    assert got.kind == "keep_note"
+    assert got.note == f"Not checked for AU yet. {GELATINE_NOTE}"
+
+
+def test_a_guard_kept_unchecked_puts_the_target_note_first(tmp_path: Path) -> None:
+    def edit(data: dict) -> None:
+        entry = data["concepts"]["cay:gelatine-leaf"]["countries"]["AU"]
+        _unconfirm(entry)
+        entry["note"] = "Sold in packs of 12."
+
+    line = _line("4 gelatine leaves", "gelatine leaves", 4, None)
+    got = convert_line(line, "cay:gelatine-leaf", SourceCountry("GB", "stated"), "AU", "en", "metric",
+                       _edited(tmp_path, edit), line_index=2)
+    assert got is not None
+    assert got.note == f"Sold in packs of 12. {GELATINE_NOTE}"
+
+
+def test_a_guard_kept_for_words_not_found_carries_its_family_note(table: FoodTable) -> None:
+    # The text does not hold the source's words: the line is kept, not half-renamed.
+    line = _line("10 g setting powder", "powdered gelatine", 10, "g")
+    got = convert_line(line, "cay:gelatine-powder", SourceCountry("GB", "stated"), "US", "en", "metric", table,
+                       line_index=2)
+    assert got is not None
+    assert got.kind == "keep_note"
+    assert got.note == f"Sold in US as unflavored gelatin. {GELATINE_NOTE}"

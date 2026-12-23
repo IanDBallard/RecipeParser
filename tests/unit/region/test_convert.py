@@ -186,7 +186,9 @@ def test_use_null_keeps_note(table: FoodTable) -> None:
     assert got is not None
     assert got.kind == "keep_note"
     assert got.new_line is None
-    assert got.note == "No equivalent is sold here."
+    # A guarded concept: the target's note, then its family's.
+    assert got.note == ("No equivalent is sold here. Curing salts differ in nitrite from country to country: "
+                        "never swap one for another by the same amount.")
 
 
 def test_text_basis_keeps_a_line_whose_amount_would_change(table: FoodTable, stub_cream: None) -> None:
