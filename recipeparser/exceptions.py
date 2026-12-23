@@ -146,6 +146,10 @@ class ImageStoreError(RecipeParserError):
     """
 
 
+class FoodTableError(RecipeParserError):
+    """The food table (``core.region.table``) could not be read or breaks one of its rules: a defect in the file."""
+
+
 class ExportError(RecipeParserError):
     """Raised when the Paprika export bundle cannot be written."""
 

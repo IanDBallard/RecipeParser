@@ -84,7 +84,7 @@ where = ["."]
 include = ["recipeparser*"]
 
 [tool.setuptools.package-data]
-recipeparser = ["*.yaml"]
+recipeparser = ["*.yaml", "data/*.yaml"]
 
 [tool.pytest.ini_options]
 # live_*_test.py files are standalone scripts that require a running server.

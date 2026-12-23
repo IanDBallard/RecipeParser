@@ -1,0 +1,59 @@
+# The food table: what each country sells, under which name, and how one product stands in for another.
+# Reviewed like code. No tool or AI writes "status: confirmed"; only the owner does, with confirmed_by and
+# confirmed_on. A family figure is stated only where a source was read for it.
+version: "2026-12-23.1"
+countries: [US, GB, CA, AU, IE, NZ, FR, DE, IT, ES, NL, AT, CH, BE]
+families:
+  cream:
+    conversion: cream
+    tolerance: {fat_pct: 5}
+    figures: {}
+    status: unconfirmed
+  wheat-flour:
+    conversion: wheat_flour
+    tolerance: {salt_pct: 0.25, co2_pct: 0.1}
+    figures:
+      flour_cup_g:
+        value: 125
+        unit: g/cup
+        basis: typical
+        source:
+          kind: table
+          ref: "USDA FDC 168894 (SR Legacy 20081), wheat flour, white, all-purpose, enriched, bleached: 1 cup"
+      baking_powder_tsp_g:
+        value: 4.6
+        unit: g/tsp
+        basis: typical
+        source:
+          kind: table
+          ref: "USDA FDC 172803 (SR Legacy 18369), baking powder, double-acting, sodium aluminum sulfate: 1 tsp"
+      salt_tsp_g:
+        value: 6
+        unit: g/tsp
+        basis: typical
+        source:
+          kind: table
+          ref: "USDA FDC 173468 (SR Legacy 2047), salt, table: 1 tsp"
+    status: unconfirmed
+  curing-salt:
+    conversion: curing_salt
+    tolerance: {nitrite_pct: 0.2}
+    figures: {}
+    status: unconfirmed
+  gelatine:
+    conversion: gelatine
+    tolerance: {sheet_g: 0.3}
+    figures: {}
+    status: unconfirmed
+  yeast:
+    conversion: yeast
+    tolerance: {}
+    figures: {}
+    status: unconfirmed
+  raising-agent:
+    conversion: raising_agent
+    tolerance: {co2_pct: 2}
+    figures: {}
+    status: unconfirmed
+concepts: {}
+evidence: []
