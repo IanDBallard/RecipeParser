@@ -68,6 +68,11 @@ BROKEN = [
     ("confirmed_family_figure_without_by", "confirmed_by: fixture  # flour figure", "",
      "confirmed_by and confirmed_on"),
     ("bad_pattern", r"'\bcolour\b'", "'(colour'", "not a regular expression"),
+    # Evidence is matched against folded text, so a pattern with a capital, an accent or a curly apostrophe
+    # could never match.
+    ("pattern_capital", r"'\bcolour\b'", r"'\bColour\b'", "not in folded form"),
+    ("pattern_accent", r"'\bcolour\b'", r"'\bcolour\b|\bcreme fraîche\b'", "not in folded form"),
+    ("pattern_curly_apostrophe", r"'\bcolour\b'", "'\\bconfectioners\u2019 sugar\\b'", "not in folded form"),
     ("guard_family_without_note",
      '    note: "Curing salts differ in nitrite from country to country: never swap one for another by the same '
      'amount."\n', "", "family curing-salt needs a note"),
@@ -93,3 +98,11 @@ def test_recognise_only_name_may_be_shared(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     assert load_table(shared).concept("cay:cilantro").names["de"][1].recognise_only
+
+
+def test_folded_pattern_keeps_its_escapes(tmp_path: Path) -> None:
+    """A regular expression's own escapes (\\b, \\w, \\S) are not text, so their capitals are allowed."""
+    text = FIXTURE.read_text(encoding="utf-8")
+    escaped = tmp_path / "escaped.yaml"
+    escaped.write_text(text.replace(r"'\bcolour\b'", r"'\bcolour\b(?=\S|\W|$)'", 1), encoding="utf-8")
+    assert load_table(escaped).evidence[0].pattern == r"\bcolour\b(?=\S|\W|$)"

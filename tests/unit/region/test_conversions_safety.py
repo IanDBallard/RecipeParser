@@ -437,3 +437,40 @@ def test_a_guard_kept_for_words_not_found_carries_its_family_note(table: FoodTab
     assert got is not None
     assert got.kind == "keep_note"
     assert got.note == f"Sold in US as unflavored gelatin. {GELATINE_NOTE}"
+
+
+# Wording: one leaf agrees with its verb, and a name that already says "leaves" is not doubled.
+
+
+def test_one_leaf_weighs(table: FoodTable) -> None:
+    line = _line("1 gelatine leaf", "gelatine leaf", 1, None)
+    result = gelatine(_input(table, "cay:gelatine-leaf", "GB", "cay:gelatine-powder", "US", line, "unflavored gelatin"))
+    assert isinstance(result, Converted)
+    assert result.note == "1 leaf at 2 g each weighs 2 g: use that weight of unflavored gelatin."
+
+
+def test_powder_to_leaves_names_the_leaves_once(table: FoodTable) -> None:
+    for grams, about, leaves in ((2, "1 leaf", "1 gelatine leaf"), (4, "2 leaves", "2 gelatine leaves")):
+        line = _line(f"{grams} g unflavored gelatin", "unflavored gelatin", grams, "g")
+        result = gelatine(_input(table, "cay:gelatine-powder", "US", "cay:gelatine-leaf", "FR", line,
+                                 "gelatine leaves"))
+        assert isinstance(result, Converted)
+        assert result.note == f"{grams} g of unflavored gelatin is about {about} at 2 g each, so {leaves}."
+        assert result.general_note == "A gelatine leaf weighs about 2 g: use 1 leaf for each 2 g."
+
+
+def test_powder_to_leaves_of_a_name_without_the_word_leaf(table: FoodTable) -> None:
+    line = _line("4 g unflavored gelatin", "unflavored gelatin", 4, "g")
+    result = gelatine(_input(table, "cay:gelatine-powder", "US", "cay:gelatine-leaf", "FR", line, "Blattgelatine"))
+    assert isinstance(result, Converted)
+    assert result.note == "4 g of unflavored gelatin is about 2 leaves at 2 g each, so 2 leaves of Blattgelatine."
+    assert result.general_note == "A leaf of Blattgelatine weighs about 2 g: use 1 leaf for each 2 g."
+
+
+def test_an_unchecked_leaf_weight_names_one_leaf_once(tmp_path: Path) -> None:
+    edited = _edited(tmp_path, lambda data: _unconfirm(data["families"]["gelatine"]["figures"]["sheet_g"]))
+    line = _line("3 gelatine leaves", "gelatine leaves", 3, None)
+    result = gelatine(_input(edited, "cay:gelatine-leaf", "DE", "cay:gelatine-powder", "US", line,
+                             "unflavored gelatin"))
+    assert isinstance(result, Refusal)
+    assert result.note.startswith("The weight of a gelatine leaf is not checked")

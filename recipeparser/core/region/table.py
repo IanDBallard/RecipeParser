@@ -128,7 +128,23 @@ class EvidenceEntry(_Confirmable):
             re.compile(self.pattern)
         except re.error as error:
             raise ValueError(f"pattern {self.pattern!r} is not a regular expression: {error}") from error
+        unfolded = _unfolded(self.pattern)
+        if unfolded is not None:
+            raise ValueError(f"pattern {self.pattern!r} is not in folded form ({unfolded!r}): evidence is matched "
+                             "against folded text, so write it in lower case, without accents and with straight "
+                             "apostrophes")
         return self
+
+
+def _unfolded(pattern: str) -> str | None:
+    """The first character of ``pattern``'s text that folding would change; ``None`` where there is none.
+
+    A regular expression's own escapes (``\\b``, ``\\W``, ``\\S``) are not text and are passed over.
+    """
+    for char in re.sub(r"\\.", "", pattern):
+        if not char.isspace() and fold_name(char) != char:
+            return char
+    return None
 
 
 class FoodTable(_Cell):

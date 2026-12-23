@@ -432,3 +432,23 @@ def test_a_yeast_heading_is_refused_with_the_ratio(table: FoodTable) -> None:
 
 def test_the_baking_conversions_register_with_the_engine() -> None:
     assert {"wheat_flour", "raising_agent", "yeast"} <= set(CONVERSION_FUNCTIONS)
+
+
+@pytest.mark.parametrize("amount,unit,says", [
+    (1, "cup", "(1 cup of flour weighs about 125 g at 125 g a cup)"),
+    (2, "cups", "(2 cups of flour weigh about 250 g at 125 g a cup)"),
+])
+def test_cups_of_flour_agree_with_their_verb(table: FoodTable, amount: float, unit: str, says: str) -> None:
+    got = _convert(table, _line(f"{amount:g} {unit} self-rising flour", "self-rising flour", amount, unit),
+                   "cay:self-rising-flour", "US", "GB", "en", "UK")
+    assert got is not None and got.note is not None
+    assert says in got.note
+
+
+@pytest.mark.parametrize("amount,says", [(1, "(1 ml of flour weighs about 0.5 g"),
+                                         (200, "(200 ml of flour weigh about 100 g")])
+def test_millilitres_of_flour_agree_with_their_verb(table: FoodTable, amount: float, says: str) -> None:
+    line = _line(f"{amount:g} ml self-rising flour", "self-rising flour", amount, "ml", g_per_ml=0.5)
+    got = _convert(table, line, "cay:self-rising-flour", "US", "GB", "en", "UK")
+    assert got is not None and got.note is not None
+    assert says in got.note

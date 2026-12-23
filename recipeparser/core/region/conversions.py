@@ -17,7 +17,7 @@ import math
 
 from recipeparser.core.region.convert import ConversionInput, Converted, Refusal, confirmed_figure, register
 from recipeparser.core.region.lines import cleared_facts, find_words, line_density, renamed, restated, scaled
-from recipeparser.core.region.table import CountryEntry, Figure, fold_name
+from recipeparser.core.region.table import Concept, CountryEntry, Figure, fold_name
 from recipeparser.core.unit_kinds import kind as unit_kind
 from recipeparser.exceptions import FoodTableError, RegionConversionError
 from recipeparser.models import StructuredIngredient
@@ -219,19 +219,23 @@ def _half_leaves(leaves: float) -> float:
 
 
 def _leaves(count: float) -> str:
-    return f"{count:g} {'leaf' if count == 1 else 'leaves'}"
+    """``count`` leaves as said: "1 leaf", "2.5 leaves"."""
+    said = _figures(count) if count != int(count) or count < 1 else f"{count:g}"
+    return f"{said} {'leaf' if said == '1' else 'leaves'}"
 
 
-def _leaf_name(given: ConversionInput, count: float) -> str:
-    """The target's name for ``count`` leaves: for one, its singular name ("gelatine leaf") where it has one.
+def _weigh(count: float) -> str:
+    """The verb for ``count`` of something that weighs: "1 cup weighs", "2 cups weigh"."""
+    return "weighs" if count == 1 else "weigh"
 
-    The singular is a name of the target concept in the same language and regions as the target's name, not
-    only recognised, whose last word is a single leaf.
+
+def _singular(concept: Concept, name: str) -> str | None:
+    """The concept's name for one leaf ("gelatine leaf") beside ``name``; ``None`` where it has none.
+
+    The singular is a name of the concept in the same language and regions as ``name``, not only recognised,
+    whose last word is a single leaf.
     """
-    name = _target(given)
-    if count != 1:
-        return name
-    for names in given.target_concept.names.values():
+    for names in concept.names.values():
         chosen = next((entry for entry in names if entry.text == name), None)
         if chosen is None:
             continue
@@ -239,7 +243,35 @@ def _leaf_name(given: ConversionInput, count: float) -> str:
             words = fold_name(entry.text).split()
             if not entry.recognise_only and entry.regions == chosen.regions and words and words[-1] in _ONE_LEAF:
                 return entry.text
-    return name
+    return None
+
+
+def _says_leaves(name: str) -> bool:
+    """Whether ``name`` already says it is leaves ("gelatine leaves"), so "leaves of" it would say it twice."""
+    words = fold_name(name).split()
+    return bool(words) and words[-1] in _LEAVES
+
+
+def _leaf_name(given: ConversionInput, count: float) -> str:
+    """The target's name for ``count`` leaves: for one, its singular name where it has one."""
+    name = _target(given)
+    return (_singular(given.target_concept, name) or name) if count == 1 else name
+
+
+def _a_leaf_of(concept: Concept, name: str) -> str:
+    """One leaf of ``name``: "a leaf of Blattgelatine", "a gelatine leaf", never "a leaf of gelatine leaves"."""
+    if not _says_leaves(name):
+        return f"a leaf of {name}"
+    single = _singular(concept, name)
+    return f"a {single}" if single else f"one of the {name}"
+
+
+def _count_of(given: ConversionInput, count: float) -> str:
+    """``count`` leaves of the target: "2 leaves of Blattgelatine", "2 gelatine leaves", "1 gelatine leaf"."""
+    target = _target(given)
+    if not _says_leaves(target):
+        return f"{_leaves(count)} of {target}"
+    return f"{count:g} {_leaf_name(given, count)}"
 
 
 @register("gelatine")
@@ -256,8 +288,9 @@ def gelatine(given: ConversionInput) -> Converted | Refusal:
     per_source = _sheet_g(given, given.source_entry, given.source_concept.id) if from_leaf else None
     per_target = _sheet_g(given, given.target_entry, given.target_concept.id) if to_leaf else None
     if (from_leaf and per_source is None) or (to_leaf and per_target is None):
-        leaf = source if from_leaf and per_source is None else target
-        return Refusal(f"The weight of a leaf of {leaf} is not checked, so the line is kept as written: weigh the "
+        unchecked = from_leaf and per_source is None
+        leaf = _a_leaf_of(given.source_concept if unchecked else given.target_concept, source if unchecked else target)
+        return Refusal(f"The weight of {leaf} is not checked, so the line is kept as written: weigh the "
                        f"gelatine and use the same weight of {target}.")
     if line.kind == "heading":
         return Refusal(f"Use {target} for {source}.")
@@ -278,7 +311,8 @@ def gelatine(given: ConversionInput) -> Converted | Refusal:
             return Converted(new_line=_renamed(given, _leaf_name(given, amount), clear=True), added_line=None,
                              note=note, general_note=general)
         new_line = _written_anew(scaled(restated(line, amount, "g"), per_source), target)
-        note = (f"{_leaves(amount)} at {_figures(per_source)} g each weigh {_figures(amount * per_source)} g: "
+        note = (f"{_leaves(amount)} at {_figures(per_source)} g each {_weigh(amount)} "
+                f"{_figures(amount * per_source)} g: "
                 f"use that weight of {target}.")
         general = (f"A leaf weighs about {_figures(per_source)} g: use {_figures(per_source)} g of {target} for each "
                    "leaf.")
@@ -287,9 +321,10 @@ def gelatine(given: ConversionInput) -> Converted | Refusal:
             and _word(line.unit) in _GRAMS:
         leaves = amount / per_target
         new_line = _written_anew(restated(line, _half_leaves(leaves), None), _leaf_name(given, _half_leaves(leaves)))
-        note = (f"{_figures(amount)} g of {source} is about {_figures(leaves)} leaves at {_figures(per_target)} g "
-                f"each, so {_leaves(_half_leaves(leaves))} of {target}.")
-        general = (f"A leaf of {target} weighs about {_figures(per_target)} g: use 1 leaf for each "
+        note = (f"{_figures(amount)} g of {source} is about {_leaves(leaves)} at {_figures(per_target)} g "
+                f"each, so {_count_of(given, _half_leaves(leaves))}.")
+        general = (f"{_capital(_a_leaf_of(given.target_concept, target))} weighs about {_figures(per_target)} g: "
+                   "use 1 leaf for each "
                    f"{_figures(per_target)} g.")
         return Converted(new_line=new_line, added_line=None, note=note, general_note=general)
     per = per_source if per_source is not None else per_target
@@ -349,15 +384,15 @@ def _flour_grams(given: ConversionInput, amount: float) -> tuple[float, str] | s
         if per_cup is None:
             return "The weight of a cup of flour is not checked: weigh the flour to convert it."
         grams = amount * per_cup
-        return grams, f" ({_figures(amount)} {given.line.unit} of flour weigh about {_figures(grams)} g at " \
-                      f"{_figures(per_cup)} g a cup)"
+        return grams, f" ({_figures(amount)} {given.line.unit} of flour {_weigh(amount)} about " \
+                      f"{_figures(grams)} g at {_figures(per_cup)} g a cup)"
     if word in _MILLILITRES:
         density = line_density(given.line)
         if density is None:
             return "The weight of this flour is not known: weigh it to convert it."
         grams = amount * density
-        return grams, f" ({_figures(amount)} ml of flour weigh about {_figures(grams)} g at {_figures(density)} g " \
-                      "a millilitre)"
+        return grams, f" ({_figures(amount)} ml of flour {_weigh(amount)} about {_figures(grams)} g at " \
+                      f"{_figures(density)} g a millilitre)"
     return f"An amount in {given.line.unit or 'no unit'} is not converted: weigh the flour in grams to convert it."
 
 
