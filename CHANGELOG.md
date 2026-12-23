@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.76.0] — 2026-12-23
+
+The food table and the region step, the groundwork for showing a recipe in the cook's country's ingredients.
+
+### ✨ Added
+- **A food table, `recipeparser/data/foods.yaml`**, with 48 drafted concepts: what each country sells, under which name, and how one product stands in for another. Every cell is `unconfirmed`, and an unconfirmed cell never changes an amount.
+- **The region step, `core.region.step.adjust_for_region`**, with its conversions for curing salt, cream, gelatine, flour, raising agents and yeast. No route calls it yet.
+- **`scripts/region_table_check.py`** lists the table's cells for the owner to confirm.
+- The desktop build ships the table (`recipeparser.spec`).
+
+**Deploy notes:** no deploy effect: nothing calls the step.
+
+---
+
 ## [9.75.3] — 2026-12-23
 
 A recipe's picture is made by Nano Banana 3, at half the price per picture.
