@@ -2,12 +2,14 @@
 
 The table is drafted with every cell unconfirmed; only the owner confirms a cell. ``test_confirmed_pairs`` runs
 the conversion goldens' pairs against the real table for every pair whose cells are confirmed, and skips, saying
-which pairs wait, while none is.
+which pairs wait, while none is. Each pair it runs is held to the answer written for it in ``EXPECTED``: a cell
+confirmed one by one can still change what a pair does, so the owner sees the pair's answer, not only its cells.
 """
 import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 from recipeparser.core.region import conversions
 from recipeparser.core.region.convert import convert_line, target_name
@@ -16,6 +18,7 @@ from recipeparser.core.region.table import Concept, FoodTable, fold_name, load_t
 from recipeparser.models import StructuredIngredient
 
 CONVERSIONS_PY = Path(conversions.__file__)
+FOODS_YAML = CONVERSIONS_PY.parents[2] / "data" / "foods.yaml"
 
 # The spec's guarded families, every concept of which is guarded (slice 2 spec, *The food table*, `guard`).
 GUARDED_FAMILIES = ("curing-salt", "raising-agent", "gelatine", "yeast")
@@ -29,6 +32,31 @@ FAMILY_FIGURES = {
 }
 LANGUAGE = {"FR": "fr", "DE": "de", "AT": "de", "CH": "de", "IT": "it", "ES": "es", "NL": "nl", "BE": "fr"}
 UOM = {"US": "US", "CA": "US", "GB": "UK", "IE": "UK", "NZ": "UK", "AU": "AU"}
+
+# What each pair gives once its cells are confirmed, as the table is drafted: (kind, the new line's amount, whether
+# a line is added), for a "10 g <name>" line. Worked out on a copy of foods.yaml with every cell confirmed
+# (2026-12-23); a pair whose answer changes with a confirmed figure or name has its row changed with it.
+EXPECTED: dict[tuple[str, str, str], tuple[str | None, float | None, bool]] = {
+    ("Q95388739", "US", "GB"): ("rename", 10, False),
+    ("Q95388739", "GB", "US"): ("rename", 10, False),
+    ("cay:baking-powder", "US", "GB"): ("rename_note", None, False),
+    ("cay:baking-powder", "GB", "US"): ("rename_note", None, False),
+    ("cay:baking-powder", "CA", "US"): ("rename_note", None, False),
+    ("cay:baking-powder", "US", "CA"): ("rename_note", None, False),
+    # No nitrite figure for Nitritpökelsalz is drafted, so the dose is not worked out.
+    ("cay:cure-1", "US", "DE"): ("keep_note", None, False),
+    # DE sells no cure #1: a guarded product is never read as the one the source sells instead.
+    ("cay:cure-1", "DE", "US"): ("keep_note", None, False),
+    ("cay:cure-1", "US", "FR"): ("keep_note", None, False),
+    ("cay:cure-1", "FR", "US"): ("keep_note", None, False),
+    ("cay:cure-1", "CA", "US"): ("rename_note", None, False),
+    ("cay:cure-1", "US", "CA"): ("rename_note", None, False),
+    # The US sells no self-raising flour: kept, never read as all-purpose flour with its raising agent lost.
+    ("cay:self-raising-flour", "US", "GB"): ("keep_note", None, False),
+    ("cay:self-raising-flour", "GB", "US"): ("convert", 10, True),
+    ("cay:self-raising-flour", "GB", "AU"): ("rename_note", None, False),
+    ("cay:self-raising-flour", "AU", "GB"): ("rename_note", None, False),
+}
 
 
 @pytest.fixture(scope="module")
@@ -92,7 +120,8 @@ def _pairs(concept: Concept) -> tuple[tuple[str, str], ...]:
     return tuple(pair for a, b in base for pair in ((a, b), (b, a)))
 
 
-def test_confirmed_pairs(table: FoodTable) -> None:
+def _run_confirmed_pairs(table: FoodTable) -> tuple[list[str], list[str]]:
+    """Every pair whose cells are confirmed, held to its ``EXPECTED`` answer; returns (ran, waiting)."""
     ran, waiting = [], []
     for concept in table.concepts.values():
         for source, target in _pairs(concept):
@@ -108,7 +137,42 @@ def test_confirmed_pairs(table: FoodTable) -> None:
                                         amount=10, unit="g", line_index=0)
             got = convert_line(line, concept.id, SourceCountry(source, "stated"), target, LANGUAGE.get(target, "en"),
                                UOM.get(target, "EU"), table, line_index=0, line_language=language)
-            assert got is not None, f"{concept.id} {source}->{target} gave no adjustment"
+            pair = (concept.id, source, target)
+            assert pair in EXPECTED, f"{concept.id} {source}->{target} is confirmed: write its answer in EXPECTED"
+            answer = (None if got is None else got.kind,
+                      None if got is None or got.new_line is None else got.new_line.amount,
+                      got is not None and got.added_line is not None)
+            assert answer == EXPECTED[pair], f"{concept.id} {source}->{target}: {answer}"
+            if concept.guard:
+                assert got is not None and got.note, f"{concept.id} {source}->{target}: a guarded line has no note"
             ran.append(f"{concept.id} {source}->{target}")
+    return ran, waiting
+
+
+def test_confirmed_pairs(table: FoodTable) -> None:
+    ran, waiting = _run_confirmed_pairs(table)
     if not ran:
         pytest.skip(f"no confirmed pair yet; {len(waiting)} wait for the owner: {', '.join(waiting)}")
+
+
+def _all_confirmed(node: object) -> None:
+    if isinstance(node, dict):
+        if node.get("status") == "unconfirmed":
+            node.update(status="confirmed", confirmed_by="test", confirmed_on="2026-12-23")
+        for value in node.values():
+            _all_confirmed(value)
+    elif isinstance(node, list):
+        for value in node:
+            _all_confirmed(value)
+
+
+def test_expected_answers_hold_once_confirmed(tmp_path: Path) -> None:
+    """``EXPECTED`` is checked today, on a copy of the table with every cell confirmed, and covers every pair."""
+    data = yaml.safe_load(FOODS_YAML.read_text(encoding="utf-8"))
+    data = {key: value for key, value in data.items() if not str(key).startswith("x-")}
+    _all_confirmed(data)
+    path = tmp_path / "foods.yaml"
+    path.write_text(yaml.safe_dump(data, allow_unicode=True), encoding="utf-8")
+    ran, waiting = _run_confirmed_pairs(load_table(path))
+    assert waiting == []
+    assert sorted(ran) == sorted(f"{concept} {a}->{b}" for concept, a, b in EXPECTED)

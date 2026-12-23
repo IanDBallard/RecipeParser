@@ -204,7 +204,7 @@ class _Case:
             source_country=self.source_country,
             target_country=self.target_country,
             kind=kind,
-            was=self.line,
+            was=self.line.model_copy(deep=True),
             new_line=new_line,
             added_line=added_line,
             note=note,
@@ -331,7 +331,12 @@ def convert_line(
     first = named.countries.get(source.country)
     if first is None:
         return None
-    # The source country's own product: a cook there writing a name it does not sell means what it does.
+    written_in = line_language or target_language
+    if not first.sold and first.use is not None and named.guard:
+        return _not_sold_at_source(line, named, source, source.country, first, target_country, target_language,
+                                   written_in, uom_system, table, line_index, matched_text)
+    # The source country's own product: a cook there writing a name it does not sell means what it does. Only for
+    # a concept that is not guarded: a guarded one is a product of another strength, never a same-amount synonym.
     concept = table.concept(first.use) if not first.sold and first.use is not None else named
     source_entry = concept.countries.get(source.country)
     if source_entry is None:
@@ -339,7 +344,6 @@ def convert_line(
     target_entry = concept.countries.get(target_country)
     if target_entry is None:
         return None
-    written_in = line_language or target_language
     written = _source_words(line, (named, concept), written_in, matched_text)
     case = _Case(line, concept, source, source.country, source_entry, target_country, target_language, written_in,
                  uom_system, table, line_index, written)
@@ -357,6 +361,33 @@ def convert_line(
         # No second hop: what the target sells instead must be sold there and checked.
         return case.unchecked((target_country,), target_entry, use_entry)
     return case.converted("convert", use, use_entry)
+
+
+def _not_sold_at_source(
+    line: StructuredIngredient,
+    named: Concept,
+    source: SourceCountry,
+    source_country: str,
+    first: CountryEntry,
+    target_country: str,
+    target_language: str,
+    written_in: str,
+    uom_system: str,
+    table: FoodTable,
+    line_index: int,
+    matched_text: str | None,
+) -> Adjustment:
+    """A guarded line naming a product its source country does not sell: kept as written, with a note.
+
+    Reading it as the product the source country sells instead would change its strength with no conversion
+    (a German recipe's "Prague Powder #1" read as Nitritpökelsalz), so no amount and no name changes.
+    """
+    written = _source_words(line, (named,), written_in, matched_text)
+    case = _Case(line, named, source, source_country, first, target_country, target_language, written_in,
+                 uom_system, table, line_index, written)
+    if first.status != "confirmed":
+        return case.unchecked((source_country,))
+    return case.kept(f"{written or named.label}: not sold in {source_country}; kept as written.")
 
 
 def _sold(case: _Case, target_entry: CountryEntry) -> Adjustment | None:

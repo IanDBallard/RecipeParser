@@ -410,8 +410,11 @@ def test_scaled_rounds_to_three_figures() -> None:
 
 
 def test_cleared_facts() -> None:
-    got = cleared_facts(_line("2 eggs", "eggs", 2, measure_food="egg", g_per_ml=1.0, g_each=50))
-    assert (got.measure_food, got.g_per_ml, got.g_each, got.amount) == (None, None, None, 2)
+    got = cleared_facts(_line("2 cups flour, sifted", "flour", 2, "cup", measure_food="flour", measure_form="sifted",
+                              g_per_ml=0.5))
+    assert (got.measure_food, got.measure_form, got.g_per_ml, got.g_each, got.amount) == (None, None, None, None, 2)
+    got = cleared_facts(_line("2 eggs", "eggs", 2, measure_food="egg", g_each=50))
+    assert (got.measure_food, got.measure_form, got.g_per_ml, got.g_each, got.amount) == (None, None, None, None, 2)
 
 
 def test_renamed_rewrites_every_match() -> None:
@@ -427,6 +430,17 @@ def test_was_is_whole_line(table: FoodTable) -> None:
     assert got.was == line
     assert got.line_index == 4
     assert (got.source_country, got.target_country) == ("US", "GB")
+
+
+def test_was_is_a_copy(table: FoodTable) -> None:
+    # The caller's line may be changed in place later (``drop_bad_facts``); the restore copy must not follow it.
+    line = _line("3 scallions", "scallions", 3, measure_food="spring onion")
+    got = _convert(line, "cay:scallion", STATED_US, "GB", table)
+    assert got is not None
+    assert got.was is not line
+    line.measure_food = None
+    line.fallback_string = "changed"
+    assert (got.was.measure_food, got.was.fallback_string) == ("spring onion", "3 scallions")
 
 
 def test_table_version_recorded(table: FoodTable) -> None:
