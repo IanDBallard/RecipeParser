@@ -1,7 +1,7 @@
 # Extraction goldens — design
 
 **Date:** 2026-09-06
-**Status:** approved design, awaiting implementation plan
+**Status:** implemented from 2026-09-07; the goldens are in `tests/goldens/`
 **Base:** master at ac7891d (PR #13, ingestion fixes, merged 2026-09-06)
 
 ## 1. Problem

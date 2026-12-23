@@ -1,5 +1,7 @@
 # Ingestion fixes and library repair
 
+> **Status, 2026-12-23:** a historical record. The fixes landed in September 2026, and "this branch" below is the one they were made on. Migration 009 is needed by every version since; what a deploy needs today is in the [README](../../README.md) and [ARCHITECTURE.md](../../ARCHITECTURE.md) §13.
+
 Working documents for the seven ingestion defects found after the 2026-09-04
 import of an 827-recipe Paprika export lost twenty recipes and all 466
 photographs while reporting success.

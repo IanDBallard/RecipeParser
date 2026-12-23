@@ -2,469 +2,289 @@
 
 ## 1. Overview & Goals
 
-RecipeParser is an AI-powered recipe extraction engine that converts any recipe source (EPUB, PDF, URL, plain text, or a recipe app's export) into structured `CayenneRecipe` objects with Fat Token directions, scaled ingredients, and semantic embeddings.
+RecipeParser is an AI-powered recipe extraction engine that converts any recipe source (EPUB, PDF, URL, photo, plain text, or a recipe app's export) into structured `CayenneRecipe` objects with Fat Token directions, structured ingredients, and semantic embeddings.
 
 ### Design Goals
 
-- **Zero technical debt** — no compatibility shims, no legacy bridges, no "temporary" workarounds.
-- **Pure core engine** — the extraction engine has no knowledge of file I/O, network, databases, or UI. It accepts text and returns data.
-- **Pluggable AI providers** — LLM and embedding backends are swappable via a Protocol interface. Adding a new provider requires only a new file.
-- **Wrapper-owned concerns** — file I/O, category sourcing, output format, and status reporting are the responsibility of the adapter (CLI, GUI, or API), not the engine.
-- **Externalized FSM** — pipeline state is a first-class object, observable by any adapter and (via Supabase + PowerSync) by the mobile app in real time.
-- **Image storage** — the API stores recipe images in Supabase Storage. The local CLI and GUI have no Supabase dependency and upload nothing; their `.paprikarecipes` output embeds a recovered photo's bytes instead.
+- **Zero technical debt**: no compatibility shims, no legacy bridges, no "temporary" workarounds.
+- **An engine without I/O**: `core/` knows nothing of files, databases, HTTP routes or UI. It takes chunks of text and returns recipes. It does call the model, through `recipeparser.gemini` with the client it is given.
+- **Adapter-owned concerns**: reading the source, sourcing categories, writing the output and reporting status belong to the adapter (CLI, GUI or API).
+- **An explicit state machine**: a run's status is a first-class object any adapter can observe, pause and cancel.
+- **Image storage**: the API stores recipe pictures in Supabase Storage. The CLI and GUI have no Supabase dependency and upload nothing; their `.paprikarecipes` output embeds a recovered photo's bytes instead.
+
+An earlier version of this document described a provider abstraction, a `RecipeEngine` and an `ExtractionFSM`. They were designed and never built, and were removed from here on 2026-12-23. [PROVIDER_GUIDE.md](PROVIDER_GUIDE.md) and the git history keep them.
 
 ## 2. Module Map
 
-> **Redrawn 2026-10-08 from `git ls-files recipeparser/`** (Cayenne Fix Roadmap F-251). The earlier map named files that never existed or have since gone (`core/chunker.py`, `io/readers/base.py`, `io/readers/text.py`, `io/writers/base.py`, `io/category_sources/paprika_db_source.py`) and left out most of the package. Each line below is taken from the module's own docstring.
+> Redrawn 2026-12-23 from `git ls-files recipeparser/`. Each line is taken from the module's own docstring. A pull request that adds, moves or deletes a module changes this map.
 
 ```
 recipeparser/
 │
-├── core/                          # Pure: no imports from io/ or adapters/
-│   ├── pipeline.py                # RecipePipeline — routes reader Chunks through the stages, in parallel, rate-limited
+├── core/                          # No imports from io/ or adapters/
+│   ├── pipeline.py                # RecipePipeline: routes Chunks through the stages, in parallel, rate-limited
 │   ├── stages/                    # One module per stage
-│   │   ├── extract.py             # EXTRACT — raw recipes from text, held to the verbatim rule
-│   │   ├── refine.py              # REFINE — Fat Tokens and the writer's second measure
-│   │   ├── tag.py                 # TAG — one axis per call, five recipes per call (F-246)
-│   │   ├── categorize.py          # The rules every tagging answer is held to, shared by TAG and recategorise
-│   │   ├── embed.py               # EMBED — the 1536-dimension vector
-│   │   └── assemble.py            # ASSEMBLE — the final IngestResponse; no API calls
-│   ├── fsm.py                     # PipelineController — the externalised state machine (pause, cancel, progress)
-│   ├── models.py                  # Chunk, InputType, SourceMeta — the reader → pipeline contract
-│   ├── ports.py                   # CategorySource and ImageStore ports
-│   ├── engine.py                  # deduplicate_recipes only; there is no RecipeEngine (see §3)
-│   ├── citation.py                # Where a recipe came from, as four citation columns
-│   ├── durations.py               # Times and servings as min/max plus a note
-│   ├── numbers.py                 # The numbers a text writes, by value
-│   ├── fat_tokens.py              # The Fat Token grammar and the checks on REFINE's output
-│   ├── unit_kinds.py              # What a unit word measures, and a word's singular; a leaf
-│   ├── measure_words.py           # The words reader: which written figure is a line's second measure, each or total; a leaf
-│   ├── measure_facts.py           # A line's second measure and its facts: every rule and check on a fact, and the one serialiser
-│   ├── stored_facts.py            # The facts ask: the measure rules, in REFINE's frame, of lines already stored
-│   ├── taxonomy.py                # The one walk from a category to its axis
+│   │   ├── extract.py             # EXTRACT: raw recipes from text, held to the verbatim rule
+│   │   ├── refine.py              # REFINE: Fat Tokens and the writer's second measure
+│   │   ├── embed.py               # EMBED: the 1536-dimension vector
+│   │   ├── assemble.py            # ASSEMBLE: the final IngestResponse; no API calls
+│   │   ├── tag.py                 # TAG: one axis per call, five recipes per call (F-246)
+│   │   └── categorize.py          # The rules every tagging answer is held to, shared by TAG and recategorise
+│   ├── fsm.py                     # PipelineController: the state machine (pause, cancel, progress)
+│   ├── job_signal.py              # One running job's cancel flag and its last sign of life
+│   ├── quota_wait.py              # Waiting out a used-up daily Gemini quota
+│   ├── rate_limiter.py            # GlobalRateLimiter: the process-wide Gemini rate limit
+│   ├── models.py                  # Chunk, InputType, SourceMeta: the reader → pipeline contract
+│   ├── ports.py                   # The CategorySource and ImageStore ports
+│   ├── engine.py                  # deduplicate_recipes only
 │   ├── regen.py                   # Pure helpers for regenerating derived recipe data
-│   ├── picture_gen.py             # An AI picture of the finished dish: prompt, call, JPEG
+│   ├── citation.py                # Where a recipe came from, as four citation columns
+│   ├── taxonomy.py                # The one walk from a category to its axis
+│   ├── clock.py                   # utc_timestamp: the one timestamp format written
+│   ├── db_text.py                 # Text taken down to what the database can hold
+│   │
+│   ├── language.py                # A chunk's language, and the convention its figures are read under
+│   ├── convention.py              # How a written figure is read under a language and region
+│   ├── recipe_words.py            # The words that mark a recipe in each translatable language
+│   ├── translation.py             # The translation of a recipe's source text, by one Gemini call
+│   ├── numbers_check.py           # The numbers check of a translation, and the languages translated
+│   ├── fixed_measures.py          # Old measures of one agreed size, written in grams before a translation
+│   ├── foreign_spans.py           # Times and yields written in French, German, Italian, Spanish or Dutch
+│   │
+│   ├── fat_tokens.py              # The Fat Token grammar and the checks on REFINE's output
+│   ├── count_tokens.py            # Counts in the method that must scale with the recipe
+│   ├── headings.py                # The text rules for an ingredient-list heading
+│   ├── numbers.py                 # The numbers a text writes, by value
+│   ├── number_words.py            # The number words of recipe text, one table keyed by language
+│   ├── durations.py               # Times and servings as min/max plus a note
+│   ├── temperatures.py            # The temperatures a direction states, each wrapped in a token
+│   ├── pans.py                    # The tins a recipe names, its bake type and step, its core temperatures
+│   ├── servings.py                # What a yield text says, and base_servings with its source
+│   ├── tin_servings.py            # How many servings a bake makes, from its tins
+│   ├── yields.py                  # The yield kinds a recipe has, and the container of a pie or pastry
+│   ├── unit_kinds.py              # What a unit word measures, and a word's singular; a leaf
+│   ├── stated_sizes.py            # Sizes that tell one measuring system from another
+│   ├── measure_words.py           # The words reader: which written figure is a line's second measure; a leaf
+│   ├── measure_facts.py           # A line's second measure and its facts: every rule and check on a fact
+│   ├── stored_facts.py            # The facts ask: the measure rules, in REFINE's frame, of lines already stored
+│   │
+│   ├── recipe_pictures.py         # A recipe's picture, for RecipePipeline: food check, choice, storing, losses
 │   ├── picture_check.py           # Whether a picture an import would store is food (model call injected)
-│   ├── rate_limiter.py            # GlobalRateLimiter — the process-wide Gemini rate limit
-│   ├── clock.py                   # utc_timestamp — the one timestamp format written
-│   └── providers/                 # an empty __init__.py only: the provider layer of §5 and §6
-│                                  # was designed and never built (2026-10-01)
+│   ├── picture_gen.py             # An AI picture of the finished dish: prompt, call, JPEG
+│   ├── picture_loss.py            # Why a recipe was written without its picture
+│   └── providers/                 # An empty __init__.py only: the provider layer was never built
 │
 ├── io/
+│   ├── formats.py                 # The one registry of what an import accepts (§7)
 │   ├── readers/                   # RecipeReader (in __init__.py): source → List[Chunk]
-│   │   ├── epub.py                # EpubReader — text, images and chunking
-│   │   ├── pdf.py                 # PdfReader — pre-flight, images, page chunks
-│   │   ├── url.py                 # UrlReader — via r.jina.ai, direct fetch on failure
-│   │   ├── image.py               # ImageReader — a photographed recipe, through vision OCR
-│   │   ├── paprika.py             # PaprikaReader — .paprikarecipes archives (Paprika and Cayenne)
+│   │   ├── epub.py                # EpubReader: text, images and chunking
+│   │   ├── pdf.py                 # PdfReader: pre-flight, images, page chunks
+│   │   ├── url.py                 # UrlReader: via r.jina.ai, direct fetch on failure
+│   │   ├── image.py               # ImageReader: a photographed recipe, through vision OCR
+│   │   ├── paprika.py             # PaprikaReader: .paprikarecipes archives (Paprika and Cayenne)
+│   │   ├── mela.py                # MelaReader
+│   │   ├── recipe_keeper.py       # RecipeKeeperReader
+│   │   ├── copy_me_that.py        # CopyMeThatReader
+│   │   ├── plan_to_eat.py         # PlanToEatReader
+│   │   ├── crouton.py             # CroutonReader
+│   │   ├── json_ld.py             # JsonLdReader
 │   │   ├── book_images.py         # Carries a book's photographs onto its chunks
-│   │   └── photo_check.py         # Whether a book image looks like a photograph of a dish
+│   │   ├── photo_check.py         # Whether a book image looks like a photograph of a dish
+│   │   ├── guarded_fetch.py       # The one way a page, a picture or a share link is fetched
+│   │   ├── fetch_watchdog.py      # Holds a guarded fetch to its wall-clock budget
+│   │   ├── _html_library.py       # What the zip-of-HTML readers share
+│   │   ├── _pictures.py           # The picture bounds every library reader shares
+│   │   └── _recipe_text.py        # The chunk text a library reader builds for one recipe
 │   ├── writers/                   # RecipeWriter (in __init__.py): List[IngestResponse] → destination
-│   │   ├── supabase.py            # write_recipe_to_supabase — the API is the sole writer of recipes
-│   │   ├── image_store.py         # SupabaseImageStore — the ImageStore port on Supabase Storage
+│   │   ├── supabase.py            # write_recipe_to_supabase: the API is the sole writer of recipes
+│   │   ├── image_store.py         # SupabaseImageStore: the ImageStore port on Supabase Storage
 │   │   ├── picture_scale.py       # Brings a picture to Cayenne's stored size
-│   │   ├── cayenne_zip.py         # CayenneZipWriter — a Paprika archive with _cayenne_meta
-│   │   └── paprika_zip.py         # PaprikaWriter — a .paprikarecipes archive
-│   └── category_sources/          # CategorySource implementations (the ABC is in core/ports.py)
+│   │   ├── picture_copy.py        # Reads a picture back out of the bucket, for a restore
+│   │   ├── paprika_zip.py         # PaprikaWriter: a .paprikarecipes archive
+│   │   ├── cayenne_zip.py         # CayenneZipWriter: a Paprika archive with _cayenne_meta
+│   │   └── entry_names.py         # Archive entry names, kept distinct
+│   └── category_sources/          # CategorySource implementations (the port is in core/ports.py)
 │       ├── supabase_source.py     # The user's taxonomy from the categories table (API)
 │       ├── yaml_source.py         # From a YAML file (CLI and GUI)
-│       ├── paprika_db.py          # From a local Paprika SQLite database (CLI and GUI)
-│       └── base.py                # Re-export of the ABC for older imports
+│       ├── paprika_db.py          # From a local Paprika SQLite database
+│       └── restore_paths.py       # Creates the categories a Cayenne restore needs, level by level
 │
 ├── adapters/
-│   ├── api.py                     # The FastAPI app: /jobs*, /embed, recipe images, /health; mounts shares, shopping and search
-│   ├── job_sink.py                # Per-job bookkeeping shared by both ingestion endpoints
-│   ├── ingest_liveness.py         # Keeps live ingest rows fresh; ends those whose process died
-│   ├── regen_worker.py            # The reprocess worker: stale rows → REFINE and EMBED
-│   ├── facts_worker.py            # The facts worker: a new, regenerated or restored recipe's lines → the facts ask
-│   ├── delivery_worker.py         # The delivery worker: a foreign-language recipe → its cook's language
-│   ├── translate_api.py           # POST /recipes/{id}/translate: Translate again; the translation-count model
+│   ├── cli.py                     # run_cli_pipeline: Reader → RecipePipeline → PaprikaWriter
+│   ├── gui.py                     # CustomTkinter GUI
+│   ├── api.py                     # The FastAPI app, its lifespan and wiring; /health and /embed
+│   ├── auth.py                    # Who a request is: the Supabase JWT check, and the test bypass
+│   ├── idempotency.py             # One answer per Idempotency-Key
+│   ├── ai_gate.py                 # The AI gate: kill switch, recipe cap, rate limits
+│   ├── rate_limits.py             # The in-process rate windows behind the gate
+│   ├── profiles.py                # A cook's base language, from their profile
 │   ├── error_log.py               # An error as a log may hold it: type, code and frames, never the message
-│   ├── recat_worker.py            # The bulk recategorise worker
-│   ├── share_worker.py            # The recipe-sharing copy job and its sweep
+│   │
+│   ├── ingest_api.py              # POST /jobs and POST /jobs/file
+│   ├── upload_rules.py            # The 413 sentence an upload and a picture share
+│   ├── ingest_jobs.py             # An import job, from its read to its row's last write; the dispatcher
+│   ├── jobs_api.py                # Job status, pause, resume, cancel, and POST /jobs/recategorize
+│   ├── job_records.py             # An ingest job's row in ingestion_jobs
+│   ├── job_claim.py               # Claims the oldest pending job of one kind
+│   ├── job_sink.py                # Per-job bookkeeping: what was written, skipped, refused or lost
+│   ├── ingest_liveness.py         # Keeps live ingest rows fresh; ends those whose process died
+│   ├── heavy_slot.py              # One heavy Gemini job at a time in this process
+│   ├── page_fetch.py              # What a URL import fetches beside the page's text
+│   ├── refusing_hosts.py          # The record of websites that refuse automated imports
+│   │
+│   ├── recipe_images_api.py       # A recipe's own picture: store, remove, generate, take from its page
+│   ├── page_picture_token.py      # A signed, expiring token for a page picture on offer
 │   ├── shares_api.py              # The recipe-sharing endpoints
+│   ├── household_api.py           # The household endpoints
+│   ├── translate_api.py           # POST /recipes/{id}/translate; the translation-count model
 │   ├── shopping_api.py            # The shopping classify and aisles endpoints
-│   ├── ai_gate.py                 # The AI gate: kill switch, recipe cap, embed and search rate limits
-│   ├── search_api.py              # POST /search/ask: the search agent, streamed as NDJSON
+│   ├── search_api.py              # POST /search/ask, /search/look and /search/find
+│   ├── brave.py                   # The Brave Web Search client
 │   ├── help_api.py                # POST /assist/ask: Help's answer from the guide
 │   ├── help_corpus.py             # Fetches and holds Cayenne's guide (HELP_CORPUS_URL)
-│   ├── ai_search/                 # The search agent: sql_gate, ai_db, tools, prompt, answer, agent
-│   ├── cli.py                     # CLI adapter: Reader → RecipePipeline → PaprikaWriter
-│   └── gui.py                     # CustomTkinter GUI
+│   │
+│   ├── regen_worker.py            # The reprocess worker: stale rows → REFINE and EMBED; run_workers
+│   ├── embed_worker.py            # Keeps every recipe's embedding current
+│   ├── facts_worker.py            # Asks the measure facts of recipes' lines
+│   ├── recat_worker.py            # The bulk recategorise worker
+│   ├── share_worker.py            # The recipe-sharing copy job
+│   ├── maintenance_worker.py      # The timed share and household sweeps
+│   ├── delivery_worker.py         # Translates a foreign-language recipe into its cook's language
+│   │
+│   └── ai_search/
+│       ├── agent.py               # The agent loop behind /search/ask
+│       ├── prompt.py              # Its instructions and request context
+│       ├── tools.py               # Its four tools, and the record of every recipe id they return
+│       ├── sql_gate.py            # The allow-list for SQL the agent writes
+│       ├── ai_db.py               # The ai_reader connection its SQL runs through
+│       ├── answer.py              # The answer's shape and the checks that clean it
+│       ├── look.py                # The look agent behind /search/look
+│       ├── look_prompt.py         # Its instructions and request
+│       ├── links.py               # Plain links from Brave Search, for a look
+│       ├── find.py                # The rules of /search/find: its queries, and what becomes a row
+│       ├── recipe_pages.py        # Whether a page declares a recipe
+│       ├── roundups.py            # A numbered round-up, told from its title
+│       └── help.py                # The Help request, call and reply kind
 │
 ├── gemini.py                      # The Gemini calls, with timeout, back-off and retry
-├── categories.py                  # Taxonomy loading and categorisation via Gemini
-├── categories.yaml                # The default taxonomy for local use
+├── prompt_rules.py                # Prompt texts more than one path of gemini.py sends
+├── yield_rules.py                 # The yield rules the model reads
+├── decisions.py                   # The Gemini Decisions API client
+├── usage.py                       # Who an AI call is for, and the record of its tokens
 ├── shopping.py                    # The shopping classify call
-├── shopping_aisles.py             # The typed-item aisles call (Gemini Decisions API)
+├── shopping_words.py              # Whether a classified food is in its line's own words
+├── shopping_aisles.py             # The typed-item aisles call
+├── categories.py                  # Taxonomy loading and categorisation for the CLI's recategorise
+├── categories.yaml                # The taxonomy file bundled with the package
 ├── recategorize.py                # Re-categorise an existing .paprikarecipes archive (CLI)
 ├── paprika_db.py                  # Locates and reads the live Paprika 3 SQLite database, read-only
 ├── models.py                      # Pydantic models for structured Gemini output and the API
-├── config.py                      # Configuration constants, GEMINI_MODEL among them
+├── config.py                      # Configuration constants, the model names among them
 ├── exceptions.py                  # The RecipeParserError hierarchy
 ├── logging_setup.py               # One console handler for the package's loggers
 ├── paths.py                       # User-writable paths for persisted data
 ├── utils.py                       # Shared file and text helpers
-├── __main__.py                    # Entry point: python -m recipeparser
-│
-└── api.py, epub.py, pdf.py,       # Backward-compatibility shims, each marked
-    export.py, supabase_writer.py  # "will be deleted in Phase 7": re-exports of the modules above
+└── __main__.py                    # Entry point: python -m recipeparser
 ```
 
 ## 3. Core Engine
 
-> **Status, 2026-10-08: superseded.** There is no `RecipeEngine`. The orchestrator is `RecipePipeline` in `recipeparser/core/pipeline.py`: it routes each reader `Chunk` through the stages in `core/stages/` by its `InputType`, in parallel under `GlobalRateLimiter`, with `PipelineController` (`core/fsm.py`) for pause, cancel and progress. `core/engine.py` holds one helper, `deduplicate_recipes`. Read the rest of this section as the design it was.
+The orchestrator is `RecipePipeline` (`core/pipeline.py`). An adapter builds one with a Gemini client, a `PipelineController` and a `CategorySource`, and optionally an `ImageStore`, a picture source and a food check, then calls `run(chunks, base_language=..., ...)`.
 
-The `RecipeEngine` is the heart of the system. It is a pure Python class with no imports from `io/` or `adapters/`. All external dependencies are injected.
+### Stages
 
-### Key Data Types
+`chunk_stages()` picks a chunk's stages from its `InputType`:
 
-```python
-# core/engine.py
-
-@dataclass
-class EngineConfig:
-    concurrency: int = 1                 # max parallel Gemini calls
-    rpm: Optional[int] = None            # requests-per-minute cap (None = unlimited)
-
-@dataclass
-class ImageAsset:
-    filename: str                        # original filename from source
-    data: bytes                          # raw image bytes
-    mime_type: str                       # e.g. "image/jpeg"
-
-@dataclass
-class SourceDocument:
-    text: str                            # extracted plain text
-    images: List[ImageAsset]             # images extracted from source
-    source_url: Optional[str] = None     # original URL if applicable
-
-@dataclass
-class ExtractionResult:
-    recipes: List[CayenneRecipe]         # fully structured recipes
-    embeddings: List[List[float]]        # parallel list — one 1536-dim vector per recipe
-    images: List[ImageAsset]             # pass-through from SourceDocument
-    stats: dict                          # {"chunks": int, "raw_extracted": int, "refined": int}
-```
-
-### RecipeEngine Contract
-
-```python
-class RecipeEngine:
-    def __init__(
-        self,
-        llm: LLMProvider,
-        embedder: EmbeddingProvider,
-        config: EngineConfig,
-        fsm: Optional[ExtractionFSM] = None,   # injected for observability
-    ): ...
-
-    def extract(
-        self,
-        doc: SourceDocument,
-        category_tree: CategoryTree,
-    ) -> ExtractionResult:
-        """
-        Full pipeline: chunk → extract → deduplicate → categorize → refine → embed.
-        FSM transitions are fired at each stage boundary.
-        Raises RecipeParserError on unrecoverable failure.
-        """
-```
-
-### Pipeline Sequence
+| Chunk | Stages |
+|---|---|
+| A Cayenne archive entry with its embedding | ASSEMBLE (no model call) |
+| A Cayenne archive entry without one | EMBED, ASSEMBLE |
+| An entry its reader marked as skipped | none; the reason is reported |
+| Everything else | EXTRACT, REFINE, EMBED, ASSEMBLE, then TAG |
 
 ```
-SourceDocument.text
-       │
-       ▼
-  [CHUNKING]  chunker.py → List[str]
-       │
-       ▼
-  [EXTRACTING]  llm.extract_recipes(chunk) → List[RecipeExtraction]  (per chunk, concurrent)
-       │
-       ▼
-  [DEDUP]  normalize names, remove duplicates
-       │
-       ▼
-  [CATEGORIZING]  llm.categorize(recipe, category_tree) → List[str]  (per recipe)
-       │
-       ▼
-  [REFINING]  llm.refine_recipe(raw) → CayenneRefinement  (per recipe)
-       │
-       ▼
-  [EMBEDDING]  embedder.embed(title + ingredients) → List[float]  (per recipe)
-       │
-       ▼
-  ExtractionResult
+List[Chunk]
+     │   in parallel, each chunk inside its own error boundary
+     ▼
+  EXTRACT    raw recipes, their numbers and language held to the source text
+     ▼
+  REFINE     structured ingredients and Fat Token directions
+     ▼
+  EMBED      the 1536-dimension vector
+     ▼
+  ASSEMBLE   the IngestResponse, handed to on_result as soon as it is made
+     ▼
+  TAG        over every five finished recipes, one axis per call (§8); handed to on_tags
 ```
+
+TAG is not a per-chunk stage: it runs over recipes `on_result` has already received, so a tagging failure never costs a recipe.
+
+### What a failure costs
+
+- A failed chunk is reported through `on_skip` and never ends the run. One lost to a busy or rate-limited Gemini is tried once more at the end.
+- A category source that cannot load raises `CategoryLoadError` before any chunk starts, so a run never finishes untagged by accident.
+- `JobCancelledError` and `DailyQuotaExhaustedError` stop the whole run. The CLI, and a running ingest job in the API, install a `QuotaWait` (`core/quota_wait.py`) that waits for the daily quota to reset and gives up after 24 hours.
+- A picture that cannot be stored costs the picture, not the recipe, and is reported through `on_picture_lost`.
 
 ## 4. Externalized FSM
 
-The `ExtractionFSM` in `core/fsm.py` is a pure state machine. It holds the current state and fires observer callbacks on every transition. It has no knowledge of Supabase, files, or UI.
+`PipelineController` (`core/fsm.py`) holds a run's status and its pause and cancel signals. It knows nothing of Supabase, files or UI.
 
-### States
+| Status | Meaning |
+|---|---|
+| `IDLE` | Not running. A finished run returns here, whether it completed, failed or was cancelled. |
+| `RUNNING` | Processing chunks. |
+| `PAUSING` | A pause was asked for; the worker has not reached a pause point yet. |
+| `PAUSED` | Stopped at a pause point until resumed or cancelled. |
+| `RESUMING` | A resume was asked for; the worker is about to continue. |
+| `CANCELLING` | A cancel was asked for; the run is winding down. |
 
-```
-IDLE → LOADING → CHUNKING → EXTRACTING → CATEGORIZING → REFINING → EMBEDDING → DONE
-                                                                              ↘ ERROR
-```
+`_TRANSITIONS` maps each (status, event) pair to the next status. `transition(event)` applies one, and returns `False` with a warning for a pair the table does not hold; `transition_or_raise(event)` raises `PipelineTransitionError` instead. No other code assigns `status`.
 
-| State | Description |
-|-------|-------------|
-| `IDLE` | Initial state. Engine instantiated but not started. |
-| `LOADING` | Source document is being read by the adapter (reader). |
-| `CHUNKING` | Text is being split into processable segments. |
-| `EXTRACTING` | Gemini is extracting raw recipes from chunks. |
-| `CATEGORIZING` | Gemini is assigning taxonomy categories to each recipe. |
-| `REFINING` | Gemini is converting raw recipes to Fat Token / Cayenne format. |
-| `EMBEDDING` | Gemini `gemini-embedding-001` is generating 1536-dim vectors for each recipe. |
-| `DONE` | All recipes extracted, refined, and embedded successfully. |
-| `ERROR` | Unrecoverable failure. `error_message` is set. |
+- **Control:** `request_pause()`, `request_resume()` and `request_cancel()` may be called from any thread. The pipeline calls `check_pause_point()` between units of work: it blocks while paused, and returns `False` when the run is cancelled. `cancel_requested` stays set after the wind-down, because by then the status is `IDLE` again.
+- **Observation:** the controller takes two callbacks. `on_stage_change(stage)` fires as the run enters a stage (`EXTRACTING`, `REFINING`, `EMBEDDING`, and `CATEGORIZING` for TAG; ASSEMBLE is too quick to announce), and `on_progress(stage, completed, total)` as work completes. A callback that raises stops the run rather than leave a job showing a stale state.
 
-### FSM Interface
+The status says whether a run is moving; the stage says how far it has got. The API writes the stage to the job row (§12).
 
-```python
-# core/fsm.py
-from enum import Enum, auto
-from typing import Callable, Optional
+## 5. Model Calls
 
-class ExtractionState(Enum):
-    IDLE        = auto()
-    LOADING     = auto()
-    CHUNKING    = auto()
-    EXTRACTING  = auto()
-    CATEGORIZING = auto()
-    REFINING    = auto()
-    EMBEDDING   = auto()
-    DONE        = auto()
-    ERROR       = auto()
+There is no provider abstraction. The Gemini calls are functions in `recipeparser/gemini.py`, each taking the `google.genai.Client` its caller holds. Claude is called only from `adapters/ai_search/` (§15, §16). Which modules may import a model SDK is a rule: *Model SDK owners* in `config/architecture/ARCHITECTURE.md`. The models, and the variables that change them, are in the README's [AI models](README.md#ai-models) table.
 
-class ExtractionFSM:
-    def __init__(self):
-        self.state: ExtractionState = ExtractionState.IDLE
-        self.progress: int = 0          # 0–100
-        self.recipe_count: int = 0      # recipes found so far
-        self.error_message: Optional[str] = None
-        self._observers: list[Callable[["ExtractionFSM"], None]] = []
+### Retry & back-off
 
-    def add_observer(self, fn: Callable[["ExtractionFSM"], None]) -> None:
-        """Register a callback invoked on every state transition."""
-        self._observers.append(fn)
-
-    def transition(
-        self,
-        new_state: ExtractionState,
-        progress: int = 0,
-        recipe_count: int = 0,
-        error: Optional[str] = None,
-    ) -> None:
-        """Advance to new_state and notify all observers."""
-        self.state = new_state
-        self.progress = progress
-        self.recipe_count = recipe_count
-        self.error_message = error
-        for fn in self._observers:
-            fn(self)
-```
-
-### Observer Pattern — Adapter Responsibility
-
-Each adapter registers its own observer(s):
-
-| Adapter | Observer Action |
-|---------|----------------|
-| CLI | `log.info("State: %s (%d%%)", fsm.state.name, fsm.progress)` |
-| GUI | Update progress bar + status label in the UI thread |
-| API | `UPDATE ingestion_jobs SET stage=..., progress_pct=..., status=... WHERE id=:job_id` |
-
-The engine calls `fsm.transition(...)` at each stage boundary. The adapter decides what to do with that information.
-
-## 5. LLM Provider Interface
-
-> **Status, 2026-10-01: a design that was never built.** There is no `LLMProvider` ABC, `base.py` or `factory.py`; `core/providers/` holds an empty `__init__.py`. The Gemini calls are made directly, from `recipeparser/gemini.py` (extraction, refinement, embeddings) and `recipeparser/categories.py`. The models are `GEMINI_MODEL` and `GEMINI_EMBEDDING_MODEL` in `recipeparser/config.py`. This section is kept as the design it was.
-
-All LLM operations are accessed through the `LLMProvider` ABC defined in `core/providers/base.py`. The engine imports only this interface — never a concrete provider.
-
-```python
-# core/providers/base.py
-from abc import ABC, abstractmethod
-from typing import List, Optional
-from recipeparser.models import RecipeList, CayenneRefinement, RecipeExtraction
-
-class LLMProvider(ABC):
-    """Abstract interface for recipe extraction, refinement, and categorization."""
-
-    @abstractmethod
-    def verify_connectivity(self) -> bool:
-        """Confirm the provider API is reachable. Called once before processing."""
-        ...
-
-    @abstractmethod
-    def extract_recipes(self, text: str, units: str) -> Optional[RecipeList]:
-        """Extract raw recipes from a text chunk. Returns None on failure."""
-        ...
-
-    @abstractmethod
-    def refine_recipe(
-        self,
-        raw: RecipeExtraction,
-    ) -> Optional[CayenneRefinement]:
-        """Convert a raw RecipeExtraction into Cayenne Fat Token format."""
-        ...
-
-    @abstractmethod
-    def categorize(
-        self,
-        recipe: RecipeExtraction,
-        category_tree: "CategoryTree",
-    ) -> List[str]:
-        """Assign 1–3 category names from the provided taxonomy. Returns fallback on failure."""
-        ...
-
-    def normalize_baker_table(self, text: str) -> str:
-        """Pre-process baker's percentage tables. Default: passthrough (no-op)."""
-        return text
-```
-
-### Provider Factory
-
-```python
-# core/providers/factory.py
-def create_provider(name: str, api_key: str, model: Optional[str] = None) -> LLMProvider:
-    """
-    Instantiate an LLMProvider by name.
-    name: "gemini" | "openai" | "anthropic" | "mock"
-    """
-```
-
-### Implemented Providers
-
-| Provider | Class | Model | Status |
-|----------|-------|-------|--------|
-| `gemini` | none; direct calls in `gemini.py` | `GEMINI_MODEL`, `gemini-3.1-flash-lite` by default (`gemini-2.5-flash` is retired) | ✅ The only extraction provider |
-| `openai` | `OpenAIProvider` | `gpt-4o` | 🔲 Never built |
-| `anthropic` | `AnthropicProvider` | `claude-3-5-sonnet` | 🔲 Never built. Claude is used directly, not as an extraction provider: `POST /search/ask` (`AI_SEARCH_MODEL`, `claude-opus-5-5`) and `POST /assist/ask` (`HELP_MODEL`, `claude-haiku-5-5`) |
-
-Every model in use is in the README's [AI models](README.md#ai-models) table.
-| `mock` | `MockProvider` | n/a | ✅ Tests |
-
-### Retry & Back-off
-
-Each provider implementation is responsible for its own retry logic. The `GeminiProvider` uses the existing exponential back-off from `gemini.py` (`_call_with_retry`). Other providers implement equivalent logic appropriate to their SDK.
+- `_with_backoff` retries a rate limit or a transient server error (500, 503, 504) with exponential back-off, up to `MAX_RETRIES` (5). A transient error stops being retried once the call has spent `TRANSIENT_RETRY_BUDGET_SECS` (180 s). When the retries run out the error is raised, and the chunk's error boundary (§3) catches it.
+- A used-up daily quota is not retried: it raises `DailyQuotaExhaustedError`, or waits where a `QuotaWait` is installed.
+- A reply that cannot be parsed is asked again up to `MAX_PARSE_RETRIES` (2) times by the extraction calls.
+- `_finalize_config` refuses `temperature`, `top_p`, `top_k` and `thinking_budget`, which Google has deprecated.
+- Every attempt takes a slot from `GlobalRateLimiter`, which the whole process shares.
 
 ## 6. Embedding Strategy
 
-> **Status, 2026-10-01: a design that was never built.** There is no `EmbeddingProvider` ABC or factory. Embedding is one function, `get_embeddings()` in `recipeparser/gemini.py`, using `GEMINI_EMBEDDING_MODEL` (`gemini-embedding-001`, 1536 dimensions).
+One function makes every embedding: `get_embeddings()` in `recipeparser/gemini.py`, with `GEMINI_EMBEDDING_MODEL` (`gemini-embedding-001`) at 1536 dimensions. The dimension must match the `vector(1536)` column in Cayenne's database, so changing it means a migration and re-embedding every recipe.
 
-Embedding is a separate concern from LLM extraction and uses its own provider interface.
+`build_embedding_text()` (`core/stages/embed.py`) writes the text that is embedded, one line per part and empty parts left out:
 
-```python
-# core/providers/base.py (continued)
+1. the title;
+2. the category names;
+3. the ingredient lines;
+4. the first 400 characters of the directions, with each Fat Token replaced by its words.
 
-class EmbeddingProvider(ABC):
-    """Abstract interface for vector embedding — independent of the LLM provider."""
-
-    @abstractmethod
-    def embed(self, text: str) -> List[float]:
-        """
-        Generate a fixed-dimension embedding vector for the given text.
-        All implementations MUST return exactly `self.dimensions` floats.
-        """
-        ...
-
-    @property
-    @abstractmethod
-    def dimensions(self) -> int:
-        """The output vector dimension. Must match the database schema."""
-        ...
-```
-
-### Selected Model: Gemini `gemini-embedding-001`
-
-| Property | Value |
-|----------|-------|
-| Model | `gemini-embedding-001` |
-| Provider | Google Gemini (same SDK as LLM provider) |
-| Output dimensions | **1536** (via `output_dimensionality=1536`) |
-| Schema match | ✅ `vector(1536)` in Supabase + `sqlite-vec` |
-| Cost | Included in Gemini API quota — no second API key required |
-| Rationale | Already shipped in v3.0.2; reuses the existing Gemini client; eliminates the OpenAI SDK dependency and a second API key |
-
-### Embedding Input
-
-The text passed to `embedder.embed()` is a concatenation of the recipe title and ingredient names:
-
-```python
-embed_text = f"{recipe.title}. {', '.join(i.name for i in recipe.structured_ingredients)}"
-```
-
-This produces a semantically rich vector that captures both the dish identity and its key components, optimized for the hybrid search query pattern used in the Cayenne app.
-
-### Embedding Provider Factory
-
-```python
-# core/providers/factory.py
-def create_embedding_provider(name: str, api_key: str) -> EmbeddingProvider:
-    """
-    name: "gemini" | "mock"
-    Default: "gemini" — reuses the same API key as the LLM provider.
-    """
-    match name.lower():
-        case "gemini":
-            from .gemini import GeminiEmbeddingProvider
-            return GeminiEmbeddingProvider(api_key=api_key)
-        case "mock":
-            from .mock import MockEmbeddingProvider
-            return MockEmbeddingProvider()
-        case _:
-            raise ValueError(f"Unknown embedding provider: '{name}'")
-```
-
-### Environment Configuration
-
-```
-# .env
-LLM_PROVIDER=gemini
-GOOGLE_API_KEY=AIza...           # Single key — used for both LLM and embedding
-EMBEDDING_PROVIDER=gemini        # Default; reuses GOOGLE_API_KEY
-```
-
-The CLI and GUI read these from `.env`. The API adapter reads them from environment variables set at deploy time (Docker / Cloud Run). No second API key is required.
+At import the categories are not known yet, because TAG runs after EMBED. That vector is interim: the database queues the recipe, and the embed worker (`adapters/embed_worker.py`) writes the full one.
 
 ## 7. Input Readers
 
-All input sources are normalized to a `SourceDocument` before the engine sees them. Readers live in `io/readers/` and are the adapter's responsibility to invoke.
+A reader turns one source into a list of `Chunk`s. Readers live in `io/readers/`, and the adapter chooses and calls them.
 
-### SourceReader ABC
+### The contract
 
 ```python
-# io/readers/base.py
-from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
-from typing import List, Optional
-
-@dataclass
-class ImageAsset:
-    filename: str
-    data: bytes
-    mime_type: str
-
-@dataclass
-class SourceDocument:
-    text: str
-    images: List[ImageAsset] = field(default_factory=list)
-    source_url: Optional[str] = None
-
-class SourceReader(ABC):
+# io/readers/__init__.py
+class RecipeReader(ABC):
     @abstractmethod
-    def read(self, source: str) -> SourceDocument:
-        """
-        Read the source and return a SourceDocument.
-        source: file path, URL, or raw text depending on reader type.
-        Raises RecipeParserError on unrecoverable read failure.
-        """
-        ...
+    def read(self, source: str) -> List[Chunk]: ...
 ```
+
+`Chunk` (`core/models.py`) carries the text and its `InputType`, with whatever the source states for itself: its citation, its language, its photographs, its own times, notes and rating (`SourceMeta`), or, for a Cayenne archive, the finished recipe. What the source states beats what the model reads.
 
 ### Reader Implementations
 
@@ -472,30 +292,26 @@ class SourceReader(ABC):
 |--------|-------|-------|-------|
 | `epub.py` | `EpubReader` | File path | Extracts text + images from EPUB spine |
 | `pdf.py` | `PdfReader` | File path | Extracts text + embedded images from PDF |
-| `url.py` | `UrlReader` | URL string | Fetches via `https://r.jina.ai/{url}`; when Jina fails, fetches the page directly, asking for it in the job owner's base language (`profiles.base_language`), and reads its schema.org Recipe JSON-LD, else its article text; no images |
-| `text.py` | `TextReader` | Raw string | Passthrough; no images |
+| `url.py` | `UrlReader` | URL string | Fetches via `https://r.jina.ai/{url}`; when Jina fails, fetches the page directly, asking for it in the job owner's base language (`profiles.base_language`), and reads its schema.org Recipe JSON-LD, else its article text. The page's pictures and stated details are fetched beside it (`adapters/page_fetch.py`) |
+| `image.py` | `ImageReader` | File path | A JPEG or PNG photograph of a recipe, transcribed by vision OCR |
 | `paprika.py` | `PaprikaReader` | File path | Handles both Paprika and Cayenne `.paprikarecipes` formats |
 | `mela.py` | `MelaReader` | File path | Reads a Mela `.melarecipes` library (ZIP) or one `.melarecipe` (JSON); the API routes both by extension; the library is exempt from the upload ceiling, the single recipe keeps it |
 | `recipe_keeper.py` | `RecipeKeeperReader` | File path | Reads a Recipe Keeper export (.zip holding recipes.html and images/) one recipe at a time; collections become list_paths, made and linked as lists when each recipe is written (`JobSink`); exempt from the upload ceiling |
 | `json_ld.py` | `JsonLdReader` | File path | Reads a schema.org Recipe JSON-LD file (`.json`, `.jsonld`: one object, an array or a `@graph`) into one chunk per Recipe node, through the page reader's own JSON-LD walk and text layout (`url.json_ld_recipes`, `recipe_json_ld_to_text`); pictures named by address are not fetched; keeps the upload ceiling |
 | `copy_me_that.py` | `CopyMeThatReader` | File path | Reads a Copy Me That export (.zip holding recipes.html and images/) one recipe at a time through the full pipeline; categories become list_paths, made and linked as lists when each recipe is written (`JobSink`); starred, rating, photo, notes and description are kept; exempt from the upload ceiling |
 | `crouton.py` | `CroutonReader` | File path | Reads a Crouton export (.zip holding one `.crumb` JSON file per recipe, at any depth) or one shared `.crumb`; the API routes the `.crumb` by extension and the `.zip` by its members; each recipe goes through the full pipeline with its picture, servings, times, nutrition, notes and web link kept; the zip is exempt from the upload ceiling, the single recipe keeps it |
+| `plan_to_eat.py` | `PlanToEatReader` | File path | Reads a Plan to Eat export (`.csv`), one chunk per row, through the full pipeline |
 | `_pictures.py` | (helpers) | base64 picture | `decode_picture`, which Mela and Crouton share: one picture decoded under a per-entry budget |
 | `_html_library.py` | (helpers) | zip file | The zip-of-HTML helpers Recipe Keeper and Copy Me That share: the export root, the head both format markers read, the capped reader, photo reads and the block walk; each reader passes its own bounds |
 
 ### Paprika Reader — Format Detection
 
-The `PaprikaReader` inspects each recipe entry in the ZIP archive:
+The `PaprikaReader` decides by each entry in the ZIP archive: one with a `_cayenne_meta` key is a Cayenne entry, and any other is a plain Paprika entry.
 
-```python
-# io/readers/paprika.py
-def _detect_format(entry: dict) -> str:
-    """Returns 'cayenne' if _cayenne_meta key present, else 'paprika'."""
-    return "cayenne" if "_cayenne_meta" in entry else "paprika"
-```
+- **Cayenne format**: `_cayenne_meta` key present → read as a finished `CayenneRecipe` in a `PAPRIKA_CAYENNE` chunk, which skips EXTRACT, REFINE and TAG (§3). A restore keeps the cook's title, time spans, servings (for an archive that predates `servings_source`, `core/servings.py` derives it without the model: a stated or counted yield keeps the exported base with no source, otherwise the tin table gives `tin`, otherwise the base as exported), favourite, measuring system, stale flag and removed tins as exported (`_cayenne_meta` v2), creates any category path the new account lacks (`io/category_sources/restore_paths.py`, depth capped at 4) and copies the recipe's picture into the new account's bucket (`io/writers/picture_copy.py`; a download that fails or comes back empty raises `ImageStoreError`, and the recipe is kept without the picture and the loss reported on the job through `on_picture_lost`). The reader reads each line's second measure by its words, as an import does, on a line that holds no measure fact (every new key absent or null), ignoring an old file's pair (the writer's and the AI's alike), settles a line that holds any fact against the second measure it held (`settle_against_held`: a held each or total is kept only beside the same figure), logging a count of lines whose second measure changed, and drops a fact its line cannot hold (`core/measure_facts.py`, `read_archive_line` and `drop_bad_facts`); a restored recipe with a line still due is inserted with `facts_due` true, for the facts worker (§13). The restore itself makes no AI call and leaves `ai_processed` false. An entry whose `_cayenne_meta` cannot be read is skipped with a reported line and is never sent to the AI path. **Citation.** The four citation facts are restored as exported; an archive that predates them (no `source_kind`) has its `source` and link read by the readers' rule (`core.citation.source_citation`), and its link is cleaned as every import's is (`clean_source_url`, in `assemble()`). **Language and original (foreign-language D12).** A master's `language` in the archive is kept when it is `und` or one `core.language.is_readable_language` accepts, and with it the archive's own `source_region` and `source_region_from` (`restored_region`: a region that is not an ISO country is dropped, and so is an origin without a region; a region with no origin, the cook's own, comes back with none); an archive with no such language is detected as before. An `original`, the recipe's `recipe_originals` row as the device held it, is read into `models.RecipeOriginal`, held to the table's checks; one that does not fit is dropped with a warning naming the field and the kind of fault, never a value, and the recipe is restored without it. With one, the ten source-text columns are written exactly as archived, empty ones included (no trimming, no steps filled from the derived data), because its `delivered_hash` was taken over them, and the writer sends it as `write_recipe`'s `p_archive` (only its language, kind, twelve text columns, `delivered_hash`, `delivery` and `delivery_error`; `storable_text` applies to it as to the row). Without one the key is left out.
+- **Paprika format**: No `_cayenne_meta` → its title, ingredients and directions become plain text in a `PAPRIKA_LEGACY` chunk, which takes the full pipeline.
 
-- **Cayenne format**: `_cayenne_meta` key present → extract `CayenneRecipe` directly, skip Gemini extraction/refinement. The adapter signals the engine to bypass those stages. A restore keeps the cook's title, time spans, servings (for an archive that predates `servings_source`, `core/servings.py` derives it without the model: a stated or counted yield keeps the exported base with no source, otherwise the tin table gives `tin`, otherwise the base as exported), favourite, measuring system, stale flag and removed tins as exported (`_cayenne_meta` v2), creates any category path the new account lacks (`io/category_sources/restore_paths.py`, depth capped at 4) and copies the recipe's picture into the new account's bucket (`io/writers/picture_copy.py`; a download that fails or comes back empty raises `ImageStoreError`, and the recipe is kept without the picture and the loss reported on the job through `on_picture_lost`). The reader reads each line's second measure by its words, as an import does, on a line that holds no measure fact (every new key absent or null), ignoring an old file's pair (the writer's and the AI's alike), settles a line that holds any fact against the second measure it held (`settle_against_held`: a held each or total is kept only beside the same figure), logging a count of lines whose second measure changed, and drops a fact its line cannot hold (`core/measure_facts.py`, `read_archive_line` and `drop_bad_facts`); a restored recipe with a line still due is inserted with `facts_due` true, for the facts worker (§13). The restore itself makes no AI call and leaves `ai_processed` false. An entry whose `_cayenne_meta` cannot be read is skipped with a reported line and is never sent to the AI path. **Citation.** The four citation facts are restored as exported; an archive that predates them (no `source_kind`) has its `source` and link read by the readers' rule (`core.citation.source_citation`), and its link is cleaned as every import's is (`clean_source_url`, in `assemble()`). **Language and original (foreign-language D12).** A master's `language` in the archive is kept when it is `und` or one `core.language.is_readable_language` accepts, and with it the archive's own `source_region` and `source_region_from` (`restored_region`: a region that is not an ISO country is dropped, and so is an origin without a region; a region with no origin, the cook's own, comes back with none); an archive with no such language is detected as before. An `original`, the recipe's `recipe_originals` row as the device held it, is read into `models.RecipeOriginal`, held to the table's checks; one that does not fit is dropped with a warning naming the field and the kind of fault, never a value, and the recipe is restored without it. With one, the ten source-text columns are written exactly as archived, empty ones included (no trimming, no steps filled from the derived data), because its `delivered_hash` was taken over them, and the writer sends it as `write_recipe`'s `p_archive` (only its language, kind, twelve text columns, `delivered_hash`, `delivery` and `delivery_error`; `storable_text` applies to it as to the row). Without one the key is left out.
-- **Paprika format**: No `_cayenne_meta` → flatten ingredients + directions to plain text → pass through full engine pipeline.
+Pasted text has no reader: `adapters/ingest_jobs.py` puts it in a chunk itself.
 
 ### Reader Selection (Adapter Logic)
 
@@ -520,68 +336,24 @@ sentence from `formats.refusal("heic")`. The CLI and GUI take the desktop kinds 
 
 ## 8. Category Sources
 
-Category taxonomy is injected into the engine by the adapter. The adapter fetches the taxonomy from its appropriate source and passes a `CategoryTree` object to `engine.extract()`.
+The adapter gives the pipeline a `CategorySource` (the port in `core/ports.py`), and the pipeline loads the taxonomy from it once per run. A taxonomy is a set of **axes**, each with its list of tags.
 
-### CategorySource ABC
-
-```python
-# core/ports.py
-from abc import ABC, abstractmethod
-from dataclasses import dataclass
-from typing import List, Optional, Tuple
-
-# (leaf_name, parent_name_or_None)
-CategoryEntry = Tuple[str, Optional[str]]
-
-@dataclass
-class CategoryTree:
-    entries: List[CategoryEntry]
-
-    @property
-    def leaf_names(self) -> List[str]:
-        """Flat list of all category names (used for LLM prompt)."""
-        return [name for name, _ in self.entries]
-
-class CategorySource(ABC):
-    @abstractmethod
-    def load(self) -> CategoryTree:
-        """Load and return the category taxonomy. Raises RecipeParserError on failure."""
-        ...
-```
+| Method | Returns |
+|---|---|
+| `load_axes(user_id)` | `{axis: [tag, ...]}` |
+| `load_parents(user_id)` | `{tag: parent tag}` for a tag nested below another, so a tag is never kept beside its own parent |
+| `load_category_ids(user_id)` | `{tag: category UUID}`, for the links the Supabase writer makes |
+| `load_component_skip(user_id)` | The axes a component recipe is never filed under |
 
 ### Source Implementations
 
-| Source | Class | Used By | Notes |
+| Source | Class | Used by | Notes |
 |--------|-------|---------|-------|
-| `yaml_source.py` | `YamlCategorySource` | CLI, GUI | Reads `categories.yaml`; creates default if missing |
-| `paprika_db_source.py` | `PaprikaDbCategorySource` | CLI, GUI | Reads from Paprika SQLite (`--sync-categories`) |
-| `supabase_source.py` | `SupabaseCategorySource` | API | Queries `categories` table filtered by `user_id` |
+| `yaml_source.py` | `YamlCategorySource` | CLI, GUI | Reads `categories.yaml`. A `categories:` tree becomes one axis; an `axes:` file names its own |
+| `paprika_db.py` | `PaprikaCategorySource` | none today | Reads a Paprika SQLite file. `--sync-categories` and the GUI's sync read the live database through `recipeparser/paprika_db.py` instead |
+| `supabase_source.py` | `SupabaseCategorySource` | API | Reads the `categories` table for the user |
 
-### Adapter Responsibility
-
-```python
-# adapters/api.py (example)
-async def process_job(job_id: str, user_id: str, request: IngestRequest):
-    # 1. Load category taxonomy for this user from Supabase
-    cat_source = SupabaseCategorySource(user_id=user_id)
-    category_tree = cat_source.load()
-
-    # 2. Run engine with injected taxonomy
-    result = engine.extract(doc, category_tree)
-```
-
-```python
-# adapters/cli.py (example)
-def run(args):
-    # Load from YAML by default; Paprika DB if --sync-categories was run
-    cat_source = YamlCategorySource(path=args.categories or DEFAULT_CATEGORIES_PATH)
-    category_tree = cat_source.load()
-    result = engine.extract(doc, category_tree)
-```
-
-### Fallback Behavior
-
-If the category source returns an empty tree (no categories configured), the engine's categorizer falls back to `["Uncategorized"]` for all recipes. This is logged as a warning, not an error.
+An empty taxonomy means no tagging: recipes are left without categories, with no "Uncategorized" fallback. A source that cannot load raises `CategoryLoadError`, never an empty result. TAG keeps at most two tags per axis, and only names the taxonomy holds.
 
 ### What the pinned model can and cannot judge
 
@@ -632,34 +404,28 @@ There is no format choice. The CLI (`__main__.py`) and the Windows GUI (`adapter
 
 ## 10. Adapter Contracts
 
-Each adapter is responsible for exactly these concerns — no more, no less:
-
 | Concern | CLI | GUI | API |
 |---------|-----|-----|-----|
-| Select & invoke reader | ✅ | ✅ | ✅ |
-| Load category source | ✅ YAML/PaprikaDB | ✅ YAML/PaprikaDB | ✅ Supabase |
-| Instantiate providers via factory | ✅ | ✅ | ✅ |
-| Register FSM observer | ✅ log | ✅ progress bar | ✅ Supabase job row |
-| Call `engine.extract()` | ✅ | ✅ | ✅ (background task) |
-| Upload images to Supabase Storage | ❌ (photo bytes embedded in the archive) | ❌ (same, via the CLI path) | ✅ |
-| Invoke writer | ✅ `PaprikaWriter` only | ✅ `PaprikaWriter` only (via `run_cli_pipeline`) | ❌ (API returns JSON) |
-| Return HTTP response | ❌ | ❌ | ✅ 202 + job_id |
-| Write to Supabase `recipes` table | ❌ out of scope | ❌ out of scope | ✅ |
+| Choose and call the reader | ✅ `formats.kinds_for("desktop")` | ✅ (through `run_cli_pipeline`) | ✅ `formats.recognise` and `identify_zip` |
+| Category source | YAML | YAML | Supabase |
+| Follow the run | Prints progress | Log panel, Pause and Cancel | Writes the job row (§12) |
+| Call `RecipePipeline.run()` | ✅ | ✅ (through `run_cli_pipeline`) | ✅ on a thread, from the dispatcher |
+| Keep a recipe's picture | Bytes embedded in the archive | The same | Uploaded to Supabase Storage (§11) |
+| Write the recipes | `PaprikaWriter`, once at the end | The same | `write_recipe_to_supabase`, one recipe at a time |
+| When a run stops early | Saves `<book>-partial.paprikarecipes` | The same | Keeps the recipes already written |
 
-### API Adapter — Fire-and-Forget Flow
+### API Adapter: how an import runs
 
 ```
 POST /jobs  →  INSERT ingestion_jobs (kind=ingest, status=pending, params)
-               →  202 { job_id }
-                   │
-                   └─ dispatcher later claims the row and runs the pipeline:
-                        1. fsm.transition(LOADING)   → UPDATE ingestion_jobs
-                        2. reader.read(source)
-                        3. fsm.transition(CHUNKING)  → UPDATE ingestion_jobs
-                        4. engine.extract(doc, tree)  (FSM transitions fire internally)
-                        5. Upload images → Supabase Storage
-                        6. INSERT recipes + embeddings → Supabase
-                        7. fsm.transition(DONE)      → UPDATE ingestion_jobs
+            →  202 { job_id }
+
+IngestJobs.serve (the dispatcher, started by the lifespan)
+   1. finds a pending ingest and takes heavy_slot, so one heavy Gemini job runs at a time
+   2. claims the row (pending → running, compare-and-swap)
+   3. reads the source into chunks and writes total_chunks
+   4. runs RecipePipeline; JobSink writes each recipe as it finishes, then its tags
+   5. writes the row's end: done, error or cancelled, with its counts
 
 GET /jobs/{job_id}  →  { job_id, status }
 ```
@@ -673,9 +439,11 @@ All recipe images are stored in Supabase Storage. This is the single source of t
 ### Bucket Layout
 
 ```
-Bucket: recipe-images  (private)
-Path:   {user_id}/{recipe_id}/{original_filename}
+Bucket: recipe-images  (public)
+Key:    {recipe_id}.{jpg|png|webp|gif}
 ```
+
+`SupabaseImageStore.put` brings a picture to Cayenne's stored size first (`picture_scale.py`), uploads it with the service-role key, and returns its public URL. Anyone who has that URL can open the picture. Replacing a picture with one of another type writes a second object, so `remove` deletes the others.
 
 ### Upload (Adapter Responsibility)
 
@@ -689,106 +457,37 @@ Only the API uploads. It passes a `SupabaseImageStore` to the pipeline (`io/writ
 | `.paprikarecipes` from `CayenneZipWriter` (tests only) | `image_url` string only, also in `_cayenne_meta` | — (no adapter calls it) |
 | API → Supabase INSERT | `image_url` in `recipes` row | ✅ Uploaded |
 
-### RLS Policy
-
-```sql
--- Users can only read/write their own images
-CREATE POLICY "user_images" ON storage.objects
-  FOR ALL USING (auth.uid()::text = (storage.foldername(name))[1]);
-```
+The bucket and its policies are defined in Cayenne's migrations.
 
 ## 12. Ingestion Job Status (Supabase + PowerSync)
 
-The API adapter writes FSM state transitions to an `ingestion_jobs` table in Supabase. PowerSync syncs this table to the local SQLite database on the mobile app, giving the user real-time progress visibility without polling.
+Every queued job is a row in Cayenne's `ingestion_jobs` table: an import (`kind = 'ingest'`), a bulk recategorise (`recategorize`) or a share being copied (`share_accept`). PowerSync brings the row to the app, so the cook sees progress without polling. The table, its checks and its row-level security are defined in Cayenne's `supabase/migrations/`; this section says what RecipeParser writes.
 
-### Supabase Table DDL
+### Status and stage
 
-```sql
-create table ingestion_jobs (
-    id              uuid primary key default uuid_generate_v4(),
-    user_id         uuid references auth.users not null,
-    status          text not null default 'pending'
-                    check (status in ('pending', 'running', 'done', 'error')),
-    stage           text not null default 'IDLE'
-                    check (stage in ('IDLE','LOADING','CHUNKING','EXTRACTING',
-                                     'CATEGORIZING','REFINING','EMBEDDING','DONE','ERROR')),
-    progress_pct    integer not null default 0 check (progress_pct between 0 and 100),
-    recipe_count    integer not null default 0,
-    source_hint     text,           -- e.g. "Ottolenghi Simple" or "https://..."
-    error_message   text,
-    created_at      timestamp with time zone default timezone('utc', now()),
-    updated_at      timestamp with time zone default timezone('utc', now())
-);
+| Column | Values | Says |
+|---|---|---|
+| `status` | `pending`, `running`, then `done`, `error` or `cancelled` | How the job stands, or how it ended |
+| `stage` | `IDLE`, a pipeline stage (§4), then `DONE` or `ERROR` | How far it got. A cancelled run ends at `DONE`: only `status` says it was cancelled |
 
--- RLS
-alter table ingestion_jobs enable row level security;
-create policy "user_jobs" on ingestion_jobs
-    for all using (auth.uid() = user_id);
-```
+### What an import writes
 
-### PowerSync Sync Rules (`sync-rules.yaml` addition)
+| When | Written by | Columns |
+|---|---|---|
+| Submitted | `JobRecords.create` | The row: `pending`, `IDLE`, zero counts, `params`, `source_hint` |
+| Claimed | `job_claim.claim_pending` | `status = running` |
+| Source read | `update_total_chunks` | `total_chunks`, and `source_hint` once the source is known |
+| Each stage | `stage_callback` | `stage`. A failed write is raised and stops the run |
+| Each whole percent | `progress_writer` | `progress_pct`. A failed write is only logged |
+| Waiting for the daily quota | `write_quota_wait` | `error_message` and `error_reason` (`quota_wait`), cleared when calls go through again |
+| Ended | `JobRecords.finalize`, with `JobSink.finalize_payload` | `status`, `stage`, `recipe_count`, `skipped_count`, `skipped`, `pictures_lost`, `error_message`, `error_reason` |
 
-```yaml
-- table: ingestion_jobs
-  parameters:
-    - name: user_id
-      value: token_parameters.user_id
-  where: user_id = :user_id
-```
+A site that refuses automated readers ends the job with `error_reason` `{"code": "site_blocked", "host": ...}`, so the app can name the site.
 
-### Local SQLite Migration (Cayenne app)
+### Cancel, and a process that dies
 
-```sql
--- migrations/006_ingestion_jobs.sql
-create table if not exists ingestion_jobs (
-    id              text primary key,
-    user_id         text not null,
-    status          text not null,
-    stage           text not null,
-    progress_pct    integer not null,
-    recipe_count    integer not null,
-    source_hint     text,
-    error_message   text,
-    created_at      text not null,
-    updated_at      text not null
-);
-```
-
-### API Observer Implementation
-
-```python
-# adapters/api.py
-def make_supabase_observer(job_id: str, supabase_client) -> Callable:
-    def observer(fsm: ExtractionFSM) -> None:
-        status = "running"
-        if fsm.state == ExtractionState.DONE:
-            status = "done"
-        elif fsm.state == ExtractionState.ERROR:
-            status = "error"
-        supabase_client.table("ingestion_jobs").update({
-            "status": status,
-            "stage": fsm.state.name,
-            "progress_pct": fsm.progress,
-            "recipe_count": fsm.recipe_count,
-            "error_message": fsm.error_message,
-            "updated_at": datetime.utcnow().isoformat(),
-        }).eq("id", job_id).execute()
-    return observer
-```
-
-### Cayenne App — `useIngestionJobs` Hook
-
-```typescript
-// src/hooks/useIngestionJobs.ts
-export function useIngestionJobs(): IngestionJobRow[] {
-  // Queries local SQLite via PowerSync — zero network calls
-  return usePowerSyncQuery<IngestionJobRow>(
-    "SELECT * FROM ingestion_jobs ORDER BY created_at DESC LIMIT 20"
-  );
-}
-```
-
-The Library screen shows a dismissible banner for any job with `status = 'running'`, and a success/error toast when `status` transitions to `done` or `error`.
+- `POST /jobs/{id}/cancel` writes `cancelled` to the row at once. The running job stops at its next checkpoint and adds its counts; the recipes it wrote stay. A stage or progress write never turns the row back.
+- `adapters/ingest_liveness.py` keeps a live job's row fresh, and ends as an error one whose process has died. An ingest is never resumed: it has no cursor.
 
 ## 13. Recipe Edits and Regeneration
 
@@ -826,7 +525,8 @@ Spec: Cayenne's `docs/superpowers/specs/2026-09-30-recipe-sharing-design.md`. Pl
 | Module | Role |
 |--------|------|
 | `adapters/shares_api.py` | `build_router(verify, service_client, limiter)`: `POST /shares/recipient`, `POST /shares`, `POST /shares/{id}/accept`, `/decline`, `/cancel`, and `POST /shares/{id}/translation-count` (`adapters/translate_api.py`). Each change is one call to a Cayenne `security definer` function executable by `service_role` only (`user_id_for_email`, `create_recipe_share`, `accept_recipe_share`, `close_recipe_share`); supabase-py cannot hold a transaction, so the function is the transaction. A refused transition reads the share once to answer 404 (not a party) or 409 (no longer pending). `RecipientCheckLimiter` holds D6's 20 lookups an hour per sender in memory. |
-| `adapters/share_worker.py` | `ShareWorker.run_once()`: claims a `kind = 'share_accept'` job as `RecatWorker` claims a recategorise job (compare-and-swap; a `running` job untouched for `STALE_LEASE_MINUTES` is reclaimed). Then one item per poll: the picture read from the bucket and stored under `uuid5(SHARE_NAMESPACE, item id)`, unless `recipe_duplicate_of` finds the recipe already in the recipient's library (a copy received before, or their own come back unchanged), then `copy_shared_item`, retried once; an item that still fails becomes `failed` and the rest go on, its log naming the error's type and SQLSTATE, never its message. With no item left it calls `finish_recipe_share` and ends the job `done`. A database failure is raised, never turned into an `error` job, because that would leave the share in `accepting` for ever: `run_workers` counts the raised poll as idle and sleeps, the worker keeps the job and carries on at the next poll, and `/health`'s stamp for `ShareWorker` stops advancing while it fails. After a restart the lease brings the job back. The same poll runs `expire_recipe_shares` every 15 minutes and `purge_recipe_shares` daily. |
+| `adapters/share_worker.py` | `ShareWorker.run_once()`: claims a `kind = 'share_accept'` job as `RecatWorker` claims a recategorise job (compare-and-swap; a `running` job untouched for `STALE_LEASE_MINUTES` is reclaimed). Then one item per poll: the picture read from the bucket and stored under `uuid5(SHARE_NAMESPACE, item id)`, unless `recipe_duplicate_of` finds the recipe already in the recipient's library (a copy received before, or their own come back unchanged), then `copy_shared_item`, retried once; an item that still fails becomes `failed` and the rest go on, its log naming the error's type and SQLSTATE, never its message. With no item left it calls `finish_recipe_share` and ends the job `done`. A database failure is raised, never turned into an `error` job, because that would leave the share in `accepting` for ever: `run_workers` counts the raised poll as idle and sleeps, the worker keeps the job and carries on at the next poll, and `/health`'s stamp for `ShareWorker` stops advancing while it fails. After a restart the lease brings the job back. |
+| `adapters/maintenance_worker.py` | `MaintenanceWorker.run_once()`: the timed sweeps, `expire_recipe_shares` every 15 minutes and `purge_recipe_shares` daily among them. |
 
 The job's `stage` stays `IDLE` until it ends: the stage check has no copying value, and the client follows the share's items, not the job.
 
@@ -836,7 +536,7 @@ The job's `stage` stays `IDLE` until it ends: the stage check has no copying val
 
 Spec: Cayenne's Library AI search design (§7) and its Stage 3 plan. A cook's deeper search is answered by a Claude agent (`AI_SEARCH_MODEL`, `claude-opus-5-5`) that reads the cook's own library through SQL and two search functions. Nothing is stored server-side: the device holds the conversation (at most 6 turns) and sends every earlier turn back as `history` (0–5 turns, oldest first, each `{question, answer, chosen}`, where `chosen` is the alternative the cook was looking at). The previous release's `previous` (one turn, read as `history` with `chosen` 0; sending both is a 422) and `filters` are accepted transitionally until a later release removes them.
 
-**The gate.** `search_api.build_router` refuses in this order, each an ordinary JSON error: 401 (token), 422 (body), 503 `Searching more deeply isn't available right now.` when either secret is missing (before any slot is spent), then `AiGate.check(sub, search=True)`: 503 while paused (exempt users excepted), 429 with `Retry-After` past 10 an hour or 30 a day (exempt users uncapped). The slot is spent there, immediately before the agent starts, and stays spent if the cook leaves. The `semantic_search` tool's Gemini call spends no `/embed` slot.
+**The gate.** `search_api.build_router` refuses in this order, each an ordinary JSON error: 401 (token), 422 (body), 503 `Searching more deeply isn't available right now.` when either secret is missing (before any slot is spent), then `AiGate.check(sub, limit="search")`: 503 while paused (exempt users excepted), 429 with `Retry-After` past 10 an hour or 30 a day (exempt users uncapped). The slot is spent there, immediately before the agent starts, and stays spent if the cook leaves. The `semantic_search` tool's Gemini call spends no `/embed` slot.
 
 **The connection.** `ai_search/ai_db.py`'s `AiReaderDb` is a psycopg pool on `AI_READER_DATABASE_URL` that logs in as the `ai_reader` role itself (both `current_user` and `session_user` checked). Every statement runs in a `READ ONLY` transaction that first sets the cook's verified JWT claims with `set_config(..., true)`, so row-level security shows that cook's rows only, and is always rolled back. The same `set_config` sets a transaction-local `statement_timeout` of the request's time left, never above the role's 5 s. The statement runs through a server-side cursor (`DECLARE ... CURSOR FOR`, always the extended protocol, so one statement only) and only 201 rows are fetched from it: the 200-row cap bounds this process's memory, not just what the agent sees. `ai_search/sql_gate.py` parses the agent's SQL with pglast before it runs: one `SELECT`, `ai` views and the two `ai` search functions only. `api.py` builds the pool and the Anthropic client once per process on the first request that finds both secrets, never in a test run, and closes the pool in `_lifespan`.
 

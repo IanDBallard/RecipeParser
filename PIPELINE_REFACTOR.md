@@ -1,5 +1,7 @@
 # RecipeParser Pipeline Refactor Design Document
 
+> **Status, 2026-12-23:** a historical design document, kept because code comments cite its sections (§4.2, §7.3, §11.4). The refactor it plans has landed and the code has moved on since. For the current design read [ARCHITECTURE.md](ARCHITECTURE.md).
+
 <!-- SECTION PLACEHOLDERS — filled in below -->
 
 ## 1. Architecture Overview

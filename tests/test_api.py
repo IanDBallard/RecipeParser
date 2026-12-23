@@ -1490,45 +1490,29 @@ class TestGenerateRecipeImage:
         assert resp.status_code == 503
         assert resp.json()["detail"] == "Recipe AI is not configured to make pictures."
 
-    def test_a_quota_error_is_a_503_that_says_busy(self, client: TestClient) -> None:
-        from google.genai import errors as genai_errors
-        quota = genai_errors.ClientError.__new__(genai_errors.ClientError)
-        quota.code = 429
-        quota.status = "RESOURCE_EXHAUSTED"
-        quota.message = "quota"
-        quota.args = ("quota",)
+    def test_a_busy_service_is_a_503_that_says_busy(self, client: TestClient) -> None:
+        from recipeparser.core.picture_gen import PictureServiceError
         with patch(_SERVICE_CLIENT, return_value=_service_client()), patch(_CLIENT, return_value=MagicMock()), \
-             patch(_GENERATE, side_effect=quota):
+             patch(_GENERATE, side_effect=PictureServiceError("429 quota", busy=True)):
             resp = self._post(client)
         assert resp.status_code == 503
         assert resp.json()["detail"] == "The picture service is busy. Try again in a minute."
 
-    def test_a_server_error_is_a_503(self, client: TestClient) -> None:
-        from google.genai import errors as genai_errors
-        down = genai_errors.ServerError.__new__(genai_errors.ServerError)
-        down.code = 503
-        down.status = "UNAVAILABLE"
-        down.message = "unavailable"
-        down.args = ("unavailable",)
+    def test_a_service_error_is_a_503(self, client: TestClient) -> None:
+        from recipeparser.core.picture_gen import PictureServiceError
         with patch(_SERVICE_CLIENT, return_value=_service_client()), patch(_CLIENT, return_value=MagicMock()), \
-             patch(_GENERATE, side_effect=down):
+             patch(_GENERATE, side_effect=PictureServiceError("503 unavailable", busy=False)):
             resp = self._post(client)
         assert resp.status_code == 503
         assert resp.json()["detail"] == "The picture service is unavailable. Try again later."
 
     def test_a_timeout_is_a_504(self, client: TestClient) -> None:
+        from recipeparser.core.picture_gen import PictureTimeoutError
         with patch(_SERVICE_CLIENT, return_value=_service_client()), patch(_CLIENT, return_value=MagicMock()), \
-             patch(_GENERATE, side_effect=httpx.ReadTimeout("slow")):
+             patch(_GENERATE, side_effect=PictureTimeoutError("slow")):
             resp = self._post(client)
         assert resp.status_code == 504
         assert resp.json()["detail"] == "Making the picture took too long. Try again."
-
-    def test_a_transport_error_is_a_503(self, client: TestClient) -> None:
-        with patch(_SERVICE_CLIENT, return_value=_service_client()), patch(_CLIENT, return_value=MagicMock()), \
-             patch(_GENERATE, side_effect=httpx.ConnectError("down")):
-            resp = self._post(client)
-        assert resp.status_code == 503
-        assert resp.json()["detail"] == "The picture service is unavailable. Try again later."
 
     def test_too_many_ingredients_is_a_422_before_any_gemini_call(self, client: TestClient) -> None:
         with patch(_SERVICE_CLIENT, return_value=_service_client()), patch(_CLIENT) as get_client, \
