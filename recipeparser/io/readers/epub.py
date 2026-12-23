@@ -18,8 +18,9 @@ from lxml import etree  # type: ignore[import-untyped]
 
 from recipeparser.config import MAX_CHUNK_CHARS, MIN_PHOTO_BYTES
 from recipeparser.core.citation import Citation, book_citation
-from recipeparser.core.language import parse_language_tag
+from recipeparser.core.language import UNDETERMINED, detect_language, parse_language_tag
 from recipeparser.core.models import Chunk, InputType
+from recipeparser.core.recipe_words import KNOWN_LANGUAGES, reads_as_foreign_recipe
 from recipeparser.io.readers import RecipeReader
 from recipeparser.io.readers.photo_check import keep_as_photo
 
@@ -101,7 +102,7 @@ class EpubReader(RecipeReader):
 
     def _read_in_dir(self, source: str, output_dir: str) -> List[Chunk]:
         """Internal helper — called with a managed temp directory."""
-        # Lazy: book_images imports is_recipe_candidate from this module.
+        # Lazy: book_images imports has_recipe_words from this module.
         from recipeparser.io.readers.book_images import images_named_in, inject_hero_markers  # noqa: PLC0415
 
         citation, (language, region), image_dir, _qualifying, raw_chunks = load_epub(source, output_dir)
@@ -111,13 +112,14 @@ class EpubReader(RecipeReader):
         chapters = inject_hero_markers(raw_chunks)
 
         # Filter to recipe-candidate chapters
-        candidate_chunks = [c for c in chapters if is_recipe_candidate(c)]
+        candidate_chunks = [c for c in chapters if is_recipe_candidate(c, language)]
         indexes = sum(1 for c in chapters if is_index_page(c))
         if indexes:
             log.info("EPUB: %d index chapter(s) left out; an index lists titles, not recipes.", indexes)
         if not candidate_chunks:
             # Fallback: return all chapters rather than an empty list
             candidate_chunks = chapters
+        log.info("EPUB: reading %d of %d chapter(s).", len(candidate_chunks), len(chapters))
 
         # Split oversized chapters at paragraph boundaries. The photo bytes are
         # read now: image_dir is deleted when read() returns.
@@ -381,14 +383,30 @@ def is_index_page(text: str) -> bool:
     return references / len(lines) >= _INDEX_REFERENCE_SHARE
 
 
-def is_recipe_candidate(text: str) -> bool:
+def is_recipe_candidate(text: str, stated_language: Optional[str] = None) -> bool:
+    """
+    Whether a chapter is worth an extraction call: it has a recipe's words (``has_recipe_words``), or it is in a
+    language those words do not cover, detected or else the book's own ``stated_language``. Such a chapter is read
+    rather than dropped, since nothing here can tell that it holds no recipe. An index never is.
+    """
+    if has_recipe_words(text):
+        return True
+    if is_index_page(text):
+        return False
+    detected = detect_language(text)
+    language = stated_language if detected == UNDETERMINED else detected
+    return language is not None and language not in KNOWN_LANGUAGES
+
+
+def has_recipe_words(text: str) -> bool:
     """
     Lightweight heuristic to skip obviously non-recipe content (TOC, copyright
     pages, author bios, etc.) before spending an API call.
 
-    Requires both:
+    Requires, in English, both:
       - at least 2 distinct unit/cooking keywords (quantity signals)
       - at least 1 structural keyword (ingredients/directions heading or method verb)
+    or their like in another language (``reads_as_foreign_recipe``).
 
     A back-of-book index is never one, however many keywords it holds (``is_index_page``).
     """
@@ -408,7 +426,7 @@ def is_recipe_candidate(text: str) -> bool:
     quantity_hits = sum(1 for w in quantity_keywords if w in text_lower)
     structure_hits = sum(1 for w in structure_keywords if w in text_lower)
 
-    return quantity_hits >= 2 and structure_hits >= 1
+    return quantity_hits >= 2 and structure_hits >= 1 or reads_as_foreign_recipe(text)
 
 
 def get_book_source(book: epub.EpubBook) -> str:
@@ -455,7 +473,8 @@ def extract_text_from_epub(epub_path: str) -> str:
     _assert_readable(chapters)
 
     # Filter to recipe-candidate chapters to reduce token count
-    recipe_chapters = [c for c in chapters if is_recipe_candidate(c)]
+    language, _region = get_book_language(book)
+    recipe_chapters = [c for c in chapters if is_recipe_candidate(c, language)]
     if not recipe_chapters:
         # Fall back to all chapters if heuristic filters everything out
         recipe_chapters = chapters

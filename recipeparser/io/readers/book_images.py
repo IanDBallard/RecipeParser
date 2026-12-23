@@ -13,7 +13,7 @@ import re
 from typing import Dict, List
 
 from recipeparser.config import HERO_INJECT_MAX_STUB_CHARS
-from recipeparser.io.readers.epub import is_recipe_candidate
+from recipeparser.io.readers.epub import has_recipe_words
 
 log = logging.getLogger(__name__)
 
@@ -27,12 +27,12 @@ def inject_hero_markers(chunks: List[str]) -> List[str]:
     """Prepend a photo-only page's image to the chunk after it as ``[HERO IMAGE: …]``.
 
     Some books put the finished-dish photo on its own page just before the
-    recipe. That page fails ``is_recipe_candidate`` and its photo would never
+    recipe. That page fails ``has_recipe_words`` and its photo would never
     reach the model; the extract prompt treats a HERO marker as definitive.
     """
     enriched = list(chunks)
     for i, chunk in enumerate(chunks):
-        if i + 1 >= len(enriched) or is_recipe_candidate(chunk):
+        if i + 1 >= len(enriched) or has_recipe_words(chunk):
             continue
         markers = _IMAGE_ONLY_RE.findall(chunk)
         stub_text = _IMAGE_ONLY_RE.sub("", chunk).strip()

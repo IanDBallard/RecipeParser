@@ -5,15 +5,17 @@ Wraps gemini.extract_recipes() / gemini.extract_recipe_from_text() and holds the
 verbatim rule (verbatim-ingestion D1, D2): every number an ingredient line writes must be one the
 source writes. The first attempt's clean recipes are kept. When some recipe breaks the rule the
 chunk is extracted once more, and from that retry only a clean recipe of the same name as a failed
-one is taken. Every failed recipe the retry does not recover is dropped and named, so no drop is
-silent (D2). A recipe only the retry found is ignored.
+one is taken. A recipe the model translated breaks the rule too (``is_translated``): its retry is the
+recipe in the same place, since its name was translated with it. Every failed recipe the retry does
+not recover is dropped and named, so no drop is silent (D2). A recipe only the retry found is ignored.
 
 No imports from recipeparser.io or recipeparser.adapters are permitted here.
 """
 import logging
-from typing import Any, List, NamedTuple, Optional
+from typing import Any, List, NamedTuple, Optional, Tuple
 
 from recipeparser.core.convention import Convention
+from recipeparser.core.language import is_translated
 from recipeparser.core.numbers import unmatched_numbers
 from recipeparser.core.rate_limiter import GlobalRateLimiter
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
@@ -29,10 +31,11 @@ log = logging.getLogger(__name__)
 
 
 class Extraction(NamedTuple):
-    """The recipes EXTRACT kept, and the titles of those it dropped as rewritten (D2)."""
+    """The recipes EXTRACT kept, and the titles of those it dropped as rewritten (D2) or as translated."""
 
     recipes: List[RecipeExtraction]
     rewritten: List[str]
+    translated: Tuple[str, ...] = ()
 
 
 def _slot(limiter: Optional[GlobalRateLimiter]) -> None:
@@ -80,7 +83,8 @@ def extract(
     Returns:
         An ``Extraction``.  ``recipes`` is empty when the chunk contains no
         recognisable recipe — NOT an error.  ``rewritten`` names each recipe
-        dropped because its ingredient lines write a number the source never does.
+        dropped because its ingredient lines write a number the source never does,
+        ``translated`` each one dropped because it is not in the source's language.
 
     Raises:
         ValueError: If ``chunk_text`` is empty or whitespace-only.
@@ -102,15 +106,18 @@ def extract(
         # counts as the writer's: the source is both texts.
         source_text = f"{source_text}\n{chunk_text}"
 
+    def translated(recipe: RecipeExtraction) -> bool:
+        return is_translated(source_text, "\n".join([*recipe.ingredients, *recipe.directions]))
+
     def clean(recipe: RecipeExtraction) -> bool:
-        return not unmatched_numbers(source_text, recipe.ingredients, conv)
+        return not unmatched_numbers(source_text, recipe.ingredients, conv) and not translated(recipe)
 
     first = _run(chunk_text, client, plain_text_mode, limiter)
     if all(clean(r) for r in first):
         log.info("extract(): kept %d recipe(s).", len(first))
         return Extraction(first, [])
 
-    log.warning("extract(): ingredient lines did not match the source — extracting once more.")
+    log.warning("extract(): a recipe did not match the source — extracting once more.")
     # Only a clean retry recipe of a failed recipe's exact name replaces it; each is used once.
     # A retry that fails outright recovers nothing: the first attempt's clean recipes are kept and
     # its failed ones named, never lost to the retry's error (final review I2).
@@ -126,19 +133,27 @@ def extract(
 
     kept: List[RecipeExtraction] = []
     rewritten: List[str] = []
-    for recipe in first:
+    in_translation: List[str] = []
+    for place, recipe in enumerate(first):
         if clean(recipe):
             kept.append(recipe)
             continue
         replacement = next((r for r in recovered if r.name == recipe.name), None)
+        if replacement is None and translated(recipe) and len(retry) == len(first):
+            replacement = next((r for r in recovered if r is retry[place]), None)
         if replacement is not None:
             recovered.remove(replacement)
             kept.append(replacement)
+            continue
+        if translated(recipe):
+            log.warning("extract(): dropped %r — it was translated, not copied.", recipe.name)
+            in_translation.append(recipe.name)
             continue
         log.warning(
             "extract(): dropped %r — its ingredient lines write %s, which the source never does.",
             recipe.name, ", ".join(unmatched_numbers(source_text, recipe.ingredients, conv)),
         )
         rewritten.append(recipe.name)
-    log.info("extract(): kept %d recipe(s), dropped %d as rewritten.", len(kept), len(rewritten))
-    return Extraction(kept, rewritten)
+    log.info("extract(): kept %d recipe(s), dropped %d as rewritten and %d as translated.",
+             len(kept), len(rewritten), len(in_translation))
+    return Extraction(kept, rewritten, tuple(in_translation))

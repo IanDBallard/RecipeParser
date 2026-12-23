@@ -27,6 +27,7 @@ from recipeparser.core.measure_facts import added_amount, settle_measures, work_
 from recipeparser.core.measure_words import _BRACKETED_SIZE_RE, _LEADING_COUNT_RE, _size_value
 from recipeparser.core.pans import apply_pan_checks, check_core_flags
 from recipeparser.core.rate_limiter import GlobalRateLimiter
+from recipeparser.core.recipe_words import words_of
 from recipeparser.core.stated_sizes import states_size_of
 from recipeparser.core.temperatures import find_temperatures, repair_tokens, splice
 from recipeparser.core.unit_kinds import kind
@@ -394,6 +395,13 @@ def _restore_dropped_counts(refinement: CayenneRefinement) -> None:
         log.warning("refine(): %s's amount was missing; %s restored from its line.", ing.id, ing.amount)
 
 
+def _source_title(title: str, raw: RecipeExtraction) -> str:
+    """REFINE's ``title``, or the recipe's own name where under half of the title's words are the name's: the title
+    is stored in the original too, so one the model translated or made up must not stand for the source's."""
+    words = words_of(title)
+    return title if not raw.name.strip() or 2 * len(words & words_of(raw.name)) >= len(words) else raw.name
+
+
 def _plain(text: str) -> str:
     return re.sub(r"\s+", " ", text.strip().strip(_QUOTES)).lower()
 
@@ -612,7 +620,7 @@ def refine(
     # Every title is stored in house title case (the title-case titles ruling, 2026-10-03): a
     # source that prints its titles in capitals must not shout in the library. Before EMBED, so
     # the stored title and the embedded one agree.
-    result.title = title_case(result.title)
+    result.title = title_case(_source_title(result.title, raw))
     _ensure_unique_ids(result)
     _normalise_headings(result)
     _unwrap_heading_tokens(result)
