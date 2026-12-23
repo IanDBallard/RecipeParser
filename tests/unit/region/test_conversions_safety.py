@@ -235,6 +235,21 @@ def test_curing_salt_read_from_the_text_keeps_the_amount(table: FoodTable) -> No
     assert got.note is not None and "12.5 times as much" in got.note
 
 
+def test_curing_salt_read_from_the_text_states_no_computed_amount(table: FoodTable) -> None:
+    # 2 tsp at 6 g are 12 g; 12.5 times that is 150 g, adding about 138 g of salt: none of it may be said.
+    line = _line("2 tsp pink curing salt", "pink curing salt", 2, "tsp")
+    got = convert_line(line, "cay:cure-1", SourceCountry("US", "text"), "DE", "en", "metric", table, line_index=2)
+    assert got is not None
+    assert got.kind == "keep_note"
+    assert (got.new_line, got.added_line) == (None, None)
+    assert got.note is not None
+    assert "Use about 12.5 times as much nitrite curing salt as pink curing salt" in got.note
+    assert "0.4–0.6 % nitrite" in got.note and "6.25 % nitrite" in got.note
+    assert "whole salt dose" in got.note
+    for computed in ("150", "138", "12 g", "6 g a teaspoon"):
+        assert computed not in got.note
+
+
 def test_a_nitrite_figure_in_another_unit_fails_loud(tmp_path: Path) -> None:
     def edit(data: dict) -> None:
         data["concepts"]["cay:cure-1"]["countries"]["US"]["figures"]["nitrite_pct"]["unit"] = "ppm"

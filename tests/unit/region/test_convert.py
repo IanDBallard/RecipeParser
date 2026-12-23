@@ -31,13 +31,13 @@ CALLS: list[ConversionInput] = []
 def _stub(given: ConversionInput) -> Converted | Refusal:
     CALLS.append(given)
     line = scaled(given.line, 0.5).model_copy(update={"name": given.target_name or given.line.name})
-    return Converted(new_line=line, added_line=None, note="Stub note.")
+    return Converted(new_line=line, added_line=None, note="Stub note.", general_note="Stub general note.")
 
 
 @register("test_rename_only")
 def _rename_only(given: ConversionInput) -> Converted | Refusal:
     return Converted(new_line=given.line.model_copy(update={"name": given.target_name}), added_line=None,
-                     note="Rename note.")
+                     note="Rename note.", general_note="Rename note.")
 
 
 @register("test_refuse")
@@ -265,7 +265,7 @@ def test_text_basis_keeps_a_line_whose_amount_would_change(table: FoodTable, stu
     assert got is not None
     assert got.kind == "keep_note"
     assert got.new_line is None
-    assert got.note == "Stub note."
+    assert got.note == "Stub general note."  # a text-read source is told only the general advice
 
 
 def test_text_basis_downgrades_a_pure_rename(table: FoodTable, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -309,7 +309,7 @@ def test_text_basis_without_a_target_name_keeps_note(table: FoodTable, stub_crea
     assert got is not None
     assert got.kind == "keep_note"
     assert got.new_line is None
-    assert got.note == "Stub note."
+    assert got.note == "Stub general note."
 
 
 def test_refusal_keeps_note(table: FoodTable, monkeypatch: pytest.MonkeyPatch) -> None:

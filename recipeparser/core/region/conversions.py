@@ -9,6 +9,9 @@ own figure, and a tablespoon, a cup or a kilogram is refused rather than counted
 
 A line whose amount changes is written anew, ``fallback_string`` included: the old amount next to the new
 product's name would be the wrong dose.
+
+Every ``Converted`` also carries a ``general_note``: the same advice as a ratio, or so much for each 100 g, with
+no figure worked out from the line. The engine shows it where the source country allows no amount to change.
 """
 import math
 
@@ -160,14 +163,18 @@ def curing_salt(given: ConversionInput) -> Converted | Refusal:
     most = _value(whole, "whole_salt_max_nitrite_pct", "pct", given.family.name)
     new_line = _written_anew(scaled(weighed, factor), target)
     change = f"{_figures(abs(before * factor - before))} {new_line.unit}"
-    salt = ""
+    salt = general_salt = ""
     if here[0] > most >= there[0]:
         salt = (f" {_capital(target)} is the whole salt dose: reduce the recipe's other salt by about {change}, "
                 "the amount this adds. That line is not changed here.")
+        general_salt = (f" {_capital(target)} is the whole salt dose: reduce the recipe's other salt by the salt it "
+                        "adds.")
     elif there[0] > most >= here[0]:
         salt = (f" {_capital(source)} was the recipe's salt as well as its cure: add about {change} of plain "
                 "salt. No line is added for it.")
-    return Converted(new_line=new_line, added_line=None, note=f"{said}{spoon}{salt}")
+        general_salt = f" {_capital(source)} was the recipe's salt as well as its cure: add plain salt for it."
+    return Converted(new_line=new_line, added_line=None, note=f"{said}{spoon}{salt}",
+                     general_note=f"{said}{general_salt}")
 
 
 # Cream -------------------------------------------------------------------------------------------------------
@@ -191,7 +198,7 @@ def cream(given: ConversionInput) -> Converted | Refusal:
                     f"{source}: {check}")
         else:
             note = f"{_capital(target)} is used for {source}: {check}"
-    return Converted(new_line=_renamed(given), added_line=None, note=note)
+    return Converted(new_line=_renamed(given), added_line=None, note=note, general_note=note)
 
 
 # Gelatine ----------------------------------------------------------------------------------------------------
@@ -258,30 +265,38 @@ def gelatine(given: ConversionInput) -> Converted | Refusal:
     weighed = amount is not None and unit_kind(line.unit) == "weight"
     counted = amount is not None and (line.unit is None or _word(line.unit) in _LEAVES)
     if weighed and (from_leaf or not to_leaf):
-        return Converted(new_line=_renamed(given), added_line=None, note=f"Use the same weight of {target}.")
+        same = f"Use the same weight of {target}."
+        return Converted(new_line=_renamed(given), added_line=None, note=same, general_note=same)
     if amount is not None and counted and per_source is not None:
         if per_target is not None:
             # Leaf to leaf keeps the count: a leaf of any grade is made to set about the same liquid.
             note = (f"Use the same {_leaves(amount)}: a leaf weighs about {_figures(per_target)} g here against "
                     f"{_figures(per_source)} g in the recipe.")
             # The local leaf weighs differently: its facts are worked out again.
+            general = (f"Use the same number of leaves: a leaf weighs about {_figures(per_target)} g here against "
+                       f"{_figures(per_source)} g in the recipe.")
             return Converted(new_line=_renamed(given, _leaf_name(given, amount), clear=True), added_line=None,
-                             note=note)
+                             note=note, general_note=general)
         new_line = _written_anew(scaled(restated(line, amount, "g"), per_source), target)
         note = (f"{_leaves(amount)} at {_figures(per_source)} g each weigh {_figures(amount * per_source)} g: "
                 f"use that weight of {target}.")
-        return Converted(new_line=new_line, added_line=None, note=note)
+        general = (f"A leaf weighs about {_figures(per_source)} g: use {_figures(per_source)} g of {target} for each "
+                   "leaf.")
+        return Converted(new_line=new_line, added_line=None, note=note, general_note=general)
     if amount is not None and weighed and per_source is None and per_target is not None \
             and _word(line.unit) in _GRAMS:
         leaves = amount / per_target
         new_line = _written_anew(restated(line, _half_leaves(leaves), None), _leaf_name(given, _half_leaves(leaves)))
         note = (f"{_figures(amount)} g of {source} is about {_figures(leaves)} leaves at {_figures(per_target)} g "
                 f"each, so {_leaves(_half_leaves(leaves))} of {target}.")
-        return Converted(new_line=new_line, added_line=None, note=note)
+        general = (f"A leaf of {target} weighs about {_figures(per_target)} g: use 1 leaf for each "
+                   f"{_figures(per_target)} g.")
+        return Converted(new_line=new_line, added_line=None, note=note, general_note=general)
     per = per_source if per_source is not None else per_target
     if per is None:
         # Powder to powder: no leaf to weigh, and the engine calls this only where the figures differ.
-        return Converted(new_line=_renamed(given), added_line=None, note=f"Use the same weight of {target}.")
+        same = f"Use the same weight of {target}."
+        return Converted(new_line=_renamed(given), added_line=None, note=same, general_note=same)
     return Refusal(f"Leaves weigh about {_figures(per)} g each: weigh the gelatine, and use 1 leaf for each "
                    f"{_figures(per)} g, or {_figures(per)} g of powder for each leaf.")
 
@@ -374,7 +389,7 @@ def wheat_flour(given: ConversionInput) -> Converted | Refusal:
     note = given.target_entry.note or given.family.note
     if here_raising == there_raising:
         if abs(salt_here - salt_there) <= given.family.tolerance.get("salt_pct", 0):
-            return Converted(new_line=_renamed(given), added_line=None, note=note)
+            return Converted(new_line=_renamed(given), added_line=None, note=note, general_note=note)
         return Refusal(f"{_capital(source)} holds about {_figures(salt_here)} % salt and {target} about "
                        f"{_figures(salt_there)} %: use {target} and change the recipe's salt by the difference.")
     if there_raising:
@@ -383,6 +398,11 @@ def wheat_flour(given: ConversionInput) -> Converted | Refusal:
     if per_100g is None:
         return Refusal(f"How much baking powder makes {target} into {source} is not checked, so the line is kept "
                        "as written.")
+    what = "baking powder and salt" if salt_here > 0 else "baking powder"
+    figures = f"about {_figures(per_100g)} g baking powder"
+    if salt_here > 0:
+        figures += f" and {_figures(salt_here)} g salt"
+    general = f"{_capital(source)} is {target} with {what}: {figures} for each 100 g of flour."
     rule = f"Use {target} with about {_figures(per_100g)} g baking powder for each 100 g of flour"
     if salt_here > 0:
         rule += f", and {_figures(salt_here)} g salt: {source} holds about {_figures(salt_here)} % salt"
@@ -411,7 +431,7 @@ def wheat_flour(given: ConversionInput) -> Converted | Refusal:
     if salt is not None:
         said += (f" Also add about {salt[0]:g} {salt[1]} salt: {source} holds about {_figures(salt_here)} % salt. "
                  "No line is added for it.")
-    return Converted(new_line=_renamed(given), added_line=added, note=said)
+    return Converted(new_line=_renamed(given), added_line=added, note=said, general_note=general)
 
 
 # Raising agent -----------------------------------------------------------------------------------------------
@@ -449,7 +469,8 @@ def raising_agent(given: ConversionInput) -> Converted | Refusal:
         return Refusal(f"{said} The line gives no amount, so it is kept as written.")
     if unit_kind(line.unit) not in ("weight", "volume"):
         return Refusal(f"{said} An amount in {line.unit or 'no unit'} is not converted: measure it to convert it.")
-    return Converted(new_line=_written_anew(scaled(line, factor), target), added_line=None, note=said)
+    return Converted(new_line=_written_anew(scaled(line, factor), target), added_line=None, note=said,
+                     general_note=said)
 
 
 # Yeast -------------------------------------------------------------------------------------------------------
@@ -486,4 +507,5 @@ def yeast(given: ConversionInput) -> Converted | Refusal:
         return Refusal(f"{said} The line gives no amount, so it is kept as written.")
     if unit_kind(line.unit) != "weight":
         return Refusal(f"{said} An amount in {line.unit or 'no unit'} is not converted: weigh it to convert it.")
-    return Converted(new_line=_written_anew(scaled(line, factor), target), added_line=None, note=said)
+    return Converted(new_line=_written_anew(scaled(line, factor), target), added_line=None, note=said,
+                     general_note=said)

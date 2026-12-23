@@ -44,12 +44,15 @@ class Adjustment(BaseModel):
 class Converted:
     """A conversion's answer: the line it becomes, any line it adds, and the note for the cook.
 
-    ``new_line`` is ``None`` where the line stays as it is and only the note is added.
+    ``new_line`` is ``None`` where the line stays as it is and only the note is added. ``general_note`` is the
+    same advice with no figure worked out from the line (a ratio, or so much for each 100 g): it is the note
+    where the source country does not allow an amount to change, so the note never suggests one.
     """
 
     new_line: StructuredIngredient | None
     added_line: StructuredIngredient | None
     note: str | None
+    general_note: str
 
 
 @dataclass(frozen=True)
@@ -275,23 +278,32 @@ class _Case:
         given = ConversionInput(self.line, self.concept, to, self.source_entry, to_entry, family, self.uom_system, name,
                                 name_of=self.name_of)
         result = function(given)
-        if isinstance(result, Refusal) or name is None:
+        if isinstance(result, Refusal):
             return self.kept(result.note)
-        if self.source.allows_amounts:
-            # A result that keeps the amounts and adds nothing is a rename, whatever the rule that led to it.
-            shown: Kind = "rename_note" if _keeps_amounts(self.line, result) else kind
-            return self.changed(shown, result.note, name, new_line=result.new_line, added_line=result.added_line)
-        # A country read from the text alone: a rename only, and only where the conversion is nothing more.
-        if self.concept.guard or not _keeps_amounts(self.line, result):
+        if not self.source.allows_amounts:
+            return self.renamed_only(name, to, result)
+        if name is None:
             return self.kept(result.note)
+        # A result that keeps the amounts and adds nothing is a rename, whatever the rule that led to it.
+        shown: Kind = "rename_note" if _keeps_amounts(self.line, result) else kind
+        return self.changed(shown, result.note, name, new_line=result.new_line, added_line=result.added_line)
+
+    def renamed_only(self, name: str | None, to: Concept, result: Converted) -> Adjustment:
+        """A country read from the text alone: a rename only, where the conversion is nothing more.
+
+        Its note is the conversion's ``general_note``: no amount worked out from the line is ever said.
+        """
+        note = result.general_note
+        if name is None or self.concept.guard or not _keeps_amounts(self.line, result):
+            return self.kept(note)
         if self.says(name):
-            return self.adjustment("rename_note", result.note)
+            return self.adjustment("rename_note", note)
         if self.written is None:
             return self.not_found(name)
         new_line = renamed(self.line, self.written, name, self.line_language)
         if to.id != self.concept.id:
             new_line = cleared_facts(new_line)
-        return self.changed("rename_note", result.note, name, new_line=new_line)
+        return self.changed("rename_note", note, name, new_line=new_line)
 
 
 def convert_line(

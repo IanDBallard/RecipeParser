@@ -282,7 +282,22 @@ def test_flour_read_from_the_text_keeps_the_line(table: FoodTable) -> None:
     assert got is not None
     assert got.kind == "keep_note"
     assert (got.new_line, got.added_line) == (None, None)
-    assert got.note is not None and "baking powder" in got.note
+    assert got.note is not None
+    # A text-read source never has an amount worked out from its line: the advice is per 100 g only.
+    assert ("Self-rising flour is plain flour with baking powder and salt: about 5 g baking powder and 1.5 g salt "
+            "for each 100 g of flour.") in got.note
+    for computed in ("250 g", "3.25", "0.75", "2 cups"):
+        assert computed not in got.note
+
+
+def test_yeast_read_from_the_text_states_no_computed_amount(table: FoodTable) -> None:
+    line = _line("42 g fresh yeast", "fresh yeast", 42, "g")
+    got = convert_line(line, "cay:yeast-fresh", SourceCountry("GB", "text"), "US", "en", "US", table, line_index=0)
+    assert got is not None
+    assert got.kind == "keep_note"
+    assert (got.new_line, got.added_line) == (None, None)
+    assert got.note is not None and "Use about 1 part instant yeast for every 2.5 parts fresh yeast" in got.note
+    assert "16.8" not in got.note and "42" not in got.note
 
 
 def _input(table: FoodTable, source_id: str, source_country: str, target_id: str, target_country: str,
