@@ -62,6 +62,7 @@ from recipeparser.models import (
     measure_number,
     measure_text,
 )
+from recipeparser.prompt_rules import KEEP_LANGUAGE, VISION_PROMPT
 from recipeparser.yield_rules import YIELD_FILL
 from recipeparser.yield_rules import YIELD_REFINE_NOTE as _YIELD_REFINE_NOTE
 from recipeparser.yield_rules import YIELD_RULES as _YIELD_RULES
@@ -611,6 +612,7 @@ def build_plain_text_prompt(text: str) -> str:
 You are a culinary data extractor. The following text is a recipe. Extract it.
 
 Rules:
+{KEEP_LANGUAGE}
 - Extract the recipe title, servings, prep time, cook time, ingredients, and directions.
 - Ingredients: one item per list entry, copied exactly as the text writes it: the same numbers,
   the same units, every measure the line gives, in the same order. Never convert, round, drop or
@@ -669,6 +671,7 @@ You are a culinary data extractor. Review the following text from an EPUB recipe
 Extract ALL distinct recipes found in the text.
 
 Rules:
+{KEEP_LANGUAGE}
 - If you see a [HERO IMAGE: filename.jpg] marker, ALWAYS use that filename as
   photo_filename — it is the confirmed finished-dish photo for this recipe.
 - Otherwise, if you see [IMAGE: filename.jpg] markers, assign exactly ONE filename
@@ -789,16 +792,6 @@ def ask_is_food(client: Any, data: bytes, mime_type: str) -> FoodVerdict:
     if not text:
         raise RuntimeError("ask_is_food(): Gemini returned an empty response")
     return FoodVerdict.model_validate(json.loads(text))
-
-
-#: What the vision OCR is told, for a scanned PDF page and a photo alike.
-VISION_PROMPT = (
-    "You are an OCR assistant. The image is a page from a recipe document. "
-    "Transcribe ALL text exactly as it appears — including the recipe title, "
-    "ingredient quantities and names, and every numbered direction step. "
-    "Preserve line breaks between sections. "
-    "Do NOT add commentary, summaries, or any text not present in the image."
-)
 
 
 class VisionImage(NamedTuple):

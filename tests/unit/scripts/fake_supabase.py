@@ -19,12 +19,14 @@ SOURCE_TEXT = (
 )
 ORIGINAL_COLUMNS = {"id", "user_id", "language", *SOURCE_TEXT, "prep_time", "cook_time"}
 RECIPE_COLUMNS = {
-    "id", "user_id", "title", "source", "rating", "base_servings", "prep_time", "cook_time",
+    "id", "user_id", "title", "rating", "base_servings", "prep_time", "cook_time",
     "prep_min_minutes", "prep_max_minutes", "cook_min_minutes", "cook_max_minutes",
     "servings_min", "servings_max", "notes", "nutritional_info", "description", "difficulty",
     "prep_note", "cook_note", "servings_note",
     "body_rev", "copied_from_recipe_id", "ingredient_lines", "direction_steps",
+    "source_url", "source_title",
 }
+PROFILE_COLUMNS = {"id", "base_language"}
 
 
 class _Result:
@@ -68,6 +70,15 @@ class _Query:
         self._filters.append(("in", col, list(values)))
         return self
 
+    def ilike(self, col: str, pattern: str) -> "_Query":
+        """Only the ``%text%`` form is modelled."""
+        self._filters.append(("ilike", col, pattern.strip("%").lower()))
+        return self
+
+    def limit(self, count: int) -> "_Query":
+        self._range = (0, count - 1)
+        return self
+
     def update(self, patch: Dict[str, Any]) -> "_Query":
         self._db.check_columns(self._table, list(patch))
         if self._table == "recipes":
@@ -80,17 +91,23 @@ class _Query:
     def _matching(self) -> List[Dict[str, Any]]:
         rows = sorted(self._db.tables[self._table], key=lambda r: r["id"])
         for kind, col, value in self._filters:
-            rows = [r for r in rows if (r.get(col) == value if kind == "eq" else r.get(col) in value)]
+            if kind == "ilike":
+                rows = [r for r in rows if value in str(r.get(col) or "").lower()]
+            else:
+                rows = [r for r in rows if (r.get(col) == value if kind == "eq" else r.get(col) in value)]
         return rows
 
     def execute(self) -> _Result:
         if self._patch is not None:
             if not self._filters:
                 raise APIError({"message": "UPDATE requires a WHERE clause"})
-            for row in self._matching():
+            matched = self._matching()
+            if any(row["id"] in self._db.fail_for for row in matched):
+                raise APIError({"message": "boom", "code": "XX000"})
+            for row in matched:
                 row.update(self._patch)
                 self._db.writes.append((self._table, row["id"], dict(self._patch)))
-            return _Result([])
+            return _Result([dict(row) for row in matched])  # PostgREST returns the rows it changed
         lo, hi = self._range
         # PostgREST stops at max-rows (1,000) however wide the range asked for.
         rows = self._matching()[lo:hi + 1][:self._db.max_rows]
@@ -113,7 +130,7 @@ class FakeSupabase:
         self.max_rows = 1000
 
     def check_columns(self, table: str, cols: List[str]) -> None:
-        known = ORIGINAL_COLUMNS if table == "recipe_originals" else RECIPE_COLUMNS
+        known = {"recipe_originals": ORIGINAL_COLUMNS, "profiles": PROFILE_COLUMNS}.get(table, RECIPE_COLUMNS)
         unknown = sorted(set(cols) - known)
         if unknown:
             raise APIError({"message": f"column {table}.{unknown[0]} does not exist", "code": "42703"})

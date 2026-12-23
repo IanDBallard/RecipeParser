@@ -5,7 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [9.74.2] — 2026-12-23
+## [9.75.1] — 2026-12-23
 
 Installing the Windows app over an older version removes the old version's program files.
 
@@ -15,7 +15,24 @@ Installing the Windows app over an older version removes the old version's progr
 ### 🧪 Tests
 - `tests/unit/test_installer_cleanup.py` holds the clean-up to `_internal` and nothing wider. `tests/smoke_test_exe.py` fails a release whose bundle puts anything but the exe outside `_internal`, where the clean-up would miss it.
 
-**Deploy notes:** nothing for the API. The fix is in the installer, so it reaches a desktop with the next released installer: a new minor version, or `v9.74.2` tagged by hand. Installing that version also clears what earlier upgrades left.
+**Deploy notes:** nothing for the API. The fix is in the installer, so it reaches a desktop with the next released installer: a new minor version, or `v9.75.1` tagged by hand. Installing that version also clears what earlier upgrades left.
+
+---
+
+## [9.75.0] — 2026-12-23
+
+A foreign recipe is read, kept and stored in its own language at every stage of an import, so that its translation has an original to start from.
+
+### 🐛 Fixed
+- **A foreign EPUB no longer loses chapters.** The test of whether a chapter holds a recipe knew English words only. Where one chapter of a German book passed it by accident ("Gramm", "ml", "Methode"), every other chapter was dropped unseen. It now knows French, German, Italian, Spanish and Dutch too (`core/recipe_words.py`), and reads a chapter in any other language rather than drop it. The log says how many chapters were read.
+- **A short foreign recipe gets its language.** The detector cannot decide on a few lines ("25g tomate frito", "4 lonchas jamón york"), so the recipe was stored as `und` and never translated. Each recipe's own words are now read after EXTRACT (`recipe_language`), and where the detector is unsure its cooking words decide.
+- **A page's frame no longer names the recipe's language.** A stated language that is only the cook's own, or English, gives way to a recipe whose words are near certainly another language. Any other stated language still wins over detection.
+
+### 🔧 Changed
+- **EXTRACT is told never to translate, and is held to it.** A recipe that comes back in another language than its source is extracted once more, then dropped and named ("it was translated instead of copied") as a rewritten one is.
+- **A title REFINE translated or made up is the source's own again.**
+
+**Deploy notes:** deploy the API, and release the desktop app. A recipe already stored as `und` or under a wrong language keeps it until it is imported again.
 
 ---
 

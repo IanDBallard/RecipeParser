@@ -167,6 +167,8 @@
   Extract ALL distinct recipes found in the text.
   
   Rules:
+  - Keep the text's own language. Never translate: the title, every ingredient line, every direction, heading
+    and note stays in the language the text writes it in, whatever language these rules and field names are in.
   - If you see a [HERO IMAGE: filename.jpg] marker, ALWAYS use that filename as
     photo_filename — it is the confirmed finished-dish photo for this recipe.
   - Otherwise, if you see [IMAGE: filename.jpg] markers, assign exactly ONE filename
@@ -220,6 +222,8 @@
   You are a culinary data extractor. The following text is a recipe. Extract it.
   
   Rules:
+  - Keep the text's own language. Never translate: the title, every ingredient line, every direction, heading
+    and note stays in the language the text writes it in, whatever language these rules and field names are in.
   - Extract the recipe title, servings, prep time, cook time, ingredients, and directions.
   - Ingredients: one item per list entry, copied exactly as the text writes it: the same numbers,
     the same units, every measure the line gives, in the same order. Never convert, round, drop or

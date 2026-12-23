@@ -34,6 +34,7 @@ from recipeparser.core.language import (
     chunk_language,
     is_readable_language,
     reading_convention,
+    recipe_language,
     restored_region,
 )
 from recipeparser.core.models import Chunk, InputType, RestoreFields, SourceMeta
@@ -572,7 +573,8 @@ class RecipePipeline:
         Both are empty if the chunk yields no recipes (not an error).
 
         The chunk's language is settled before EXTRACT (stated, else detected) and its figures
-        are read under it, an ``und`` chunk's under ``base_language`` (foreign-language D3).
+        are read under it, an ``und`` chunk's under ``base_language`` (foreign-language D3). From REFINE on, each
+        recipe has the language its own words settle (``recipe_language``).
 
         This method is called from a ThreadPoolExecutor worker thread.
         Exceptions propagate to the caller (run()) which handles them in the
@@ -616,7 +618,6 @@ class RecipePipeline:
         plain_text = chunk.input_type.plain_text
         # Detected on the chunk's source text before EXTRACT, so an archive is read recipe by recipe.
         said = chunk_language(chunk)
-        conv = reading_convention(said, base_language)
 
         # EXTRACT
         self._enter_stage("EXTRACTING")
@@ -630,6 +631,7 @@ class RecipePipeline:
             limiter=self._limiter,
         )
         skipped = [f"ingredient lines did not match the source: {title}" for title in extraction.rewritten]
+        skipped += [f"it was translated instead of copied: {title}" for title in extraction.translated]
         recipes = extraction.recipes
         # Another app's entry is the cook's own record, kept however little it holds; anywhere else a
         # title alone (a shared link's, say) is not a recipe (Cayenne F-951).
@@ -647,13 +649,16 @@ class RecipePipeline:
             The notes are this attempt's own: an attempt that raises drops them, so a recipe
             tried twice reports only the kept attempt's loss (Cayenne F-1081).
             """
+            own_words = "\n".join([raw.name, *raw.ingredients, *raw.directions])
+            language = recipe_language(said, chunk, own_words, base_language)
+
             # REFINE
             self._enter_stage("REFINING")
             self._limiter.wait_then_record_start()
             refined = refine(
                 raw=raw,
                 client=self._client,
-                conv=conv,
+                conv=reading_convention(language, base_language),
                 source_host=host_of(chunk.source_url) if chunk.source_url else None,
                 limiter=self._limiter,  # for the retries inside gemini.py (F-109)
             )
@@ -695,8 +700,8 @@ class RecipePipeline:
                 nutritional_info=raw.nutritional_info,
                 notes=raw.notes,
                 restore=chunk.restore,
-                language=said.language,
-                stated_region=said.region,
+                language=language.language,
+                stated_region=language.region,
             )
             result.attach_photo(photo)
             return result, notes
