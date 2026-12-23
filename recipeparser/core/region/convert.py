@@ -6,14 +6,14 @@ is the work of the family's conversion, registered here by name (``register``) a
 ``conversion`` key. An unconfirmed cell never changes an amount, and a source country read from the text alone
 allows only ``rename``, ``rename_note`` and ``keep_note``.
 """
-import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict
 
-from recipeparser.core.region.lines import renamed
+from recipeparser.core.measure_facts import same_amounts
+from recipeparser.core.region.lines import cleared_facts, find_words, renamed
 from recipeparser.core.region.source import SourceCountry
 from recipeparser.core.region.table import Concept, CountryEntry, Family, FamilyFigure, Figure, FoodTable, fold_name
 from recipeparser.exceptions import FoodTableError, RegionConversionError
@@ -110,21 +110,34 @@ def target_name(concept: Concept, language: str, country: str) -> str | None:
     return next((name.text for name in names if not name.regions), None)
 
 
-def _written_name(line: StructuredIngredient, concepts: Iterable[Concept]) -> str:
-    """The longest of the concepts' names the line holds, in any language; the line's ``name`` if none."""
-    texts = (fold_name(line.name), fold_name(line.fallback_string))
-    names = sorted({name.text for concept in concepts for names in concept.names.values() for name in names},
-                   key=len, reverse=True)
-    for name in names:
-        pattern = re.compile(rf"(?<!\w){re.escape(fold_name(name))}")
-        if any(pattern.search(text) for text in texts):
-            return name
-    return line.name
+def _source_words(
+    line: StructuredIngredient, concepts: Iterable[Concept], language: str, matched_text: str | None
+) -> str | None:
+    """The concepts' name in ``language`` that the line's ``fallback_string`` holds; ``None`` if it holds none.
+
+    The names the prefilter matched (``matched_text``, folded, joined with ", ") are tried first, then the rest,
+    longest first.
+    """
+    matched = {fold_name(word) for word in (matched_text or "").split(", ") if word}
+    names = {name.text for concept in concepts for name in concept.names.get(language, ())}
+
+    def matched_first(name: str) -> tuple[bool, int]:
+        folded = fold_name(name)
+        was_matched = any(word in (folded, folded + "s", folded + "es") for word in matched)
+        return (not was_matched, -len(name))
+
+    return find_words(line.fallback_string, sorted(names, key=matched_first), language)
 
 
 def _midpoint(figure: Figure) -> float:
     value = figure.value
     return (value[0] + value[1]) / 2 if isinstance(value, tuple) else value
+
+
+def _same(source: CountryEntry, target: CountryEntry, shared: Iterable[str]) -> bool:
+    """Whether every shared figure is the same in both entries: then no tolerance is needed."""
+    return all(source.figures[key].unit == target.figures[key].unit
+               and source.figures[key].value == target.figures[key].value for key in shared)
 
 
 def _within(family: Family, source: CountryEntry, target: CountryEntry, shared: Iterable[str]) -> bool:
@@ -138,6 +151,11 @@ def _within(family: Family, source: CountryEntry, target: CountryEntry, shared: 
         if tolerance is None or here.unit != there.unit or abs(_midpoint(here) - _midpoint(there)) > tolerance:
             return False
     return True
+
+
+def _keeps_amounts(was: StructuredIngredient, result: Converted) -> bool:
+    """Whether a conversion left the amounts and units alone and added no line."""
+    return result.new_line is not None and result.added_line is None and same_amounts(was, result.new_line)
 
 
 @dataclass(frozen=True)
@@ -154,7 +172,8 @@ class _Case:
     uom_system: str
     table: FoodTable
     line_index: int
-    written: str
+    # The source's words in the line's fallback, or None where it does not hold them.
+    written: str | None
 
     def adjustment(self, kind: Kind, note: str | None, new_line: StructuredIngredient | None = None,
                    added_line: StructuredIngredient | None = None) -> Adjustment:
@@ -179,11 +198,14 @@ class _Case:
         note = next((entry.note for entry in entries if entry is not None and entry.note), None)
         return self.kept(note or f"Not checked for {self.target_country} yet.")
 
-    def renamed_to(self, name: str) -> StructuredIngredient | None:
-        """The line renamed to ``name``; ``None`` where it already says it."""
-        if fold_name(name) == fold_name(self.written):
-            return None
-        return renamed(self.line, self.written, name)
+    def says(self, name: str) -> bool:
+        """Whether the line already calls the food ``name``: its own words, or the source country's name."""
+        said = self.written or target_name(self.concept, self.target_language, self.source_country)
+        return said is not None and fold_name(said) == fold_name(name)
+
+    def not_found(self, name: str) -> Adjustment:
+        """Kept, not half-renamed: the line's text does not hold the source's words."""
+        return self.kept(f"Sold in {self.target_country} as {name}.")
 
     def family(self) -> Family:
         if self.concept.family is None:
@@ -203,13 +225,21 @@ class _Case:
         name = target_name(to, self.target_language, self.target_country)
         given = ConversionInput(self.line, self.concept, to, self.source_entry, to_entry, family, self.uom_system, name)
         result = function(given)
-        if isinstance(result, Refusal):
+        if isinstance(result, Refusal) or name is None:
             return self.kept(result.note)
-        if name is None:
+        if self.source.allows_amounts:
+            return self.adjustment(kind, result.note, new_line=result.new_line, added_line=result.added_line)
+        # A country read from the text alone: a rename only, and only where the conversion is nothing more.
+        if self.concept.guard or not _keeps_amounts(self.line, result):
             return self.kept(result.note)
-        if not self.source.allows_amounts:
-            return self.adjustment("rename_note", result.note, new_line=self.renamed_to(name))
-        return self.adjustment(kind, result.note, new_line=result.new_line, added_line=result.added_line)
+        if self.says(name):
+            return self.adjustment("rename_note", result.note)
+        if self.written is None:
+            return self.not_found(name)
+        new_line = renamed(self.line, self.written, name, self.target_language)
+        if to.id != self.concept.id:
+            new_line = cleared_facts(new_line)
+        return self.adjustment("rename_note", result.note, new_line=new_line)
 
 
 def convert_line(
@@ -222,10 +252,12 @@ def convert_line(
     table: FoodTable,
     *,
     line_index: int,
+    matched_text: str | None = None,
 ) -> Adjustment | None:
     """What ``line``, naming ``concept_id``, becomes for a cook in ``target_country``; ``None`` for no change.
 
-    ``line_index`` is the line's position among the recipe's lines.
+    ``line_index`` is the line's position among the recipe's lines; ``matched_text`` is the words the
+    prefilter matched in it (``Candidate.matched_text``), where it has them.
     """
     if source.country is None:
         return None
@@ -241,7 +273,7 @@ def convert_line(
     target_entry = concept.countries.get(target_country)
     if target_entry is None:
         return None
-    written = _written_name(line, (named, concept))
+    written = _source_words(line, (named, concept), target_language, matched_text)
     case = _Case(line, concept, source, source.country, source_entry, target_country, target_language, uom_system,
                  table, line_index, written)
     if any(entry.status != "confirmed" for entry in (first, source_entry, target_entry)):
@@ -259,17 +291,22 @@ def convert_line(
 
 
 def _sold(case: _Case, target_entry: CountryEntry) -> Adjustment | None:
-    """The target sells the same product: adjust it beyond the family's tolerance, else rename it."""
+    """The target sells the same product: adjust it beyond the family's tolerance, else rename it.
+
+    The family's status is read only where the figures differ and its tolerance is needed.
+    """
     shared = [key for key in case.source_entry.figures if key in target_entry.figures]
-    if shared:
+    if shared and not _same(case.source_entry, target_entry, shared):
         family = case.family()
         if family.status != "confirmed":
             return case.kept(f"The {family.name} figures are not checked yet.")
         if not _within(family, case.source_entry, target_entry, shared):
             return case.converted("adjust", case.concept, target_entry)
     name = target_name(case.concept, case.target_language, case.target_country)
-    new_line = case.renamed_to(name) if name is not None else None
-    if new_line is None:
+    if name is None or case.says(name):
         return case.adjustment("rename_note", target_entry.note) if case.concept.guard else None
+    if case.written is None:
+        return case.not_found(name)
+    new_line = renamed(case.line, case.written, name, case.target_language)
     kind: Kind = "rename_note" if case.concept.guard or target_entry.note else "rename"
     return case.adjustment(kind, target_entry.note, new_line=new_line)

@@ -14,7 +14,7 @@ from recipeparser.core.region.convert import (
     convert_line,
     register,
 )
-from recipeparser.core.region.lines import cleared_facts, renamed, scaled
+from recipeparser.core.region.lines import cleared_facts, find_words, renamed, scaled
 from recipeparser.core.region.source import SourceCountry
 from recipeparser.core.region.table import FoodTable, load_table
 from recipeparser.exceptions import RegionConversionError
@@ -32,6 +32,12 @@ def _stub(given: ConversionInput) -> Converted | Refusal:
     CALLS.append(given)
     line = scaled(given.line, 0.5).model_copy(update={"name": given.target_name or given.line.name})
     return Converted(new_line=line, added_line=None, note="Stub note.")
+
+
+@register("test_rename_only")
+def _rename_only(given: ConversionInput) -> Converted | Refusal:
+    return Converted(new_line=given.line.model_copy(update={"name": given.target_name}), added_line=None,
+                     note="Rename note.")
 
 
 @register("test_refuse")
@@ -183,15 +189,48 @@ def test_use_null_keeps_note(table: FoodTable) -> None:
     assert got.note == "No equivalent is sold here."
 
 
-def test_text_basis_downgrades_amounts(table: FoodTable, stub_cream: None) -> None:
+def test_text_basis_keeps_a_line_whose_amount_would_change(table: FoodTable, stub_cream: None) -> None:
     line = _line("300 ml double cream", "double cream", 300, "ml")
+    got = _convert(line, "cay:double-cream", SourceCountry("GB", "text"), "US", table)
+    assert got is not None
+    assert got.kind == "keep_note"
+    assert got.new_line is None
+    assert got.note == "Stub note."
+
+
+def test_text_basis_downgrades_a_pure_rename(table: FoodTable, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(CONVERSION_FUNCTIONS, "cream", CONVERSION_FUNCTIONS["test_rename_only"])
+    line = _line("300 ml double cream", "double cream", 300, "ml", measure_food="double cream", g_per_ml=1.0)
     got = _convert(line, "cay:double-cream", SourceCountry("GB", "text"), "US", table)
     assert got is not None
     assert got.kind == "rename_note"
     assert got.new_line is not None
     assert got.new_line.amount == 300
     assert got.new_line.fallback_string == "300 ml heavy cream"
-    assert got.note == "Stub note."
+    assert got.note == "Rename note."
+    # Another product: its facts are worked out again.
+    assert (got.new_line.measure_food, got.new_line.g_per_ml, got.new_line.g_each) == (None, None, None)
+
+
+def test_text_basis_never_renames_curing_salt(table: FoodTable, monkeypatch: pytest.MonkeyPatch) -> None:
+    # DE curing salt is about 0.5 % nitrite, US Prague Powder #1 is 6.25 %: a rename would be 12 times the dose.
+    monkeypatch.setitem(CONVERSION_FUNCTIONS, "curing_salt", CONVERSION_FUNCTIONS["test_stub"])
+    line = _line("20 g nitrite curing salt", "nitrite curing salt", 20, "g")
+    got = _convert(line, "cay:nitrite-curing-salt", SourceCountry("DE", "text"), "US", table)
+    assert got is not None
+    assert got.kind == "keep_note"
+    assert got.new_line is None
+    assert got.added_line is None
+    assert got.was == line
+
+
+def test_text_basis_never_renames_a_guard_even_unscaled(table: FoodTable, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(CONVERSION_FUNCTIONS, "curing_salt", CONVERSION_FUNCTIONS["test_rename_only"])
+    line = _line("20 g nitrite curing salt", "nitrite curing salt", 20, "g")
+    got = _convert(line, "cay:nitrite-curing-salt", SourceCountry("DE", "text"), "US", table)
+    assert got is not None
+    assert got.kind == "keep_note"
+    assert got.new_line is None
 
 
 def test_text_basis_without_a_target_name_keeps_note(table: FoodTable, stub_cream: None) -> None:
@@ -240,6 +279,7 @@ def test_within_tolerance_renames(tmp_path: Path) -> None:
 def test_a_property_without_a_tolerance_is_beyond(tmp_path: Path, stub_cream: None) -> None:
     def edit(data: dict) -> None:
         data["families"]["cream"]["tolerance"] = {}
+        data["concepts"]["cay:double-cream"]["countries"]["IE"]["figures"]["fat_pct"]["value"] = 47
 
     got = _convert(_line("300 ml double cream", "double cream", 300, "ml"), "cay:double-cream", STATED_GB, "IE",
                    _edited(tmp_path, edit))
@@ -338,3 +378,44 @@ def test_a_missing_conversion_fails_loud(table: FoodTable, monkeypatch: pytest.M
 
 def test_module_exports_the_kinds() -> None:
     assert set(convert.KINDS) == {"rename", "rename_note", "adjust", "convert", "keep_note"}
+
+
+def test_equal_figures_need_no_family_status(tmp_path: Path) -> None:
+    edited = _edited(tmp_path, lambda data: _unconfirm(data["families"]["cream"]))
+    line = _line("300 ml double cream", "double cream", 300, "ml")
+    assert _convert(line, "cay:double-cream", STATED_GB, "IE", edited) is None
+
+
+def test_accentless_words_are_found_and_replaced(tmp_path: Path) -> None:
+    def edit(data: dict) -> None:
+        names = data["concepts"]["cay:nitrite-curing-salt"]["names"]
+        names["de"] = [{"text": "Nitritpökelsalz", "regions": ["DE"]}, {"text": "Pökelsalz", "regions": ["AT"]}]
+
+    line = _line("20 g Nitritpokelsalz", "Nitritpokelsalz", 20, "g")
+    got = convert_line(line, "cay:nitrite-curing-salt", SourceCountry("DE", "stated"), "AT", "de", "metric",
+                       _edited(tmp_path, edit), line_index=0, matched_text="nitritpokelsalz")
+    assert got is not None
+    assert got.kind == "rename_note"
+    assert got.new_line is not None
+    assert got.new_line.fallback_string == "20 g Pökelsalz"
+    assert got.new_line.name == "Pökelsalz"
+
+
+def test_words_inside_a_longer_word_are_not_matched() -> None:
+    assert find_words("a creamy sauce", ["cream"], "en") is None
+    got = renamed(_line("1 cup cream for a creamy sauce", "cream"), "cream", "crème")
+    assert got.fallback_string == "1 cup crème for a creamy sauce"
+
+
+def test_plural_is_kept() -> None:
+    got = renamed(_line("4 green onions", "green onions"), "green onion", "spring onion")
+    assert (got.fallback_string, got.name) == ("4 spring onions", "spring onions")
+
+
+def test_a_fallback_without_the_words_keeps_the_line(table: FoodTable) -> None:
+    line = _line("3 green tops, sliced", "scallions", 3)
+    got = _convert(line, "cay:scallion", STATED_US, "GB", table)
+    assert got is not None
+    assert got.kind == "keep_note"
+    assert got.new_line is None
+    assert got.note == "Sold in GB as spring onion."
