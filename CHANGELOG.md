@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.75.2] — 2026-12-23
+
+A bot wall Jina read with a refusal status is the site's refusal at any length.
+
+### 🐛 Fixed
+- **A wall-titled page Jina got with a refusal status names the site, however long** (follow-up to 9.73.1, found in its post-merge check). iambaker.net gives Jina Cloudflare's "Just a moment..." wall with HTTP 403: 1,577 characters, over `SHORT_PAGE_CHARS`, and with no "Ray ID", so neither the short-page rule nor `looks_like_bot_challenge` caught it and a cook's import of 2026-12-17 ended "came back almost empty". A page whose Jina header names a 401, 402, 403 or 451 and whose title is a wall's ("Just a moment", "Attention Required", "Access denied", "Access blocked", "Access to this page has been denied", "Security Verification") now raises `SiteRefusedError` (`site_blocked`, the host named) unless the direct fetch reads the page. A page with a wall's title but no refusal status is still read.
+
+**Deploy notes:** deploy the API. Server-only: a patch release, no desktop release.
+
 ## [9.75.1] — 2026-12-23
 
 Installing the Windows app over an older version removes the old version's program files.

@@ -152,6 +152,12 @@ def looks_like_bot_challenge(text: str) -> bool:
     return False
 
 
+# The titles bot walls give themselves; matched only with Jina's refusal status, so a recipe so named is still read.
+_JINA_WALL_TITLE_RE = re.compile(
+    r"Title:\s*(?:Just a moment|Attention Required|Access denied|Access blocked"
+    r"|Access to this page has been denied|Security Verification)",
+    re.IGNORECASE,
+)
 _JINA_TARGET_STATUS_RE = re.compile(r"^Warning: Target URL returned error (\d{3})\b", re.MULTILINE)
 
 
@@ -746,9 +752,10 @@ class UrlReader(RecipeReader):
                 f"is blocked by the site's bot-protection challenge page. {PASTE_INSTEAD}", host=host_of(source)
             )
         refused = jina_target_refusal(text)
-        if refused is not None and is_short_page(text):
-            # A short page the site answered Jina with a refusal status is the site's wall, not an
-            # article (ah.nl's Akamai "Access blocked", 2026-12-22): the job names the site.
+        if refused is not None and (is_short_page(text) or _JINA_WALL_TITLE_RE.match(text)):
+            # A page the site answered Jina with a refusal status is the site's wall, not an article,
+            # when it is short (ah.nl's Akamai "Access blocked", 2026-12-22) or titled as a wall at any
+            # length (iambaker.net's Cloudflare "Just a moment...", 1,577 chars, no Ray ID): the job names the site.
             raise SiteRefusedError(f"refuses automated readers (HTTP {refused}). {PASTE_INSTEAD}", host=host_of(source))
         log.info("UrlReader: received %d chars for %s", len(text), source)
         return text
