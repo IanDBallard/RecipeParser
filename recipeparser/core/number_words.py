@@ -485,6 +485,9 @@ _EXACT_EN = _exact(
         (r"\b(on|from|to|at|along) one (?=(?:side|end|edge|corner)\b)", r"\1 ; "),
         (r"\bone(?=-(?:pot|pan|tray|bowl)\b)", IDLE),
         (r"\bin one go\b", IDLE),
+        # "une nuit" is an article, and "overnight" no number, so neither is the one of "for one night". "Two nights"
+        # writes its two, and "one night and a half" its one and a half.
+        (r"(?<![\w-])one (?=(?:full |whole )?night\b(?! and a half\b))", IDLE),
         (r"\bfour-spice\b", IDLE),  # quatre-épices
         (r"\bthree kings?'?s? (?=cake\b|bread\b)", IDLE),  # Dreikönigskuchen
         (r"\bhalf[ -]moons?\b", IDLE),  # a shape

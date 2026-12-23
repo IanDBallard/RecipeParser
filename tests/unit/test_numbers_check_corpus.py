@@ -617,3 +617,29 @@ def test_ons_the_pronoun_is_no_unit():
 
 def test_een_without_its_accents_is_the_article():
     assert _fold("Eén, één, éen, ÉÉN een") == "één, één, één, één een"
+
+
+# ── a night ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+_NIGHTS = {"fr": "Laisser au frais pendant une nuit.", "de": "Eine Nacht kalt stellen.",
+           "it": "Lasciate riposare per una notte.", "es": "Dejar reposar una noche.", "nl": "Laat een nacht rusten."}
+
+
+@pytest.mark.parametrize("lang", _NIGHTS)
+@pytest.mark.parametrize("night", ["overnight", "for a night", "for one night", "for one whole night"])
+def test_a_night_is_no_count_however_english_writes_it(lang, night):
+    assert not _refused(lang, _NIGHTS[lang], f"Leave to rest {night}.")
+
+
+@pytest.mark.parametrize("lang", _NIGHTS)
+@pytest.mark.parametrize("changed", ["for two nights", "for one hour", "for one night and a half", "for 2 nights"])
+def test_another_time_than_a_night_is_refused(lang, changed):
+    assert _refused(lang, _NIGHTS[lang], f"Leave to rest {changed}.")
+
+
+def test_a_night_beside_an_hour_keeps_the_hour():
+    """The step of a pâté en croûte whose every translation was refused."""
+    original = "Laisser le pâté une heure à température ambiante, avant de le mettre au frais pendant une nuit."
+    assert not _refused("fr", original, "Leave the pâté for one hour at room temperature, then chill for one night.")
+    assert _refused("fr", original, "Leave the pâté for two hours at room temperature, then chill for one night.")
+    assert _refused("fr", original, "Leave the pâté at room temperature, then chill for one night.")
