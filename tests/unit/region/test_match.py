@@ -36,7 +36,7 @@ def test_heading_skipped(table: FoodTable) -> None:
 
 def test_longest_match_wins(table: FoodTable) -> None:
     found = candidates([_line("cream cheese", "200 g cream cheese")], "en", table)
-    assert found == [Candidate(0, ("cay:cream-cheese",), "cream cheese")]
+    assert found == [Candidate(0, ("cay:cream-cheese",), "cream cheese", "200 g cream cheese")]
 
 
 def _with_cream(table: FoodTable) -> FoodTable:
@@ -53,7 +53,7 @@ def test_longest_name_wins_at_the_same_start(table: FoodTable) -> None:
 
 def test_longest_match_is_judged_across_name_and_fallback(table: FoodTable) -> None:
     found = candidates([_line("cream", "200 g cream cheese")], "en", _with_cream(table))
-    assert found == [Candidate(0, ("cay:cream-cheese",), "cream cheese")]
+    assert found == [Candidate(0, ("cay:cream-cheese",), "cream cheese", "200 g cream cheese")]
 
 
 def test_a_short_name_standing_alone_in_the_other_text_stays(table: FoodTable) -> None:
@@ -74,7 +74,7 @@ def test_shorter_name_inside_a_longer_one_is_dropped(table: FoodTable) -> None:
 
 def test_two_foods_in_one_line_are_both_choices(table: FoodTable) -> None:
     found = candidates([_line("cilantro or scallions")], "en", table)
-    assert found == [Candidate(0, ("cay:cilantro", "cay:scallion"), "cilantro, scallions")]
+    assert found == [Candidate(0, ("cay:cilantro", "cay:scallion"), "cilantro, scallions", "cilantro or scallions")]
 
 
 def test_one_name_of_two_concepts_gives_both(table: FoodTable) -> None:
@@ -97,9 +97,14 @@ def test_name_ending_in_a_symbol(table: FoodTable) -> None:
     assert candidates([_line("Prague Powder #12")], "en", table) == []
 
 
+def test_line_text_is_the_name_where_the_fallback_is_empty(table: FoodTable) -> None:
+    line = StructuredIngredient(id="ing_0", kind="ingredient", name="cilantro", fallback_string="", line_index=0)
+    assert [found.line_text for found in candidates([line], "en", table)] == ["cilantro"]
+
+
 def test_word_boundary(table: FoodTable) -> None:
     assert candidates([_line("cilantros-free scallionette")], "en", table) == [
-        Candidate(0, ("cay:cilantro",), "cilantros")
+        Candidate(0, ("cay:cilantro",), "cilantros", "cilantros-free scallionette")
     ]
 
 

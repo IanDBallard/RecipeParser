@@ -19,11 +19,13 @@ class Candidate:
     ``line_index`` is the line's position in the lines given, from 0; not the line's own ``line_index``,
     which may be missing.
     ``matched_text`` is the words that matched, folded, joined with ", " where there is more than one.
+    ``line_text`` is the line as written: its ``fallback_string``, or its ``name`` where that is empty.
     """
 
     line_index: int
     concept_ids: tuple[str, ...]
     matched_text: str
+    line_text: str
 
 
 @dataclass(frozen=True)
@@ -75,6 +77,7 @@ def candidates(
                 line_index=position,
                 concept_ids=tuple(concept_id for concept_id in table.concepts if concept_id in concept_ids),
                 matched_text=", ".join(dict.fromkeys(match.words for match in matches)),
+                line_text=line.fallback_string or line.name,
             )
         )
     return found

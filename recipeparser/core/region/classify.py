@@ -8,6 +8,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
+import httpx
+
 from recipeparser.config import GEMINI_DECISION_MODEL, REGION_MIN_CONFIDENCE, REGION_TIMEOUT_SECS
 from recipeparser.core.region.match import Candidate
 from recipeparser.core.region.table import FoodTable
@@ -45,8 +47,9 @@ def classify(
 ) -> Classification:
     """One Decisions request: a question per candidate, then one for the country if there are ``country_options``.
 
-    ``none``, ``unknown`` and any answer under ``REGION_MIN_CONFIDENCE`` are ``None``. A failed request, a
-    missing answer or a choice its question did not offer raises ``RegionDecisionError``.
+    ``none``, ``unknown`` and any answer under ``REGION_MIN_CONFIDENCE`` are ``None``. A failed request (an
+    error status, a transport error, a body that is not JSON), a missing answer or a choice its question did
+    not offer raises ``RegionDecisionError``.
     """
     if not candidates:
         raise ValueError("classify needs at least one candidate line")
@@ -59,7 +62,8 @@ def classify(
             model=GEMINI_DECISION_MODEL, input=_INPUT + recipe_text, questions=keyed, timeout=REGION_TIMEOUT_SECS
         )
         answers = read_choices(reply, len(questions))
-    except DecisionsAPIError as error:
+    # ValueError: a 2xx body that is not JSON.
+    except (DecisionsAPIError, httpx.HTTPError, ValueError) as error:
         raise RegionDecisionError(str(error)) from error
 
     chosen: list[str | None] = []
@@ -76,6 +80,7 @@ def classify(
 
 def _line_question(candidate: Candidate, table: FoodTable) -> Mapping[str, Any]:
     words = json.dumps(candidate.matched_text, ensure_ascii=False)
+    line = json.dumps(candidate.line_text, ensure_ascii=False)
     criteria = {
         concept_id: f"{table.concept(concept_id).label}: what the recipe means by {words}."
         for concept_id in candidate.concept_ids
@@ -83,7 +88,7 @@ def _line_question(candidate: Candidate, table: FoodTable) -> Mapping[str, Any]:
     criteria[_NONE] = f"None of these: {words} means some other food here."
     return {
         "type": "choice",
-        "instructions": f"Which food does the recipe's ingredient line with the words {words} call for?",
+        "instructions": f"In the ingredient line {line}, the words {words} mean which food?",
         "criteria": criteria,
     }
 

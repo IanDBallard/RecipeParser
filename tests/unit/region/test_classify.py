@@ -1,6 +1,7 @@
 """The region step's one Decisions call (core.region.classify), with a scripted client."""
 from pathlib import Path
 
+import httpx
 import pytest
 
 from recipeparser import config
@@ -13,8 +14,18 @@ from recipeparser.exceptions import RegionDecisionError
 TABLE = load_table(Path(__file__).parents[2] / "fixtures" / "region" / "foods_fixture.yaml")
 
 CANDIDATES = (
-    Candidate(line_index=0, concept_ids=("cay:double-cream", "cay:heavy-cream"), matched_text="cream"),
-    Candidate(line_index=3, concept_ids=("cay:self-raising-flour",), matched_text="self-raising flour"),
+    Candidate(
+        line_index=0,
+        concept_ids=("cay:double-cream", "cay:heavy-cream"),
+        matched_text="cream",
+        line_text="100 ml cream",
+    ),
+    Candidate(
+        line_index=3,
+        concept_ids=("cay:self-raising-flour",),
+        matched_text="self-raising flour",
+        line_text="200 g self-raising flour",
+    ),
 )
 COUNTRIES = ("GB", "US")
 
@@ -106,6 +117,28 @@ def test_api_error_raises_region_error():
         _classify(ScriptedDecisions(error=error))
 
     assert raised.value.__cause__ is error
+
+
+@pytest.mark.parametrize("error", [httpx.ReadTimeout("timed out"), ValueError("Expecting value: line 1")])
+def test_transport_and_body_errors_raise_region_error(error):
+    with pytest.raises(RegionDecisionError, match=str(error)) as raised:
+        _classify(ScriptedDecisions(error=error))
+
+    assert raised.value.__cause__ is error
+
+
+def test_lines_with_the_same_words_are_asked_about_apart():
+    same = tuple(
+        Candidate(line_index=i, concept_ids=("cay:double-cream",), matched_text="cream", line_text=text)
+        for i, text in enumerate(("100 ml cream, to pour", "300 ml cream, to whip"))
+    )
+    client = ScriptedDecisions(_reply(("none", 0.9), ("none", 0.9)))
+
+    _classify(client, candidates=same, countries=())
+
+    first, second = (q["instructions"] for q in client.calls[0]["questions"].values())
+    assert first != second
+    assert '"100 ml cream, to pour"' in first and '"300 ml cream, to whip"' in second
 
 
 def test_no_country_question_when_no_options():
