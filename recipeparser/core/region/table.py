@@ -201,7 +201,7 @@ class FoodTable(_Cell):
                     if name.recognise_only:
                         continue
                     regions = frozenset(name.regions)
-                    earlier = claims.setdefault((language, _fold_name(name.text)), [])
+                    earlier = claims.setdefault((language, fold_name(name.text)), [])
                     for other_id, other_regions in earlier:
                         overlap = not regions or not other_regions or bool(regions & other_regions)
                         if other_id != concept.id and overlap:
@@ -209,10 +209,10 @@ class FoodTable(_Cell):
                     earlier.append((concept.id, regions))
 
 
-def _fold_name(text: str) -> str:
+def fold_name(text: str) -> str:
     """``text`` as names are compared: lower case, no accents, straight apostrophes, single spaces."""
     decomposed = unicodedata.normalize("NFKD", text.lower())
-    bare = "".join(c for c in decomposed if not unicodedata.combining(c)).replace("\u2019", "'")
+    bare = "".join(c for c in decomposed if not unicodedata.combining(c)).replace("\u2018", "'").replace("\u2019", "'")
     return " ".join(bare.split())
 
 

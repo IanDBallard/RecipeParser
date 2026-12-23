@@ -561,6 +561,18 @@ concepts:
         status: confirmed
         confirmed_by: fixture
         confirmed_on: 2026-12-23
+  cay:cream-cheese:
+    label: cream cheese
+    family: null
+    names:
+      en: [cream cheese]
+    countries:
+      US:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
 evidence:
   - pattern: '\bcolour\b'
     countries: [GB, IE, AU, NZ, CA]
