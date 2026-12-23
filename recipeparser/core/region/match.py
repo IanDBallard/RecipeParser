@@ -16,7 +16,8 @@ from recipeparser.models import StructuredIngredient
 class Candidate:
     """A line that names a food in the table, and the concepts it may be.
 
-    ``line_index`` is the line's own ``line_index``, or its position in the lines given where it has none.
+    ``line_index`` is the line's position in the lines given, from 0; not the line's own ``line_index``,
+    which may be missing.
     ``matched_text`` is the words that matched, folded, joined with ", " where there is more than one.
     """
 
@@ -27,6 +28,7 @@ class Candidate:
 
 @dataclass(frozen=True)
 class _Match:
+    name: str
     words: str
     concept_ids: tuple[str, ...]
 
@@ -48,27 +50,29 @@ def candidates(
 ) -> list[Candidate]:
     """The lines holding a name of ``table``, each once, in the order given.
 
-    ``original_lines`` are a translated recipe's own lines, by line index; each is matched in
-    ``original_language`` and joined with what its English line matched.
+    ``original_lines`` are a translated recipe's own lines; a line's is the one at its own ``line_index``,
+    matched in ``original_language`` and joined with what the English line matched. A line without a
+    ``line_index`` has none.
     """
     if original_lines is not None and original_language is None:
         raise ValueError("original_lines need their original_language")
     names = _names(table, language)
+    originals = original_lines or ()
     original_names = _names(table, original_language) if original_language is not None else {}
     found: list[Candidate] = []
     for position, line in enumerate(lines):
         if line.kind != "ingredient":
             continue
-        index = position if line.line_index is None else line.line_index
-        matches = _matches(line.name, language, names) + _matches(line.fallback_string, language, names)
-        if original_lines is not None and original_language is not None and index < len(original_lines):
-            matches += _matches(original_lines[index], original_language, original_names)
+        matches = _line_matches(line, language, names)
+        own = line.line_index
+        if original_language is not None and own is not None and own < len(originals):
+            matches += _matches(originals[own], original_language, original_names)
         if not matches:
             continue
         concept_ids = {concept_id for match in matches for concept_id in match.concept_ids}
         found.append(
             Candidate(
-                line_index=index,
+                line_index=position,
                 concept_ids=tuple(concept_id for concept_id in table.concepts if concept_id in concept_ids),
                 matched_text=", ".join(dict.fromkeys(match.words for match in matches)),
             )
@@ -98,6 +102,26 @@ def _pattern(names: tuple[str, ...], language: str) -> re.Pattern[str]:
     return re.compile(rf"(?<!\w)(?=(?P<name>{alternatives})(?P<plural>{plural})(?!\w))")
 
 
+def _line_matches(line: StructuredIngredient, language: str, names: dict[str, tuple[str, ...]]) -> list[_Match]:
+    """The names in a line's ``name`` and ``fallback_string``, the longest match judged over both.
+
+    A match is left out where the other text holds a longer name around it and never has it on its own.
+    """
+    texts = [_matches(line.name, language, names), _matches(line.fallback_string, language, names)]
+    return [
+        match
+        for matches, others in (texts, texts[::-1])
+        for match in matches
+        if any(other.name == match.name for other in others)
+        or not any(_holds(other.name, match.name) for other in others)
+    ]
+
+
+def _holds(longer: str, shorter: str) -> bool:
+    """Whether ``shorter`` is some of the words of ``longer``."""
+    return longer != shorter and re.search(rf"(?<!\w){re.escape(shorter)}(?!\w)", longer) is not None
+
+
 def _matches(text: str, language: str, names: dict[str, tuple[str, ...]]) -> list[_Match]:
     """The names in ``text``, leaving out any that lies inside a longer one."""
     if not names:
@@ -105,7 +129,7 @@ def _matches(text: str, language: str, names: dict[str, tuple[str, ...]]) -> lis
     found = list(_pattern(tuple(names), language).finditer(fold(text, language)))
     spans = [(match.start(), match.end("plural")) for match in found]
     return [
-        _Match(words=match["name"] + match["plural"], concept_ids=names[match["name"]])
+        _Match(name=match["name"], words=match["name"] + match["plural"], concept_ids=names[match["name"]])
         for match, (start, end) in zip(found, spans)
         if not any(other <= start and end <= stop and stop - other > end - start for other, stop in spans)
     ]

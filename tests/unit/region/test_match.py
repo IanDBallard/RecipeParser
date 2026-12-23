@@ -39,6 +39,28 @@ def test_longest_match_wins(table: FoodTable) -> None:
     assert found == [Candidate(0, ("cay:cream-cheese",), "cream cheese")]
 
 
+def _with_cream(table: FoodTable) -> FoodTable:
+    """``table`` where "cream", which starts "cream cheese", is a name of its own."""
+    data = table.model_dump()
+    data["concepts"]["cay:double-cream"]["names"]["en"] += ({"text": "cream"},)
+    return FoodTable.model_validate(data)
+
+
+def test_longest_name_wins_at_the_same_start(table: FoodTable) -> None:
+    found = candidates([_line("cream cheese", "200 g cream cheese")], "en", _with_cream(table))
+    assert _ids(found) == [(0, ("cay:cream-cheese",))]
+
+
+def test_longest_match_is_judged_across_name_and_fallback(table: FoodTable) -> None:
+    found = candidates([_line("cream", "200 g cream cheese")], "en", _with_cream(table))
+    assert found == [Candidate(0, ("cay:cream-cheese",), "cream cheese")]
+
+
+def test_a_short_name_standing_alone_in_the_other_text_stays(table: FoodTable) -> None:
+    found = candidates([_line("cream", "cream cheese, and cream to serve")], "en", _with_cream(table))
+    assert _ids(found) == [(0, ("cay:double-cream", "cay:cream-cheese"))]
+
+
 def test_shorter_name_inside_a_longer_one_is_dropped(table: FoodTable) -> None:
     found = candidates([_line("heavy whipping cream")], "en", table)
     assert _ids(found) == [(0, ("cay:heavy-cream",))]
@@ -98,7 +120,13 @@ def test_original_language_line(table: FoodTable) -> None:
 def test_original_match_is_unioned_by_line_index(table: FoodTable) -> None:
     lines = [_line("scallions", index=1), _line("herb", index=0)]
     found = candidates(lines, "en", table, original_lines=["Koriander", "Backpulver"], original_language="de")
-    assert _ids(found) == [(1, ("cay:baking-powder", "cay:scallion")), (0, ("cay:cilantro",))]
+    assert _ids(found) == [(0, ("cay:baking-powder", "cay:scallion")), (1, ("cay:cilantro",))]
+
+
+def test_candidate_index_is_the_position_and_an_unindexed_line_has_no_original(table: FoodTable) -> None:
+    lines = [_line("scallions", index=1), _line("cilantro", index=None)]
+    found = candidates(lines, "en", table, original_lines=["Koriander", "Backpulver"], original_language="de")
+    assert _ids(found) == [(0, ("cay:baking-powder", "cay:scallion")), (1, ("cay:cilantro",))]
 
 
 def test_original_lines_need_their_language(table: FoodTable) -> None:
