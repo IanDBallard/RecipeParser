@@ -713,10 +713,11 @@ def _refusals(line: StructuredIngredient) -> Iterator[Tuple[Tuple[str, ...], str
 
 def cleared_facts(line: StructuredIngredient) -> StructuredIngredient:
     """
-    ``line`` without ``measure_food``, ``g_per_ml`` and ``g_each``, as a new line: a line whose unit or
-    product changed (the region step) has them worked out again by the facts worker.
+    ``line`` without ``measure_food``, ``measure_form``, ``g_per_ml`` and ``g_each``, as a new line: a line whose
+    unit or product changed (the region step) has them worked out again by the facts worker, which fills only a
+    field that is empty.
     """
-    return line.model_copy(update={"measure_food": None, "g_per_ml": None, "g_each": None})
+    return line.model_copy(update={"measure_food": None, "measure_form": None, "g_per_ml": None, "g_each": None})
 
 
 def restated(line: StructuredIngredient, amount: float, unit: Optional[str]) -> StructuredIngredient:

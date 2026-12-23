@@ -195,14 +195,20 @@ class FoodTable(_Cell):
             raise ValueError(f"{concept.id}: a guarded concept needs a family")
         if concept.guard and concept.family is not None and not self.families[concept.family].note:
             raise ValueError(f"{concept.id}: a guarded concept's family {concept.family} needs a note")
+        if concept.family is None and concept.properties:
+            raise ValueError(f"{concept.id}: a concept with no family has no properties (no tolerance weighs them)")
         for country, entry in concept.countries.items():
             if country not in self.countries:
                 raise ValueError(f"{concept.id}: country {country} is not in countries")
+            if concept.family is None and entry.figures:
+                raise ValueError(f"{concept.id} {country}: a concept with no family has no figures")
             for key in entry.figures:
                 if key not in concept.properties:
                     raise ValueError(f"{concept.id} {country}: figure {key} is not one of its properties")
             if entry.use is None:
                 continue
+            if concept.family is None:
+                raise ValueError(f"{concept.id} {country}: use {entry.use} needs a family to convert by")
             target = self.concepts.get(entry.use)
             if target is None:
                 raise ValueError(f"{concept.id} {country}: use {entry.use} names no concept")

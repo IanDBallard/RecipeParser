@@ -844,7 +844,8 @@ concepts:
   Q840171:
     label: sour cream
     family: null
-    properties: [fat_pct]
+    # No figures: a concept with no family has no tolerance to weigh a figure against, and sour cream is cultured
+    # dairy, not a cream of the cream family (it is not whipped). The US law stays as the entry's source.
     names:
       # Wiktionary: soured cream "British, Australia, Canada"; Wikidata en-gb "soured cream".
       en:
@@ -858,16 +859,10 @@ concepts:
     countries:
       US:
         sold: true
-        figures:
-          fat_pct:
-            value: 18
-            unit: pct
-            basis: legal_min
-            source:
-              kind: law
-              ref: "21 CFR 131.160(a), sour cream"
-              quote: "Sour cream contains not less than 18 percent milkfat"
-        source: {kind: law, ref: "21 CFR 131.160(a), sour cream"}
+        source:
+          kind: law
+          ref: "21 CFR 131.160(a), sour cream"
+          quote: "Sour cream contains not less than 18 percent milkfat"
         status: unconfirmed
       GB: &soured
         sold: true
