@@ -6,9 +6,15 @@ saves it through POST /recipes/{id}/image.
 
 The call does not go through gemini._call_with_retry: its back-off retries and
 forced thinking_config suit a batch job, and a cook is waiting on this one (D8).
+
+Nano Banana 3 is served by the Interactions API (``client.interactions.create``), not
+generate_content. Its client raises its own errors, which only private SDK modules export,
+so this module turns them into PictureServiceError and PictureTimeoutError for the endpoint.
 """
 from __future__ import annotations
 
+import base64
+import binascii
 from typing import Any, Optional, Sequence, Tuple
 
 from recipeparser import usage
@@ -33,6 +39,18 @@ class NoPictureError(RuntimeError):
     """Gemini answered without an image: a blocked prompt, a safety stop, or an empty reply."""
 
 
+class PictureServiceError(RuntimeError):
+    """Gemini refused the call or could not be reached. ``busy`` is a rate limit (HTTP 429)."""
+
+    def __init__(self, message: str, *, busy: bool) -> None:
+        super().__init__(message)
+        self.busy = busy
+
+
+class PictureTimeoutError(RuntimeError):
+    """The call ran past PICTURE_TIMEOUT_SECS."""
+
+
 def _clip(text: str, limit: int) -> str:
     return text.strip()[:limit]
 
@@ -55,34 +73,44 @@ def build_picture_prompt(title: str, description: Optional[str], ingredients: Se
 
 
 def generate_picture(client: Any, prompt: str) -> Tuple[bytes, str]:
-    """The first image Gemini returns for ``prompt``, and its MIME type. Raises NoPictureError when there is none."""
-    from google.genai import types  # noqa: PLC0415, TID251 -- a model SDK owner (ARCHITECTURE.md)
+    """The image Gemini returns for ``prompt``, and its MIME type.
 
-    response = client.models.generate_content(
-        model=GEMINI_IMAGE_MODEL,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_modalities=["IMAGE"],
-            image_config=types.ImageConfig(aspect_ratio="1:1"),
-            http_options=types.HttpOptions(timeout=PICTURE_TIMEOUT_SECS * 1000),
-        ),
-    )
+    Raises NoPictureError when there is none, PictureServiceError when Gemini refuses the call
+    or cannot be reached, and PictureTimeoutError past PICTURE_TIMEOUT_SECS.
+    """
+    from google.genai import _interactions as ia_errors  # noqa: PLC0415, TID251 -- a model SDK owner (ARCHITECTURE.md)
+
+    try:
+        interaction = client.interactions.create(
+            model=GEMINI_IMAGE_MODEL,
+            input=prompt,
+            response_format={"type": "image", "aspect_ratio": "1:1", "image_size": "1K", "mime_type": "image/jpeg"},
+            # Interactions are kept on Google's side for 55 days by default; a recipe is the cook's.
+            store=False,
+            timeout=PICTURE_TIMEOUT_SECS,  # seconds, for the whole call
+        )
+    except ia_errors.APITimeoutError as exc:  # before APIConnectionError, its base
+        raise PictureTimeoutError(str(exc)) from exc
+    except ia_errors.APIConnectionError as exc:
+        raise PictureServiceError(str(exc), busy=False) from exc
+    except ia_errors.APIStatusError as exc:
+        raise PictureServiceError(f"{exc.status_code} {exc}", busy=exc.status_code == 429) from exc
     # This call does not go through _call_with_retry (see the module docstring),
     # so it records itself (AI caps D8).
-    usage.record("picture", GEMINI_IMAGE_MODEL, getattr(response, "usage_metadata", None))
-    feedback = getattr(response, "prompt_feedback", None)
-    block = getattr(feedback, "block_reason", None) if feedback is not None else None
-    if block:
-        raise NoPictureError(f"prompt blocked: {block}")
-    candidates = getattr(response, "candidates", None) or []
-    for candidate in candidates:
-        content = getattr(candidate, "content", None)
-        for part in getattr(content, "parts", None) or []:
-            inline = getattr(part, "inline_data", None)
-            if inline is not None and getattr(inline, "data", None):
-                return inline.data, getattr(inline, "mime_type", None) or "image/png"
-    reason = str(getattr(candidates[0], "finish_reason", "") or "") if candidates else "no candidates"
-    raise NoPictureError(f"no image in the reply (finish_reason={reason})")
+    usage.record_interaction("picture", GEMINI_IMAGE_MODEL, getattr(interaction, "usage", None))
+    status = str(getattr(interaction, "status", "") or "")
+    image = getattr(interaction, "output_image", None)
+    data = getattr(image, "data", None) if image is not None else None
+    if status != "completed" or not data:
+        errors = "; ".join(
+            f"{getattr(e, 'code', '')}: {getattr(e, 'message', '')}" for e in getattr(interaction, "errors", None) or []
+        )
+        raise NoPictureError(f"no image in the reply (status={status or 'none'}{', ' + errors if errors else ''})")
+    try:
+        raw = base64.b64decode(data, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise NoPictureError("the reply's image was not base64") from exc
+    return raw, getattr(image, "mime_type", None) or "image/png"
 
 
 def to_jpeg(data: bytes) -> bytes:

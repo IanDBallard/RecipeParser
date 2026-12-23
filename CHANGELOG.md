@@ -5,6 +5,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.75.3] — 2026-12-23
+
+A recipe's picture is made by Nano Banana 3, at half the price per picture.
+
+### 🔧 Changed
+- **`GEMINI_IMAGE_MODEL` defaults to `gemini-nano-banana-3`** (stable, released 2026-12-08), in place of `gemini-3.1-flash-image` (Nano Banana 2). A 1K image costs $0.0336 against $0.067. Nano Banana 3 is served by Google's Interactions API, so `core/picture_gen.py` calls `client.interactions.create` instead of `generate_content`. It still asks for one square image, now 1K and JPEG, with a 60 s bound on the whole call (seconds now, not milliseconds). It sends `store=False`, because the API otherwise keeps every interaction, and so the recipe it describes, on Google's side for 55 days. Nano Banana 2 also works through this call, so `GEMINI_IMAGE_MODEL=gemini-3.1-flash-image` still switches back.
+- **The Interactions client raises its own errors**, which only private SDK modules export and which are neither `google.genai.errors.APIError` nor httpx's timeout. `picture_gen` turns them into `PictureServiceError` (with `busy` for a 429) and `PictureTimeoutError`, and the generate endpoint answers them as before: 503 "busy" for a rate limit, 503 "unavailable" for any other refusal or no connection, 504 past the timeout. An interaction that is not `completed`, or has no image, is a `NoPictureError` (422) naming its status and errors.
+- **`usage.record_interaction`** records an Interactions call's `total_input_tokens`, `total_output_tokens` and `total_thought_tokens` into `ai_usage`, where generate_content's `*_token_count` fields went.
+
+### 🧪 Tests
+- `tests/unit/test_picture_gen.py` pins the request (model, square 1K JPEG, `store=False`, timeout in seconds), the base64 image, each error's translation, and the usage record. `tests/unit/test_usage.py` pins `record_interaction`. The generate endpoint's tests raise the new errors.
+- Checked by hand on 2026-12-23 with a real key: one Shakshuka picture from each model through the new call, both 1024 × 1024 JPEGs, Nano Banana 3 in 12.2 s and Nano Banana 2 in 7.4 s.
+
+**Deploy notes:** deploy the API. Server-only: a patch release, no desktop release. A server whose environment sets `GEMINI_IMAGE_MODEL` keeps that model; unset it to take Nano Banana 3.
+
+---
+
 ## [9.75.2] — 2026-12-23
 
 A bot wall Jina read with a refusal status is the site's refusal at any length.

@@ -143,3 +143,14 @@ def test_action_accepts_help() -> None:
         usage.record_claude("answer:screen", "claude-haiku-5-5", _claude())
     rows = sb.table.return_value.insert.call_args.args[0]
     assert rows[0]["action"] == "help" and rows[0]["step"] == "answer:screen"
+
+
+def test_record_interaction_maps_the_interactions_token_totals() -> None:
+    meta = SimpleNamespace(total_input_tokens=12, total_output_tokens=1120, total_thought_tokens=30)
+    with usage.attributed("u1", "picture", get_client=lambda: None) as ctx:
+        usage.record_interaction("picture", "gemini-nano-banana-3", meta)
+        usage.record_interaction("picture", "gemini-nano-banana-3", None)
+        first, second = ctx.snapshot()
+    assert (first["prompt_tokens"], first["output_tokens"], first["thought_tokens"]) == (12, 1120, 30)
+    assert first["calls"] == 1
+    assert (second["prompt_tokens"], second["output_tokens"], second["thought_tokens"]) == (None, None, None)

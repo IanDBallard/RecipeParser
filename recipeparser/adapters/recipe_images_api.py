@@ -19,10 +19,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-import httpx
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status
 from fastapi.responses import JSONResponse
-from google.genai import errors as genai_errors
 from pydantic import BaseModel, Field
 
 from recipeparser import usage
@@ -36,6 +34,8 @@ from recipeparser.core.picture_check import PictureDecodeError, bounded_jpeg
 from recipeparser.core.picture_gen import (
     JPEG_QUALITY,
     NoPictureError,
+    PictureServiceError,
+    PictureTimeoutError,
     build_picture_prompt,
     generate_picture,
     to_jpeg,
@@ -487,23 +487,16 @@ def build_router(
         except NoPictureError as exc:
             logger.warning("No picture for recipe %s: %s", recipe_id, exc)
             raise HTTPException(status_code=HTTP_422, detail=_NO_PICTURE) from exc
-        except httpx.TimeoutException as exc:
+        except PictureTimeoutError as exc:
             raise HTTPException(
                 status_code=status.HTTP_504_GATEWAY_TIMEOUT,
                 detail="Making the picture took too long. Try again.",
             ) from exc
-        except httpx.HTTPError as exc:
-            logger.warning("The picture service was unreachable for recipe %s: %s", recipe_id, exc)
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail=_PICTURE_SERVICE_UNAVAILABLE,
-            ) from exc
-        except genai_errors.APIError as exc:
+        except PictureServiceError as exc:
             logger.warning("Gemini refused a picture for recipe %s: %s", recipe_id, exc)
-            busy = getattr(exc, "code", None) == 429
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="The picture service is busy. Try again in a minute." if busy
+                detail="The picture service is busy. Try again in a minute." if exc.busy
                 else _PICTURE_SERVICE_UNAVAILABLE,
             ) from exc
         logger.info("Recipe %s got a generated picture (%d bytes).", recipe_id, len(jpeg))

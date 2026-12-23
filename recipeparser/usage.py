@@ -68,6 +68,32 @@ def record(step: str, model: str, usage_metadata: object | None) -> None:
         ctx.records.append(row)
 
 
+def record_interaction(step: str, model: str, usage: object | None) -> None:
+    """Add one Interactions API call to the current context's buffer.
+
+    The Interactions API reports totals (``total_input_tokens``, ``total_output_tokens``,
+    ``total_thought_tokens``) where generate_content reports ``*_token_count``; an image's tokens
+    are in ``total_output_tokens``.
+    """
+    ctx = ai_context.get()
+    if ctx is None:
+        return
+    row = {
+        "user_id": ctx.user_id,
+        "action": ctx.action,
+        "step": step,
+        "job_id": ctx.job_id,
+        "recipe_id": None,
+        "model": model,
+        "calls": 1,
+        "prompt_tokens": _tokens(usage, "total_input_tokens"),
+        "output_tokens": _tokens(usage, "total_output_tokens"),
+        "thought_tokens": _tokens(usage, "total_thought_tokens"),
+    }
+    with ctx._lock:
+        ctx.records.append(row)
+
+
 def record_claude(step: str, model: str, usage: object | None) -> None:
     """Add one Anthropic call to the current context's buffer.
 
