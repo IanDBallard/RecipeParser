@@ -116,3 +116,10 @@ def test_decide_without_a_key_refuses(tmp_path: Path, monkeypatch: pytest.Monkey
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     assert check.main(["--table", str(FIXTURE), "--decide"]) == 2
     assert "GEMINI_API_KEY" in capsys.readouterr().err
+
+
+def test_lists_every_cure_2_cell_of_the_packaged_table(capsys: pytest.CaptureFixture[str]) -> None:
+    assert check.main([]) == 0
+    listed = [line for line in capsys.readouterr().out.splitlines() if line.startswith("UNCONFIRMED cay:cure-2 ")]
+    assert sorted(line.split()[-1] for line in listed) == sorted(
+        ["US", "CA", "DE", "AT", "FR", "IT", "ES", "NL", "BE", "IE"])

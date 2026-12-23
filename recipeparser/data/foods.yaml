@@ -999,6 +999,60 @@ concepts:
       NL: *cure_1_eu
       BE: *cure_1_eu
       IE: *cure_1_eu
+  # Cure #2 (owner, 2026-12-23): nitrite with nitrate, for long dry cures. No Wikidata item, Wiktionary entry, CFIA
+  # or FSIS page that could be read names it (Q5194756 "curing salt" has only "Prague powder" and "Pink salt"; the
+  # FSIS pages answered HTTP 403), so its names are sourced from the pages below, kind: label:
+  #   Cure #2          https://www.meatsandsausages.com/drying-preservation/preserving-meat/curing
+  #                    ("It is sold in the US as Cure #1 or Cure #2.")
+  #   Prague Powder #2, Insta Cure #2
+  #                    https://sausagemaker.com/blogs/blog/curing-salts-explained-insta-cure-1-2-natural-ecocure
+  #                    ("the natural substitute for Insta Cure #2 / Prague Powder #2")
+  # No figures: no law, CFIA or FSIS text that could be read gives its make-up, and the labels disagree on the
+  # nitrate (6.25 % nitrite with 1 % nitrate on the Sausage Maker page; with 4 % on meatsandsausages.com).
+  cay:cure-2:
+    label: curing salt number 2
+    family: curing-salt
+    properties: [nitrite_pct]
+    guard: true
+    names:
+      en:
+        - {text: 'Cure #2', regions: [US]}
+        - {text: 'Prague Powder #2', regions: [US]}
+        - {text: 'Insta Cure #2', regions: [US]}
+    countries:
+      US:
+        sold: true
+        source:
+          kind: label
+          ref: "https://sausagemaker.com/blogs/blog/curing-salts-explained-insta-cure-1-2-natural-ecocure"
+          quote: "Insta Cure #2 contains salt, 6.25% sodium nitrite, and 1% sodium nitrate"
+        status: unconfirmed
+      # The page says it is not sold in Canada "where nitrates are prohibited"; the CFIA page on nitrites allows
+      # sodium nitrate in slow cured products (up to 200 ppm ingoing). Drafted not sold, for the owner to judge.
+      CA:
+        sold: false
+        use: null
+        note: "No cure #2 is sold here: follow a recipe written for a cure sold here."
+        source:
+          kind: label
+          ref: "https://barbecuebible.com/2017/03/10/guide-curing-salts-home-smoked-meats/"
+          quote: "Prague Powder #2 is not sold in Canada, where nitrates are prohibited."
+        status: unconfirmed
+      DE: &cure_2_eu
+        sold: false
+        use: null
+        note: >-
+          No equivalent is sold here: nitrite is sold only mixed with salt, and that nitrite curing salt has no
+          nitrate. Follow a recipe written for nitrite curing salt.
+        source: *eu_nitrite
+        status: unconfirmed
+      AT: *cure_2_eu
+      FR: *cure_2_eu
+      IT: *cure_2_eu
+      ES: *cure_2_eu
+      NL: *cure_2_eu
+      BE: *cure_2_eu
+      IE: *cure_2_eu
   # No allowed source gives an English or French name for it (the survey's come from Open Food Facts, which is
   # cited, not copied). Austria's 0.4-0.6 % (BGBl. II 236/2014) could not be read (RIS: HTTP 503): no figure.
   cay:nitrite-curing-salt:

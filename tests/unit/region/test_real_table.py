@@ -51,6 +51,13 @@ EXPECTED: dict[tuple[str, str, str], tuple[str | None, float | None, bool]] = {
     ("cay:cure-1", "FR", "US"): ("keep_note", None, False),
     ("cay:cure-1", "CA", "US"): ("rename_note", None, False),
     ("cay:cure-1", "US", "CA"): ("rename_note", None, False),
+    # Cure #2 (nitrite with nitrate) is sold only in the US: every other country keeps the line with its note.
+    ("cay:cure-2", "US", "DE"): ("keep_note", None, False),
+    ("cay:cure-2", "DE", "US"): ("keep_note", None, False),
+    ("cay:cure-2", "US", "FR"): ("keep_note", None, False),
+    ("cay:cure-2", "FR", "US"): ("keep_note", None, False),
+    ("cay:cure-2", "CA", "US"): ("keep_note", None, False),
+    ("cay:cure-2", "US", "CA"): ("keep_note", None, False),
     # The US sells no self-raising flour: kept, never read as all-purpose flour with its raising agent lost.
     ("cay:self-raising-flour", "US", "GB"): ("keep_note", None, False),
     ("cay:self-raising-flour", "GB", "US"): ("convert", 10, True),
@@ -176,3 +183,23 @@ def test_expected_answers_hold_once_confirmed(tmp_path: Path) -> None:
     ran, waiting = _run_confirmed_pairs(load_table(path))
     assert waiting == []
     assert sorted(ran) == sorted(f"{concept} {a}->{b}" for concept, a, b in EXPECTED)
+
+
+CURE_2_DE = ("No equivalent is sold here: nitrite is sold only mixed with salt, and that nitrite curing salt has no "
+             "nitrate. Follow a recipe written for nitrite curing salt.")
+CURING_NOTE = "Curing salts differ in nitrite from country to country: never swap one for another by the same amount."
+
+
+@pytest.mark.parametrize("name", ["Cure #2", "Prague Powder #2", "Insta Cure #2"])
+def test_cure_2_for_a_german_cook_is_kept_with_its_notes(table: FoodTable, name: str) -> None:
+    concept = table.concept("cay:cure-2")
+    assert concept.guard and concept.family == "curing-salt"
+    assert all(not entry.sold and entry.use is None and entry.note
+               for country, entry in concept.countries.items() if country != "US")
+    line = StructuredIngredient(id="ing_01", kind="ingredient", name=name, fallback_string=f"1 tsp {name}",
+                                amount=1, unit="tsp", line_index=0)
+    got = convert_line(line, "cay:cure-2", SourceCountry("US", "stated"), "DE", "de", "EU", table, line_index=0,
+                       line_language="en")
+    assert got is not None
+    assert (got.kind, got.new_line, got.added_line) == ("keep_note", None, None)
+    assert got.note == f"Not checked for US and DE yet. {CURE_2_DE} {CURING_NOTE}"
