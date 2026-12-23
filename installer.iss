@@ -1,9 +1,9 @@
 ; Inno Setup script for RecipeParser
 ; Build: ISCC.exe installer.iss
-; Output: output\RecipeParser-Setup-9.21.1.exe
+; Output: output\RecipeParser-Setup-<AppVersion>.exe
 
 #define AppName      "RecipeParser"
-#define AppVersion   "9.74.1"
+#define AppVersion   "9.74.2"
 #define AppPublisher "Ian Ballard"
 #define AppURL       "https://github.com/IanDBallard/RecipeParser"
 #define AppExeName   "RecipeParser.exe"
@@ -40,6 +40,12 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+[InstallDelete]
+; Clear the old version's bundle before the new one is copied: a file only the old version
+; shipped would stay, and an old recipeparser-*.dist-info makes the app show the old version.
+; Name only _internal, never {app} itself: a user's own files could be beside it.
+Type: filesandordirs; Name: "{app}\_internal"
 
 [Files]
 ; Copy the entire PyInstaller output directory

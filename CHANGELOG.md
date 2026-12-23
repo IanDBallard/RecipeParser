@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.74.2] — 2026-12-23
+
+Installing the Windows app over an older version removes the old version's program files.
+
+### 🐛 Fixed
+- **An upgrade left the old bundle behind.** The installer copied the new files over the old ones and removed nothing, so 9.74.0 installed over 4.0.0 kept 1,187 old files (about 82 MB), and its title bar read "RecipeParser v4.0.0" from the old `recipeparser-4.0.0.dist-info`. `installer.iss` now clears `{app}\_internal` before it copies the new files (`[InstallDelete]`). Settings in `%APPDATA%\RecipeParser` are not touched.
+
+### 🧪 Tests
+- `tests/unit/test_installer_cleanup.py` holds the clean-up to `_internal` and nothing wider. `tests/smoke_test_exe.py` fails a release whose bundle puts anything but the exe outside `_internal`, where the clean-up would miss it.
+
+**Deploy notes:** nothing for the API. The fix is in the installer, so it reaches a desktop with the next released installer: a new minor version, or `v9.74.2` tagged by hand. Installing that version also clears what earlier upgrades left.
+
+---
+
 ## [9.74.1] — 2026-12-23
 
 A recipe that rests "une nuit" is no longer refused as a changed number when its translation says "for one night".
