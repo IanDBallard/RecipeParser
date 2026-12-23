@@ -60,6 +60,13 @@ BROKEN = [
     ("guard_without_family", "label: cilantro\n    family: null", "label: cilantro\n    family: null\n    guard: true",
      "guarded concept needs a family"),
     ("figure_not_a_property", "fat_pct: {value: 48", "protein_pct: {value: 48", "not one of its properties"),
+    ("impossible_date", "confirmed_on: 2026-12-23  # cream family", "confirmed_on: 2026-13-01", "could not be read"),
+    ("repeated_key", "      IE:  # double cream", "      GB:", "repeated key 'GB'"),
+    ("name_region_unknown", "regions: [GB, IE]", "regions: [UK]", "region UK is not in countries"),
+    ("evidence_country_unknown", "countries: [US]\n    kind", "countries: [USA]\n    kind",
+     "country USA is not in countries"),
+    ("confirmed_family_figure_without_by", "confirmed_by: fixture  # flour figure", "",
+     "confirmed_by and confirmed_on"),
     ("bad_pattern", r"'\bcolour\b'", "'(colour'", "not a regular expression"),
 ]
 

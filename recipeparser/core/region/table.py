@@ -7,6 +7,7 @@ stage of the region step has to re-check one.
 import datetime
 import re
 import unicodedata
+from collections.abc import Hashable
 from importlib.resources import files
 from pathlib import Path
 from typing import Literal
@@ -61,6 +62,10 @@ class Figure(_Cell):
         return data
 
 
+class FamilyFigure(Figure, _Confirmable):
+    """A conversion's own figure, confirmed on its own: the family's status covers only its tolerances."""
+
+
 class Name(_Cell):
     text: str
     regions: tuple[str, ...] = ()
@@ -106,7 +111,7 @@ class Family(_Confirmable):
     name: str
     conversion: str
     tolerance: dict[str, float]
-    figures: dict[str, Figure]
+    figures: dict[str, FamilyFigure]
 
 
 class EvidenceEntry(_Confirmable):
@@ -158,6 +163,10 @@ class FoodTable(_Cell):
                 raise ValueError(f"family {family.name} names the unknown conversion {family.conversion}")
         for concept in self.concepts.values():
             self._check_concept(concept)
+        for evidence in self.evidence:
+            for country in evidence.countries:
+                if country not in self.countries:
+                    raise ValueError(f"evidence {evidence.pattern!r}: country {country} is not in countries")
         self._check_names()
         return self
 
@@ -186,6 +195,9 @@ class FoodTable(_Cell):
         for concept in self.concepts.values():
             for language, names in concept.names.items():
                 for name in names:
+                    for region in name.regions:
+                        if region not in self.countries:
+                            raise ValueError(f"{concept.id}: name {name.text!r}: region {region} is not in countries")
                     if name.recognise_only:
                         continue
                     regions = frozenset(name.regions)
@@ -204,12 +216,28 @@ def _fold_name(text: str) -> str:
     return " ".join(bare.split())
 
 
+class _UniqueKeyLoader(yaml.SafeLoader):
+    """``yaml.SafeLoader`` that refuses a key written twice in one mapping, where it would keep only the last."""
+
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Hashable, object]:
+        seen: list[object] = []
+        for key_node, _ in node.value:
+            if key_node.tag == "tag:yaml.org,2002:merge":
+                continue
+            key = self.construct_object(key_node, deep=True)
+            if key in seen:
+                raise yaml.constructor.ConstructorError(None, None, f"repeated key {key!r}", key_node.start_mark)
+            seen.append(key)
+        return super().construct_mapping(node, deep=deep)
+
+
 def load_table(path: Path | None = None) -> FoodTable:
     """The table in ``path``, or the packaged one; ``FoodTableError`` if it is unreadable or breaks a rule."""
     source = files("recipeparser") / "data" / "foods.yaml" if path is None else path
     try:
-        data = yaml.safe_load(source.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, yaml.YAMLError) as error:
+        data = yaml.load(source.read_text(encoding="utf-8"), Loader=_UniqueKeyLoader)
+    # ValueError: a date that does not exist, and a file that is not UTF-8.
+    except (OSError, ValueError, yaml.YAMLError) as error:
         raise FoodTableError(f"{source}: the food table could not be read: {error}") from error
     if isinstance(data, dict):
         # A top-level "x-" key holds YAML anchors for the file's own use.

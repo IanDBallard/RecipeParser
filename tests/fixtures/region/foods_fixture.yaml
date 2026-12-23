@@ -13,7 +13,15 @@ families:
   wheat-flour:
     conversion: wheat_flour
     tolerance: {salt_pct: 0.25, co2_pct: 0.1}
-    figures: {}
+    figures:
+      flour_cup_g:
+        value: 125
+        unit: g/cup
+        basis: typical
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture  # flour figure
+        confirmed_on: 2026-12-23
     status: confirmed
     confirmed_by: fixture
     confirmed_on: 2026-12-23  # wheat-flour family

@@ -20,6 +20,7 @@ families:
         source:
           kind: table
           ref: "USDA FDC 168894 (SR Legacy 20081), wheat flour, white, all-purpose, enriched, bleached: 1 cup"
+        status: unconfirmed
       baking_powder_tsp_g:
         value: 4.6
         unit: g/tsp
@@ -27,6 +28,7 @@ families:
         source:
           kind: table
           ref: "USDA FDC 172803 (SR Legacy 18369), baking powder, double-acting, sodium aluminum sulfate: 1 tsp"
+        status: unconfirmed
       salt_tsp_g:
         value: 6
         unit: g/tsp
@@ -34,6 +36,7 @@ families:
         source:
           kind: table
           ref: "USDA FDC 173468 (SR Legacy 2047), salt, table: 1 tsp"
+        status: unconfirmed
     status: unconfirmed
   curing-salt:
     conversion: curing_salt
