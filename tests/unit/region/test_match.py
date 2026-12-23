@@ -61,6 +61,12 @@ def test_a_short_name_standing_alone_in_the_other_text_stays(table: FoodTable) -
     assert _ids(found) == [(0, ("cay:double-cream", "cay:cream-cheese"))]
 
 
+@pytest.mark.parametrize("text", ["cream cheese, plus cream to serve", "200 g cream cheese or cream"])
+def test_a_short_name_standing_alone_in_the_fallback_stays(table: FoodTable, text: str) -> None:
+    found = candidates([_line("cream cheese", text)], "en", _with_cream(table))
+    assert _ids(found) == [(0, ("cay:double-cream", "cay:cream-cheese"))]
+
+
 def test_shorter_name_inside_a_longer_one_is_dropped(table: FoodTable) -> None:
     found = candidates([_line("heavy whipping cream")], "en", table)
     assert _ids(found) == [(0, ("cay:heavy-cream",))]

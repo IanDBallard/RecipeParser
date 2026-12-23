@@ -103,18 +103,14 @@ def _pattern(names: tuple[str, ...], language: str) -> re.Pattern[str]:
 
 
 def _line_matches(line: StructuredIngredient, language: str, names: dict[str, tuple[str, ...]]) -> list[_Match]:
-    """The names in a line's ``name`` and ``fallback_string``, the longest match judged over both.
+    """The names in a line's ``name`` and ``fallback_string``.
 
-    A match is left out where the other text holds a longer name around it and never has it on its own.
+    The fallback is the whole line, so what stands on its own there stays. ``name`` is taken from it, so a
+    name matched there is left out where the fallback holds it inside a longer one.
     """
-    texts = [_matches(line.name, language, names), _matches(line.fallback_string, language, names)]
-    return [
-        match
-        for matches, others in (texts, texts[::-1])
-        for match in matches
-        if any(other.name == match.name for other in others)
-        or not any(_holds(other.name, match.name) for other in others)
-    ]
+    whole = _matches(line.fallback_string, language, names)
+    core = _matches(line.name, language, names)
+    return [match for match in core if not any(_holds(other.name, match.name) for other in whole)] + whole
 
 
 def _holds(longer: str, shorter: str) -> bool:
