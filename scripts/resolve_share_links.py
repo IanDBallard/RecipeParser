@@ -7,7 +7,7 @@ scripts/resolve_share_links.py — replace each stored share.google link with th
     python scripts/resolve_share_links.py
 
     # the real thing
-    python scripts/resolve_share_links.py --apply
+    python scripts/resolve_share_links.py --apply --record share-links.csv
 
 Reads SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY from the environment. Each link is resolved with
 ``resolve_share_link`` in its owner's base language and cleaned by ``clean_source_url``. A row whose
@@ -16,11 +16,21 @@ it still holds what was read. A link that does not resolve keeps its address and
 ``source_key`` is not written: the migration recomputes every key. The output names rows by id and
 pages by host, never a title or a full address.
 
-Links are resolved one at a time with a short pause between them.
+``--record PATH`` writes a local CSV of each resolved row's old and new address and title. It is
+required with ``--apply``, is written and closed before the first update, and never replaces a file.
+The migration makes the new addresses unchangeable, so keep it.
+
+Links are resolved one at a time with a short pause between them. "The link led to no page" also
+covers a 429, a 5xx and an answer with no redirect, which cannot be told apart from here: many of
+them may mean share.google is throttling, so run again later, before the migration.
+
+Exit status: 0 every row resolved and, with ``--apply``, written; 1 the record or a write failed;
+2 the command line was refused; 3 a row is unresolved or changed meanwhile.
 """
 from __future__ import annotations
 
 import argparse
+import csv
 import logging
 import os
 import re
@@ -44,9 +54,13 @@ from recipeparser.io.readers.guarded_fetch import resolve_share_link  # noqa: E4
 PAGE = 500
 PAUSE_SECONDS = 0.5
 SHARE_HOST = "share.google"
+EXIT_FAILED = 1
+EXIT_ROWS_LEFT = 3  # not 2, which argparse uses for a refused command line
+RECORD_COLUMNS = ("id", "old_source_url", "new_source_url", "old_source_title", "new_source_title")
 # Google's own pages under any country's domain (errors, consent, sign-in, redirectors), which
 # resolve_share_link can hand back: it only follows share.google and google.com.
 _GOOGLES_OWN = re.compile(r"(^|\.)(share\.google|google\.[a-z]{2,3}(\.[a-z]{2})?|consent\.youtube\.com)$")
+_SHORT_LINKS = re.compile(r"(^|\.)(search\.app|goo\.gl|g\.co)$")
 
 
 class Resolver(Protocol):
@@ -64,26 +78,36 @@ class ShareLinkChange:
     new_url: Optional[str]  # None: unresolved, and ``reason`` says why
     new_title: Optional[str] = None  # None: the title stays
     reason: Optional[str] = None
+    old_title: Optional[str] = None
 
 
 def _change(row: Dict[str, Any], resolve: Resolver) -> ShareLinkChange:
     rid, old = str(row["id"]), str(row["source_url"])
+
+    def unresolved(reason: str) -> ShareLinkChange:
+        return ShareLinkChange(rid, old, None, reason=reason)
+
     try:
         target = resolve(old, base_language=row["base_language"])
+        if target == old:
+            return unresolved("the link led to no page")
+        # Header bytes are read as Latin-1, so a UTF-8 address arrives garbled.
+        if not target.isascii():
+            return unresolved("it led to an address with non-ASCII characters")
+        new = clean_source_url(target)
+        if new is None:
+            return unresolved("it led to an address that is not http(s)")
+        host = host_of(new)
     except ResolveFailed as exc:
-        return ShareLinkChange(rid, old, None, reason=str(exc))
+        return unresolved(str(exc))
     except (OSError, ValueError) as exc:  # requests' errors are OSErrors; their messages hold addresses
-        return ShareLinkChange(rid, old, None, reason=type(exc).__name__)
-    if target == old:
-        return ShareLinkChange(rid, old, None, reason="the link led to no page")
-    new = clean_source_url(target)
-    if new is None:
-        return ShareLinkChange(rid, old, None, reason="it led to an address that is not http(s)")
-    host = host_of(new)
+        return unresolved(type(exc).__name__)
     if _GOOGLES_OWN.search(host):
-        return ShareLinkChange(rid, old, None, reason=f"it led to Google's own page ({host})")
-    title = host if row.get("source_title") == SHARE_HOST else None
-    return ShareLinkChange(rid, old, new, new_title=title)
+        return unresolved(f"it led to Google's own page ({host})")
+    if _SHORT_LINKS.search(host):
+        return unresolved(f"it led to another short link ({host})")
+    title = row.get("source_title")
+    return ShareLinkChange(rid, old, new, new_title=host if title == SHARE_HOST else None, old_title=title)
 
 
 def plan_share_links(rows: Sequence[Dict[str, Any]], resolve: Resolver) -> List[ShareLinkChange]:
@@ -154,6 +178,15 @@ def _share_link_rows(sb: Any) -> List[Dict[str, Any]]:
     return [{**r, "base_language": languages[r["user_id"]]} for r in rows]
 
 
+def _write_record(path: Path, changes: Sequence[ShareLinkChange]) -> None:
+    """Old and new of every resolved row, in a new file that is closed on return."""
+    with open(path, "x", encoding="utf-8", newline="") as handle:
+        out = csv.writer(handle)
+        out.writerow(RECORD_COLUMNS)
+        for c in changes:
+            out.writerow((c.recipe_id, c.old_url, c.new_url, c.old_title, c.new_title or c.old_title))
+
+
 def _write(sb: Any, change: ShareLinkChange) -> bool:
     """False when the row no longer holds what was read, so nothing was written."""
     patch = {"source_url": change.new_url}
@@ -188,7 +221,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="Write nothing (the default).")
     mode.add_argument("--apply", action="store_true", help="Actually write.")
+    ap.add_argument("--record", type=Path, help="A new CSV of old and new addresses. Required with --apply.")
     args = ap.parse_args(argv)
+    if args.apply and args.record is None:
+        ap.error("--apply requires --record PATH")
+    if args.record is not None and args.record.exists():
+        ap.error(f"{args.record} already exists; give --record a new file")
     sb = _client()
 
     rows = _share_link_rows(sb)
@@ -202,10 +240,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     for c in unresolved:
         print(f"  unresolved: {c.recipe_id} -- {c.reason}")
 
+    if args.record is not None:
+        try:
+            _write_record(args.record, resolved)
+        except OSError as exc:
+            print(f"the record {args.record} could not be written ({type(exc).__name__}); nothing was updated")
+            return EXIT_FAILED
+        print(f"record written: {args.record}")
+
     if not args.apply:
         print(f"would write {len(resolved)}")
         print("DRY RUN -- nothing was written. Re-run with --apply to write.")
-        return 0
+        return EXIT_ROWS_LEFT if unresolved else 0
 
     written, moved, failed = _apply(sb, resolved)
     for rid in moved:
@@ -213,7 +259,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     for line in failed:
         print(f"  failed: {line}")
     print(f"wrote {written}, {len(moved)} changed meanwhile, {len(failed)} failed")
-    return 1 if failed else 0
+    if failed:
+        return EXIT_FAILED
+    return EXIT_ROWS_LEFT if unresolved or moved else 0
 
 
 if __name__ == "__main__":

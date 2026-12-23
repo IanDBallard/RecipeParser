@@ -1,4 +1,7 @@
 """scripts/resolve_share_links.py: the one-time repair of stored share.google links (Cayenne F-1109)."""
+import builtins
+import csv
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import pytest
@@ -73,6 +76,13 @@ def test_each_link_is_resolved_in_its_owners_base_language():
         "https://consent.youtube.com/m?continue=x",
         "intent://open",
         "",
+        "https://search.app/abc",
+        "https://goo.gl/abc",
+        "https://maps.app.goo.gl/abc",
+        "https://g.co/kgs/abc",
+        "https://a.example/cr\u00c3\u00a8me",  # a UTF-8 Location header read as Latin-1
+        "https://a.example/cr\u00e8me",
+        "https://[bad/x",
     ],
 )
 def test_an_unresolved_link_is_reported_and_left(target):
@@ -84,6 +94,19 @@ def test_an_unresolved_link_is_reported_and_left(target):
 
 def test_a_host_that_only_mentions_google_is_a_page_like_any_other():
     assert _plan_one("https://blog.mygoogle.de/pie").new_url == "https://blog.mygoogle.de/pie"
+
+
+def test_a_non_ascii_address_has_its_own_reason():
+    assert "non-ASCII" in (_plan_one("https://a.example/cr\u00c3\u00a8me").reason or "")
+
+
+def test_a_malformed_address_is_one_unresolved_row():
+    def resolve(url: str, *, base_language: str) -> str:
+        return "https://[bad/x" if url.endswith("bad") else "https://a.example/x"
+
+    first, second = plan_share_links([_row("r1", url="https://share.google/bad"), _row("r2")], resolve)
+    assert first.new_url is None and first.reason == "ValueError"
+    assert second.new_url == "https://a.example/x"
 
 
 def test_one_failed_resolution_does_not_end_the_run():
@@ -111,12 +134,15 @@ def _stored(rid: str, url: str = SHORT, title: str = "share.google") -> Dict[str
 
 
 @pytest.fixture
-def run(monkeypatch, capsys):
+def run(monkeypatch, capsys, tmp_path):
     def _run(db: FakeSupabase, *argv: str, resolve=_to("https://www.a.example/x?utm_id=1")):
         monkeypatch.setattr(script, "_client", lambda: db)
         monkeypatch.setattr(script, "resolve_share_link", resolve)
         monkeypatch.setattr(script, "PAUSE_SECONDS", 0)
-        code = script.main(list(argv))
+        args = list(argv)
+        if "--apply" in args and "--record" not in args:
+            args += ["--record", str(tmp_path / "record.csv")]
+        code = script.main(args)
         captured = capsys.readouterr()
         return code, captured.out + captured.err
 
@@ -151,7 +177,7 @@ def test_apply_writes_the_link_and_the_title_and_never_the_key(run):
 def test_apply_leaves_and_names_an_unresolved_row(run):
     db = _db(_stored("r1"))
     code, out = run(db, "--apply", resolve=lambda url, *, base_language: url)
-    assert code == 0 and db.writes == []
+    assert code == 3 and db.writes == []
     assert "1 unresolved" in out and "r1" in out
 
 
@@ -164,7 +190,7 @@ def test_a_row_changed_since_it_was_read_is_not_overwritten(run, column, value):
         return "https://a.example/x"
 
     code, out = run(db, "--apply", resolve=resolve)
-    assert code == 0 and db.writes == []
+    assert code == 3 and db.writes == []
     assert "changed meanwhile: r1" in out and "wrote 0" in out
 
 
@@ -190,6 +216,106 @@ def test_the_real_resolvers_network_failure_is_named_without_the_address(run, mo
     monkeypatch.setattr(guarded_fetch.requests, "get", refuse)
     monkeypatch.setattr(guarded_fetch, "_resolves_to_public", lambda host: True)
     code, out = run(_db(_stored("r1")), resolve=guarded_fetch.resolve_share_link)
-    assert code == 0
+    assert code == 3
     assert "r1" in out and "ConnectionError" in out
     assert "abc123" not in out
+
+
+def test_an_unresolved_row_in_a_dry_run_exits_non_zero(run):
+    code, _ = run(_db(_stored("r1")), resolve=lambda url, *, base_language: url)
+    assert code == 3
+
+
+def test_a_failed_write_outranks_an_unresolved_row(run):
+    db = _db(_stored("r1"), _stored("r2", url="https://share.google/dead"))
+    db.fail_for = {"r1"}
+
+    def resolve(url: str, *, base_language: str) -> str:
+        return url if url.endswith("dead") else "https://a.example/x"
+
+    assert run(db, "--apply", resolve=resolve)[0] == 1
+
+
+# --- the record -----------------------------------------------------------------------------------
+
+
+def _read_record(path: Path) -> List[List[str]]:
+    with path.open(encoding="utf-8", newline="") as handle:
+        return list(csv.reader(handle))
+
+
+RECORD = [
+    ["id", "old_source_url", "new_source_url", "old_source_title", "new_source_title"],
+    ["r1", SHORT, "https://www.a.example/x", "share.google", "a.example"],
+    ["r2", SHORT, "https://www.a.example/x", "A Site", "A Site"],
+]
+
+
+def test_the_record_is_complete_and_closed_before_the_first_update(run, monkeypatch, tmp_path):
+    path = tmp_path / "links.csv"
+    db = _db(_stored("r1"), _stored("r2", title="A Site"))
+    handles: List[Any] = []
+    real_open = builtins.open
+
+    def spy_open(file: Any, *args: Any, **kwargs: Any):
+        handle = real_open(file, *args, **kwargs)
+        if str(file) == str(path):
+            handles.append(handle)
+        return handle
+
+    seen: List[tuple] = []
+    real_table = db.table
+
+    def table(name: str):
+        query = real_table(name)
+        real_update = query.update
+
+        def update(patch: Dict[str, Any]):
+            seen.append((all(h.closed for h in handles), _read_record(path)))
+            return real_update(patch)
+
+        query.update = update
+        return query
+
+    monkeypatch.setattr(builtins, "open", spy_open)
+    monkeypatch.setattr(db, "table", table)
+    code, out = run(db, "--apply", "--record", str(path))
+    assert code == 0 and len(db.writes) == 2
+    assert handles and seen[0] == (True, RECORD)
+    assert "https://" not in out
+
+
+def test_a_dry_run_can_write_the_record(run, tmp_path):
+    path = tmp_path / "links.csv"
+    db = _db(_stored("r1"), _stored("r2", title="A Site"))
+    code, out = run(db, "--record", str(path))
+    assert code == 0 and db.writes == []
+    assert _read_record(path) == RECORD
+    assert "https://" not in out
+
+
+def test_a_record_that_cannot_be_written_means_no_updates(run, tmp_path):
+    db = _db(_stored("r1"))
+    code, out = run(db, "--apply", "--record", str(tmp_path / "no-such-folder" / "links.csv"))
+    assert code == 1 and db.writes == []
+    assert "nothing was updated" in out
+
+
+def test_an_existing_record_is_not_overwritten(run, tmp_path):
+    path = tmp_path / "links.csv"
+    path.write_text("keep me", encoding="utf-8")
+    db = _db(_stored("r1"))
+    with pytest.raises(SystemExit) as stop:
+        run(db, "--apply", "--record", str(path))
+    assert stop.value.code == 2 and db.writes == []
+    assert path.read_text(encoding="utf-8") == "keep me"
+
+
+def test_apply_without_a_record_is_refused(monkeypatch):
+    def no_database() -> Any:
+        raise AssertionError("refused before anything is read")
+
+    monkeypatch.setattr(script, "_client", no_database)
+    with pytest.raises(SystemExit) as stop:
+        script.main(["--apply"])
+    assert stop.value.code == 2
