@@ -396,7 +396,8 @@ def wheat_flour(given: ConversionInput) -> Converted | Refusal:
     grams, how = weighed
     powder_name = given.name_of(_BAKING_POWDER)
     if powder_name is None:
-        return Refusal(f"{rule} Baking powder has no name here, so the line is kept as written.")
+        return Refusal(f"{rule} Baking powder is not checked as sold here, or has no name here, so the line is "
+                       "kept as written.")
     powder = _added_amount(given, grams * per_100g / 100, "baking_powder_tsp_g")
     salt = _added_amount(given, grams * salt_here / 100, "salt_tsp_g") if salt_here > 0 else None
     if powder is None or (salt_here > 0 and salt is None):

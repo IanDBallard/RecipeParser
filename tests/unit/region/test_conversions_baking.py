@@ -175,6 +175,7 @@ def test_no_baking_powder_line_without_a_checked_sold_cell(tmp_path: Path, edit:
     assert got.kind == "keep_note"
     assert (got.new_line, got.added_line) == (None, None)
     assert got.note is not None and "5 g baking powder for each 100 g" in got.note
+    assert "Baking powder is not checked as sold here" in got.note
 
 
 @pytest.mark.parametrize("concept,source,target,language,system,given,family_note", [

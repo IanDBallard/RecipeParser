@@ -151,7 +151,39 @@ def test_unconfirmed_source_keeps_line_saying_so_then_the_target_note(tmp_path: 
     got = _convert(_line("3 scallions", "scallions", 3), "cay:scallion", STATED_US, "GB", _edited(tmp_path, edit))
     assert got is not None
     assert got.kind == "keep_note"
-    assert got.note == "Not checked for GB yet. Use the green parts."
+    # The note names the country whose cell is unchecked: the source's here, not the cook's.
+    assert got.note == "Not checked for US yet. Use the green parts."
+
+
+def test_both_unconfirmed_names_both_countries(tmp_path: Path) -> None:
+    def edit(data: dict) -> None:
+        _unconfirm(data["concepts"]["cay:scallion"]["countries"]["US"])
+        _unconfirm(data["concepts"]["cay:scallion"]["countries"]["GB"])
+
+    got = _convert(_line("3 scallions", "scallions", 3), "cay:scallion", STATED_US, "GB", _edited(tmp_path, edit))
+    assert got is not None
+    assert got.note == "Not checked for US and GB yet."
+
+
+def test_an_unconfirmed_named_cell_names_the_source(tmp_path: Path) -> None:
+    # A GB recipe's "heavy cream" is read as double cream; the GB cell of heavy cream is the one unchecked.
+    edited = _edited(tmp_path, lambda data: _unconfirm(data["concepts"]["cay:heavy-cream"]["countries"]["GB"]))
+    line = _line("300 ml heavy cream", "heavy cream", 300, "ml")
+    got = _convert(line, "cay:heavy-cream", STATED_GB, "US", edited)
+    assert got is not None
+    assert got.kind == "keep_note"
+    assert got.note == "Not checked for GB yet."
+
+
+def test_line_language_finds_the_words_in_the_line(table: FoodTable) -> None:
+    line = _line("2 EL Koriander", "Koriander", 2, "EL")
+    got = convert_line(line, "cay:cilantro", SourceCountry("DE", "text"), "GB", "en", "metric", table,
+                       line_index=0, line_language="de")
+    assert got is not None and got.kind == "rename"
+    assert got.new_line is not None and got.new_line.fallback_string == "2 EL Coriander"
+    without = convert_line(line, "cay:cilantro", SourceCountry("DE", "text"), "GB", "en", "metric", table,
+                           line_index=0)
+    assert without is not None and without.kind == "keep_note"
 
 
 def test_use_converts(table: FoodTable, stub_cream: None) -> None:

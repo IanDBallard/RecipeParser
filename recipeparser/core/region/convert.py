@@ -64,11 +64,12 @@ class ConversionInput:
     """What a family's conversion is given.
 
     ``target_name`` is the target concept's name for the cook's language and country, and the conversion
-    returns its ``new_line`` already renamed to it. Where it is ``None`` the engine keeps the line with the
-    conversion's note and uses no line the conversion returns. ``family`` is confirmed; a figure of its own
-    is read through ``confirmed_figure``, and the conversion refuses where that gives ``None``. ``name_of`` gives
-    another concept's name for the same cook, by its id, for a line the conversion adds; ``None`` where it has
-    none.
+    returns its ``new_line`` already renamed to it. Where it is ``None`` the conversion still answers, and the
+    engine keeps the line with the note of a ``Converted`` or a ``Refusal`` alike, using no line it returns.
+    ``family`` is confirmed; a figure of its own is read through ``confirmed_figure``, and the conversion refuses
+    where that gives ``None``. ``name_of`` gives another concept's name for the same cook, by its id, for a line
+    the conversion adds; ``None`` where the cook's country has no confirmed cell that sells it, or it has no name
+    for the cook.
     """
 
     line: StructuredIngredient
@@ -175,6 +176,8 @@ class _Case:
     source_entry: CountryEntry
     target_country: str
     target_language: str
+    # The language the line is written in: its words are found, and replaced, in this language.
+    line_language: str
     uom_system: str
     table: FoodTable
     line_index: int
@@ -209,10 +212,10 @@ class _Case:
         """Kept with ``note`` (and, for a guarded concept, its family's)."""
         return self.adjustment("keep_note", note)
 
-    def unchecked(self, *entries: CountryEntry | None) -> Adjustment:
-        """Kept, saying first that the target is not checked, then the first of the entries' notes."""
+    def unchecked(self, countries: Iterable[str], *entries: CountryEntry | None) -> Adjustment:
+        """Kept, saying first which countries' cells are not checked, then the first of the entries' notes."""
         note = next((entry.note for entry in entries if entry is not None and entry.note), None)
-        unchecked = f"Not checked for {self.target_country} yet."
+        unchecked = f"Not checked for {' and '.join(dict.fromkeys(countries))} yet."
         return self.kept(f"{unchecked} {note}" if note else unchecked)
 
     def says(self, name: str) -> bool:
@@ -268,7 +271,7 @@ class _Case:
             return self.adjustment("rename_note", result.note)
         if self.written is None:
             return self.not_found(name)
-        new_line = renamed(self.line, self.written, name, self.target_language)
+        new_line = renamed(self.line, self.written, name, self.line_language)
         if to.id != self.concept.id:
             new_line = cleared_facts(new_line)
         return self.adjustment("rename_note", result.note, new_line=new_line)
@@ -285,11 +288,13 @@ def convert_line(
     *,
     line_index: int,
     matched_text: str | None = None,
+    line_language: str | None = None,
 ) -> Adjustment | None:
     """What ``line``, naming ``concept_id``, becomes for a cook in ``target_country``; ``None`` for no change.
 
     ``line_index`` is the line's position among the recipe's lines; ``matched_text`` is the words the
-    prefilter matched in it (``Candidate.matched_text``), where it has them.
+    prefilter matched in it (``Candidate.matched_text``), where it has them. ``line_language`` is the language
+    the line is written in, where it is not ``target_language``: the source's words are found in it.
     """
     if source.country is None:
         return None
@@ -305,11 +310,14 @@ def convert_line(
     target_entry = concept.countries.get(target_country)
     if target_entry is None:
         return None
-    written = _source_words(line, (named, concept), target_language, matched_text)
-    case = _Case(line, concept, source, source.country, source_entry, target_country, target_language, uom_system,
-                 table, line_index, written)
-    if any(entry.status != "confirmed" for entry in (first, source_entry, target_entry)):
-        return case.unchecked(target_entry)
+    written_in = line_language or target_language
+    written = _source_words(line, (named, concept), written_in, matched_text)
+    case = _Case(line, concept, source, source.country, source_entry, target_country, target_language, written_in,
+                 uom_system, table, line_index, written)
+    cells = ((source.country, first), (source.country, source_entry), (target_country, target_entry))
+    unchecked = [country for country, entry in cells if entry.status != "confirmed"]
+    if unchecked:
+        return case.unchecked(unchecked, target_entry)
     if target_entry.sold:
         return _sold(case, target_entry)
     if target_entry.use is None:
@@ -318,7 +326,7 @@ def convert_line(
     use_entry = use.countries.get(target_country)
     if use_entry is None or use_entry.status != "confirmed" or not use_entry.sold:
         # No second hop: what the target sells instead must be sold there and checked.
-        return case.unchecked(target_entry, use_entry)
+        return case.unchecked((target_country,), target_entry, use_entry)
     return case.converted("convert", use, use_entry)
 
 
@@ -341,6 +349,6 @@ def _sold(case: _Case, target_entry: CountryEntry) -> Adjustment | None:
         return case.adjustment("rename_note", note) if case.concept.guard else None
     if case.written is None:
         return case.not_found(name)
-    new_line = renamed(case.line, case.written, name, case.target_language)
+    new_line = renamed(case.line, case.written, name, case.line_language)
     kind: Kind = "rename_note" if note else "rename"
     return case.adjustment(kind, note, new_line=new_line)
