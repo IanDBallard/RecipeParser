@@ -24,8 +24,9 @@ Links are resolved one at a time with a short pause between them. "The link led 
 covers a 429, a 5xx and an answer with no redirect, which cannot be told apart from here: many of
 them may mean share.google is throttling, so run again later, before the migration.
 
-Exit status: 0 every row resolved and, with ``--apply``, written; 1 the record or a write failed;
-2 the command line was refused; 3 a row is unresolved or changed meanwhile.
+Exit status: 0 every row resolved and, with ``--apply``, written; 1 the record or a write failed, or,
+with nothing written, an environment variable is missing or the recipes could not be read; 2 the
+command line was refused; 3 a row is unresolved or changed meanwhile.
 """
 from __future__ import annotations
 

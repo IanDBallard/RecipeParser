@@ -19,7 +19,7 @@ SOURCE_TEXT = (
 )
 ORIGINAL_COLUMNS = {"id", "user_id", "language", *SOURCE_TEXT, "prep_time", "cook_time"}
 RECIPE_COLUMNS = {
-    "id", "user_id", "title", "source", "rating", "base_servings", "prep_time", "cook_time",
+    "id", "user_id", "title", "rating", "base_servings", "prep_time", "cook_time",
     "prep_min_minutes", "prep_max_minutes", "cook_min_minutes", "cook_max_minutes",
     "servings_min", "servings_max", "notes", "nutritional_info", "description", "difficulty",
     "prep_note", "cook_note", "servings_note",
