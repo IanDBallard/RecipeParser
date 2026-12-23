@@ -28,14 +28,38 @@ families:
   curing-salt:
     conversion: curing_salt
     tolerance: {nitrite_pct: 0.2}
-    figures: {}
+    figures:
+      cure_g_per_tsp:
+        value: 6
+        unit: g/tsp
+        basis: typical
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      whole_salt_max_nitrite_pct:
+        value: 1
+        unit: pct
+        basis: typical
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
     status: confirmed
     confirmed_by: fixture
     confirmed_on: 2026-12-23  # curing-salt family
   gelatine:
     conversion: gelatine
     tolerance: {sheet_g: 0.3}
-    figures: {}
+    figures:
+      sheet_g:
+        value: 1.7
+        unit: g
+        basis: typical
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
     status: confirmed
     confirmed_by: fixture
     confirmed_on: 2026-12-23  # gelatine family
@@ -283,6 +307,22 @@ concepts:
         status: confirmed
         confirmed_by: fixture
         confirmed_on: 2026-12-23
+      CA:
+        sold: true
+        source: *fx
+        figures:
+          nitrite_pct: {value: 6.25, unit: pct, basis: label, source: *fx}
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      AU:
+        sold: true
+        source: *fx
+        figures:
+          nitrite_pct: {value: 6.25, unit: pct, basis: label, source: *fx}
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
       GB:
         sold: false
         use: null
@@ -305,6 +345,13 @@ concepts:
         status: confirmed
         confirmed_by: fixture
         confirmed_on: 2026-12-23
+      FR:
+        sold: false
+        use: cay:nitrite-curing-salt
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
   cay:nitrite-curing-salt:
     label: nitrite curing salt
     family: curing-salt
@@ -313,6 +360,7 @@ concepts:
     names:
       de: [Nitritpökelsalz]
       en: [nitrite curing salt]
+      fr: [sel nitrité]
     countries:
       DE:
         sold: true
@@ -330,10 +378,26 @@ concepts:
         status: confirmed
         confirmed_by: fixture
         confirmed_on: 2026-12-23
+      FR:
+        sold: true
+        source: *fx
+        figures:
+          nitrite_pct: {value: 0.6, unit: pct, basis: label, source: *fx}
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
       US:
         sold: false
         use: cay:cure-1
         source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      GB:
+        sold: false
+        use: null
+        source: *fx
+        note: Nitrite curing salt is not sold here; ask a butcher.
         status: confirmed
         confirmed_by: fixture
         confirmed_on: 2026-12-23
@@ -355,12 +419,24 @@ concepts:
       GB:
         sold: true
         source: *fx
+        figures:
+          sheet_g: {value: 2, unit: g, basis: typical, source: *fx}
         status: confirmed
         confirmed_by: fixture
         confirmed_on: 2026-12-23
       AU:
         sold: true
         source: *fx
+        figures:
+          sheet_g: {value: 1.6, unit: g, basis: typical, source: *fx}
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      FR:
+        sold: true
+        source: *fx
+        figures:
+          sheet_g: {value: 2, unit: g, basis: typical, source: *fx}
         status: confirmed
         confirmed_by: fixture
         confirmed_on: 2026-12-23
@@ -385,6 +461,12 @@ concepts:
         status: confirmed
         confirmed_by: fixture
         confirmed_on: 2026-12-23
+      CA:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
       DE:
         sold: true
         source: *fx
@@ -399,6 +481,13 @@ concepts:
         confirmed_on: 2026-12-23
       AU:
         sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      FR:
+        sold: false
+        use: cay:gelatine-leaf
         source: *fx
         status: confirmed
         confirmed_by: fixture

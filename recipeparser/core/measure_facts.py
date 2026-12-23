@@ -719,6 +719,16 @@ def cleared_facts(line: StructuredIngredient) -> StructuredIngredient:
     return line.model_copy(update={"measure_food": None, "g_per_ml": None, "g_each": None})
 
 
+def restated(line: StructuredIngredient, amount: float, unit: Optional[str]) -> StructuredIngredient:
+    """
+    ``line`` measured anew as ``amount`` ``unit``, as a new line: its second measure, which measured the
+    old amount, and its facts (``cleared_facts``) are dropped.
+    """
+    return cleared_facts(line).model_copy(
+        update={"amount": amount, "unit": unit, "also_amount": None, "also_unit": None, "also_each": None}
+    )
+
+
 def _three_figures(value: Optional[float], factor: float) -> Optional[float]:
     if value is None:
         return None

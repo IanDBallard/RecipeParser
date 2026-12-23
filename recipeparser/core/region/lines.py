@@ -1,7 +1,7 @@
-"""New ingredient lines from old ones: renamed, scaled, or with their measure facts cleared.
+"""New ingredient lines from old ones: renamed, scaled, measured anew, or with their measure facts cleared.
 
-Every function returns a new ``StructuredIngredient``; the line given is never changed. ``scaled`` and
-``cleared_facts`` touch a line's measure facts, so they live in ``measure_facts``, the facts' one owner
+Every function returns a new ``StructuredIngredient``; the line given is never changed. ``scaled``,
+``restated`` and ``cleared_facts`` touch a line's measure facts, so they live in ``measure_facts``, the facts' one owner
 (``config/architecture/ARCHITECTURE.md``, *Measure facts*), and are offered here for the region step.
 
 Words are found as the prefilter finds them (``match``): folded (case, accents, apostrophes), whole words,
@@ -11,11 +11,11 @@ import re
 import unicodedata
 from collections.abc import Iterable
 
-from recipeparser.core.measure_facts import cleared_facts, scaled
+from recipeparser.core.measure_facts import cleared_facts, restated, scaled
 from recipeparser.core.region.table import fold_name
 from recipeparser.models import StructuredIngredient
 
-__all__ = ["cleared_facts", "find_words", "renamed", "scaled"]
+__all__ = ["cleared_facts", "find_words", "renamed", "restated", "scaled"]
 
 
 def _folded_with_positions(text: str) -> tuple[str, list[int]]:
