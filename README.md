@@ -19,7 +19,7 @@ Every default is in `recipeparser/config.py`, and each can be changed with the e
 |---|---|---|---|
 | Recipe extraction and refinement (EPUB, PDF, URL and photo imports), and classifying a recipe's ingredients for the shopping list | Google | `gemini-3.1-flash-lite` | `GEMINI_MODEL` |
 | Embeddings for search (`POST /embed` and the import's embedding step), 1536 dimensions | Google | `gemini-embedding-001` | `GEMINI_EMBEDDING_MODEL` |
-| A picture of a recipe's dish (`POST /recipes/{id}/image/generate`) | Google | `gemini-3.1-flash-image` (Nano Banana 2) | `GEMINI_IMAGE_MODEL` |
+| A picture of a recipe's dish (`POST /recipes/{id}/image/generate`, through Google's Interactions API) | Google | `gemini-nano-banana-3` (Nano Banana 3) | `GEMINI_IMAGE_MODEL` |
 | Whether an imported picture shows food | Google | the same as `GEMINI_MODEL` | `GEMINI_FOOD_CHECK_MODEL` |
 | A typed shopping item's aisle (`POST /shopping/aisles`, Google's Decisions API) | Google | `gemini-decision-1` | `GEMINI_DECISION_MODEL` |
 | Answers about the cook's recipes (`POST /search/ask`) | Anthropic | `claude-opus-5-5` | `AI_SEARCH_MODEL` |

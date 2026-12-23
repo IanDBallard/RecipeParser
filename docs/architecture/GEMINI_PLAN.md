@@ -22,7 +22,7 @@ Facts about Google's platform below were read from Google's own pages on 2026-11
 |---|---|---|
 | `GEMINI_MODEL` | `gemini-3.1-flash-lite` | Every generation call: extraction, REFINE, mentions, temperatures, pans, yields, servings estimate, TAG (`categorize_batch`), baker-table normalising, vision OCR, shopping classify |
 | `GEMINI_FOOD_CHECK_MODEL` | `GEMINI_MODEL` | The picture food check (`ask_is_food`) |
-| `GEMINI_IMAGE_MODEL` | `gemini-3.1-flash-image` | AI recipe pictures (`core/picture_gen.py`) |
+| `GEMINI_IMAGE_MODEL` | `gemini-nano-banana-3` | AI recipe pictures (`core/picture_gen.py`, Interactions API) |
 | `GEMINI_EMBEDDING_MODEL` | `models/gemini-embedding-001` | EMBED and `/embed` (1536 dimensions) |
 | `GEMINI_DECISION_MODEL` | `gemini-decision-1` | `POST /shopping/aisles` (since 9.39.0) |
 
@@ -187,8 +187,9 @@ multi-turn feature (the AI search agent runs on Anthropic, not Gemini) needs it.
 | April 2027 | W5 deployed (shutdown earliest May 7) |
 | By February 2028 | W6 |
 
-Also check `gemini-3.1-flash-image`'s shutdown date on the deprecations page; it was not
-reviewed here.
+Pictures moved to `gemini-nano-banana-3` in 9.75.3 (2026-12-23). The deprecations page
+names no shutdown date for it or for `gemini-3.1-flash-image`, and names Nano Banana 3 as
+the latter's replacement.
 
 ## 6. Decisions for the owner
 

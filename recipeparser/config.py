@@ -84,9 +84,11 @@ GEMINI_EMBEDDING_MODEL: str = os.environ.get(
 )
 
 # The image model behind POST /recipes/{id}/image/generate (AI recipe picture,
-# design 2026-09-28, D8). gemini-2.5-flash-image shuts down 2026-10-02; this is
-# its stable successor. Override with GEMINI_IMAGE_MODEL to try another.
-GEMINI_IMAGE_MODEL: str = os.environ.get("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-image")
+# design 2026-09-28, D8). Nano Banana 3 (stable, released 2026-12-08): half the
+# price of gemini-3.1-flash-image (Nano Banana 2) per 1K image, $0.0336 against
+# $0.067. Called through the Interactions API (core/picture_gen.py), so an
+# override must be a model that API serves, as gemini-3.1-flash-image is.
+GEMINI_IMAGE_MODEL: str = os.environ.get("GEMINI_IMAGE_MODEL", "gemini-nano-banana-3")
 
 # The model asked whether a picture an import would store is food (Cayenne F-209,
 # core/picture_check.py): one small image at low media resolution and a one-word typed
