@@ -34,10 +34,7 @@ class Outcomes:
                 f"{self.both} recipe(s) corrected in the original and the cook's copy",
                 f"{self.original} recipe(s) corrected in the original only",
             ]
-        lines.append(
-            f"{self.skipped + self.not_found} recipe(s) have no original yet and were skipped: "
-            "run scripts/backfill_originals.py first"
-        )
+        lines.append(f"{self.skipped + self.not_found} recipe(s) have no original and were skipped")
         return lines
 
 

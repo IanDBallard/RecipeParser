@@ -78,7 +78,7 @@ def test_a_dry_run_writes_nothing_and_counts_the_recipes_skipped_for_want_of_an_
     assert db.rpcs == [] and db.writes == []
     out = capsys.readouterr().out
     assert "DRY RUN" in out
-    assert "1 recipe(s) have no original yet and were skipped: run scripts/backfill_originals.py first" in out
+    assert "1 recipe(s) have no original and were skipped" in out
 
 
 def test_a_recipe_with_no_original_is_skipped_whole_on_a_live_run():
@@ -118,7 +118,7 @@ def test_a_missing_original_is_counted_not_failed(capsys):
     db = _db()
     db.outcomes = {A: "not_found"}
     assert mod.run(db, live=True, verbose=False) == 0
-    assert "1 recipe(s) have no original yet" in capsys.readouterr().out
+    assert "1 recipe(s) have no original" in capsys.readouterr().out
 
 
 def test_one_bad_row_does_not_stop_the_rest(capsys):

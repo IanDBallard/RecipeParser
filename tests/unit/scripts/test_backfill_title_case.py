@@ -36,7 +36,7 @@ def test_a_dry_run_reads_and_writes_nothing(capsys):
     out = capsys.readouterr().out
     assert "2 of 3 title(s) would change" in out and "DRY RUN" in out
     # A recipe with no original is skipped whole, and the dry run says so as the live run does.
-    assert "1 recipe(s) have no original yet and were skipped: run scripts/backfill_originals.py first" in out
+    assert "1 recipe(s) have no original and were skipped" in out
 
 
 def test_live_corrects_the_original_titles_through_the_function_and_never_the_recipe(capsys):
@@ -55,7 +55,7 @@ def test_the_outcomes_are_counted_and_a_missing_original_is_not_a_failure(capsys
     out = capsys.readouterr().out
     assert "0 recipe(s) corrected in the original and the cook's copy" in out
     assert "1 recipe(s) corrected in the original only" in out
-    assert "2 recipe(s) have no original yet and were skipped" in out  # D has none, C answered not_found
+    assert "2 recipe(s) have no original and were skipped" in out  # D has none, C answered not_found
 
 
 def test_one_bad_row_does_not_stop_the_rest(capsys):

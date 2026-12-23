@@ -124,9 +124,6 @@ class FakeSupabase:
         self.rpcs: List[tuple] = []
         self.writes: List[tuple] = []
         self.fail_for: set = set()
-        #: ids ``backfill_original`` answers False for (the recipe is gone, or already has an original).
-        self.no_backfill: set = set()
-        self.backfills: List[tuple] = []
         self.max_rows = 1000
 
     def check_columns(self, table: str, cols: List[str]) -> None:
@@ -142,8 +139,6 @@ class FakeSupabase:
 
     def rpc(self, name: str, params: Dict[str, Any]) -> _Call:
         def run() -> Any:
-            if name == "backfill_original":
-                return self._backfill(params)
             if name != "correct_recipe_text":
                 raise APIError({"message": f"function {name} does not exist", "code": "42883"})
             if set(params) != {"p_id", "p_text"}:
@@ -161,19 +156,3 @@ class FakeSupabase:
             self.rpcs.append((rid, dict(text)))
             return self.outcomes.get(rid, "both")
         return _Call(run)
-
-    def _backfill(self, params: Dict[str, Any]) -> bool:
-        """``backfill_original(p_id, p_language, p_kind)``: False when the recipe is gone or has an original."""
-        if set(params) != {"p_id", "p_language", "p_kind"}:
-            raise APIError({"message": f"unexpected parameters {sorted(params)}", "code": "PGRST202"})
-        rid = str(uuid.UUID(str(params["p_id"])))
-        if params["p_kind"] not in ("found", "received", "as_of_migration"):
-            raise APIError({"message": "recipe_originals_kind_check", "code": "23514"})
-        if rid in self.fail_for:
-            raise APIError({"message": "boom", "code": "XX000"})
-        have = {o["id"] for o in self.tables["recipe_originals"]}
-        if rid in self.no_backfill or rid in have or rid not in {r["id"] for r in self.tables["recipes"]}:
-            return False
-        self.backfills.append((rid, params["p_language"], params["p_kind"]))
-        self.tables["recipe_originals"].append({"id": rid, "language": params["p_language"]})
-        return True
