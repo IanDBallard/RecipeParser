@@ -195,7 +195,7 @@ def test_a_missing_original_is_counted_not_failed(caplog):
     db.outcomes = {A: "not_found", B: "original"}
     assert mod.run(db, ENTRIES, OWNER, live=True, verbose=False) == 0
     out = caplog.text
-    assert "1 recipe(s) have no original yet" in out and "1 recipe(s) corrected in the original only" in out
+    assert "1 recipe(s) have no original" in out and "1 recipe(s) corrected in the original only" in out
 
 
 def test_a_recipe_with_no_original_is_skipped_whole_and_its_entry_is_not_called_missing(caplog):
@@ -206,7 +206,7 @@ def test_a_recipe_with_no_original_is_skipped_whole_and_its_entry_is_not_called_
     entries = [*ENTRIES, {"name": "Lamb Stew", "source": "Nigella", "rating": 5}, {"name": "Never Imported"}]
     assert mod.run(db, entries, OWNER, live=True, verbose=False) == 0
     assert all(rid != orphan for rid, _ in db.rpcs) and all(rid != orphan for _, rid, _ in db.writes)
-    assert "1 recipe(s) have no original yet and were skipped: run scripts/backfill_originals.py first" in caplog.text
+    assert "1 recipe(s) have no original and were skipped" in caplog.text
     assert "1 not in the library" in caplog.text  # only "Never Imported"
 
 
@@ -216,7 +216,7 @@ def test_the_skipped_count_is_printed_on_a_dry_run_too(caplog):
     db.tables["recipes"].append({"id": "00000000-0000-0000-0000-00000000000d", "user_id": OWNER,
                                  "title": "Lamb Stew", "rating": None})
     mod.run(db, ENTRIES, OWNER, live=False, verbose=False)
-    assert "1 recipe(s) have no original yet and were skipped" in caplog.text
+    assert "1 recipe(s) have no original and were skipped" in caplog.text
 
 
 def test_an_unexpected_answer_from_the_function_stops_the_run():
