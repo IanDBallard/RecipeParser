@@ -1,4 +1,4 @@
-"""
+r"""
 Post-build smoke test for the PyInstaller-produced RecipeParser.exe.
 
 Run by the CI 'smoke-test' job after PyInstaller completes, before Inno Setup.
@@ -17,6 +17,7 @@ rather than executing the GUI:
   4. darkdetect is present in the bundle
   5. categories.yaml is present in the bundle
   6. Version string appears in the exe binary (confirms correct build)
+  7. Everything but the exe is in _internal, the folder installer.iss clears on an upgrade
 
 Exit codes:
     0  — all checks passed
@@ -39,6 +40,11 @@ def check(label: str, condition: bool, detail: str = "") -> bool:
 def dir_size_mb(path: Path) -> float:
     """Return total size of all files under path in MB."""
     return sum(f.stat().st_size for f in path.rglob("*") if f.is_file()) / (1024 * 1024)
+
+
+def uncleared_entries(exe: Path) -> list[str]:
+    """Name what the bundle holds beside the exe and _internal: an upgrade would leave it behind."""
+    return sorted(p.name for p in exe.parent.iterdir() if p.name not in {exe.name, "_internal"})
 
 
 def main() -> int:
@@ -123,6 +129,13 @@ def main() -> int:
             failures += 1
         else:
             print(f"    {meta_dirs[0].name}")
+
+    # 7. An upgrade clears the whole old bundle
+    uncleared = uncleared_entries(exe)
+    if not check("Everything but the exe is in _internal", not uncleared,
+                 f"Found {', '.join(uncleared)}. Add it to [InstallDelete] in installer.iss, "
+                 "or an upgrade leaves the old one behind."):
+        failures += 1
 
     # ── Summary ───────────────────────────────────────────────────────────────
     print()
