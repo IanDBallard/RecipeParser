@@ -135,6 +135,11 @@ AISLES_TIMEOUT_SECS: int = 30
 # other aisles together. Override with AISLE_MIN_CONFIDENCE.
 AISLE_MIN_CONFIDENCE: float = float(os.environ.get("AISLE_MIN_CONFIDENCE", "0.5"))
 
+# How many matches of the table's English spelling and vocabulary evidence a country needs
+# before a recipe's own text names it (regional ingredients slice 2 spec, "Recognising a
+# line", step 3): one word is too little to go on. Override with REGION_MIN_TEXT_VOTES.
+REGION_MIN_TEXT_VOTES: int = int(os.environ.get("REGION_MIN_TEXT_VOTES", "2"))
+
 # Every call this package makes is a bounded extraction, refinement or
 # classification task with one correct JSON (or plain-text) answer, not
 # open-ended reasoning — thinking tokens buy nothing here and bill at the

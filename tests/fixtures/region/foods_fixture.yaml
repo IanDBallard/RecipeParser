@@ -588,3 +588,31 @@ evidence:
     status: confirmed
     confirmed_by: fixture
     confirmed_on: 2026-12-23
+  - pattern: '\bcentre\b'
+    countries: [GB, IE, AU, NZ]
+    kind: spelling
+    source: *fx
+    status: confirmed
+    confirmed_by: fixture
+    confirmed_on: 2026-12-23
+  - pattern: '\b\w{3,}ize[sd]?\b'
+    countries: [US, CA]
+    kind: spelling
+    source: *fx
+    status: confirmed
+    confirmed_by: fixture
+    confirmed_on: 2026-12-23
+  - pattern: '\bscallions?\b'
+    countries: [US]
+    kind: vocabulary
+    source: *fx
+    status: confirmed
+    confirmed_by: fixture
+    confirmed_on: 2026-12-23
+  - pattern: '\bcilantro\b'
+    countries: [US, CA]
+    kind: vocabulary
+    source: *fx
+    status: confirmed
+    confirmed_by: fixture
+    confirmed_on: 2026-12-23
