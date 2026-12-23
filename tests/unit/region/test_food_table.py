@@ -68,6 +68,9 @@ BROKEN = [
     ("confirmed_family_figure_without_by", "confirmed_by: fixture  # flour figure", "",
      "confirmed_by and confirmed_on"),
     ("bad_pattern", r"'\bcolour\b'", "'(colour'", "not a regular expression"),
+    ("guard_family_without_note",
+     '    note: "Curing salts differ in nitrite from country to country: never swap one for another by the same '
+     'amount."\n', "", "family curing-salt needs a note"),
 ]
 
 

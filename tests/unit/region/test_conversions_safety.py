@@ -81,7 +81,7 @@ GOLDENS = [
     ("cure_US_GB", "cay:cure-1", "US", "GB", "en", ("5 g Prague Powder #1", "Prague Powder #1", 5, "g"),
      "keep_note", 5, "g", "No equivalent is sold here."),
     ("cure_GB_US", "cay:cure-1", "GB", "US", "en", ("5 g Prague Powder #1", "Prague Powder #1", 5, "g"),
-     "rename_note", 5, "g", None),
+     "rename_note", 5, "g", "never swap one for another"),
     ("cure_GB_DE", "cay:cure-1", "GB", "DE", "de", ("5 g Prague Powder #1", "Prague Powder #1", 5, "g"),
      "keep_note", 5, "g", "nitrite content"),
     ("cure_DE_GB", "cay:nitrite-curing-salt", "DE", "GB", "en", ("20 g Nitritpökelsalz", "Nitritpökelsalz", 20, "g"),
@@ -92,31 +92,32 @@ GOLDENS = [
     ("cure_FR_US", "cay:nitrite-curing-salt", "FR", "US", "en", ("20 g sel nitrité", "sel nitrité", 20, "g"),
      "convert", 1.92, "g", "0.6 % nitrite"),
     ("cure_GB_AU", "cay:cure-1", "GB", "AU", "en", ("5 g Prague Powder #1", "Prague Powder #1", 5, "g"),
-     "rename_note", 5, "g", None),
+     "rename_note", 5, "g", "never swap one for another"),
     ("cure_AU_GB", "cay:cure-1", "AU", "GB", "en", ("5 g Prague Powder #1", "Prague Powder #1", 5, "g"),
      "keep_note", 5, "g", "No equivalent is sold here."),
     ("cure_US_CA", "cay:cure-1", "US", "CA", "en", ("5 g Prague Powder #1", "Prague Powder #1", 5, "g"),
-     "rename_note", 5, "g", None),
+     "rename_note", 5, "g", "never swap one for another"),
     ("cure_CA_US", "cay:cure-1", "CA", "US", "en", ("5 g Prague Powder #1", "Prague Powder #1", 5, "g"),
-     "rename_note", 5, "g", None),
+     "rename_note", 5, "g", "never swap one for another"),
     # Cream: never an amount change.
     ("cream_GB_US", "cay:double-cream", "GB", "US", "en", ("300 ml double cream", "double cream", 300, "ml"),
-     "convert", 300, "ml", "Whips stiffly and boils without splitting."),
+     "rename_note", 300, "ml", "Whips stiffly and boils without splitting."),
     ("cream_US_GB", "cay:heavy-cream", "US", "GB", "en", ("1 cup heavy cream", "heavy cream", 1, "cup"),
-     "convert", 1, "cup", "about 48 % fat against 36 %"),
-    # Gelatine: GB leaves 2 g, AU 1.6 g, FR 2 g; DE states none, so the family's 1.7 g.
+     "rename_note", 1, "cup", "about 48 % fat against 36 %"),
+    # Gelatine: GB leaves 2 g, AU 1.6 g, FR 2 g; DE states none, so the family's 1.7 g. Leaf to leaf keeps the
+    # count. A guarded concept is never shown without a note.
     ("gelatine_GB_US", "cay:gelatine-leaf", "GB", "US", "en", ("4 gelatine leaves", "gelatine leaves", 4, None),
      "convert", 8, "g", "2 g each"),
     ("gelatine_US_GB", "cay:gelatine-powder", "US", "GB", "en",
-     ("1 tbsp unflavored gelatin", "unflavored gelatin", 1, "tbsp"), "rename_note", 1, "tbsp", None),
+     ("1 tbsp unflavored gelatin", "unflavored gelatin", 1, "tbsp"), "rename_note", 1, "tbsp", "differ in weight"),
     ("gelatine_DE_US", "cay:gelatine-leaf", "DE", "US", "en", ("3 Blattgelatine", "Blattgelatine", 3, None),
      "convert", 5.1, "g", "1.7 g each"),
     ("gelatine_US_DE", "cay:gelatine-powder", "US", "DE", "de",
-     ("10 g unflavored gelatin", "unflavored gelatin", 10, "g"), "rename_note", 10, "g", None),
+     ("10 g unflavored gelatin", "unflavored gelatin", 10, "g"), "rename_note", 10, "g", "differ in weight"),
     ("gelatine_GB_DE", "cay:gelatine-leaf", "GB", "DE", "de", ("4 gelatine leaves", "gelatine leaves", 4, None),
-     "rename_note", 4, None, None),
+     "rename_note", 4, None, "differ in weight"),
     ("gelatine_DE_GB", "cay:gelatine-leaf", "DE", "GB", "en", ("3 Blattgelatine", "Blattgelatine", 3, None),
-     "rename_note", 3, None, None),
+     "rename_note", 3, None, "differ in weight"),
     ("gelatine_US_FR", "cay:gelatine-powder", "US", "FR", "en",
      ("10 g unflavored gelatin", "unflavored gelatin", 10, "g"), "convert", 5, None, "2 g each"),
     ("gelatine_US_FR_half", "cay:gelatine-powder", "US", "FR", "en",
@@ -128,13 +129,13 @@ GOLDENS = [
     ("gelatine_FR_US_unread", "cay:gelatine-leaf", "FR", "US", "en",
      ("gelatine leaves, as needed", "gelatine leaves", None, None), "keep_note", None, None, "2 g each"),
     ("gelatine_GB_AU_leaf", "cay:gelatine-leaf", "GB", "AU", "en", ("4 gelatine leaves", "gelatine leaves", 4, None),
-     "adjust", 5, None, "1.6 g each"),
+     "rename_note", 4, None, "1.6 g here against 2 g"),
     ("gelatine_AU_GB_leaf", "cay:gelatine-leaf", "AU", "GB", "en", ("4 gelatine leaves", "gelatine leaves", 4, None),
-     "adjust", 3, None, "3.2 leaves"),
+     "rename_note", 4, None, "2 g here against 1.6 g"),
     ("gelatine_GB_AU_powder", "cay:gelatine-powder", "GB", "AU", "en",
-     ("10 g powdered gelatine", "powdered gelatine", 10, "g"), "rename_note", 10, "g", None),
+     ("10 g powdered gelatine", "powdered gelatine", 10, "g"), "rename_note", 10, "g", "differ in weight"),
     ("gelatine_US_CA", "cay:gelatine-powder", "US", "CA", "en",
-     ("10 g unflavored gelatin", "unflavored gelatin", 10, "g"), "rename_note", 10, "g", None),
+     ("10 g unflavored gelatin", "unflavored gelatin", 10, "g"), "rename_note", 10, "g", "differ in weight"),
 ]
 
 
@@ -144,7 +145,7 @@ GOLDENS = [
     ids=[case[0] for case in GOLDENS],
 )
 def test_golden(table: FoodTable, concept: str, source: str, target: str, language: str,
-                given: tuple, kind: str, amount: float | None, unit: str | None, note: str | None) -> None:
+                given: tuple, kind: str, amount: float | None, unit: str | None, note: str) -> None:
     line = _line(*given)
     got = convert_line(line, concept, SourceCountry(source, "stated"), target, language, "metric", table,
                        line_index=2)
@@ -152,10 +153,7 @@ def test_golden(table: FoodTable, concept: str, source: str, target: str, langua
     assert got.kind == kind
     shown = got.new_line or got.was
     assert (shown.amount, shown.unit) == (amount, unit)
-    if note is None:
-        assert got.note is None
-    else:
-        assert got.note is not None and note in got.note
+    assert got.note is not None and note in got.note
     if kind == "keep_note":
         assert got.new_line is None
     assert got.added_line is None
@@ -296,6 +294,22 @@ def test_gelatine_leaves_by_weight_keep_their_weight(table: FoodTable) -> None:
     assert isinstance(result, Converted) and result.new_line is not None
     assert (result.new_line.amount, result.new_line.unit) == (10, "g")
     assert result.new_line.fallback_string == "10 g unflavored gelatin"
+
+
+def test_leaf_to_leaf_keeps_the_count_and_is_a_rename(table: FoodTable) -> None:
+    line = _line("1 gelatine leaf, soaked", "gelatine leaf", 1, None, measure_food="gelatine", g_each=2.0)
+    result = gelatine(_input(table, "cay:gelatine-leaf", "GB", "cay:gelatine-leaf", "AU", line, "gelatine leaves"))
+    assert isinstance(result, Converted) and result.new_line is not None
+    assert (result.new_line.amount, result.new_line.unit) == (1, None)
+    assert result.note == "Use the same 1 leaf: a leaf weighs about 1.6 g here against 2 g in the recipe."
+    # The same product: its facts stand.
+    assert result.new_line.g_each == 2.0
+    # The engine: beyond the leaf weight's tolerance the rule is an adjust, but the amounts are kept.
+    got = convert_line(line, "cay:gelatine-leaf", SourceCountry("GB", "stated"), "AU", "en", "metric", table,
+                       line_index=2)
+    assert got is not None
+    assert got.kind == "rename_note"
+    assert got.new_line is not None and got.new_line.amount == 1
 
 
 def test_gelatine_never_rounds_to_no_leaf(table: FoodTable) -> None:

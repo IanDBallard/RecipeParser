@@ -228,7 +228,9 @@ class _Case:
         if isinstance(result, Refusal) or name is None:
             return self.kept(result.note)
         if self.source.allows_amounts:
-            return self.adjustment(kind, result.note, new_line=result.new_line, added_line=result.added_line)
+            # A result that keeps the amounts and adds nothing is a rename, whatever the rule that led to it.
+            shown: Kind = "rename_note" if _keeps_amounts(self.line, result) else kind
+            return self.adjustment(shown, result.note, new_line=result.new_line, added_line=result.added_line)
         # A country read from the text alone: a rename only, and only where the conversion is nothing more.
         if self.concept.guard or not _keeps_amounts(self.line, result):
             return self.kept(result.note)
@@ -303,10 +305,12 @@ def _sold(case: _Case, target_entry: CountryEntry) -> Adjustment | None:
         if not _within(family, case.source_entry, target_entry, shared):
             return case.converted("adjust", case.concept, target_entry)
     name = target_name(case.concept, case.target_language, case.target_country)
+    # A guarded concept is always shown with a note: its entry's, else its family's.
+    note = target_entry.note or (case.family().note if case.concept.guard else None)
     if name is None or case.says(name):
-        return case.adjustment("rename_note", target_entry.note) if case.concept.guard else None
+        return case.adjustment("rename_note", note) if case.concept.guard else None
     if case.written is None:
         return case.not_found(name)
     new_line = renamed(case.line, case.written, name, case.target_language)
-    kind: Kind = "rename_note" if case.concept.guard or target_entry.note else "rename"
-    return case.adjustment(kind, target_entry.note, new_line=new_line)
+    kind: Kind = "rename_note" if note else "rename"
+    return case.adjustment(kind, note, new_line=new_line)

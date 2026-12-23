@@ -110,6 +110,8 @@ class Concept(_Cell):
 class Family(_Confirmable):
     name: str
     conversion: str
+    # What a cook is told about every guarded concept of the family, where its country entry says nothing.
+    note: str | None = None
     tolerance: dict[str, float]
     figures: dict[str, FamilyFigure]
 
@@ -175,6 +177,8 @@ class FoodTable(_Cell):
             raise ValueError(f"{concept.id}: family {concept.family} is not in families")
         if concept.guard and concept.family is None:
             raise ValueError(f"{concept.id}: a guarded concept needs a family")
+        if concept.guard and concept.family is not None and not self.families[concept.family].note:
+            raise ValueError(f"{concept.id}: a guarded concept's family {concept.family} needs a note")
         for country, entry in concept.countries.items():
             if country not in self.countries:
                 raise ValueError(f"{concept.id}: country {country} is not in countries")

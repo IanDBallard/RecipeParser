@@ -209,7 +209,7 @@ def _leaves(count: float) -> str:
 
 @register("gelatine")
 def gelatine(given: ConversionInput) -> Converted | Refusal:
-    """Leaves to powder and back by a leaf's weight, and leaves of one weight to another, to the half leaf.
+    """Leaves to powder and back by a leaf's weight, to the half leaf; leaves to leaves keep their count.
 
     A leaf's weight is the leaf entry's ``sheet_g``, else the family's figure. Leaves are counted (no unit, or
     "leaves" or "sheets"); powder becomes leaves only from grams. A weighed line keeps its weight. Anything
@@ -232,15 +232,14 @@ def gelatine(given: ConversionInput) -> Converted | Refusal:
     if weighed and (from_leaf or not to_leaf):
         return Converted(new_line=_renamed(given), added_line=None, note=f"Use the same weight of {target}.")
     if amount is not None and counted and per_source is not None:
-        each = (f"{_figures(amount)} leaves at {_figures(per_source)} g each weigh "
-                f"{_figures(amount * per_source)} g")
-        if per_target is None:
-            new_line = _written_anew(scaled(restated(line, amount, "g"), per_source), target)
-            return Converted(new_line=new_line, added_line=None, note=f"{each}: use that weight of {target}.")
-        leaves = amount * per_source / per_target
-        new_line = _written_anew(restated(line, _half_leaves(leaves), line.unit), target)
-        note = (f"{each}: about {_figures(leaves)} leaves at {_figures(per_target)} g each, so "
-                f"{_leaves(_half_leaves(leaves))}.")
+        if per_target is not None:
+            # Leaf to leaf keeps the count: a leaf of any grade is made to set about the same liquid.
+            note = (f"Use the same {_leaves(amount)}: a leaf weighs about {_figures(per_target)} g here against "
+                    f"{_figures(per_source)} g in the recipe.")
+            return Converted(new_line=_renamed(given), added_line=None, note=note)
+        new_line = _written_anew(scaled(restated(line, amount, "g"), per_source), target)
+        note = (f"{_leaves(amount)} at {_figures(per_source)} g each weigh {_figures(amount * per_source)} g: "
+                f"use that weight of {target}.")
         return Converted(new_line=new_line, added_line=None, note=note)
     if amount is not None and weighed and per_source is None and per_target is not None \
             and _word(line.unit) in _GRAMS:

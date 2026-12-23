@@ -6,11 +6,13 @@ countries: [US, GB, CA, AU, IE, NZ, FR, DE, IT, ES, NL, AT, CH, BE]
 families:
   cream:
     conversion: cream
+    note: "Creams differ in fat from country to country: check how it whips and whether it boils."
     tolerance: {fat_pct: 5}
     figures: {}
     status: unconfirmed
   wheat-flour:
     conversion: wheat_flour
+    note: "Flours differ from country to country in protein and in what is added to them."
     tolerance: {salt_pct: 0.25, co2_pct: 0.1}
     figures:
       flour_cup_g:
@@ -40,21 +42,25 @@ families:
     status: unconfirmed
   curing-salt:
     conversion: curing_salt
+    note: "Curing salts differ in nitrite from country to country: never swap one for another by the same amount."
     tolerance: {nitrite_pct: 0.2}
     figures: {}
     status: unconfirmed
   gelatine:
     conversion: gelatine
+    note: "Gelatine leaves differ in weight from country to country: check the packet."
     tolerance: {sheet_g: 0.3}
     figures: {}
     status: unconfirmed
   yeast:
     conversion: yeast
+    note: "Fresh, active dry and instant yeast are used in different amounts and ways."
     tolerance: {}
     figures: {}
     status: unconfirmed
   raising-agent:
     conversion: raising_agent
+    note: "Baking powders differ in strength from country to country."
     tolerance: {co2_pct: 2}
     figures: {}
     status: unconfirmed

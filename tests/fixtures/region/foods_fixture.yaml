@@ -5,6 +5,7 @@ x-source: &fx {kind: label, ref: "test fixture"}
 families:
   cream:
     conversion: cream
+    note: "Creams differ in fat from country to country: check how it whips and whether it boils."
     tolerance: {fat_pct: 5}
     figures: {}
     status: confirmed
@@ -12,6 +13,7 @@ families:
     confirmed_on: 2026-12-23  # cream family
   wheat-flour:
     conversion: wheat_flour
+    note: "Flours differ from country to country in protein and in what is added to them."
     tolerance: {salt_pct: 0.25, co2_pct: 0.1}
     figures:
       flour_cup_g:
@@ -27,6 +29,7 @@ families:
     confirmed_on: 2026-12-23  # wheat-flour family
   curing-salt:
     conversion: curing_salt
+    note: "Curing salts differ in nitrite from country to country: never swap one for another by the same amount."
     tolerance: {nitrite_pct: 0.2}
     figures:
       cure_g_per_tsp:
@@ -50,6 +53,7 @@ families:
     confirmed_on: 2026-12-23  # curing-salt family
   gelatine:
     conversion: gelatine
+    note: "Gelatine leaves differ in weight from country to country: check the packet."
     tolerance: {sheet_g: 0.3}
     figures:
       sheet_g:
@@ -65,6 +69,7 @@ families:
     confirmed_on: 2026-12-23  # gelatine family
   yeast:
     conversion: yeast
+    note: "Fresh, active dry and instant yeast are used in different amounts and ways."
     tolerance: {}
     figures: {}
     status: confirmed
@@ -72,6 +77,7 @@ families:
     confirmed_on: 2026-12-23  # yeast family
   raising-agent:
     conversion: raising_agent
+    note: "Baking powders differ in strength from country to country."
     tolerance: {co2_pct: 2}
     figures: {}
     status: confirmed
