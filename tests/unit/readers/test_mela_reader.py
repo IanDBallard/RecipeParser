@@ -141,14 +141,13 @@ def test_empty_meta_fields_are_absent(tmp_path):
 def test_a_web_link_is_the_source_url_and_cited_as_the_page(tmp_path):
     chunk = _read_one(tmp_path, link="https://www.bonappetit.com/recipe/banana-bread")
     assert chunk.source_url == "https://www.bonappetit.com/recipe/banana-bread"
-    assert chunk.meta.source is None
     assert chunk.citation == web_citation("https://www.bonappetit.com/recipe/banana-bread")
 
 
 def test_a_plain_text_link_is_the_stated_source(tmp_path):
     chunk = _read_one(tmp_path, link="Salt Fat Acid Heat, p. 112")
     assert chunk.source_url is None
-    assert chunk.meta.source == "Salt Fat Acid Heat, p. 112"
+    assert chunk.citation.title == "Salt Fat Acid Heat, p. 112"
     assert chunk.citation == classify_source("Salt Fat Acid Heat, p. 112").citation
 
 

@@ -5,11 +5,11 @@ from typing import Any, Dict
 
 from scripts.backfill_paprika_metadata import normalise_title, plan_updates
 
-_FIELDS = ("source", "notes", "rating", "nutritional_info", "description", "difficulty")
+_FIELDS = ("notes", "rating", "nutritional_info", "description", "difficulty")
 
 
 def _row(title: str = "Chicken Pie", recipe_id: str = "r1", **over: Any) -> Dict[str, Any]:
-    """A recipes row as PostgREST returns it: all six null unless stated."""
+    """A recipes row as PostgREST returns it: all five null unless stated."""
     row: Dict[str, Any] = {"id": recipe_id, "title": title}
     row.update({field: None for field in _FIELDS})
     row.update(over)
@@ -51,21 +51,22 @@ class TestPlanUpdates:
 
         assert len(plan.updates) == 1
         assert plan.updates[0].recipe_id == "r1"
-        assert plan.updates[0].fields == {"source": "Bon Appetit", "rating": 4}
+        # The entry's source is not written: the free-text column is going (Cayenne F-1109).
+        assert plan.updates[0].fields == {"rating": 4}
 
     def test_never_overwrites_a_value_the_row_already_has(self):
         # The rating is editable from the kitchen page; a backfill that clobbers
         # what the cook set is data loss, not a repair.
-        entries = [{"name": "Chicken Pie", "source": "Bon Appetit", "rating": 4}]
+        entries = [{"name": "Chicken Pie", "notes": "Good", "rating": 4}]
 
         plan = plan_updates(entries, [_row(rating=2)])
 
-        assert plan.updates[0].fields == {"source": "Bon Appetit"}
+        assert plan.updates[0].fields == {"notes": "Good"}
 
     def test_a_second_run_changes_nothing(self):
         entries = [{"name": "Chicken Pie", "source": "Bon Appetit", "rating": 4}]
 
-        plan = plan_updates(entries, [_row(source="Bon Appetit", rating=4)])
+        plan = plan_updates(entries, [_row(rating=4)])
 
         assert plan.updates == []
         assert plan.untouched == 1
@@ -80,7 +81,7 @@ class TestPlanUpdates:
         assert plan.untouched == 1
 
     def test_matches_across_case_and_spacing(self):
-        entries = [{"name": "chicken   PIE", "source": "Bon Appetit"}]
+        entries = [{"name": "chicken   PIE", "notes": "Good"}]
 
         plan = plan_updates(entries, [_row(title="Chicken Pie")])
 
@@ -140,8 +141,8 @@ B = "00000000-0000-0000-0000-00000000000b"
 def _db():
     """A's cook changed the title and translated the rest; its original still reads as the archive does."""
     recipes = [
-        {"id": A, "user_id": OWNER, "title": "Tarte au poulet", "source": None, "rating": None},
-        {"id": B, "user_id": OWNER, "title": "Tea", "source": "Me", "rating": 3},
+        {"id": A, "user_id": OWNER, "title": "Tarte au poulet", "rating": None},
+        {"id": B, "user_id": OWNER, "title": "Tea", "rating": 3},
     ]
     originals = [
         {"id": A, "user_id": OWNER, "title": "Chicken Pie", "notes": None, "nutritional_info": None,
@@ -166,11 +167,12 @@ def test_a_dry_run_writes_nothing(caplog):
     assert "DRY RUN" in caplog.text
 
 
-def test_text_goes_through_the_function_and_source_and_rating_go_to_recipes():
+def test_text_goes_through_the_function_and_rating_goes_to_recipes():
     db = _db()
     assert mod.run(db, ENTRIES, OWNER, live=True, verbose=False) == 0
     assert (A, {"notes": "Good", "difficulty": "Easy"}) in db.rpcs
-    assert db.writes == [("recipes", A, {"source": "Bon Appetit", "rating": 4})]
+    # The entry's source is not written (Cayenne F-1109).
+    assert db.writes == [("recipes", A, {"rating": 4})]
 
 
 def test_a_recipe_is_matched_by_its_originals_title_not_the_cooks_copy():
@@ -200,7 +202,7 @@ def test_a_recipe_with_no_original_is_skipped_whole_and_its_entry_is_not_called_
     caplog.set_level("INFO", logger="backfill")
     db = _db()
     orphan = "00000000-0000-0000-0000-00000000000d"
-    db.tables["recipes"].append({"id": orphan, "user_id": OWNER, "title": "Lamb Stew", "source": None, "rating": None})
+    db.tables["recipes"].append({"id": orphan, "user_id": OWNER, "title": "Lamb Stew", "rating": None})
     entries = [*ENTRIES, {"name": "Lamb Stew", "source": "Nigella", "rating": 5}, {"name": "Never Imported"}]
     assert mod.run(db, entries, OWNER, live=True, verbose=False) == 0
     assert all(rid != orphan for rid, _ in db.rpcs) and all(rid != orphan for _, rid, _ in db.writes)
@@ -212,7 +214,7 @@ def test_the_skipped_count_is_printed_on_a_dry_run_too(caplog):
     caplog.set_level("INFO", logger="backfill")
     db = _db()
     db.tables["recipes"].append({"id": "00000000-0000-0000-0000-00000000000d", "user_id": OWNER,
-                                 "title": "Lamb Stew", "source": None, "rating": None})
+                                 "title": "Lamb Stew", "rating": None})
     mod.run(db, ENTRIES, OWNER, live=False, verbose=False)
     assert "1 recipe(s) have no original yet and were skipped" in caplog.text
 
@@ -226,18 +228,18 @@ def test_an_unexpected_answer_from_the_function_stops_the_run():
 
 def test_recipes_past_the_thousand_row_cap_are_all_read_so_none_looks_missing():
     # 1,200 recipes: past PostgREST's 1,000-row cap an unpaged read drops the rest, and a real
-    # source or rating would look missing and be overwritten.
+    # rating would look missing and be overwritten.
     n = 1200
     ids = [f"00000000-0000-0000-0000-{i:012d}" for i in range(1, n + 1)]
-    recipes = [{"id": i, "user_id": OWNER, "title": f"R{k}", "source": "kept", "rating": 5} for k, i in enumerate(ids)]
+    recipes = [{"id": i, "user_id": OWNER, "title": f"R{k}", "rating": 5} for k, i in enumerate(ids)]
     originals = [{"id": i, "user_id": OWNER, "title": f"R{k}", "notes": None, "nutritional_info": None,
                   "description": None, "difficulty": None} for k, i in enumerate(ids)]
     db = FakeSupabase(recipes, originals)
     rows = mod.fetch_rows(db, OWNER)
-    assert len(rows) == n and all(r["source"] == "kept" and r["rating"] == 5 for r in rows)
+    assert len(rows) == n and all(r["rating"] == 5 for r in rows)
     entries = [{"name": "R1199", "source": "Overwrite?", "rating": 1}]
     mod.run(db, entries, OWNER, live=True, verbose=False)
-    assert db.writes == []  # the row's source and rating are present, so nothing is filled
+    assert db.writes == []  # the row's rating is present, so nothing is filled
 
 
 def test_a_missing_recipe_row_is_an_error_not_an_empty_one():

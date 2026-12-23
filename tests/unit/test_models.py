@@ -9,7 +9,6 @@ class TestSourceMeta:
         meta = SourceMeta()
         assert meta.prep_time is None
         assert meta.cook_time is None
-        assert meta.source is None
         assert meta.notes is None
         assert meta.rating is None
         assert meta.nutritional_info is None
@@ -17,9 +16,9 @@ class TestSourceMeta:
         assert meta.difficulty is None
 
     def test_text_is_stripped(self):
-        meta = SourceMeta(prep_time="  20 min  ", source="\tBon Appétit\n")
+        meta = SourceMeta(prep_time="  20 min  ", notes="\tChill the dough.\n")
         assert meta.prep_time == "20 min"
-        assert meta.source == "Bon Appétit"
+        assert meta.notes == "Chill the dough."
 
     def test_an_empty_string_becomes_none(self):
         # Paprika writes "" for a field the recipe never filled in.

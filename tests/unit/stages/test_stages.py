@@ -495,7 +495,7 @@ class TestAssembleSourceMeta:
         assert result.prep_time == "15 min"
         assert result.cook_time == "1 hr"
 
-    def test_the_six_new_fields_are_copied_from_meta(self) -> None:
+    def test_the_metadata_fields_are_copied_from_meta(self) -> None:
         from recipeparser.core.models import SourceMeta
         from recipeparser.core.stages.assemble import assemble
         result = assemble(
@@ -505,7 +505,6 @@ class TestAssembleSourceMeta:
             image_url=None,
             grid_categories={},
             meta=SourceMeta(
-                source="Bon Appetit",
                 notes="Chill the dough.",
                 rating=4,
                 nutritional_info="520 kcal",
@@ -513,7 +512,6 @@ class TestAssembleSourceMeta:
                 difficulty="Moderate",
             ), language="en", stated_region=None,
         )
-        assert result.source == "Bon Appetit"
         assert result.notes == "Chill the dough."
         assert result.rating == 4
         assert result.nutritional_info == "520 kcal"

@@ -1,5 +1,5 @@
 """
-_recipe_text.py — the chunk text and citation a library reader builds for one recipe.
+_recipe_text.py — the chunk text a library reader builds for one recipe.
 
 PaprikaReader (legacy entries) and MelaReader both hand the extractor the same
 layout, so the two importers cannot drift apart: the title, any facts the source
@@ -9,8 +9,6 @@ from __future__ import annotations
 
 import re
 from typing import Optional, Sequence, Tuple
-
-from recipeparser.core.citation import Citation, classify_source, web_citation
 
 UNTITLED = "Untitled recipe"
 
@@ -41,15 +39,6 @@ def recipe_text(
     lines = [f"{label}: {value}" for label, value in facts if value]
     block = "\n".join(lines) + "\n\n" if lines else ""
     return f"{title}\n\n{block}Ingredients:\n{ingredients}\n\nDirections:\n{directions}"
-
-
-def source_citation(source: Optional[str], url: Optional[str]) -> Citation:
-    """A stated source first, else the web page the recipe came from, else no citation."""
-    if source:
-        return classify_source(source).citation
-    if url and url.lower().startswith("http"):
-        return web_citation(url)
-    return classify_source(None).citation
 
 
 _ISO_DURATION_RE = re.compile(

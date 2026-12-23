@@ -18,10 +18,11 @@ import threading
 from pathlib import PurePath
 from typing import Dict, List, Optional
 
+from recipeparser.core.citation import source_citation
 from recipeparser.core.models import Chunk, InputType, SourceMeta
 from recipeparser.exceptions import PlanToEatExtractionError
 from recipeparser.io.readers import RecipeReader
-from recipeparser.io.readers._recipe_text import iso_duration_words, recipe_text, source_citation
+from recipeparser.io.readers._recipe_text import iso_duration_words, recipe_text
 
 log = logging.getLogger(__name__)
 
@@ -121,7 +122,6 @@ def _chunk(cells: Dict[str, str]) -> Chunk:
             prep_time=_minutes_as_words(cells["prep time"]),
             cook_time=_minutes_as_words(cells["cook time"]),
             total_time=_minutes_as_words(cells["total time"]),
-            source=source,
             rating=cells["rating"],
             nutritional_info=nutrition,
             description=cells["description"],

@@ -56,7 +56,6 @@
     "scripts/backfill_pans.py": 3,
     "scripts/backfill_recipe_images.py": 2,
     "scripts/backfill_servings.py": 2,
-    "scripts/backfill_sources.py": 1,
     "scripts/backfill_temperatures.py": 4,
     "scripts/backfill_yields.py": 5,
     "scripts/clear_book_non_photos.py": 2,

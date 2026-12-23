@@ -1,0 +1,12 @@
+[
+  {"input": "https://a.com/r?utm_source=x&p=123#top", "clean": "https://a.com/r?p=123"},
+  {"input": "https://a.com/r/?fbclid=1", "clean": "https://a.com/r/"},
+  {"input": "https://a.com/r?id=9&gclid=2&x=1", "clean": "https://a.com/r?id=9&x=1"},
+  {"input": "https://a.com/r?UTM_Source=x", "clean": "https://a.com/r"},
+  {"input": "https://a.com/r#wprm-recipe-container-36105", "clean": "https://a.com/r"},
+  {"input": "https://share.google/abc", "clean": "https://share.google/abc"},
+  {"input": "The Food of Sichuan — Fuchsia Dunlop", "clean": null},
+  {"input": "ftp://a.com/r", "clean": null},
+  {"input": "https://a.com/r?", "clean": "https://a.com/r"},
+  {"input": "HTTPS://a.com/r?utm_source=1&&x=1", "clean": "HTTPS://a.com/r?x=1"}
+]

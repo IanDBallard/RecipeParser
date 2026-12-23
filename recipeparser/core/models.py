@@ -84,7 +84,8 @@ class SourceMeta:
     Fields a source supplies directly, rather than the extractor inferring them.
 
     A Paprika entry fills these in: its JSON carries the recipe's own prep and
-    cook times, its source, notes, rating and the rest, all of which the text
+    cook times, notes, rating and the rest (its source reaches the citation
+    instead, through ``Chunk.citation``), all of which the text
     blob handed to the extractor throws away.  The URL path fills ``description``
     from the page's own meta description (see ``adapters/page_fetch.fetch_page_meta``), which is
     the page's own statement rather than the model's reading of the text.  A
@@ -98,7 +99,6 @@ class SourceMeta:
 
     prep_time: Optional[str] = None
     cook_time: Optional[str] = None
-    source: Optional[str] = None
     notes: Optional[str] = None
     rating: Optional[int] = None
     nutritional_info: Optional[str] = None
@@ -112,7 +112,6 @@ class SourceMeta:
         for name in (
             "prep_time",
             "cook_time",
-            "source",
             "notes",
             "nutritional_info",
             "description",

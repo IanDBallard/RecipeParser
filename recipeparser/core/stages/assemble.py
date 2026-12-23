@@ -9,7 +9,7 @@ No imports from recipeparser.io or recipeparser.adapters are permitted here.
 import logging
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
-from recipeparser.core.citation import Citation
+from recipeparser.core.citation import Citation, clean_source_url
 from recipeparser.core.count_tokens import scalable_counts, yield_numbers
 from recipeparser.core.durations import Span
 from recipeparser.core.foreign_spans import english_yield, read_time, span_columns
@@ -195,7 +195,9 @@ def assemble(
         # yield's servings_min, which for "1 cake" is the cake.
         base_servings=sv.base,
         servings_source=sv.source,
-        source_url=source_url,
+        # Every import's link passes the one cleaning rule here (Cayenne F-1109): this is the only
+        # IngestResponse built, so the main path and an archive restore are both cleaned.
+        source_url=clean_source_url(source_url),
         image_url=image_url,
         categories=flat_categories,
         grid_categories=grid_categories,
@@ -205,10 +207,7 @@ def assemble(
         # rating and difficulty come only from a Paprika entry: nothing infers them
         # from a book or a web page. description, nutritional_info and notes are the
         # source's statement where it made one, else the extractor's.
-        # Paprika's own statement first; else the citation's display form, so the
-        # library row (which reads `source`) shows the same thing for a fresh
-        # insert as for a backfilled row; else null.
-        source=(meta.source if meta else None) or (citation.display() if citation else None),
+        # The four citation facts are the whole citation; `source` is never written (Cayenne F-1109).
         source_kind=citation.kind if citation else None,
         source_key=citation.key if citation else None,
         source_title=citation.title if citation else None,

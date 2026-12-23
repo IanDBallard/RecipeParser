@@ -1,15 +1,28 @@
-[
-  { "input": "The Food of Sichuan", "key": "the food of sichuan" },
-  { "input": "  Completely  Perfect ", "key": "completely perfect" },
-  { "input": "Flour + Water", "key": "flour + water" },
-  { "input": "An Invitation to Indian Cooking", "key": "an invitation to indian cooking" },
-  { "input": "Joe Beef: Surviving the Apocalypse", "key": "joe beef surviving the apocalypse" },
-  { "input": "Italian Food (Penguin Classics)", "key": "italian food (penguin classics)" },
-  { "input": "‘Perfect’", "key": "perfect" },
-  { "input": "\"The Woks of Life\"", "key": "the woks of life" },
-  { "input": "Nik Sharma", "key": "nik sharma" },
-  { "input": "https://www.Cooking.NYTimes.com/recipes/1", "key": "cooking nytimes com recipes 1" },
-  { "input": "www.thewoksoflife.com", "key": "thewoksoflife com" },
-  { "input": "brown butter—braised leeks", "key": "brown butter braised leeks" },
-  { "input": "home-style_cooking", "key": "home style cooking" }
+{
+"keys": [
+  {"input": "The Food of Sichuan", "key": "the food of sichuan"},
+  {"input": "  Completely  Perfect ", "key": "completely perfect"},
+  {"input": "Flour + Water", "key": "flour + water"},
+  {"input": "An Invitation to Indian Cooking", "key": "an invitation to indian cooking"},
+  {"input": "Joe Beef: Surviving the Apocalypse", "key": "joe beef surviving the apocalypse"},
+  {"input": "Italian Food (Penguin Classics)", "key": "italian food (penguin classics)"},
+  {"input": "‘Perfect’", "key": "perfect"},
+  {"input": "\"The Woks of Life\"", "key": "the woks of life"},
+  {"input": "Nik Sharma", "key": "nik sharma"},
+  {"input": "https://www.Cooking.NYTimes.com/recipes/1", "key": "cooking nytimes com recipes 1"},
+  {"input": "www.thewoksoflife.com", "key": "thewoksoflife com"},
+  {"input": "brown butter—braised leeks", "key": "brown butter braised leeks"},
+  {"input": "home-style_cooking", "key": "home style cooking"}
+],
+"hosts": [
+  {"input": "https://www.Example.com/a", "host": "example.com"},
+  {"input": "HTTP://EXAMPLE.COM", "host": "example.com"},
+  {"input": "https://example.com:8080/x", "host": "example.com"},
+  {"input": "https://user:pw@example.com/x", "host": "example.com"},
+  {"input": "www.example.com", "host": "example.com"},
+  {"input": "example.com/recipes/1", "host": "example.com"},
+  {"input": "seriouseats.com", "host": "seriouseats.com"},
+  {"input": "https://Bücher.de/x", "host": "xn--bcher-kva.de"},
+  {"input": "https://user:pw@www.Example.com:8443/x", "host": "example.com"}
 ]
+}

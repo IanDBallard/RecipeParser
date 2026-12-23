@@ -41,7 +41,6 @@ DISPOSITIONS = {
     "bake_step": DERIVED,
     "source_uom_system_detected": DERIVED,
     "source_uom_system_evidence": DERIVED,
-    "source": CITATION,
     "source_title": CITATION,
     "source_author": CITATION,
     "id": VALUES,

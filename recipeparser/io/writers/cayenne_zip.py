@@ -7,7 +7,7 @@ with one extra key per entry: ``_cayenne_meta``.
 ``_cayenne_meta`` format::
 
     {
-        # All fields from CayenneRecipe.model_dump(), the master's language and region among them
+        # All fields from CayenneRecipe.model_dump() but `source`, the master's language and region among them
         "title": "...",
         "structured_ingredients": [...],
         "tokenized_directions": [...],   # Fat Tokens PRESERVED (not stripped)
@@ -35,6 +35,7 @@ import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Set, Union
 
+from recipeparser.core.citation import paprika_source
 from recipeparser.core.measure_facts import dump_lines
 from recipeparser.io.writers import RecipeWriter
 from recipeparser.io.writers.entry_names import unique_entry_name
@@ -64,8 +65,8 @@ def _build_cayenne_meta(recipe: IngestResponse) -> Dict[str, Any]:
     # CayenneRecipe is the parent of IngestResponse; model_dump() on the
     # IngestResponse includes the embedding field, so we must exclude it
     # and re-add it explicitly to keep the format stable.
-    cayenne_fields = CayenneRecipe.model_fields.keys()
-    meta: Dict[str, Any] = {k: getattr(recipe, k) for k in cayenne_fields}
+    # `source` is left out: it is read from an old archive, never written (Cayenne F-1109).
+    meta: Dict[str, Any] = {k: getattr(recipe, k) for k in CayenneRecipe.model_fields if k != "source"}
 
     # model_dump() gives us nested Pydantic objects as dicts automatically;
     # we need to do the same for our manual extraction.
@@ -181,7 +182,9 @@ class CayenneZipWriter(RecipeWriter):
                         # Paprika's rating is an integer with no way to say unrated;
                         # the null-preserving copy is in _cayenne_meta below.
                         "rating": recipe.rating or 0,
-                        "source": recipe.source or "",
+                        # Paprika's one source field, from the four citation facts (Cayenne F-1109);
+                        # _cayenne_meta carries the four themselves.
+                        "source": paprika_source(recipe.source_title, recipe.source_author),
                         "source_url": recipe.source_url or "",
                         "image_url": recipe.image_url or "",
                         "categories": recipe.categories,

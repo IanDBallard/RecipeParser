@@ -355,6 +355,25 @@ def test_contract_archive_reads_as_restores() -> None:
         assert {"used_as", "used_as_detected"} <= chunk.pre_parsed.model_fields_set
 
 
+def test_a_cayenne_entry_that_lost_its_meta_restores_its_book(tmp_path):
+    """Cayenne F-1109: Cayenne's Paprika `source` is "Title — Author", so a cited book still reads as the
+    book when an archive loses `_cayenne_meta` and goes through the plain Paprika path."""
+    from recipeparser.core.citation import book_citation
+
+    path = Path(__file__).resolve().parents[2] / "fixtures" / "cayenne-export-contract.paprikarecipes"
+    with zipfile.ZipFile(path) as zf:
+        entries = [json.loads(gzip.decompress(zf.read(n))) for n in zf.namelist()]
+    entry = next(e for e in entries if e["name"] == "Spices, Salt and Aromatics")
+    del entry["_cayenne_meta"]
+    assert entry["source"] == "Italian Food — Elizabeth David"
+
+    chunks = PaprikaReader().read(str(_write_paprika_archive(tmp_path, [entry])))
+
+    assert chunks[0].input_type == InputType.PAPRIKA_LEGACY
+    assert chunks[0].citation == book_citation("Italian Food", "Elizabeth David")
+    assert chunks[0].citation.kind == "book"
+
+
 # ---------------------------------------------------------------------------
 # PaprikaReader — chunk labeling
 # ---------------------------------------------------------------------------
@@ -584,7 +603,7 @@ class TestPaprikaLegacyMetadata:
         assert chunk.input_type == InputType.PAPRIKA_CAYENNE
         assert chunk.meta is None
 
-    def test_all_six_new_fields_reach_the_chunks_meta(self, tmp_path: Path):
+    def test_the_metadata_fields_reach_the_chunks_meta_and_the_source_its_citation(self, tmp_path: Path):
         entry = {
             "name": "Chicken Pie",
             "ingredients": "1 chicken",
@@ -598,10 +617,11 @@ class TestPaprikaLegacyMetadata:
         }
         archive = _write_paprika_archive(tmp_path, [entry])
 
-        meta = PaprikaReader().read(str(archive))[0].meta
+        chunk = PaprikaReader().read(str(archive))[0]
+        meta = chunk.meta
 
         assert meta is not None
-        assert meta.source == "Bon Appetit"
+        assert chunk.citation is not None and chunk.citation.title == "Bon Appetit"
         assert meta.notes == "Chill the dough."
         assert meta.rating == 4
         assert meta.nutritional_info == "520 kcal"
@@ -631,7 +651,7 @@ class TestReaderCitations:
         from recipeparser.io.readers.epub import get_book_citation
 
         c = get_book_citation(ebook.EpubBook())
-        assert (c.kind, c.key, c.title, c.author) == ("unknown", "unknown-book", None, None)
+        assert (c.kind, c.key, c.title, c.author) == ("unknown", None, None, None)
 
     def test_pdf_citation_from_metadata(self):
         from recipeparser.io.readers.pdf import _get_book_citation
@@ -641,7 +661,7 @@ class TestReaderCitations:
         c = _get_book_citation(doc)
         assert (c.kind, c.title, c.author) == ("book", "Classic German Baking", "Luisa Weiss")
         doc.metadata = {}
-        assert _get_book_citation(doc).key == "unknown-book"
+        assert _get_book_citation(doc).key is None
 
     def test_pdf_image_that_cannot_be_extracted_is_logged_with_page_and_xref(self, tmp_path, caplog):
         import logging

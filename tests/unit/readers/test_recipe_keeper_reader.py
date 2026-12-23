@@ -94,19 +94,18 @@ def test_a_linked_source_is_the_source_url(tmp_path):
     url = "https://example.com/pie/?ref=share&utm_source=app"
     c = read_one(tmp_path, source_text=url, source_url=url)
     assert c.source_url == url
-    assert c.meta.source is None
     assert c.citation.kind == "web"
 
 
 def test_a_plain_source_is_the_source(tmp_path):
     c = read_one(tmp_path, source_text="Family notebook")
     assert c.source_url is None
-    assert c.meta.source == "Family notebook"
+    assert c.citation.title == "Family notebook"
 
 
 def test_no_source(tmp_path):
     c = read_one(tmp_path)
-    assert c.source_url is None and c.meta.source is None
+    assert c.source_url is None and c.citation.kind == "unknown"
 
 
 def test_collections_become_one_level_list_paths(tmp_path):
@@ -138,6 +137,6 @@ def test_the_corpus_export(tmp_path):
     ]
     lemon, soup, scones, scones2 = chunks
     assert lemon.image_bytes and lemon.restore.is_favourite and lemon.restore.list_paths == (("Weekday Bakes",),)
-    assert soup.image_bytes is None and soup.meta.prep_time is None and soup.meta.source == "Family notebook"
+    assert soup.image_bytes is None and soup.meta.prep_time is None and soup.citation.title == "Family notebook"
     assert scones.image_bytes != scones2.image_bytes
     assert scones2.source_url == "https://example.com/cheese-scones/?ref=share&utm_source=app"

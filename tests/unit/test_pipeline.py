@@ -636,13 +636,12 @@ def test_a_legacy_paprika_chunks_meta_reaches_assemble():
     assert _CAPTURED_META["meta"] is meta
 
 
-def test_flow_b_restores_the_six_metadata_fields():
-    """Design 6.3 - a Cayenne archive round-trips the new fields."""
+def test_flow_b_restores_the_metadata_fields():
+    """Design 6.3 - a Cayenne archive round-trips the new fields; `source` is no longer one (Cayenne F-1109)."""
     pre_parsed = CayenneRecipe(
         title="Chicken Pie",
         structured_ingredients=[],
         tokenized_directions=[],
-        source="Bon Appetit",
         notes="Chill the dough.",
         rating=4,
         nutritional_info="520 kcal",
@@ -656,11 +655,10 @@ def test_flow_b_restores_the_six_metadata_fields():
         pre_parsed_embedding=FAKE_EMBEDDING,
     )
 
-    # The real assemble(), not a stand-in: the point is that the six survive the
+    # The real assemble(), not a stand-in: the point is that the fields survive the
     # last hop into the IngestResponse, and a stand-in would prove nothing about it.
     result = _make_pipeline().run([chunk], base_language="en")[0]
 
-    assert result.source == "Bon Appetit"
     assert result.notes == "Chill the dough."
     assert result.rating == 4
     assert result.nutritional_info == "520 kcal"
@@ -718,6 +716,49 @@ def test_a_restored_export_with_no_source_kind_yields_no_citation():
 
     assert (result.source_kind, result.source_key, result.source_title, result.source_author) == (
         None, None, None, None)
+
+
+def test_restore_of_an_archive_with_source_and_no_kind_keeps_its_citation():
+    """Cayenne F-1109: an archive made before the citation columns carries only `_cayenne_meta.source`.
+    Its restore reads that string by the readers' own rule into the four facts, and writes no `source`."""
+    pre_parsed = CayenneRecipe(
+        title="Mapo Tofu",
+        structured_ingredients=[],
+        tokenized_directions=[],
+        source="The Food of Sichuan — Fuchsia Dunlop",
+    )
+    chunk = Chunk(
+        text="",
+        input_type=InputType.PAPRIKA_CAYENNE,
+        pre_parsed=pre_parsed,
+        pre_parsed_embedding=FAKE_EMBEDDING,
+    )
+
+    result = _make_pipeline().run([chunk], base_language="en")[0]
+
+    assert (result.source_kind, result.source_key, result.source_title, result.source_author) == (
+        "book", "the food of sichuan", "The Food of Sichuan", "Fuchsia Dunlop")
+    assert result.source is None
+
+
+def test_restore_of_an_archive_with_a_link_and_no_kind_cites_the_page_and_cleans_the_link():
+    pre_parsed = CayenneRecipe(
+        title="Tomato Soup",
+        structured_ingredients=[],
+        tokenized_directions=[],
+        source_url="https://www.Example.com/soup?utm_source=x&p=2#recipe",
+    )
+    chunk = Chunk(
+        text="",
+        input_type=InputType.PAPRIKA_CAYENNE,
+        pre_parsed=pre_parsed,
+        pre_parsed_embedding=FAKE_EMBEDDING,
+    )
+
+    result = _make_pipeline().run([chunk], base_language="en")[0]
+
+    assert (result.source_kind, result.source_key) == ("web", "example.com")
+    assert result.source_url == "https://www.Example.com/soup?p=2"
 
 
 def test_pipeline_resolves_the_chunk_citation_with_the_models_stated_source():

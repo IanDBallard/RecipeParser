@@ -27,7 +27,6 @@
         "nutritional_info": "Serving size: 1 square\nCalories: 312\nTotal Fat: 16.2g\nSaturated Fat: 9.8g\nCholesterol: 88mg\nSodium: 210.5mg\nTotal Carbohydrate: 40.1g\nDietary Fiber: 0.6g\nSugars: 27g\nProtein: 3.9g",
         "prep_time": "15 mins",
         "rating": 4,
-        "source": null,
         "total_time": null
       },
       "pre_parsed_embedding_len": null,
@@ -59,7 +58,6 @@
         "nutritional_info": null,
         "prep_time": null,
         "rating": null,
-        "source": "Family notebook",
         "total_time": null
       },
       "pre_parsed_embedding_len": null,
@@ -95,7 +93,6 @@
         "nutritional_info": "Calories: 205\nTotal Fat: 9.5g\nProtein: 7g",
         "prep_time": "10 mins",
         "rating": 5,
-        "source": null,
         "total_time": null
       },
       "pre_parsed_embedding_len": null,
@@ -127,7 +124,6 @@
         "nutritional_info": null,
         "prep_time": "10 mins",
         "rating": null,
-        "source": null,
         "total_time": null
       },
       "pre_parsed_embedding_len": null,

@@ -7,7 +7,7 @@ carry a site domain in `source` that came from the Paprika clipper. The archive
 still has each entry's `source_url`. This matches entries to rows by title,
 with the rule `backfill_paprika_metadata.py` established (alphanumerics only),
 and PATCHes `source_url` only where the row has none and the entry has an
-http(s) one.
+http(s) one, cleaned first by the rule every import applies.
 
     # dry run -- prints what it would do and writes nothing
     python scripts/restore_source_urls.py --archive "/path/to/Export.paprikarecipes" --user-id <uuid>
@@ -30,6 +30,7 @@ from typing import Any, Dict, List, Sequence, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from recipeparser.core.citation import clean_source_url  # noqa: E402
 from recipeparser.io.readers.paprika import PaprikaReader  # noqa: E402
 from scripts.backfill_paprika_metadata import normalise_title  # noqa: E402
 
@@ -53,8 +54,8 @@ class RestorePlan:
 
 
 def _url(value: Any) -> str:
-    v = str(value or "").strip()
-    return v if v.lower().startswith(("http://", "https://")) else ""
+    """The entry's link by the one cleaning rule every import applies (Cayenne F-1109); '' when it is not http(s)."""
+    return clean_source_url(str(value or "")) or ""
 
 
 def plan_restore(entries: Sequence[Dict[str, Any]], rows: Sequence[Dict[str, Any]]) -> RestorePlan:

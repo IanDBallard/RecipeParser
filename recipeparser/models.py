@@ -587,9 +587,12 @@ class CayenneRecipe(BaseModel):
     servings_source: Optional[str] = None
     source_url: Optional[str] = None
     image_url: Optional[str] = None  # Supabase Storage public URL; None when no photo available
+    # Read-only, for old archives (Cayenne F-1109): an archive made before the four citation columns carries
+    # only this string in `_cayenne_meta`, and a restore reads it into the four facts (core.pipeline
+    # `_citation_from`). Nothing writes it: assemble() leaves it None, and no writer sends it.
     source: Optional[str] = Field(
         default=None,
-        description="Where the recipe came from, as the source states it (a book, a magazine, a person).",
+        description="An old archive's free-text source, read into the citation on restore. Never written.",
     )
     notes: Optional[str] = Field(default=None, description="The cook's own notes on the recipe.")
     rating: Optional[int] = Field(

@@ -35,13 +35,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Union
 
+from recipeparser.core.citation import source_citation
 from recipeparser.core.durations import summed_duration_text
 from recipeparser.core.headings import read_archive_direction
 from recipeparser.core.measure_facts import drop_bad_facts, read_archive_line
 from recipeparser.core.models import Chunk, InputType, SourceMeta
 from recipeparser.exceptions import PaprikaExtractionError
 from recipeparser.io.readers import RecipeReader
-from recipeparser.io.readers._recipe_text import UNTITLED, recipe_text, source_citation
+from recipeparser.io.readers._recipe_text import UNTITLED, recipe_text
 
 log = logging.getLogger(__name__)
 
@@ -302,7 +303,6 @@ class PaprikaReader(RecipeReader):
                         meta=SourceMeta(
                             prep_time=_paprika_time(entry.get("prep_time")),
                             cook_time=_paprika_time(entry.get("cook_time")),
-                            source=entry.get("source"),
                             notes=entry.get("notes"),
                             rating=entry.get("rating"),
                             nutritional_info=entry.get("nutritional_info"),

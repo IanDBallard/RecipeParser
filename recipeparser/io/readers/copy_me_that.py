@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import List, Optional, Tuple
 
+from recipeparser.core.citation import source_citation
 from recipeparser.core.models import Chunk, InputType, RestoreFields, SourceMeta
 from recipeparser.exceptions import CopyMeThatExtractionError
 from recipeparser.io.readers import RecipeReader
@@ -47,7 +48,6 @@ from recipeparser.io.readers._recipe_text import (
     is_web_link,
     iso_duration_words,
     recipe_text,
-    source_citation,
 )
 
 log = logging.getLogger(__name__)

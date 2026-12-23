@@ -19,34 +19,45 @@ def _refined() -> CayenneRefinement:
 
 
 def _assemble(**kwargs):
+    kwargs.setdefault("source_url", None)
     return assemble(
-        recipe=_refined(), embedding=[0.0] * 1536, source_url=None, image_url=None, grid_categories={}, **kwargs,
+        recipe=_refined(), embedding=[0.0] * 1536, image_url=None, grid_categories={}, **kwargs,
             language="en", stated_region=None
     )
 
 
-def test_assemble_writes_the_four_columns_and_the_display_source():
+def test_assemble_writes_the_four_columns():
     r = _assemble(citation=book_citation("Italian Food", "Elizabeth David"))
     assert (r.source_kind, r.source_key, r.source_title, r.source_author) == (
         "book", "italian food", "Italian Food", "Elizabeth David")
-    assert r.source == "Italian Food — Elizabeth David"
 
 
-def test_assemble_without_a_citation_leaves_all_five_null():
+def test_assemble_without_a_citation_leaves_all_four_null():
     r = _assemble()
-    assert (r.source_kind, r.source_key, r.source_title, r.source_author, r.source) == (None, None, None, None, None)
+    assert (r.source_kind, r.source_key, r.source_title, r.source_author) == (None, None, None, None)
 
 
-def test_assemble_unknown_book_has_a_key_but_no_display():
+def test_assemble_an_untitled_book_has_no_key():
     r = _assemble(citation=book_citation(None, None))
-    assert (r.source_kind, r.source_key, r.source_title, r.source) == ("unknown", "unknown-book", None, None)
+    assert (r.source_kind, r.source_key, r.source_title) == ("unknown", None, None)
 
 
-def test_paprika_source_beats_the_citation_display():
-    meta = SourceMeta(source="NYT Cooking")
-    r = _assemble(citation=web_citation("https://cooking.nytimes.com/r/1"), meta=meta)
-    assert r.source == "NYT Cooking"
+def test_assemble_writes_no_source():
+    # Cayenne F-1109: the free-text `source` column is going; the four facts are the citation. A Paprika
+    # entry's own statement no longer reaches the row as `source`: its citation already holds it.
+    r = _assemble(citation=book_citation("Italian Food", "Elizabeth David"))
+    assert r.source is None
+    assert "source" not in r.model_fields_set
+    r = _assemble(citation=web_citation("https://cooking.nytimes.com/r/1"), meta=SourceMeta(notes="Good"))
+    assert r.source is None
     assert r.source_key == "cooking.nytimes.com"
+
+
+def test_assemble_cleans_the_source_url():
+    r = _assemble(source_url="https://a.com/r?utm_source=x&p=123#top")
+    assert r.source_url == "https://a.com/r?p=123"
+    assert _assemble(source_url="The Food of Sichuan — Fuchsia Dunlop").source_url is None
+    assert _assemble(source_url=None).source_url is None
 
 
 def test_a_stated_total_fills_the_cook_span_when_cook_is_absent():
