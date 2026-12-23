@@ -150,6 +150,10 @@ class FoodTableError(RecipeParserError):
     """The food table (``core.region.table``) could not be read or breaks one of its rules: a defect in the file."""
 
 
+class RegionDecisionError(RecipeParserError):
+    """The region step's Decisions call (``core.region.classify``) failed, or its reply could not be used."""
+
+
 class ExportError(RecipeParserError):
     """Raised when the Paprika export bundle cannot be written."""
 
