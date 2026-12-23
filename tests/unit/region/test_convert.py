@@ -179,11 +179,47 @@ def test_line_language_finds_the_words_in_the_line(table: FoodTable) -> None:
     line = _line("2 EL Koriander", "Koriander", 2, "EL")
     got = convert_line(line, "cay:cilantro", SourceCountry("DE", "text"), "GB", "en", "metric", table,
                        line_index=0, line_language="de")
-    assert got is not None and got.kind == "rename"
-    assert got.new_line is not None and got.new_line.fallback_string == "2 EL Coriander"
-    without = convert_line(line, "cay:cilantro", SourceCountry("DE", "text"), "GB", "en", "metric", table,
-                           line_index=0)
-    assert without is not None and without.kind == "keep_note"
+    # Found in German, but a German line is never renamed into English: kept, saying where it is sold.
+    assert got is not None and got.kind == "keep_note"
+    assert (got.new_line, got.added_line) == (None, None)
+    assert got.note == "Sold in GB as coriander."
+
+
+def test_a_stated_rename_note_across_languages_is_kept(tmp_path: Path) -> None:
+    def edit(data: dict) -> None:
+        data["concepts"]["cay:cilantro"]["countries"]["GB"]["note"] = "Sold in bunches."
+
+    line = _line("2 EL Koriander", "Koriander", 2, "EL")
+    got = convert_line(line, "cay:cilantro", SourceCountry("DE", "stated"), "GB", "en", "metric",
+                       _edited(tmp_path, edit), line_index=0, line_language="de")
+    assert got is not None and got.kind == "keep_note"
+    assert (got.new_line, got.added_line) == (None, None)
+    assert got.note == "Sold in GB as coriander. Sold in bunches."
+
+
+def test_a_convert_across_languages_is_kept_with_its_advice(table: FoodTable) -> None:
+    line = _line("42 g Frischhefe", "Frischhefe", 42, "g")
+    got = convert_line(line, "cay:yeast-fresh", SourceCountry("DE", "stated"), "US", "en", "US", table,
+                       line_index=0, line_language="de")
+    assert got is not None and got.kind == "keep_note"
+    assert (got.new_line, got.added_line) == (None, None)
+    assert got.note is not None and got.note.startswith("Sold in US as instant yeast: use 16.8 g. ")
+    assert "16.8 g" in got.note
+    family_note = table.families["yeast"].note
+    assert family_note is not None and got.note.endswith(family_note) and got.note.count(family_note) == 1
+
+
+def test_says_compares_the_source_name_in_the_line_language(tmp_path: Path) -> None:
+    # A German line naming the food as its source country does, whose words the table does not find in it.
+    def edit(data: dict) -> None:
+        data["concepts"]["cay:cilantro"]["names"]["de"] = [{"text": "Koriander", "regions": ["DE"]}]
+        data["concepts"]["cay:cilantro"]["names"]["en"].insert(0, {"text": "Koriander", "regions": ["GB"]})
+
+    line = _line("2 EL frisches Grün", "frisches Grün", 2, "EL")
+    got = convert_line(line, "cay:cilantro", SourceCountry("DE", "stated"), "GB", "en", "metric",
+                       _edited(tmp_path, edit), line_index=0, line_language="de")
+    # The source's German name is the cook's name: nothing to change.
+    assert got is None
 
 
 def test_use_converts(table: FoodTable, stub_cream: None) -> None:

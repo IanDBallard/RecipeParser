@@ -76,9 +76,17 @@ def test_no_candidates_no_call():
 
     got = adjust_for_region(_input(lines=lines, text="Cake\n2 eggs\n100 g sugar"), client, TABLE)
 
-    assert got.adjustments == ()
-    assert got.table_version == TABLE.version
+    assert got == _empty(UNKNOWN)
     assert client.calls == []
+
+
+def test_no_candidates_still_settles_a_stated_source():
+    lines = (_line("2 eggs", "eggs", 2),)
+
+    got = adjust_for_region(_input(lines=lines, text="Cake\n2 eggs", source_region="US",
+                                   source_region_from="stated"), ScriptedDecisions(), TABLE)
+
+    assert got == _empty(SourceCountry("US", "stated"))
 
 
 def test_unknown_source_changes_nothing():
@@ -248,10 +256,12 @@ def test_a_german_recipe_is_asked_its_countries_and_its_words_found_in_german():
 
     assert list(client.calls[0]["questions"]["q1"]["criteria"]) == ["DE", "AT", "CH", "unknown"]
     assert got.source == SourceCountry("DE", "text")
-    (renamed,) = got.adjustments
-    # The line is German, so its words are found by the German names; the cook's name is the English one.
-    assert renamed.kind == "rename"
-    assert renamed.new_line is not None and renamed.new_line.fallback_string == "2 EL Coriander"
+    (kept,) = got.adjustments
+    # The line is German and the cook writes English: its words are found by the German names, and the line is
+    # kept with where the food is sold, never half-translated.
+    assert kept.kind == "keep_note"
+    assert (kept.new_line, kept.added_line) == (None, None)
+    assert kept.note == "Sold in GB as coriander."
 
 
 def test_a_translated_line_is_matched_by_its_original():

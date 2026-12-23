@@ -208,6 +208,22 @@ class _Case:
             table_version=self.table.version,
         )
 
+    def changed(self, kind: Kind, note: str | None, name: str, new_line: StructuredIngredient | None = None,
+                added_line: StructuredIngredient | None = None) -> Adjustment:
+        """The adjustment for a line that changes; kept where the line is written in another language than the cook's.
+
+        A line in another language is never rewritten in part: it is kept with where the food is sold, as
+        ``name`` (with the amount to use, where the conversion changed it), then ``note`` (the conversion's
+        advice, in words).
+        """
+        if self.line_language != self.target_language and (new_line is not None or added_line is not None):
+            sold = f"Sold in {self.target_country} as {name}."
+            if new_line is not None and new_line.amount is not None and not same_amounts(self.line, new_line):
+                unit = f" {new_line.unit}" if new_line.unit else ""
+                sold = f"Sold in {self.target_country} as {name}: use {new_line.amount:g}{unit}."
+            return self.kept(f"{sold} {note}" if note else sold)
+        return self.adjustment(kind, note, new_line=new_line, added_line=added_line)
+
     def kept(self, note: str | None) -> Adjustment:
         """Kept with ``note`` (and, for a guarded concept, its family's)."""
         return self.adjustment("keep_note", note)
@@ -219,8 +235,9 @@ class _Case:
         return self.kept(f"{unchecked} {note}" if note else unchecked)
 
     def says(self, name: str) -> bool:
-        """Whether the line already calls the food ``name``: its own words, or the source country's name."""
-        said = self.written or target_name(self.concept, self.target_language, self.source_country)
+        """Whether the line already calls the food ``name``: its own words, or the source country's name in the
+        line's language."""
+        said = self.written or target_name(self.concept, self.line_language, self.source_country)
         return said is not None and fold_name(said) == fold_name(name)
 
     def not_found(self, name: str) -> Adjustment:
@@ -263,7 +280,7 @@ class _Case:
         if self.source.allows_amounts:
             # A result that keeps the amounts and adds nothing is a rename, whatever the rule that led to it.
             shown: Kind = "rename_note" if _keeps_amounts(self.line, result) else kind
-            return self.adjustment(shown, result.note, new_line=result.new_line, added_line=result.added_line)
+            return self.changed(shown, result.note, name, new_line=result.new_line, added_line=result.added_line)
         # A country read from the text alone: a rename only, and only where the conversion is nothing more.
         if self.concept.guard or not _keeps_amounts(self.line, result):
             return self.kept(result.note)
@@ -274,7 +291,7 @@ class _Case:
         new_line = renamed(self.line, self.written, name, self.line_language)
         if to.id != self.concept.id:
             new_line = cleared_facts(new_line)
-        return self.adjustment("rename_note", result.note, new_line=new_line)
+        return self.changed("rename_note", result.note, name, new_line=new_line)
 
 
 def convert_line(
@@ -351,4 +368,4 @@ def _sold(case: _Case, target_entry: CountryEntry) -> Adjustment | None:
         return case.not_found(name)
     new_line = renamed(case.line, case.written, name, case.line_language)
     kind: Kind = "rename_note" if note else "rename"
-    return case.adjustment(kind, note, new_line=new_line)
+    return case.changed(kind, note, name, new_line=new_line)
