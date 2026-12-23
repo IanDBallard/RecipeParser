@@ -2,7 +2,9 @@
 
 Detection runs on each chunk's source text before EXTRACT, so an archive (one chunk per recipe) is
 detected recipe by recipe and a book chunk holding several recipes takes one language. A language the
-source states wins over detection. When the detector cannot decide, the language is ``und``: never a
+source states wins over detection. After EXTRACT each recipe's own words are read once more
+(``recipe_language``): they settle a chunk nobody could, and correct a page whose stated language is
+its frame's. When the detector cannot decide, the language is ``und``: never a
 guess. An ``und`` chunk's figures are read under the job's base language, with no region.
 
 The detector is py3langid (the builder's choice, D3): local, deterministic, no model call. Its language
@@ -19,6 +21,7 @@ from py3langid.langid import MODEL_FILE, LanguageIdentifier
 
 from recipeparser.core.convention import UNKNOWN, Convention
 from recipeparser.core.models import Chunk
+from recipeparser.core.recipe_words import language_by_words, words_of
 from recipeparser.core.stated_sizes import states_size_of
 
 #: The language of a text the detector cannot decide (BCP 47's "undetermined").
@@ -28,6 +31,9 @@ UNDETERMINED = "und"
 # a short English instruction ("Mix the flour and sugar together") English at only 0.73.
 _MIN_PROBABILITY = 0.90
 _MIN_LETTERS = 20
+# What a recipe's own words must reach to stand against the language its page states or its chunk was read as.
+_SURE_PROBABILITY = 0.99
+_SURE_LETTERS = 60
 
 # The country each measuring system names (D1). EU and Imperial name no one country.
 _UOM_REGIONS = {"US": "US", "UK": "GB", "AU": "AU"}
@@ -77,18 +83,18 @@ def is_readable_language(code: str) -> bool:
     return bool(_TWO_LETTERS.fullmatch(code)) and localedata.exists(code)
 
 
-def detect_language(text: str) -> str:
+def detect_language(text: str, *, sure: bool = False) -> str:
     """The ISO 639-1 language of ``text``, or ``und`` when it is too short, the detector is unsure, or its
-    answer is not a language ``is_readable_language`` accepts.
+    answer is not a language ``is_readable_language`` accepts. ``sure`` asks for more text and near certainty.
 
     The answer is filtered after classifying rather than the identifier restricted with ``set_languages``:
     restricting renormalises the probability over the remaining classes, so a text in an excluded language
     could pass the threshold as its nearest readable neighbour.
     """
-    if sum(ch.isalpha() for ch in text) < _MIN_LETTERS:
+    if sum(ch.isalpha() for ch in text) < (_SURE_LETTERS if sure else _MIN_LETTERS):
         return UNDETERMINED
     code, probability = _detector().classify(text)
-    if float(probability) < _MIN_PROBABILITY or not is_readable_language(str(code)):
+    if float(probability) < (_SURE_PROBABILITY if sure else _MIN_PROBABILITY) or not is_readable_language(str(code)):
         return UNDETERMINED
     return str(code)
 
@@ -128,6 +134,43 @@ def chunk_language(chunk: Chunk) -> ChunkLanguage:
     if chunk.stated_language and is_readable_language(chunk.stated_language):
         return ChunkLanguage(chunk.stated_language, chunk.stated_region)
     return ChunkLanguage(detect_language(chunk.text), None)
+
+
+def recipe_language(said: ChunkLanguage, chunk: Chunk, recipe_text: str, base_language: str) -> ChunkLanguage:
+    """
+    One recipe's language, from its chunk's (``said``) and its own words as EXTRACT copied them.
+
+    - Words that are near certainly another language win over a detected language, and over a stated one that says
+      only what the page's frame is in: the base language, which every page is asked for in, or English, which a
+      template states by default. Any other stated language stands. The region goes with the language it was of.
+    - An ``und`` chunk takes what the recipe's words decide, page furniture and labels left out; where they are too
+      few for the detector, the recipe words themselves (``language_by_words``).
+    """
+    own = detect_language(recipe_text, sure=True)
+    stated = chunk.stated_language is not None and is_readable_language(chunk.stated_language)
+    if own not in (UNDETERMINED, said.language) and (not stated or said.language in ("en", base_language)):
+        return ChunkLanguage(own, None)
+    if said.language != UNDETERMINED:
+        return said
+    own = detect_language(recipe_text)
+    return ChunkLanguage(own if own != UNDETERMINED else language_by_words(recipe_text) or UNDETERMINED, None)
+
+
+#: Fewer different words of four letters or more than this say too little about a copy.
+_MIN_COPIED_WORDS = 8
+
+
+def is_translated(source_text: str, copied_text: str) -> bool:
+    """
+    Whether ``copied_text``, which should be ``source_text``'s own words, is a translation of them: under half of its
+    words of four letters or more stand in the source, and it is in another language than the source. A copy that
+    only rephrases stays in the source's language, and one recipe of a bilingual page has its words in the source.
+    """
+    words = {w for w in words_of(copied_text) if len(w) >= 4}
+    if len(words) < _MIN_COPIED_WORDS or 2 * len(words & words_of(source_text)) >= len(words):
+        return False
+    copied = detect_language(copied_text)
+    return copied != UNDETERMINED and copied != detect_language(source_text)
 
 
 def reading_convention(said: ChunkLanguage, base_language: str) -> Convention:
