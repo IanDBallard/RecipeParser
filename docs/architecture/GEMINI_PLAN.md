@@ -7,7 +7,14 @@ to change before the current generation model is retired (earliest May 7, 2027).
 Facts about Google's platform below were read from Google's own pages on 2026-11-25
 (sources at the end). Model availability and prices change; re-check them before acting.
 
-## 1. Where we are (master `4971ffb`)
+> **Status, 2026-12-23:** W1 is done: `_finalize_config` raises
+> `UnsupportedGenerationParameterError` for a sampling parameter (9.46.0). W4 has partly moved:
+> `requirements.txt` now locks google-genai 2.34.0 and pydantic 2.14.4, so its step 1 is met and
+> what is left is 2.34 to 3.x. W3's step 1 is done: `DecisionsClient` lives in
+> `recipeparser/decisions.py`. The other workstreams were not re-checked. Section 1 is kept as it
+> stood on 2026-11-25.
+
+## 1. Where we were on 2026-11-25 (master `4971ffb`)
 
 ### Models
 
@@ -89,7 +96,7 @@ parameters were stripped (#100, 2026-10-06), so they describe the old sampling.
 
 ## 4. Workstreams
 
-### W1 — Stop claiming temperature 0 (in progress)
+### W1 — Stop claiming temperature 0 (done, 9.46.0)
 
 Remove `temperature`/`top_p`/`top_k`/`thinking_budget` from every caller, make
 `_finalize_config` raise when one is passed, correct ARCHITECTURE.md and the `config.py`
@@ -128,7 +135,7 @@ axis should be empty. Steps:
 **Done when** TAG's accuracy and cost per recipe are measured on both paths and the
 better one is the default.
 
-### W4 — google-genai 1.68 → 3.x (its own PR, before W5)
+### W4 — google-genai 2.34 → 3.x (its own PR, before W5; planned from 1.68)
 
 1. Raise pydantic to >= 2.12.5 and run the suite (pydantic validates every model here).
 2. Upgrade google-genai; move every `except httpx.…` at a Gemini call site to what the SDK
@@ -173,8 +180,8 @@ multi-turn feature (the AI search agent runs on Anthropic, not Gemini) needs it.
 
 | When | What |
 |---|---|
-| Now | W1 (in progress), W2 |
-| December 2026 | W3 TAG side-by-side; W4 pydantic step |
+| Now | W2 (W1 is done) |
+| December 2026 | W3 TAG side-by-side; W4 pydantic step (done) |
 | January 2027 | W4 SDK upgrade; W3 switch if it wins |
 | February 2027 | W5 measurements and ruling |
 | April 2027 | W5 deployed (shutdown earliest May 7) |

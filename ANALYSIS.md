@@ -1,5 +1,7 @@
 # EPUB Recipe Parsing — Data Analysis Log
 
+> **Status, 2026-12-23:** a historical record of the EPUBs inspected in March 2026 and the parsing choices they led to. File names, line references and proposals in it are of that date. For how books are read now, see [ARCHITECTURE.md](ARCHITECTURE.md) §7.
+
 ## Purpose
 Document findings from inspecting real EPUB cookbooks to inform parsing strategy decisions, particularly around how different books structure their ingredient data and whether a pre-normalisation step is needed.
 

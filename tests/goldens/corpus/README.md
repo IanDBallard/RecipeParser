@@ -56,10 +56,8 @@ fixtures.
 
 ## Not covered here
 
-A live quality eval (running the corpus against real Gemini and reporting
-`run_recon` results with tolerance), broader OCR than the one scanned fixture,
-migrating the older mock-based reader and TOC tests onto this corpus, and a
-Supabase writer cassette. TOC calls are recorded by stage but not replayed:
-`toc.py` reads `response.parsed`, which `GoldenResponse` leaves as None.
+A live quality eval (running the corpus against real Gemini and scoring the
+result with tolerance), broader OCR than the one scanned fixture, migrating the
+older mock-based reader tests onto this corpus, and a Supabase writer cassette.
 
 Since verbatim ingestion (2026-09-25) the extract prompt has one rule for every input, so no fixture is recorded under a units mode.
