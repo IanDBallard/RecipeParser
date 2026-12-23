@@ -148,6 +148,49 @@ def test_the_added_line_is_a_new_ingredient_beside_the_flour(table: FoodTable) -
     assert (added.measure_food, added.g_per_ml, added.also_amount) == (None, None, None)
 
 
+FLOUR_NOTE = "Flours differ from country to country in protein and in what is added to them."
+YEAST_NOTE = "Fresh, active dry and instant yeast are used in different amounts and ways."
+
+
+def _no_us_powder_unconfirmed(data: dict) -> None:
+    _unconfirm(data["concepts"]["cay:baking-powder"]["countries"]["US"])
+
+
+def _no_us_powder_not_sold(data: dict) -> None:
+    data["concepts"]["cay:baking-powder"]["countries"]["US"] = {
+        "sold": False, "use": None, "note": "Not sold here.", "source": {"kind": "label", "ref": "test fixture"},
+        "status": "confirmed", "confirmed_by": "fixture", "confirmed_on": "2026-12-23"}
+
+
+def _no_us_powder_missing(data: dict) -> None:
+    del data["concepts"]["cay:baking-powder"]["countries"]["US"]
+
+
+@pytest.mark.parametrize("edit", [_no_us_powder_unconfirmed, _no_us_powder_not_sold, _no_us_powder_missing],
+                         ids=["unconfirmed", "not_sold", "missing"])
+def test_no_baking_powder_line_without_a_checked_sold_cell(tmp_path: Path, edit: Callable[[dict], None]) -> None:
+    got = _convert(_edited(tmp_path, edit), _line("200 g self-raising flour", "self-raising flour", 200, "g"),
+                   "cay:self-raising-flour", "GB", "US", "en", "US")
+    assert got is not None
+    assert got.kind == "keep_note"
+    assert (got.new_line, got.added_line) == (None, None)
+    assert got.note is not None and "5 g baking powder for each 100 g" in got.note
+
+
+@pytest.mark.parametrize("concept,source,target,language,system,given,family_note", [
+    ("cay:self-raising-flour", "GB", "US", "en", "US", ("200 g self-raising flour", "self-raising flour", 200, "g"),
+     FLOUR_NOTE),
+    ("cay:yeast-fresh", "DE", "US", "en", "US", ("42 g Frischhefe", "Frischhefe", 42, "g"), YEAST_NOTE),
+], ids=["flour", "yeast"])
+def test_a_guarded_convert_note_ends_with_the_family_note(table: FoodTable, concept: str, source: str,
+                                                          target: str, language: str, system: str, given: tuple,
+                                                          family_note: str) -> None:
+    got = _convert(table, _line(*given), concept, source, target, language, system)
+    assert got is not None and got.kind == "convert"
+    assert got.note is not None and got.note.endswith(family_note)
+    assert got.note.count(family_note) == 1
+
+
 def test_eu_salt_is_in_grams(tmp_path: Path) -> None:
     def edit(data: dict) -> None:
         data["concepts"]["cay:self-rising-flour"]["countries"]["DE"] = {
@@ -257,7 +300,9 @@ def test_same_salt_raising_flours_are_a_rename(table: FoodTable) -> None:
                                 "self-raising flour"))
     assert isinstance(result, Converted)
     assert result.added_line is None
-    assert result.new_line is None or (result.new_line.amount, result.new_line.unit) == (200, "g")
+    # The same name: the line stays as it is, with the family's note.
+    assert result.new_line is None
+    assert result.note == FLOUR_NOTE
 
 
 def test_raising_flours_of_another_salt_are_refused(table: FoodTable) -> None:

@@ -181,8 +181,17 @@ class _Case:
     # The source's words in the line's fallback, or None where it does not hold them.
     written: str | None
 
+    def with_family_note(self, note: str | None) -> str | None:
+        """``note`` ending with the family's for a guarded concept, so it is never shown bare; else as it is."""
+        family_note = self.family().note if self.concept.guard else None
+        if family_note and (note is None or family_note not in note):
+            return f"{note} {family_note}" if note else family_note
+        return note
+
     def adjustment(self, kind: Kind, note: str | None, new_line: StructuredIngredient | None = None,
                    added_line: StructuredIngredient | None = None) -> Adjustment:
+        """The adjustment for the line; a guarded concept's note always carries its family's."""
+        note = self.with_family_note(note)
         return Adjustment(
             line_index=self.line_index,
             concept_id=self.concept.id,
@@ -197,10 +206,7 @@ class _Case:
         )
 
     def kept(self, note: str | None) -> Adjustment:
-        """Kept with ``note``; a guarded concept's note ends with its family's, so it is never shown bare."""
-        family_note = self.family().note if self.concept.guard else None
-        if family_note and (note is None or family_note not in note):
-            note = f"{note} {family_note}" if note else family_note
+        """Kept with ``note`` (and, for a guarded concept, its family's)."""
         return self.adjustment("keep_note", note)
 
     def unchecked(self, *entries: CountryEntry | None) -> Adjustment:
@@ -219,8 +225,16 @@ class _Case:
         return self.kept(f"Sold in {self.target_country} as {name}.")
 
     def name_of(self, concept_id: str) -> str | None:
-        """Another concept's name for the cook; a concept the table lacks is a fault in it."""
-        return target_name(self.table.concept(concept_id), self.target_language, self.target_country)
+        """Another concept's name for the cook, for a line a conversion adds; a concept the table lacks is a fault.
+
+        ``None`` unless the cook's country has a confirmed cell that sells it: an added line is never a product
+        the table has not checked there.
+        """
+        concept = self.table.concept(concept_id)
+        entry = concept.countries.get(self.target_country)
+        if entry is None or entry.status != "confirmed" or not entry.sold:
+            return None
+        return target_name(concept, self.target_language, self.target_country)
 
     def family(self) -> Family:
         if self.concept.family is None:
