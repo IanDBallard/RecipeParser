@@ -437,6 +437,7 @@ def test_the_baking_conversions_register_with_the_engine() -> None:
 @pytest.mark.parametrize("amount,unit,says", [
     (1, "cup", "(1 cup of flour weighs about 125 g at 125 g a cup)"),
     (2, "cups", "(2 cups of flour weigh about 250 g at 125 g a cup)"),
+    (0.5, "cup", "(0.5 cup of flour weighs about 62.5 g at 125 g a cup)"),
 ])
 def test_cups_of_flour_agree_with_their_verb(table: FoodTable, amount: float, unit: str, says: str) -> None:
     got = _convert(table, _line(f"{amount:g} {unit} self-rising flour", "self-rising flour", amount, unit),

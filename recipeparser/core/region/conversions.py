@@ -225,8 +225,8 @@ def _leaves(count: float) -> str:
 
 
 def _weigh(count: float) -> str:
-    """The verb for ``count`` of something that weighs: "1 cup weighs", "2 cups weigh"."""
-    return "weighs" if count == 1 else "weigh"
+    """The verb for ``count`` of something that weighs: "0.5 cup weighs", "1 cup weighs", "2 cups weigh"."""
+    return "weighs" if count <= 1 else "weigh"
 
 
 def _singular(concept: Concept, name: str) -> str | None:
@@ -267,10 +267,15 @@ def _a_leaf_of(concept: Concept, name: str) -> str:
 
 
 def _count_of(given: ConversionInput, count: float) -> str:
-    """``count`` leaves of the target: "2 leaves of Blattgelatine", "2 gelatine leaves", "1 gelatine leaf"."""
+    """``count`` leaves of the target: "2 leaves of Blattgelatine", "2 gelatine leaves", "1 gelatine leaf".
+
+    One of a name that says "leaves" and has no singular is "one of the …", as in ``_a_leaf_of``.
+    """
     target = _target(given)
     if not _says_leaves(target):
         return f"{_leaves(count)} of {target}"
+    if count == 1 and _singular(given.target_concept, target) is None:
+        return f"one of the {target}"
     return f"{count:g} {_leaf_name(given, count)}"
 
 

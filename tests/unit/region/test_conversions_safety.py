@@ -474,3 +474,12 @@ def test_an_unchecked_leaf_weight_names_one_leaf_once(tmp_path: Path) -> None:
                              "unflavored gelatin"))
     assert isinstance(result, Refusal)
     assert result.note.startswith("The weight of a gelatine leaf is not checked")
+
+
+def test_one_leaf_of_a_leaves_name_with_no_singular_is_one_of_them(table: FoodTable) -> None:
+    line = _line("2 g unflavored gelatin", "unflavored gelatin", 2, "g")
+    result = gelatine(_input(table, "cay:gelatine-powder", "US", "cay:gelatine-leaf", "FR", line,
+                             "platinum gelatine leaves"))
+    assert isinstance(result, Converted)
+    assert result.note == ("2 g of unflavored gelatin is about 1 leaf at 2 g each, "
+                           "so one of the platinum gelatine leaves.")

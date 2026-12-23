@@ -71,7 +71,7 @@ families:
         basis: typical
         source:
           kind: law
-          ref: "21 CFR 137.180(a), self-rising flour (the ceiling on its leavening, read as baking powder)"
+          ref: "21 CFR 137.180(a) (as amended 2026-10-13), self-rising flour (the ceiling on its leavening, read as baking powder)"
           quote: >-
             The combined weight of such acid-reacting substance and sodium bicarbonate is not more than 4.5 parts
             to each 100 parts of flour used.
@@ -103,8 +103,8 @@ families:
           kind: law
           ref: >-
             Reg. (EC) 1333/2008 Annex II Part A point 2(7), inserted by Reg. (EU) 1129/2011 (nitrite sold only
-            mixed with salt); CFIA, Nitrites in meat products, worked example (Prague Powder at 6.25 %). The 1 %
-            line itself is the drafter's.
+            mixed with salt); CFIA, Preventive control recommendations on the use of nitrites in the curing of meat products,
+            worked example (Prague Powder at 6.25 %). The 1 % line itself is the drafter's.
           quote: "When labelled \u201cfor food use\u201d, nitrite may be sold only in a mixture with salt or a salt substitute."
         status: unconfirmed
     status: unconfirmed
@@ -677,6 +677,7 @@ concepts:
     guard: true
     names:
       en: [{text: self-raising flour, regions: [GB, IE, AU, NZ]}]
+      # "farine fermentante": Wikidata Q2531685 (self-raising flour), its French label.
       fr: [farine fermentante]
       nl: [zelfrijzend bakmeel]
     countries:
@@ -694,7 +695,7 @@ concepts:
         use: Q95388739
         source:
           kind: law
-          ref: "21 CFR 137.180(a), self-rising flour"
+          ref: "21 CFR 137.180(a) (as amended 2026-10-13), self-rising flour"
           quote: "It is seasoned with salt or salt substitute."
         status: unconfirmed
   cay:self-rising-flour:
@@ -715,7 +716,7 @@ concepts:
             basis: legal_min
             source:
               kind: law
-              ref: "21 CFR 137.180(a), self-rising flour"
+              ref: "21 CFR 137.180(a) (as amended 2026-10-13), self-rising flour"
               quote: "not less than 0.5 percent of carbon dioxide is evolved"
         source: {kind: vocabulary, ref: "Wiktionary 'self-rising flour': labelled US"}
         status: unconfirmed
@@ -979,10 +980,11 @@ concepts:
             source:
               kind: label
               ref: >-
-                CFIA, Nitrites in meat products, worked example: the premix's stated strength, as sodium nitrite. No
+                CFIA, Preventive control recommendations on the use of nitrites in the curing of meat products,
+                worked example: the premix's stated strength, as sodium nitrite. No
                 US law fixes it: 9 CFR 424.21(c) limits the finished product to 200 ppm nitrite.
               quote: "Prague Powder = 6.25% sodium nitrite"
-        source: {kind: label, ref: "CFIA, Nitrites in meat products: 'Prague powder or similar premixes'"}
+        source: {kind: label, ref: "CFIA, Preventive control recommendations on the use of nitrites in the curing of meat products: 'Prague powder or similar premixes'"}
         status: unconfirmed
       CA: *cure_1
       DE:
