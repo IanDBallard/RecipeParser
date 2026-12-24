@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.76.1] — 2026-12-24
+
+"Apply to existing recipes" asks the model one group at a time.
+
+### 🔧 Changed
+- **A recategorise job makes one request per group per batch**, where it offered every chosen group in one request. The import already asks this way, because it measured more accurate (F-246). A job over several groups therefore makes more requests. The job row's `updated_at` is now refreshed after each request, so a longer batch is not taken for an abandoned one.
+- A request that still fails on the batch's one retry skips the whole batch, as before. The endpoint, the prompt and the counts are unchanged.
+
+**Deploy notes:** none beyond the API deploy.
+
+---
+
 ## [9.76.0] — 2026-12-23
 
 The food table and the region step, the groundwork for showing a recipe in the cook's country's ingredients.
