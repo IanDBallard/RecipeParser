@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.77.0] — 2026-12-24
+
+The region step can run in shadow: on new recipes, recording what it would change and changing nothing.
+
+### ✨ Added
+- **`REGION_STEP`**, `off` (the default) or `shadow`. Any other value stops start-up, and the start-up log says which state it is in.
+- **The region worker, `adapters/region_worker.py`**, built in `shadow` where the background workers run. At each poll it takes at most one recipe of the last 7 days whose lines are settled in its cook's language, runs the region step and records the result in Cayenne's `region_step_runs`. It changes no recipe, retries no run, and reads nothing while the owner's AI pause is on.
+- **Its Decisions calls are recorded in `ai_usage`** under the action `region` and cost the cook nothing.
+- The step's result now says whether it asked the Decisions API (`decided`).
+
+**Deploy notes:** apply Cayenne's `20261224120000_region_step_runs.sql` first. This release does nothing until `REGION_STEP=shadow` is set beside `REGEN_WORKER_ENABLED`.
+
+---
+
 ## [9.76.0] — 2026-12-23
 
 The food table and the region step, the groundwork for showing a recipe in the cook's country's ingredients.

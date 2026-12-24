@@ -3,7 +3,7 @@
 ; Output: output\RecipeParser-Setup-<AppVersion>.exe
 
 #define AppName      "RecipeParser"
-#define AppVersion   "9.76.0"
+#define AppVersion   "9.77.0"
 #define AppPublisher "Ian Ballard"
 #define AppURL       "https://github.com/IanDBallard/RecipeParser"
 #define AppExeName   "RecipeParser.exe"

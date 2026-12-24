@@ -289,9 +289,11 @@ os.environ.setdefault("GOOGLE_API_KEY", "dummy-key-for-tests")
 #
 # Set empty rather than popped: load_dotenv() runs on the recipeparser import below and
 # fills in any name it does not already find, so a popped key comes straight back. An
-# empty one is present, left alone, and falsy to _worker_enabled. DELIVERY_WORKER_ENABLED likewise.
+# empty one is present, left alone, and falsy to _worker_enabled. DELIVERY_WORKER_ENABLED likewise,
+# and REGION_STEP, where empty means off.
 os.environ["REGEN_WORKER_ENABLED"] = ""
 os.environ["DELIVERY_WORKER_ENABLED"] = ""
+os.environ["REGION_STEP"] = ""
 
 # The API refuses to boot with DISABLE_AUTH set but no UUID TEST_USER_ID, so
 # supply one here for every test module that imports recipeparser.adapters.api

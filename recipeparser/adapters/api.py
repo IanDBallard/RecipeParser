@@ -39,7 +39,7 @@ import logging
 import os
 import threading
 from contextlib import asynccontextmanager
-from typing import Any, Dict, Mapping, Optional
+from typing import Any, Dict, Literal, Mapping, Optional
 
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -116,6 +116,31 @@ def _log_delivery_state(env: Mapping[str, str], workers_run: bool) -> None:
         logger.info("DELIVERY_WORKER_ENABLED is set: recipes waiting for their cook's language are translated.")
 
 
+def _region_step(env: Mapping[str, str]) -> Literal["off", "shadow"]:
+    """
+    REGION_STEP says whether the RegionWorker, which runs only beside the others (REGEN_WORKER_ENABLED), is
+    built: "off" (the default) or "shadow", which records what the region step would change and changes no
+    recipe. Any other value raises, so a misspelt one never leaves the step silently off.
+    """
+    value = env.get("REGION_STEP", "")
+    step = value.strip().lower()
+    if step in ("", "off"):
+        return "off"
+    if step == "shadow":
+        return "shadow"
+    raise RuntimeError(f"REGION_STEP is {value!r}: it takes 'off' or 'shadow'. Refusing to start.")
+
+
+def _log_region_state(env: Mapping[str, str], workers_run: bool) -> None:
+    """Says once, at start-up, whether the region step runs on new recipes."""
+    if _region_step(env) == "off":
+        logger.warning("REGION_STEP is off: the region step runs on no recipe.")
+    elif not workers_run:
+        logger.warning("REGION_STEP is shadow, but without REGEN_WORKER_ENABLED the region step runs on no recipe.")
+    else:
+        logger.info("REGION_STEP is shadow: the region step runs on new recipes and changes none.")
+
+
 # What the lifespan actually did, published by /health. "disabled" until a
 # lifespan runs, so a server that never started its workers never claims to.
 # Two reachable states: "disabled" (flag unset) and "started" (flag set,
@@ -167,6 +192,8 @@ async def _lifespan(_app: FastAPI):
     global _regen_worker_state
     task: Optional[asyncio.Task] = None
     stop = asyncio.Event()
+    # Read before anything starts, workers or not: an unknown value refuses start-up.
+    region_step = _region_step(os.environ)
     _regen_worker_state = "disabled"
     _worker_polls.clear()
     if _worker_enabled(os.environ):
@@ -186,6 +213,7 @@ async def _lifespan(_app: FastAPI):
         from recipeparser.adapters.facts_worker import FactsWorker  # noqa: PLC0415
         from recipeparser.adapters.maintenance_worker import MaintenanceWorker  # noqa: PLC0415
         from recipeparser.adapters.recat_worker import RecatWorker  # noqa: PLC0415
+        from recipeparser.adapters.region_worker import RegionWorker  # noqa: PLC0415
         from recipeparser.adapters.share_worker import ShareWorker  # noqa: PLC0415
         workers: list[_rw.Worker] = [
             _rw.RegenWorker(
@@ -218,6 +246,12 @@ async def _lifespan(_app: FastAPI):
                 allowance=_ai_gate.allowance,
                 usage_client=lambda: _get_supabase_service_client(),
             ))
+        if region_step == "shadow":
+            workers.append(RegionWorker(
+                supabase, _get_decisions_client(),
+                paused=_ai_gate.paused,
+                usage_client=lambda: _get_supabase_service_client(),
+            ))
         task = asyncio.create_task(_rw.run_workers(workers, stop, polls=_worker_polls))
         _regen_worker_state = "started"
         logger.info("Background workers started: %s", [type(w).__name__ for w in workers])
@@ -229,6 +263,7 @@ async def _lifespan(_app: FastAPI):
             "recipe stays stale until one does."
         )
     _log_delivery_state(os.environ, workers_run=task is not None)
+    _log_region_state(os.environ, workers_run=task is not None)
     # Ingest liveness runs whatever the regen flag says: a dead import blocks every device and
     # every api deploy either way (Cayenne F-001). It needs only the service client.
     liveness: Optional[asyncio.Task] = None
@@ -343,7 +378,7 @@ def _get_client() -> Any:
 
 
 def _get_decisions_client() -> Any:
-    """Return the Gemini Decisions client behind POST /shopping/aisles.
+    """Return the Gemini Decisions client behind POST /shopping/aisles and the region step's shadow worker.
 
     Raises RuntimeError if GOOGLE_API_KEY is not set. A named top-level so tests can
     patch ``recipeparser.adapters.api._get_decisions_client``.

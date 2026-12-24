@@ -249,3 +249,93 @@ def test_the_app_starts_when_no_test_touches_the_worker_flag():
     with patch("recipeparser.adapters.regen_worker.run_workers", new=AsyncMock()):
         with TestClient(api.app) as client:
             assert client.get("/health").json()["regen_workers"] == "disabled"
+
+# ---------------------------------------------------------------------------
+# REGION_STEP: the region step's shadow worker
+# ---------------------------------------------------------------------------
+
+def test_region_step_parsing():
+    assert api._region_step({}) == "off"
+    assert api._region_step({"REGION_STEP": ""}) == "off"
+    assert api._region_step({"REGION_STEP": " Shadow "}) == "shadow"
+    assert api._region_step({"REGION_STEP": "off"}) == "off"
+    with pytest.raises(RuntimeError, match="'on'"):
+        api._region_step({"REGION_STEP": "on"})
+
+
+@pytest.mark.parametrize("workers", ["1", None], ids=["workers-on", "workers-off"])
+def test_lifespan_refuses_unknown_region_step(monkeypatch, workers):
+    """A misspelling never passes silently, whether or not the workers run."""
+    if workers:
+        monkeypatch.setenv("REGEN_WORKER_ENABLED", workers)
+    else:
+        monkeypatch.delenv("REGEN_WORKER_ENABLED", raising=False)
+    monkeypatch.setenv("REGION_STEP", "sahdow")
+    with patch("recipeparser.adapters.regen_worker.run_workers", new=AsyncMock()) as run, \
+         patch.object(api, "_get_supabase_service_client", return_value=MagicMock()), \
+         patch.object(api, "_get_client", return_value=MagicMock()), \
+         patch.object(api, "_get_decisions_client", return_value=MagicMock()):
+        with pytest.raises(RuntimeError, match="'sahdow'"):
+            with TestClient(api.app):
+                pass
+    run.assert_not_called()
+
+
+def test_lifespan_appends_region_worker_in_shadow(monkeypatch):
+    monkeypatch.setenv("REGEN_WORKER_ENABLED", "1")
+    monkeypatch.setenv("REGION_STEP", "shadow")
+    run, service, decisions = AsyncMock(), MagicMock(), MagicMock()
+    with patch("recipeparser.adapters.regen_worker.run_workers", new=run), \
+         patch.object(api, "_get_supabase_service_client", return_value=service), \
+         patch.object(api, "_get_client", return_value=MagicMock()), \
+         patch.object(api, "_get_decisions_client", return_value=decisions):
+        with TestClient(api.app):
+            pass
+        (worker,) = [w for w in run.await_args.args[0] if type(w).__name__ == "RegionWorker"]
+        assert worker._client is decisions
+        assert worker._paused == api._ai_gate.paused
+        assert worker._usage_client() is service
+
+
+def test_lifespan_no_region_worker_by_default(monkeypatch):
+    monkeypatch.setenv("REGEN_WORKER_ENABLED", "1")
+    monkeypatch.delenv("REGION_STEP", raising=False)
+    run = AsyncMock()
+    with patch("recipeparser.adapters.regen_worker.run_workers", new=run), \
+         patch.object(api, "_get_supabase_service_client", return_value=MagicMock()), \
+         patch.object(api, "_get_client", return_value=MagicMock()), \
+         patch.object(api, "_get_decisions_client") as decisions:
+        with TestClient(api.app):
+            pass
+    assert "RegionWorker" not in [type(w).__name__ for w in run.await_args.args[0]]
+    decisions.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "step, workers, level, says",
+    [
+        (None, "1", logging.WARNING, "REGION_STEP is off"),
+        ("shadow", None, logging.WARNING, "without REGEN_WORKER_ENABLED"),
+        ("shadow", "1", logging.INFO, "REGION_STEP is shadow"),
+    ],
+    ids=["off", "shadow-no-workers", "shadow"],
+)
+def test_region_state_logged(monkeypatch, caplog, step, workers, level, says):
+    for name, value in (("REGION_STEP", step), ("REGEN_WORKER_ENABLED", workers)):
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
+    with patch("recipeparser.adapters.regen_worker.run_workers", new=AsyncMock()), \
+         patch.object(api, "_get_supabase_service_client", return_value=MagicMock()), \
+         patch.object(api, "_get_client", return_value=MagicMock()), \
+         patch.object(api, "_get_decisions_client", return_value=MagicMock()), \
+         caplog.at_level(logging.INFO, logger=api.logger.name):
+        with TestClient(api.app):
+            pass
+    (line,) = [r for r in caplog.records if "REGION_STEP" in r.getMessage()]
+    assert says in line.getMessage() and line.levelno == level
+
+
+def test_the_session_does_not_inherit_a_developer_region_step():
+    assert api._region_step(os.environ) == "off"
