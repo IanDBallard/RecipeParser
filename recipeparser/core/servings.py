@@ -44,6 +44,12 @@ CONTAINER_NOUNS = (
     "fl oz", "fl. oz", "fluid ounce", "fluid ounces",
 )
 
+# Weights: "4 ounces" says how much a recipe makes, never how many it serves.
+WEIGHT_NOUNS = (
+    "oz", "ounce", "ounces", "lb", "lbs", "pound", "pounds", "g", "gram", "grams", "gramme",
+    "grammes", "kg", "kilo", "kilos", "kilogram", "kilograms", "kilogramme", "kilogrammes",
+)
+
 # What a method may cut or divide a bake into: the item nouns but "pieces" (butter and chicken
 # are cut into pieces too), and the cuts that only a method names.
 PORTION_NOUNS = tuple(n for n in ITEM_NOUNS if n != "pieces") + (
@@ -119,6 +125,14 @@ _LEADING_ONE_RE = re.compile(rf"^{_LEAD_WORDS}(?:a|an|one)\b")
 _ATTACHED_COUNT_RE = re.compile(rf"{_CNUM}\s*{_ADJ}(?:{_alternation(CONTAINER_NOUNS)})(?![a-z])")
 _ATTACHED_ONE_RE = re.compile(rf"\b(?:a|an|one)\s+{_ADJ}(?:{_alternation(CONTAINER_NOUNS)})(?![a-z])")
 _HEAD_RE = re.compile(r"^[^(,;]*")
+# A note that starts with a weight ("4 ounces mix", "500g"), unless the weight sizes a container ("1 lb jar").
+_WEIGHT_RE = re.compile(
+    rf"^(?:{_alternation(WEIGHT_NOUNS)})(?![a-z])(?!\.?\s+(?:{_alternation(CONTAINER_NOUNS)})(?![a-z]))"
+)
+# The other figure a weight is given with: "or 1 cocktail", "(about 20 sausages)"; never a size, "(2 inches thick)".
+_OTHER_YIELD_RE = re.compile(
+    rf"(?:\bor\s+|\(\s*)(?!{_APPROX}{_CNUM}\s*-?\s*(?:x|by|inch|inches|in|cm|mm)\b)({_APPROX}\d[^()]*)"
+)
 
 _METHOD_COUNT_RES = (
     re.compile(
@@ -201,6 +215,21 @@ def _container(text: str, span: Span) -> Optional[Classified]:
     return Classified("counted", n, span, nouns[-1])
 
 
+def _weight(note: str, span: Span) -> Optional[Classified]:
+    """
+    A yield given as a weight is no servings figure. The other figure beside it is read instead ("4
+    ounces mix, or 1 cocktail" is 1); with none, the yield is the bake, for the tins or the model.
+    None when the note does not start with a weight.
+    """
+    if not _WEIGHT_RE.match(note):
+        return None
+    for m in _OTHER_YIELD_RE.finditer(note):
+        other = classify_servings(m.group(2), [])
+        if other.source in ("stated", "counted"):
+            return Classified(other.source, other.base, span, other.noun)
+    return Classified("bake", None, span)
+
+
 def classify_servings(
     servings_text: Optional[str], directions: Sequence[str]
 ) -> Classified:
@@ -221,6 +250,9 @@ def classify_servings(
         counted = _counted_number(text)  # an item count beats a container count (D52)
         if counted is not None:
             return Classified("counted", counted[0], span, counted[1])
+        weight = _weight(note, span)  # before a container: "5 pounds, or about 2 quarts" is not 5 quarts
+        if weight is not None:
+            return weight
         container = _container(text, Span(n, span.max, span.note))
         if container is not None:
             return container
