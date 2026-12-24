@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import json
 import logging
-from types import SimpleNamespace
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 import httpx  # noqa: F401 - tests patch shopping_aisles.httpx.post; the client now lives in decisions.py
@@ -30,7 +29,7 @@ from recipeparser.config import (
     AISLES_TIMEOUT_SECS,
     GEMINI_DECISION_MODEL,
 )
-from recipeparser.decisions import DecisionsAPIError, DecisionsClient  # noqa: F401 - DecisionsClient: re-exported
+from recipeparser.decisions import DecisionsAPIError, DecisionsClient, usage_of  # noqa: F401 - DecisionsClient: re-exported
 from recipeparser.shopping import AISLES, Aisle
 
 log = logging.getLogger(__name__)
@@ -96,22 +95,6 @@ def build_questions(foods: Sequence[str]) -> Dict[str, Dict[str, Any]]:
     }
 
 
-def _record_usage(reply: Mapping[str, Any]) -> None:
-    """Record the call into the current usage context. Decisions bill input tokens only
-    (output is always 0); its usage block uses the Interactions field names."""
-    raw = reply.get("usage") if isinstance(reply, Mapping) else None
-    raw = raw if isinstance(raw, Mapping) else {}
-    usage.record(
-        "aisles",
-        GEMINI_DECISION_MODEL,
-        SimpleNamespace(
-            prompt_token_count=raw.get("total_input_tokens"),
-            candidates_token_count=raw.get("total_output_tokens"),
-            thoughts_token_count=None,
-        ),
-    )
-
-
 def decide_aisles(client: Any, foods: Sequence[str]) -> List[AisleItem]:
     """One Decisions request; one ``AisleItem`` per food, in the order given.
 
@@ -125,7 +108,8 @@ def decide_aisles(client: Any, foods: Sequence[str]) -> List[AisleItem]:
         questions=build_questions(foods),
         timeout=AISLES_TIMEOUT_SECS,
     )
-    _record_usage(reply)
+    # Decisions bill input tokens only (output is always 0).
+    usage.record_interaction("aisles", GEMINI_DECISION_MODEL, usage_of(reply))
     answers = reply.get("answers") if isinstance(reply, Mapping) else None
     if not isinstance(answers, Mapping):
         log.warning("Aisles reply had no answers: %.300s", reply)
