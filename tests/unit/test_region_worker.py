@@ -16,6 +16,7 @@ from recipeparser.adapters.error_log import error_name
 from recipeparser.adapters.region_worker import RegionWorker, region_input
 from recipeparser.core.region.table import load_table
 from recipeparser.decisions import DecisionsAPIError
+from recipeparser.exceptions import RegionDecisionError
 from recipeparser.models import StructuredIngredient
 
 TABLE = load_table(Path(__file__).parents[1] / "fixtures" / "region" / "foods_fixture.yaml")
@@ -89,14 +90,17 @@ class _Query:
         if verb in self.fake.broken:
             raise RuntimeError("Failing row contains (1 cup secret sauce)")
         if verb == "upsert":
+            if self.ops[0][1][0]["recipe_id"] in self.fake.lost:
+                return _Result([])
             return _Result([{"id": f"run-{len(self.fake.writes('upsert'))}"}])
         return _Result([{"id": "run-1"}])
 
 
 class FakeSupabase:
-    def __init__(self, *rows: Dict[str, Any], broken: tuple = ()) -> None:
+    def __init__(self, *rows: Dict[str, Any], broken: tuple = (), lost: tuple = ()) -> None:
         self.rows = list(rows)
         self.broken = broken
+        self.lost = lost
         self.queries: List[_Query] = []
         self.rpcs: List[Any] = []
 
@@ -124,11 +128,11 @@ def _worker(fake: FakeSupabase, client: Any) -> RegionWorker:
     return RegionWorker(fake, client, table=TABLE)
 
 
-def _update(fake: FakeSupabase) -> Dict[str, Any]:
+def _update(fake: FakeSupabase, run_id: str = "run-1") -> Dict[str, Any]:
     (query,) = fake.writes("update")
     (_, (payload,), _), *filters = query.ops
     assert query.table == "region_step_runs"
-    assert [(name, args) for name, args, _ in filters] == [("eq", ("id", "run-1"))]
+    assert [(name, args) for name, args, _ in filters] == [("eq", ("id", run_id))]
     return payload
 
 
@@ -183,6 +187,7 @@ def test_translated_input_reads_original() -> None:
     assert list(inp.lines) == [StructuredIngredient.model_validate(SCALLIONS),
                                StructuredIngredient.model_validate(FLOUR)]
     assert inp.language == "en"
+    assert (inp.target_country, inp.target_language, inp.uom_system) == ("GB", "en-GB", "UK")
 
 
 # --- the outcomes ---------------------------------------------------------------------------------------------
@@ -224,6 +229,7 @@ def test_no_country_makes_no_call() -> None:
     update = _update(fake)
     assert update["outcome"] == "no_country"
     assert update["target_country"] is None
+    assert update["table_version"] == TABLE.version
     assert update["finished_at"] == FINISHED
     assert client.calls == []
 
@@ -231,16 +237,20 @@ def test_no_country_makes_no_call() -> None:
 def test_quota_outcome(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.DEBUG)
     fake = FakeSupabase(_row("r1"), _row("r2"))
-    client = ScriptedDecisions(error=DecisionsAPIError(429, "x"))
+    client = ScriptedDecisions(error=DecisionsAPIError(429, "quota-secret-text"))
 
     assert _worker(fake, client).run_once() is True
 
-    assert _update(fake)["outcome"] == "quota"
+    update = _update(fake)
+    assert update["outcome"] == "quota"
+    assert update["decided"] is True
+    assert update["table_version"] == TABLE.version
+    assert "quota-secret-text" not in repr(update)
     (insert,) = fake.writes("upsert")
     assert insert.ops[0][1][0]["recipe_id"] == "r1"
     assert len(client.calls) == 1
     assert caplog.records
-    _no_secret(caplog, "x")
+    _no_secret(caplog, "quota-secret-text")
 
 
 def test_other_decisions_error_is_failed(caplog: pytest.LogCaptureFixture) -> None:
@@ -253,6 +263,8 @@ def test_other_decisions_error_is_failed(caplog: pytest.LogCaptureFixture) -> No
     update = _update(fake)
     assert update["outcome"] == "failed"
     assert update["error"] == "RegionDecisionError, caused by DecisionsAPIError"
+    assert update["table_version"] == TABLE.version
+    assert update.get("decided") is None
     assert "secret text" not in repr(update)
     _no_secret(caplog, "secret text")
 
@@ -272,7 +284,24 @@ def test_unexpected_exception_is_failed(caplog: pytest.LogCaptureFixture, monkey
     update = _update(fake)
     assert update["outcome"] == "failed"
     assert update["error"] == error_name(error) == "ValueError"
+    assert update["table_version"] == TABLE.version
+    assert update.get("decided") is None
     _no_secret(caplog, "secret sauce")
+
+
+def test_bare_region_decision_error_is_failed(monkeypatch: pytest.MonkeyPatch) -> None:
+    def boom(*_args: Any, **_kwargs: Any) -> Any:
+        raise RegionDecisionError("no answer")
+
+    monkeypatch.setattr(region_worker, "adjust_for_region", boom)
+    fake = FakeSupabase(_row())
+
+    assert _worker(fake, ScriptedDecisions()).run_once() is True
+
+    update = _update(fake)
+    assert update["outcome"] == "failed"
+    assert update["error"] == "RegionDecisionError"
+    assert update.get("decided") is None
 
 
 def test_update_error_leaves_started(caplog: pytest.LogCaptureFixture) -> None:
@@ -313,3 +342,73 @@ def test_no_candidates_writes_nothing() -> None:
 
     assert _worker(fake, ScriptedDecisions()).run_once() is False
     assert fake.queries == []
+
+
+# --- the poll, the lease and the pause ------------------------------------------------------------------------
+
+def test_paused_poll_reads_nothing() -> None:
+    fake = FakeSupabase(_row())
+    client = ScriptedDecisions(*TWO_CHANGES)
+
+    assert RegionWorker(fake, client, table=TABLE, paused=lambda: True).run_once() is False
+
+    assert fake.rpcs == []
+    assert fake.queries == []
+    assert client.calls == []
+
+
+def test_empty_poll() -> None:
+    fake = FakeSupabase()
+
+    assert _worker(fake, ScriptedDecisions()).run_once() is False
+
+    assert fake.writes("upsert") == []
+    assert fake.writes("update") == []
+
+
+def test_lost_insert_makes_no_call() -> None:
+    fake = FakeSupabase(_row("r1"), _row("r2"), lost=("r1",))
+    client = ScriptedDecisions(*TWO_CHANGES)
+
+    assert _worker(fake, client).run_once() is True
+
+    assert [q.ops[0][1][0]["recipe_id"] for q in fake.writes("upsert")] == ["r1", "r2"]
+    assert len(client.calls) == 1
+    assert _update(fake, "run-2")["outcome"] == "ran"
+
+
+def test_insert_error_ends_poll_without_call(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG)
+    fake = FakeSupabase(_row("r1"), _row("r2"), broken=("upsert",))
+    client = ScriptedDecisions(*TWO_CHANGES)
+
+    assert _worker(fake, client).run_once() is False
+
+    assert [q.ops[0][1][0]["recipe_id"] for q in fake.writes("upsert")] == ["r1"]
+    assert fake.writes("update") == []
+    assert client.calls == []
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING and r.name == region_worker.__name__]
+    assert len(warnings) == 1
+    message = warnings[0].getMessage()
+    assert "r1" in message
+    assert "RuntimeError" in message
+    _no_secret(caplog, "secret sauce")
+
+
+def test_one_call_per_poll() -> None:
+    fake = FakeSupabase(_row("r1"), _row("r2"), _row("r3"))
+    client = ScriptedDecisions(*TWO_CHANGES)
+
+    assert _worker(fake, client).run_once() is True
+
+    assert [q.ops[0][1][0]["recipe_id"] for q in fake.writes("upsert")] == ["r1"]
+    assert len(fake.writes("update")) == 1
+    assert len(client.calls) == 1
+
+
+def test_candidates_limit() -> None:
+    fake = FakeSupabase()
+
+    _worker(fake, ScriptedDecisions()).run_once()
+
+    assert fake.rpcs == [("region_step_candidates", {"p_limit": 5})]

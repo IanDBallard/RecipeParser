@@ -5,7 +5,8 @@ ingredients slice 3a).
 Each poll asks ``region_step_candidates`` for recipes whose lines are settled in their cook's language and that
 have no run yet. For the first it can lease, it inserts a ``region_step_runs`` row with outcome ``started`` (the
 run row is the lease), runs ``adjust_for_region`` under the cook's usage context, and updates that row with what
-the step would change. It never writes a recipe and never spends the cook's allowance.
+the step would change. It never writes a recipe and never spends the cook's allowance. While the owner's AI
+pause is on, a poll reads nothing.
 
 Outcomes: ``ran``; ``no_country`` where the cook has picked no country (no call); ``quota`` where the Decisions
 API answered 429; ``failed`` with ``error_log.error_name`` of anything else. None is retried, and a row whose
@@ -100,16 +101,31 @@ class RegionWorker:
         return run_holding_slot(self._run_once_body, False)
 
     def _run_once_body(self) -> bool:
-        """One poll: at most one recipe run, and so at most one Decisions call; whether it wrote a row."""
+        """One poll: at most one recipe run, and so at most one Decisions call; whether it wrote a row.
+
+        While AI is paused the poll reads nothing. A lease another container won is skipped for the next
+        candidate; an insert that raises ends the poll with no call, so a table that cannot be written costs
+        one log line per poll and never a Decisions call.
+        """
+        if self._paused():
+            return False
         rows = self._sb.rpc("region_step_candidates", {"p_limit": self._limit}).execute().data or []
         for row in rows:
-            run_id = self._start(row)
-            self._finish(row["id"], run_id, self._outcome(row))
+            rid = row["id"]
+            try:
+                run_id = self._start(row)
+            except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: an unwritable run row ends the poll with no call, logged  # fail-loud.quota-cancel-ok: a database call raises neither
+                log.warning("region: could not start the run of %s (%s); poll ended, no call.", rid, error_name(exc))
+                return False
+            if run_id is None:
+                log.info("region: %s: another worker holds its run, next candidate.", rid)
+                continue
+            self._finish(rid, run_id, self._outcome(row))
             return True
         return False
 
-    def _start(self, row: Mapping[str, Any]) -> str:
-        """Insert the run row, outcome ``started``; its id."""
+    def _start(self, row: Mapping[str, Any]) -> Optional[str]:
+        """Insert the run row, outcome ``started``; its id, or None where another worker's row is there first."""
         res = (
             self._sb.table(RUNS)
             .upsert(
@@ -125,13 +141,13 @@ class RegionWorker:
             )
             .execute()
         )
-        return res.data[0]["id"]
+        return res.data[0]["id"] if res.data else None
 
     def _outcome(self, row: Mapping[str, Any]) -> Dict[str, Any]:
         """The row's update: the step's result, or the outcome that stands for it."""
         rid = row["id"]
         cook = {"target_country": row["country"], "target_language": row["base_language"],
-                "uom_system": row["uom_system"]}
+                "uom_system": row["uom_system"], "table_version": self._table.version}
         if row["country"] is None:
             log.info("region: %s: the cook has no country, no call.", rid)
             return {"outcome": "no_country", **cook, "decided": False}
@@ -142,7 +158,8 @@ class RegionWorker:
             if not _is_quota(exc):
                 return self._failed(rid, exc, cook)
             log.warning("region: %s: Decisions quota (%s), poll ended.", rid, error_name(exc))
-            return {"outcome": "quota", **cook}
+            # The call was made: it was answered 429.
+            return {"outcome": "quota", **cook, "decided": True}
         except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: a shadow run's failure is its row's outcome, never fatal  # fail-loud.quota-cancel-ok: the step's path raises neither (Decisions client, no Gemini call or job)
             return self._failed(rid, exc, cook)
         log.info("region: %s ran: %d adjustment(s), decided %s.", rid, len(result.adjustments), result.decided)
