@@ -19,8 +19,15 @@ The accuracy test for the tuned categories is a second use (scripts/measure_tune
 Thirty recipes with agreed answers, in batches of TAG_BATCH_SIZE, one group per request.
 ``import`` (the default) offers whole groups, with Diet in both layouts: 6 batches x 7 groups.
 ``job`` offers only the new Diet and Cuisine categories: 6 x 2. Paid calls, for three runs:
-126 import, 36 job, 162 both, plus one retry for each request that fails. It exits 1 if a
-request failed twice.
+126 import, 36 job, 162 both, plus one retry for each request that fails. It prints the model
+and thinking level first, and exits 1 if a request has no answer.
+
+Every answer is saved as it lands, one JSON line per request with the tags as returned, to
+``--out PATH`` or else a new ``tuned-<shape>-<date>.jsonl`` here; a path that exists is
+refused. ``--rescore PATH`` prints the report again from such a file against the golden set
+and filter as they are now, sends nothing and needs no key:
+
+    python scripts/measure_per_axis_tagging.py --rescore tuned-both-....jsonl
 """
 
 from __future__ import annotations

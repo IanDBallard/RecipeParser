@@ -12,6 +12,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### 🔧 Changed
 - **A recategorise job makes one request per group per batch**, where it offered every chosen group in one request. The import already asks this way, because it measured more accurate (F-246). A job over several groups therefore makes more requests. The job row's `updated_at` is now refreshed after each request, so a longer batch is not taken for an abandoned one.
 - A request that still fails on the batch's one retry skips the whole batch, as before. The endpoint, the prompt and the counts are unchanged.
+- An accuracy test for the tuned categories (`scripts/measure_per_axis_tagging.py --set tuned`) saves every answer, and `--rescore` prints its report again without a paid call.
 
 **Deploy notes:** none beyond the API deploy.
 
