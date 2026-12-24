@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.76.2] — 2026-12-24
+
+A yield given as a weight is no longer read as a number of servings.
+
+### 🐛 Fixed
+- **"4 ounces mix, or 1 cocktail" is 1 serving, not 4.** `core/servings.py` knew containers and volumes but not weights, so "5 pounds" was stored as 5 stated servings and "500 g" as 500. A weight is now never a servings figure: the other figure given with it is used ("or 1 cocktail", "(about 20 sausages)", "or about 2 quarts"), and with none the yield goes to the tins and then the model's estimate, as "1 loaf" does. A weight that sizes a container ("1 lb jar") still counts the container.
+
+### 🧪 Tests
+- 20 weight cases in the shared fixture `tests/fixtures/servings_source_cases.json`. Cayenne's TypeScript twin takes the same rule and the same fixture.
+
+**Deploy notes:** deploy the API. Stored recipes are not changed by the deploy.
+
+---
+
 ## [9.76.0] — 2026-12-23
 
 The food table and the region step, the groundwork for showing a recipe in the cook's country's ingredients.

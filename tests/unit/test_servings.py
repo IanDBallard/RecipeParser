@@ -11,7 +11,7 @@ _FIXTURE = Path(__file__).parent.parent / "fixtures" / "servings_source_cases.js
 _CASES = json.loads(_FIXTURE.read_text("utf-8"))["cases"]
 # The fixture is one file kept in two repositories: this constant also lives in Cayenne
 # cayenne-web/tests/unit/domain/servingsSource.test.ts, and both change together with the fixture.
-_FIXTURE_SHA256 = "68d24b54f4b4f3f989f95c572e6722b33a6f5cbfb4503e57fcef1a5b2cd2c34f"
+_FIXTURE_SHA256 = "4d8bb21118e810535471f3f387d480fa46db1725f7765d6a7023c010ec4de889"
 
 
 def test_fixture_is_byte_identical_to_the_copy_cayenne_runs():

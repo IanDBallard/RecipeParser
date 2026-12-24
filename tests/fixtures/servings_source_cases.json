@@ -889,6 +889,126 @@
       "directions": [],
       "source": "bake",
       "base": null
+    },
+    {
+      "servings": "4 ounces mix, or 1 cocktail",
+      "directions": [],
+      "source": "stated",
+      "base": 1
+    },
+    {
+      "servings": "5 pounds, or about 15 sausages",
+      "directions": [],
+      "source": "stated",
+      "base": 15
+    },
+    {
+      "servings": "5 pounds (about 20 sausages)",
+      "directions": [],
+      "source": "stated",
+      "base": 20
+    },
+    {
+      "servings": "5 pounds, or about 8 servings",
+      "directions": [],
+      "source": "stated",
+      "base": 8
+    },
+    {
+      "servings": "5 pounds, or about 2 quarts",
+      "directions": [],
+      "source": "counted",
+      "base": 2
+    },
+    {
+      "servings": "1 pound (about 2 cups)",
+      "directions": [],
+      "source": "counted",
+      "base": 2
+    },
+    {
+      "servings": "1 pound (24 cookies)",
+      "directions": [],
+      "source": "counted",
+      "base": 24
+    },
+    {
+      "servings": "1 lb jar",
+      "directions": [],
+      "source": "counted",
+      "base": 1
+    },
+    {
+      "servings": "4-6 pounds pastrami",
+      "directions": [],
+      "source": "bake",
+      "base": null
+    },
+    {
+      "servings": "4 pounds/2 kilograms pulled pork",
+      "directions": [],
+      "source": "bake",
+      "base": null
+    },
+    {
+      "servings": "500-670 g, depending on how long you drain it",
+      "directions": [],
+      "source": "bake",
+      "base": null
+    },
+    {
+      "servings": "1 pound 8 ounces / 680 g",
+      "directions": [],
+      "source": "bake",
+      "base": null
+    },
+    {
+      "servings": "Makes about 2 pounds",
+      "directions": [],
+      "source": "bake",
+      "base": null
+    },
+    {
+      "servings": "500g",
+      "directions": [],
+      "source": "bake",
+      "base": null
+    },
+    {
+      "servings": "1.5 kg",
+      "directions": [],
+      "source": "bake",
+      "base": null
+    },
+    {
+      "servings": "2 1/2 lb",
+      "directions": [],
+      "source": "bake",
+      "base": null
+    },
+    {
+      "servings": "2 lbs.",
+      "directions": [],
+      "source": "bake",
+      "base": null
+    },
+    {
+      "servings": "4 pounds (2 kg)",
+      "directions": [],
+      "source": "bake",
+      "base": null
+    },
+    {
+      "servings": "8 ounces, or 1 loaf",
+      "directions": [],
+      "source": "bake",
+      "base": null
+    },
+    {
+      "servings": "1 pound (2 inches thick)",
+      "directions": [],
+      "source": "bake",
+      "base": null
     }
   ]
 }
