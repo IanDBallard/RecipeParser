@@ -12,6 +12,7 @@ import argparse
 import io
 import json
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
@@ -27,6 +28,9 @@ SET_PATH = Path(__file__).resolve().parents[1] / "tests" / "goldens" / "tuned_ca
 STARTER_CUISINES = (
     "American", "British", "French", "Italian", "Mediterranean", "Mexican", "Middle Eastern", "Indian", "Asian",
 )
+#: Requests sent at a time. Each stands alone, so the order they answer in changes nothing.
+SIDE_BY_SIDE = 4
+
 CUISINE_PARENTS = {"Vietnamese": "Asian", "Filipino": "Asian"}
 
 NESTED = "Diet (Vegan under Vegetarian)"
@@ -179,6 +183,27 @@ def send(request: Request, categorize: Categorize) -> Outcome:
     return Outcome(request, None, reason)
 
 
+def send_all(
+    requests: Sequence[Request], categorize: Categorize
+) -> Tuple[List[Outcome], Optional[Exception]]:
+    """
+    Every request's outcome, in order, and what stopped the run early, if anything did. A
+    used-up quota or a cancel sends nothing more, and the answers already paid for are kept.
+    """
+    outcomes: List[Outcome] = []
+    with ThreadPoolExecutor(SIDE_BY_SIDE) as pool:
+        for few in chunked(requests, SIDE_BY_SIDE):
+            stopped: Optional[Exception] = None
+            for future in [pool.submit(send, request, categorize) for request in few]:
+                try:
+                    outcomes.append(future.result())
+                except (DailyQuotaExhaustedError, JobCancelledError) as exc:
+                    stopped = exc
+            if stopped is not None:
+                return outcomes, stopped
+    return outcomes, None
+
+
 def score(outcomes: Sequence[Outcome]) -> Scores:
     """Found, missed and wrongly given per category. A failed request counts for nothing."""
     scores: Scores = {}
@@ -285,6 +310,9 @@ def main(argv: Sequence[str], make_categorize: Callable[[], Categorize]) -> int:
         flush=True,
     )
     categorize = make_categorize()
-    outcomes = [send(request, categorize) for request in requests]
+    outcomes, stopped = send_all(requests, categorize)
     print(report(outcomes))
+    if stopped is not None:
+        print(f"\n== STOPPED after {len(outcomes)} of {len(requests)} requests. The figures above are partial.")
+        raise stopped
     return 1 if any(o.answers is None for o in outcomes) else 0

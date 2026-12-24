@@ -1,6 +1,5 @@
 """The tuned categories' accuracy test (scripts/measure_tuned.py), with a fake model. No call is made."""
 import sys
-from collections import Counter
 
 import pytest
 
@@ -207,17 +206,17 @@ def test_a_used_up_quota_stops_the_run_at_once():
 # ── the command ─────────────────────────────────────────────────────────
 
 def test_the_count_is_printed_before_the_first_request(capsys):
-    before, sent = [], Counter()
+    before, sent = [], []
 
     def categorize(rows, axes, parents):
         if not sent:
             before.append(capsys.readouterr().out)
-        sent["n"] += 1
+        sent.append(1)
         return {}
 
     assert measure_tuned.main(["--set", "tuned", "--runs", "3"], lambda: categorize) == 0
-    assert "126 requests" in before[0]
-    assert sent["n"] == 126
+    assert "126 requests" in "".join(before)
+    assert len(sent) == 126
 
 
 def test_the_report_names_each_miss_wrong_answer_layout_and_rule(capsys):
@@ -245,6 +244,29 @@ def test_the_report_names_each_miss_wrong_answer_layout_and_rule(capsys):
     assert "Slow Cooker" in four and "Spanish" in four
     for not_a_suggestion in ("Vegetarian", "Vegan", "Pescatarian", "Gluten-free", "Dairy-free"):
         assert f" {not_a_suggestion}: found" not in four
+
+
+def test_a_quota_used_up_partway_still_reports_what_was_answered(capsys):
+    sent = []
+
+    def categorize(rows, axes, parents):
+        sent.append(axes)
+        if "Gluten-free" in axes:
+            raise DailyQuotaExhaustedError()
+        return {}
+
+    with pytest.raises(DailyQuotaExhaustedError):
+        measure_tuned.main(["--set", "tuned", "--runs", "1"], lambda: categorize)
+    out = capsys.readouterr().out
+    # Two Diet layouts of six batches answer, then the first few of Gluten-free stop the run.
+    assert "STOPPED after 12 of 42 requests" in out and "partial" in out
+    assert f"== import: {NESTED}" in out and len(sent) == 16
+
+
+def test_outcomes_keep_the_order_of_the_requests():
+    requests = measure_tuned.plan(SET.recipes, measure_tuned.groups(SET.measured, "both"), 1)
+    outcomes, stopped = measure_tuned.send_all(requests, _fake(lambda *a: []))
+    assert stopped is None and [o.request for o in outcomes] == requests
 
 
 def test_a_failed_request_is_reported_by_name_and_the_exit_is_not_zero(capsys):
