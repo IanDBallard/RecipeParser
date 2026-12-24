@@ -711,6 +711,60 @@ def _refusals(line: StructuredIngredient) -> Iterator[Tuple[Tuple[str, ...], str
             yield _ALSO, "also_amount with no also_unit"
 
 
+def cleared_facts(line: StructuredIngredient) -> StructuredIngredient:
+    """
+    ``line`` without ``measure_food``, ``measure_form``, ``g_per_ml`` and ``g_each``, as a new line: a line whose
+    unit or product changed (the region step) has them worked out again by the facts worker, which fills only a
+    field that is empty.
+    """
+    return line.model_copy(update={"measure_food": None, "measure_form": None, "g_per_ml": None, "g_each": None})
+
+
+def restated(line: StructuredIngredient, amount: float, unit: Optional[str]) -> StructuredIngredient:
+    """
+    ``line`` measured anew as ``amount`` ``unit``, as a new line: its second measure, which measured the
+    old amount, and its facts (``cleared_facts``) are dropped.
+    """
+    return cleared_facts(line).model_copy(
+        update={"amount": amount, "unit": unit, "also_amount": None, "also_unit": None, "also_each": None}
+    )
+
+
+def _three_figures(value: Optional[float], factor: float) -> Optional[float]:
+    if value is None:
+        return None
+    product = value * factor
+    if product == 0:
+        return 0.0
+    return round(product, 2 - math.floor(math.log10(abs(product))))
+
+
+def scaled(line: StructuredIngredient, factor: float) -> StructuredIngredient:
+    """
+    ``line`` with ``amount`` and ``also_amount`` times ``factor``, each to 3 significant figures, and its
+    facts cleared (``cleared_facts``): a scaled product is another product's amount.
+    """
+    return cleared_facts(line).model_copy(
+        update={
+            "amount": _three_figures(line.amount, factor),
+            "also_amount": _three_figures(line.also_amount, factor),
+        }
+    )
+
+
+def same_amounts(a: StructuredIngredient, b: StructuredIngredient) -> bool:
+    """Whether two lines write the same amount and unit, and the same second measure."""
+    return (a.amount, a.unit, a.also_amount, a.also_unit) == (b.amount, b.unit, b.also_amount, b.also_unit)
+
+
+def line_density(line: StructuredIngredient) -> Optional[float]:
+    """
+    The line's own ``g_per_ml``, its food's grams in a millilitre; None where it has none. A caller weighs only a
+    line measured in millilitres by it: no unit's size is held here (*No unit sizes*).
+    """
+    return line.g_per_ml
+
+
 def dump_lines(lines: Sequence[StructuredIngredient]) -> list[dict[str, Any]]:
     """
     The lines as they are stored, in place of ``model_dump`` by every writer of them. Only refuses: the

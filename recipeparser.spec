@@ -50,6 +50,9 @@ if _dd_spec and _dd_spec.origin:
 # The bundled category taxonomy
 datas += [("recipeparser/categories.yaml", "recipeparser")]
 
+# The region step's food table (core.region.table reads it from package data)
+datas += [("recipeparser/data/foods.yaml", "recipeparser/data")]
+
 # Language detection and number conventions (core.language, core.convention) read package data by
 # package-relative path: py3langid its model (data/model.npz.xz), Babel its CLDR locale data. Without
 # them, and without numpy (py3langid imports it, so it must be bundled too), the frozen exe fails

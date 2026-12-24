@@ -1,0 +1,763 @@
+# A small hand-made table for tests. It is test data: its figures are not facts and it is never a source.
+version: "2026-12-23.fixture"
+countries: [US, GB, CA, AU, IE, NZ, FR, DE, IT, ES, NL, AT, CH, BE]
+x-source: &fx {kind: label, ref: "test fixture"}
+families:
+  cream:
+    conversion: cream
+    note: "Creams differ in fat from country to country: check how it whips and whether it boils."
+    tolerance: {fat_pct: 5}
+    figures: {}
+    status: confirmed
+    confirmed_by: fixture
+    confirmed_on: 2026-12-23  # cream family
+  wheat-flour:
+    conversion: wheat_flour
+    note: "Flours differ from country to country in protein and in what is added to them."
+    tolerance: {salt_pct: 0.25, co2_pct: 0.1}
+    figures:
+      flour_cup_g:
+        value: 125
+        unit: g/cup
+        basis: typical
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture  # flour figure
+        confirmed_on: 2026-12-23
+      baking_powder_per_100g_g:
+        value: 5
+        unit: g/100g
+        basis: typical
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      baking_powder_tsp_g:
+        value: 4
+        unit: g/tsp
+        basis: typical
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      salt_tsp_g:
+        value: 6
+        unit: g/tsp
+        basis: typical
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+    status: confirmed
+    confirmed_by: fixture
+    confirmed_on: 2026-12-23  # wheat-flour family
+  curing-salt:
+    conversion: curing_salt
+    note: "Curing salts differ in nitrite from country to country: never swap one for another by the same amount."
+    tolerance: {nitrite_pct: 0.2}
+    figures:
+      cure_g_per_tsp:
+        value: 6
+        unit: g/tsp
+        basis: typical
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      whole_salt_max_nitrite_pct:
+        value: 1
+        unit: pct
+        basis: typical
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+    status: confirmed
+    confirmed_by: fixture
+    confirmed_on: 2026-12-23  # curing-salt family
+  gelatine:
+    conversion: gelatine
+    note: "Gelatine leaves differ in weight from country to country: check the packet."
+    tolerance: {sheet_g: 0.3}
+    figures:
+      sheet_g:
+        value: 1.7
+        unit: g
+        basis: typical
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+    status: confirmed
+    confirmed_by: fixture
+    confirmed_on: 2026-12-23  # gelatine family
+  yeast:
+    conversion: yeast
+    note: "Fresh, active dry and instant yeast are used in different amounts and ways."
+    tolerance: {}
+    figures:
+      'cay:yeast-fresh':
+        value: 1
+        unit: ratio
+        basis: typical
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      'cay:yeast-active-dry':
+        value: 0.5
+        unit: ratio
+        basis: typical
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      'cay:yeast-instant':
+        value: 0.4
+        unit: ratio
+        basis: typical
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+    status: confirmed
+    confirmed_by: fixture
+    confirmed_on: 2026-12-23  # yeast family
+  raising-agent:
+    conversion: raising_agent
+    note: "Baking powders differ in strength from country to country."
+    tolerance: {co2_pct: 2}
+    figures: {}
+    status: confirmed
+    confirmed_by: fixture
+    confirmed_on: 2026-12-23  # raising-agent family
+concepts:
+  cay:double-cream:
+    label: double cream
+    family: cream  # double
+    properties: [fat_pct]
+    names:
+      en: [{text: double cream, regions: [GB, IE]}]
+    countries:
+      GB:
+        sold: true
+        source: *fx
+        figures:
+          fat_pct: {value: 48, unit: pct, basis: typical, source: *fx}  # double GB
+        status: confirmed
+        confirmed_by: fixture  # double GB
+        confirmed_on: 2026-12-23
+      IE:  # double cream
+        sold: true
+        source: *fx
+        figures:
+          fat_pct: {value: 48, unit: pct, basis: typical, source: *fx}
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      US:
+        sold: false
+        use: cay:heavy-cream
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+  cay:heavy-cream:
+    label: heavy cream
+    family: cream
+    properties: [fat_pct]
+    names:
+      en: [{text: heavy cream, regions: [US]}, {text: heavy whipping cream, regions: [US]}]
+    countries:
+      US:
+        sold: true
+        source: *fx
+        note: Whips stiffly and boils without splitting.
+        figures:
+          fat_pct: {value: 36, unit: pct, basis: typical, source: *fx}
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      GB:
+        sold: false
+        use: cay:double-cream
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      IE:
+        sold: false
+        use: cay:double-cream
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+  cay:whipping-cream:
+    label: whipping cream
+    family: cream
+    properties: [fat_pct]
+    names:
+      en: [{text: whipping cream, regions: [GB]}]
+      de: [Schlagsahne]
+    countries:
+      GB:
+        sold: true
+        source: *fx
+        figures:
+          fat_pct: {value: 36, unit: pct, basis: typical, source: *fx}
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+  cay:self-raising-flour:
+    label: self-raising flour
+    family: wheat-flour
+    properties: [co2_pct]
+    guard: true
+    names:
+      en: [{text: self-raising flour, regions: [GB, IE, AU, NZ]}]
+    countries:
+      GB:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      AU:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      US:
+        sold: false
+        use: cay:all-purpose-flour
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      DE:
+        sold: false
+        use: cay:all-purpose-flour
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+  cay:self-rising-flour:
+    label: self-rising flour
+    family: wheat-flour
+    properties: [salt_pct, co2_pct]
+    guard: true
+    names:
+      en: [{text: self-rising flour, regions: [US]}]
+    countries:
+      US:
+        sold: true
+        source: *fx
+        figures:
+          salt_pct: {value: 1.5, unit: pct, basis: typical, source: *fx}
+          co2_pct: {value: 0.5, unit: pct, basis: typical, source: *fx}
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      GB:
+        sold: false
+        use: cay:all-purpose-flour
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+  cay:all-purpose-flour:
+    label: all-purpose flour
+    family: wheat-flour
+    names:
+      en: [{text: all-purpose flour, regions: [US, CA]}, {text: plain flour, regions: [GB, IE, AU, NZ]}]
+      de: [Weizenmehl]
+    countries:
+      US:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      CA:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      GB:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      IE:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      AU:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      DE:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+  cay:baking-powder:
+    label: baking powder
+    family: raising-agent
+    properties: [co2_pct]
+    guard: true
+    names:
+      en: [baking powder]
+      de: [Backpulver]
+    countries:
+      US:
+        sold: true
+        source: *fx
+        figures:
+          co2_pct: {value: 12, unit: pct, basis: legal_min, source: *fx}
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      CA:
+        sold: true
+        source: *fx
+        figures:
+          co2_pct: {value: 10, unit: pct, basis: legal_min, source: *fx}
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      GB:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      DE:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+  cay:cure-1:
+    label: curing salt number 1
+    family: curing-salt
+    properties: [nitrite_pct]
+    guard: true
+    names:
+      en: [{text: 'Prague Powder #1', regions: [US]}, {text: pink curing salt, regions: [US]}, {text: pink salt, regions: [US], recognise_only: true}]
+    countries:
+      US:
+        sold: true
+        source: *fx
+        figures:
+          nitrite_pct: {value: 6.25, unit: pct, basis: label, source: *fx}
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      CA:
+        sold: true
+        source: *fx
+        figures:
+          nitrite_pct: {value: 6.25, unit: pct, basis: label, source: *fx}
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      AU:
+        sold: true
+        source: *fx
+        figures:
+          nitrite_pct: {value: 6.25, unit: pct, basis: label, source: *fx}
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      GB:
+        sold: false
+        use: null
+        source: *fx
+        note: No equivalent is sold here.
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      DE:
+        sold: false
+        use: cay:nitrite-curing-salt
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      AT:
+        sold: false
+        use: cay:nitrite-curing-salt
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      FR:
+        sold: false
+        use: cay:nitrite-curing-salt
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+  cay:nitrite-curing-salt:
+    label: nitrite curing salt
+    family: curing-salt
+    properties: [nitrite_pct]
+    guard: true
+    names:
+      de: [Nitritpökelsalz]
+      en: [nitrite curing salt]
+      fr: [sel nitrité]
+    countries:
+      DE:
+        sold: true
+        source: *fx
+        figures:
+          nitrite_pct: {value: [0.4, 0.6], unit: pct, basis: legal_range, source: *fx}
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      AT:
+        sold: true
+        source: *fx
+        figures:
+          nitrite_pct: {value: [0.4, 0.6], unit: pct, basis: legal_range, source: *fx}
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      FR:
+        sold: true
+        source: *fx
+        figures:
+          nitrite_pct: {value: 0.6, unit: pct, basis: label, source: *fx}
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      US:
+        sold: false
+        use: cay:cure-1
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      GB:
+        sold: false
+        use: null
+        source: *fx
+        note: Nitrite curing salt is not sold here; ask a butcher.
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+  cay:gelatine-leaf:
+    label: leaf gelatine
+    family: gelatine
+    properties: [sheet_g]
+    guard: true
+    names:
+      en: [gelatine leaves, leaf gelatine, gelatine leaf]
+      de: [Blattgelatine]
+    countries:
+      DE:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      GB:
+        sold: true
+        source: *fx
+        figures:
+          sheet_g: {value: 2, unit: g, basis: typical, source: *fx}
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      AU:
+        sold: true
+        source: *fx
+        figures:
+          sheet_g: {value: 1.6, unit: g, basis: typical, source: *fx}
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      FR:
+        sold: true
+        source: *fx
+        figures:
+          sheet_g: {value: 2, unit: g, basis: typical, source: *fx}
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      US:
+        sold: false
+        use: cay:gelatine-powder
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+  cay:gelatine-powder:
+    label: powdered gelatine
+    family: gelatine
+    guard: true
+    names:
+      en: [{text: powdered gelatine, regions: [GB, IE, AU, NZ]}, {text: unflavored gelatin, regions: [US]}]
+      de: [gemahlene Gelatine]
+    countries:
+      US:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      CA:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      DE:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      GB:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      AU:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      FR:
+        sold: false
+        use: cay:gelatine-leaf
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+  cay:yeast-fresh:
+    label: fresh yeast
+    family: yeast
+    guard: true
+    names:
+      en: [fresh yeast]
+      de: [Frischhefe]
+    countries:
+      GB:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      DE:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      US:
+        sold: false
+        use: cay:yeast-instant
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+  cay:yeast-active-dry:
+    label: active dry yeast
+    family: yeast
+    guard: true
+    names:
+      en: [active dry yeast]
+      de: [Trockenbackhefe]
+    countries:
+      US:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      DE:
+        sold: false
+        use: cay:yeast-fresh
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+  cay:yeast-instant:
+    label: instant yeast
+    family: yeast
+    guard: true
+    names:
+      en: [instant yeast]
+      de: [Instanthefe]
+    countries:
+      US:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      DE:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+  cay:cilantro:
+    label: cilantro
+    family: null
+    names:
+      en: [{text: cilantro, regions: [US, CA]}, {text: coriander, regions: [GB, IE, AU, NZ]}]
+      de: [Koriander]
+    countries:
+      US:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      CA:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      GB:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      IE:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      AU:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      NZ:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      DE:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+  cay:scallion:
+    label: scallion
+    family: null
+    names:
+      en: [{text: scallion, regions: [US]}, {text: spring onion, regions: [GB, IE, AU, NZ]}, {text: green onion, regions: [US, CA]}]
+    countries:
+      US:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      CA:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      GB:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      IE:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      AU:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+      NZ:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+  cay:cream-cheese:
+    label: cream cheese
+    family: null
+    names:
+      en: [cream cheese]
+    countries:
+      US:
+        sold: true
+        source: *fx
+        status: confirmed
+        confirmed_by: fixture
+        confirmed_on: 2026-12-23
+evidence:
+  - pattern: '\bcolour\b'
+    countries: [GB, IE, AU, NZ, CA]
+    kind: spelling
+    source: *fx
+    status: confirmed
+    confirmed_by: fixture  # colour
+    confirmed_on: 2026-12-23
+  - pattern: '\bcolor\b'
+    countries: [US]
+    kind: spelling
+    source: *fx
+    status: confirmed
+    confirmed_by: fixture
+    confirmed_on: 2026-12-23
+  - pattern: '\bcentre\b'
+    countries: [GB, IE, AU, NZ]
+    kind: spelling
+    source: *fx
+    status: confirmed
+    confirmed_by: fixture
+    confirmed_on: 2026-12-23
+  - pattern: '\b\w{3,}ize[sd]?\b'
+    countries: [US, CA]
+    kind: spelling
+    source: *fx
+    status: confirmed
+    confirmed_by: fixture
+    confirmed_on: 2026-12-23
+  - pattern: '\bscallions?\b'
+    countries: [US]
+    kind: vocabulary
+    source: *fx
+    status: confirmed
+    confirmed_by: fixture
+    confirmed_on: 2026-12-23
+  - pattern: '\bcilantro\b'
+    countries: [US, CA]
+    kind: vocabulary
+    source: *fx
+    status: confirmed
+    confirmed_by: fixture
+    confirmed_on: 2026-12-23

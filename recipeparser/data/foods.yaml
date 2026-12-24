@@ -1,0 +1,1331 @@
+# The food table: what each country sells, under which name, and how one product stands in for another.
+# Reviewed like code. No tool or AI writes "status: confirmed"; only the owner does, with confirmed_by and
+# confirmed_on. A family figure is stated only where a source was read for it.
+#
+# DRAFT of 2026-12-23 (regional ingredients slice 2, task 9): every cell is unconfirmed. Every source below was
+# read on 2026-12-23 by the drafter: each Wikidata ID was fetched (Special:EntityData) and its labels checked,
+# each Wiktionary entry was fetched and its usage labels read, each FDC code was fetched from the FDC API, and
+# each law was read at the section cited. Reading the sources again, and confirming each cell, is the owner's.
+#
+# How a source's regions became region tags:
+#   Wikidata en-gb -> GB, en-us -> US, en-ca -> CA, de-at -> AT, de-ch -> CH.
+#   Wiktionary "UK", "British", "Britain" -> GB; "Irish", "Ireland" -> IE; "US" -> US; "Canada" -> CA;
+#   "Australia" -> AU; "New Zealand" -> NZ; "North America" -> US, CA; "Commonwealth" -> GB, IE, AU, NZ (Canada,
+#   whose usage is often labelled apart, is left out unless named).
+# A name no source places in a region is written without regions; one no source gives is not written. A country
+# no source speaks for has no entry: the table has no fact about it.
+# Non-English names are Wikidata labels and aliases, or Wiktionary entries; a label that is a botanical name, a
+# brand or another product was left out (noted at the concept).
+version: "2026-12-23.2"
+countries: [US, GB, CA, AU, IE, NZ, FR, DE, IT, ES, NL, AT, CH, BE]
+x-eu-nitrite: &eu_nitrite
+  kind: law
+  ref: "Reg. (EC) 1333/2008 Annex II Part A point 2(7), inserted by Reg. (EU) 1129/2011"
+  quote: "When labelled \u201cfor food use\u201d, nitrite may be sold only in a mixture with salt or a salt substitute."
+families:
+  cream:
+    conversion: cream
+    note: "Creams differ in fat from country to country: check how it whips and whether it boils."
+    tolerance: {fat_pct: 5}
+    figures: {}
+    status: unconfirmed
+  wheat-flour:
+    conversion: wheat_flour
+    note: "Flours differ from country to country in protein and in what is added to them."
+    tolerance: {salt_pct: 0.25, co2_pct: 0.1}
+    figures:
+      # Flour density: the weight of a cup of flour.
+      flour_cup_g:
+        value: 125
+        unit: g/cup
+        basis: typical
+        source:
+          kind: table
+          ref: "USDA FDC 168894 (SR Legacy 20081), wheat flour, white, all-purpose, enriched, bleached: 1 cup"
+          quote: "1.0 cup = 125.0 g"
+        status: unconfirmed
+      baking_powder_tsp_g:
+        value: 4.6
+        unit: g/tsp
+        basis: typical
+        source:
+          kind: table
+          ref: "USDA FDC 172803 (SR Legacy 18369), baking powder, double-acting, sodium aluminum sulfate: 1 tsp"
+          quote: "1.0 tsp = 4.6 g"
+        status: unconfirmed
+      salt_tsp_g:
+        value: 6
+        unit: g/tsp
+        basis: typical
+        source:
+          kind: table
+          ref: "USDA FDC 173468 (SR Legacy 2047), salt, table: 1 tsp"
+          quote: "1.0 tsp = 6.0 g"
+        status: unconfirmed
+      # The law caps the leavening in US self-rising flour; no source states how much baking powder makes plain
+      # flour self-raising. 4.5 g is that cap read as baking powder, which also holds starch: the owner decides
+      # whether it stands.
+      baking_powder_per_100g_g:
+        value: 4.5
+        unit: g/100g
+        basis: typical
+        source:
+          kind: law
+          ref: "21 CFR 137.180(a) (as amended 2026-10-13), self-rising flour (the ceiling on its leavening, read as baking powder)"
+          quote: >-
+            The combined weight of such acid-reacting substance and sodium bicarbonate is not more than 4.5 parts
+            to each 100 parts of flour used.
+        status: unconfirmed
+    status: unconfirmed
+  curing-salt:
+    conversion: curing_salt
+    note: "Curing salts differ in nitrite from country to country: never swap one for another by the same amount."
+    tolerance: {nitrite_pct: 0.2}
+    figures:
+      # Cure #1 is a salt premix; its teaspoon is drafted at table salt's weight.
+      cure_g_per_tsp:
+        value: 6
+        unit: g/tsp
+        basis: typical
+        source:
+          kind: table
+          ref: "USDA FDC 173468 (SR Legacy 2047), salt, table: 1 tsp (cure #1 is a salt premix; no table weighs it)"
+          quote: "1.0 tsp = 6.0 g"
+        status: unconfirmed
+      # The line between a curing salt that is the recipe's whole salt (EU nitrite curing salt, which the law
+      # allows only mixed with salt) and a cure dosed apart from it (6.25 % Prague Powder). No source states 1 %:
+      # it is drafted between the two for the owner to judge.
+      whole_salt_max_nitrite_pct:
+        value: 1
+        unit: pct
+        basis: typical
+        source:
+          kind: law
+          ref: >-
+            Reg. (EC) 1333/2008 Annex II Part A point 2(7), inserted by Reg. (EU) 1129/2011 (nitrite sold only
+            mixed with salt); CFIA, Preventive control recommendations on the use of nitrites in the curing of meat products,
+            worked example (Prague Powder at 6.25 %). The 1 % line itself is the drafter's.
+          quote: "When labelled \u201cfor food use\u201d, nitrite may be sold only in a mixture with salt or a salt substitute."
+        status: unconfirmed
+    status: unconfirmed
+  gelatine:
+    conversion: gelatine
+    note: "Gelatine leaves differ in weight from country to country: check the packet."
+    tolerance: {sheet_g: 0.3}
+    # No allowed source weighs a leaf (the survey's leaf weights come from retailers): no sheet_g yet.
+    figures: {}
+    status: unconfirmed
+  yeast:
+    conversion: yeast
+    note: "Fresh, active dry and instant yeast are used in different amounts and ways."
+    tolerance: {}
+    # The ratios are keyed by concept id (cay:yeast-fresh, cay:yeast-active-dry, cay:yeast-instant). No allowed
+    # source states them; FDC 175042 (compressed) and 175043 (active dry) were found but could not be read for
+    # their water content (the FDC API refused, HTTP 429). None is drafted.
+    figures: {}
+    status: unconfirmed
+  raising-agent:
+    conversion: raising_agent
+    note: "Baking powders differ in strength from country to country."
+    tolerance: {co2_pct: 2}
+    figures: {}
+    status: unconfirmed
+
+concepts:
+  # Onions and herbs -------------------------------------------------------------------------------------------
+  Q774278:
+    label: scallion
+    family: null
+    names:
+      # Wiktionary: green onion "North America"; scallion "now chiefly Northeastern US, Florida, Ireland".
+      # Wikidata: en-gb "spring onion". Its fr label "cébette" is left out for its alias "oignon nouveau".
+      en:
+        - {text: green onion, regions: [US, CA]}
+        - {text: scallion, regions: [US, IE]}
+        - {text: spring onion, regions: [GB]}
+      de: [Frühlingszwiebel]
+      fr: [oignon nouveau]
+      it: [cipollotto]
+      es: [cebolla de primavera]
+      nl: [bosui, lente-ui]
+    countries:
+      US:
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'green onion' (North America); 'scallion' (chiefly Northeastern US)"}
+        status: unconfirmed
+      CA:
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'green onion': labelled North America"}
+        status: unconfirmed
+      GB:
+        sold: true
+        source: {kind: vocabulary, ref: "Wikidata Q774278: en-gb label 'spring onion'"}
+        status: unconfirmed
+      IE:
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'scallion': labelled now chiefly Northeastern US, Florida, Ireland"}
+        status: unconfirmed
+  Q65523167:
+    label: cilantro
+    family: null
+    names:
+      # Wiktionary: cilantro "US"; coriander (the herb) "AU, UK, Irish", and in the US the dried seed.
+      # Wikidata: en-gb "coriander leaf".
+      en:
+        - {text: cilantro, regions: [US]}
+        - {text: coriander, regions: [GB, IE, AU]}
+        - {text: coriander leaf, regions: [GB]}
+      de: [Koriander, Korianderblätter]
+      fr: [coriandre, feuille de coriandre]
+      it: [coriandolo, foglie di coriandolo]
+      es: [cilantro]
+      nl: [koriander, korianderblad]
+    countries:
+      US:
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'cilantro': labelled US"}
+        status: unconfirmed
+      GB:
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'coriander' (AU, UK, Irish); Wikidata Q65523167 en-gb 'coriander leaf'"}
+        status: unconfirmed
+      IE: &coriander
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'coriander': labelled AU, UK, Irish"}
+        status: unconfirmed
+      AU: *coriander
+
+  # Starches and corn ------------------------------------------------------------------------------------------
+  Q3393961:
+    label: cornstarch
+    family: null
+    names:
+      # Wiktionary: cornflour, the starch, "British"; cornflour is also a flour ground from corn (no label).
+      en:
+        - {text: cornflour, regions: [GB]}
+        - cornstarch
+        - corn starch
+      fr: [amidon de maïs, fécule de maïs]
+      de: [Maisstärke]
+      it: [amido di mais]
+      es: [maicena]
+      nl: [maiszetmeel]
+    countries:
+      US:
+        sold: true
+        source: {kind: vocabulary, ref: "Wikidata Q3393961: en label 'corn starch', alias 'cornstarch'"}
+        status: unconfirmed
+      GB:
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'cornflour': sense 1, the starch, labelled British"}
+        status: unconfirmed
+  # North American corn flour: a fine meal, not a starch (the false friend of British cornflour).
+  Q110184114:
+    label: corn flour (fine cornmeal)
+    family: null
+    names:
+      en:
+        - {text: corn flour, regions: [US]}
+        - maize flour
+        - {text: cornflour, recognise_only: true}
+      fr: [farine de maïs]
+      de: [Maismehl]
+      it: [farina di mais]
+      es: [harina de maíz]
+      nl: [maïsmeel]
+    countries:
+      US:
+        sold: true
+        source:
+          kind: law
+          ref: "21 CFR 137.211(a), white corn flour (137.215, yellow corn flour, was not read)"
+          quote: "White corn flour is the food prepared by so grinding and bolting cleaned white corn"
+        status: unconfirmed
+
+  # Vegetables -------------------------------------------------------------------------------------------------
+  Q7533:
+    label: zucchini
+    family: null
+    names:
+      # Wiktionary: zucchini "Australian, New Zealand, Canadian, US"; courgette "British, Ireland".
+      # Wikidata: en-gb "courgette", de-ch "Zucchetti". Its es label ("cucurbita pepo") is botanical: left out.
+      en:
+        - {text: zucchini, regions: [US, CA, AU, NZ]}
+        - {text: courgette, regions: [GB, IE]}
+      de:
+        - {text: Zucchetti, regions: [CH]}
+        - Zucchini
+      fr: [courgette]
+      it: [zucchina]
+      nl: [courgette]
+    countries:
+      US: &zucchini
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'zucchini': labelled Australian, New Zealand, Canadian, US"}
+        status: unconfirmed
+      CA: *zucchini
+      AU: *zucchini
+      NZ: *zucchini
+      GB: &courgette
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'courgette' (British, Ireland); Wikidata Q7533 en-gb 'courgette'"}
+        status: unconfirmed
+      IE: *courgette
+  Q12533094:
+    label: eggplant
+    family: null
+    names:
+      # Wiktionary: eggplant "US, Canada, AU, NZ"; aubergine "British, Ireland". Wikidata: de-at "Melanzani".
+      en:
+        - {text: eggplant, regions: [US, CA, AU, NZ]}
+        - {text: aubergine, regions: [GB, IE]}
+      de:
+        - {text: Melanzani, regions: [AT]}
+        - Aubergine
+      fr: [aubergine]
+      it: [melanzana]
+      es: [berenjena]
+      nl: [aubergine]
+    countries:
+      US: &eggplant
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'eggplant': labelled US, Canada, AU, NZ"}
+        status: unconfirmed
+      CA: *eggplant
+      AU: *eggplant
+      NZ: *eggplant
+      GB: &aubergine
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'aubergine' (British, Ireland); Wikidata Q12533094 en-gb 'aubergine'"}
+        status: unconfirmed
+      IE: *aubergine
+  Q2171841:
+    label: arugula
+    family: null
+    names:
+      # Wikidata: en "rucola", alias "rocket", en-us "arugula". No source tags "rocket" to a country.
+      en:
+        - {text: arugula, regions: [US]}
+        - rocket
+        - rucola
+      de: [Rucola]
+      nl: [rucola]
+    countries:
+      US:
+        sold: true
+        source: {kind: vocabulary, ref: "Wikidata Q2171841: en-us label 'arugula'"}
+        status: unconfirmed
+  Q1548030:
+    label: bell pepper
+    family: null
+    names:
+      # Wiktionary: bell pepper "North America"; capsicum, the sweet fruit, "Australia, New Zealand".
+      # Wikidata: en-gb "bell pepper".
+      en:
+        - {text: bell pepper, regions: [US, CA, GB]}
+        - {text: capsicum, regions: [AU, NZ]}
+      de: [Gemüsepaprika]
+      fr: [poivron]
+      it: [peperone]
+      es: [pimiento]
+      nl: [paprika]
+    countries:
+      US: &bell
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'bell pepper': labelled North America"}
+        status: unconfirmed
+      CA: *bell
+      GB:
+        sold: true
+        source: {kind: vocabulary, ref: "Wikidata Q1548030: en-gb label 'bell pepper'"}
+        status: unconfirmed
+      AU: &capsicum
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'capsicum': the non-spicy fruit, labelled Australia, New Zealand"}
+        status: unconfirmed
+      NZ: *capsicum
+  # Chicory and endive swap names between the US and Britain. "chicory" is given to Britain for the forced bud
+  # (Wikidata en-gb; Wiktionary "chiefly Britain") and to the US for curly endive (Wiktionary "chiefly Canada,
+  # US"); Wikidata's en-ca label "Chicory" for the bud and Wiktionary's "Canada" for curly endive disagree, so
+  # Canada gets neither. "endive" means either, so it is only recognised.
+  Q1474:
+    label: Belgian endive
+    family: null
+    names:
+      en:
+        - {text: Belgian endive, regions: [US, CA]}
+        - {text: chicory, regions: [GB]}
+        - witloof
+        - {text: endive, recognise_only: true}
+      fr: [endive, chicon]
+      de: [Chicorée]
+      es: [endivia belga]
+      nl: [witlof, witloof]
+    countries:
+      US: &belgian
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'Belgian endive': labelled North America"}
+        status: unconfirmed
+      CA: *belgian
+      GB:
+        sold: true
+        source: {kind: vocabulary, ref: "Wikidata Q1474 en-gb label 'Chicory'; Wiktionary 'chicory' (chiefly Britain)"}
+        status: unconfirmed
+  Q2963415:
+    label: curly endive
+    family: null
+    names:
+      en:
+        - {text: chicory, regions: [US]}
+        - frisée
+        - curly endive
+        - {text: endive, recognise_only: true}
+      fr: [chicorée frisée, frisée]
+      it: [indivia riccia]
+      nl: [krulandijvie]
+    countries:
+      US:
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'chicory': Cichorium endivia, source of frisée, labelled chiefly Canada, US"}
+        status: unconfirmed
+  Q104733765:
+    label: rutabaga
+    family: null
+    names:
+      # Wiktionary: rutabaga "now North America"; swede "chiefly British".
+      en:
+        - {text: rutabaga, regions: [US, CA]}
+        - {text: swede, regions: [GB]}
+      it: [rutabaga]
+    countries:
+      US: &rutabaga
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'rutabaga': labelled now North America"}
+        status: unconfirmed
+      CA: *rutabaga
+      GB:
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'swede': the root, labelled chiefly British"}
+        status: unconfirmed
+  # No source tags "broad bean" or "fava bean" to a country: both are recognised, neither is renamed.
+  Q61672189:
+    label: fava bean
+    family: null
+    names:
+      en: [broad bean, fava bean]
+      de: [Dicke Bohne]
+      it: [fava]
+      es: [haba]
+    countries: {}
+
+  # Meat -------------------------------------------------------------------------------------------------------
+  Q3408258:
+    label: ground beef
+    family: null
+    names:
+      # Wiktionary: ground beef "North America"; minced beef a synonym; mince is also mincemeat, so only
+      # recognised.
+      en:
+        - {text: ground beef, regions: [US, CA]}
+        - minced beef
+        - {text: mince, recognise_only: true}
+      fr: [bœuf haché]
+      de: [Rinderhackfleisch, Rinderhack]
+      it: [carne macinata di manzo]
+      nl: [rundergehakt]
+    countries:
+      US: &ground
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'ground beef': labelled North America"}
+        status: unconfirmed
+      CA: *ground
+  cay:streaky-bacon:
+    label: belly bacon
+    family: null
+    names:
+      en: [{text: streaky bacon, regions: [GB]}]
+    countries:
+      GB:
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'streaky bacon': labelled UK, bacon made from pork belly"}
+        status: unconfirmed
+  Q4839219:
+    label: back bacon
+    family: null
+    names:
+      # Wiktionary: Canadian bacon "US", the loin only, sold in medallions (a subset of back bacon).
+      en:
+        - {text: Canadian bacon, regions: [US]}
+        - back bacon
+    countries:
+      US:
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'Canadian bacon': labelled US, cured loin with no belly"}
+        status: unconfirmed
+
+  # Salt -------------------------------------------------------------------------------------------------------
+  Q4116639:
+    label: kosher salt
+    family: null
+    # Wikidata's fr "gros sel" (coarse salt) and nl "keukenzout" (table salt) are other products: left out.
+    names:
+      en: [{text: kosher salt, regions: [US]}]
+    countries:
+      US:
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'kosher salt': labelled US"}
+        status: unconfirmed
+
+  # Sugars and syrups ------------------------------------------------------------------------------------------
+  Q3502834:
+    label: superfine sugar
+    family: null
+    # Wikidata's nl label "basterdsuiker" is a soft brown sugar: left out.
+    names:
+      # Wiktionary: castor sugar, the alternative spelling of caster sugar, "UK, Ireland, New Zealand,
+      # Australia"; caster sugar itself carries no label. Wikidata alias "superfine sugar", untagged.
+      en:
+        - {text: caster sugar, regions: [GB, IE, AU, NZ]}
+        - superfine sugar
+        - {text: castor sugar, recognise_only: true}
+      fr: [sucre extra-fin]
+    countries:
+      GB: &caster
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'castor sugar': spelling of caster sugar, labelled UK, Ireland, New Zealand, Australia"}
+        status: unconfirmed
+      IE: *caster
+      AU: *caster
+      NZ: *caster
+  Q151070:
+    label: powdered sugar
+    family: null
+    names:
+      # Wiktionary: powdered sugar "US", confectioners' sugar "US", icing sugar "UK, Irish, Commonwealth".
+      # Wikidata: en-gb "icing sugar", de-at "Staubzucker".
+      en:
+        - {text: powdered sugar, regions: [US]}
+        - {text: confectioners' sugar, regions: [US]}
+        - {text: icing sugar, regions: [GB, IE, AU, NZ]}
+        - {text: confectioner's sugar, recognise_only: true}
+      fr: [sucre glace]
+      de:
+        - {text: Staubzucker, regions: [AT]}
+        - Puderzucker
+      it: [zucchero a velo]
+      es: [azúcar glas]
+      nl: [poedersuiker]
+    countries:
+      US:
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'powdered sugar' and 'confectioners' sugar': labelled US"}
+        status: unconfirmed
+      GB: &icing
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'icing sugar': labelled UK, Irish, Commonwealth"}
+        status: unconfirmed
+      IE: *icing
+      AU: *icing
+      NZ: *icing
+  # Wikidata Q11190742 is brown sugar of any kind; its en alias "soft brown sugar" is untagged.
+  cay:soft-brown-sugar:
+    label: brown sugar
+    family: null
+    names:
+      en: [brown sugar, soft brown sugar]
+      de: [brauner Zucker]
+      nl: [bruine basterdsuiker]
+    countries: {}
+  Q837194:
+    label: demerara sugar
+    family: null
+    names:
+      en: [demerara sugar]
+      de: [Demerara-Zucker]
+      it: [zucchero demerara]
+      es: [azúcar demerara]
+    countries: {}
+  # A separate item in Wikidata; no source says demerara and turbinado are one product.
+  Q132686132:
+    label: turbinado sugar
+    family: null
+    names:
+      en: [turbinado sugar, turbinado]
+    countries: {}
+  Q2688129:
+    label: golden syrup
+    family: null
+    names:
+      en:
+        - {text: golden syrup, regions: [GB]}
+        - {text: light treacle, recognise_only: true}
+        - {text: treacle, recognise_only: true}
+    countries:
+      GB:
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'golden syrup': labelled UK; Wikidata Q2688129 en-gb 'golden syrup'"}
+        status: unconfirmed
+  Q154389:
+    label: molasses
+    family: null
+    names:
+      # Wiktionary: molasses, the thicker boiled syrup, "North America"; treacle "chiefly UK, Irish" for either
+      # molasses or golden syrup, so only recognised. Wikidata: en-gb "black treacle", en-ca "Molasses".
+      en:
+        - {text: molasses, regions: [US, CA]}
+        - {text: black treacle, regions: [GB]}
+        - {text: treacle, recognise_only: true}
+      fr: [mélasse]
+      de: [Melasse]
+      it: [melassa]
+      es: [melaza]
+      nl: [melasse]
+    countries:
+      US:
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'molasses': labelled North America"}
+        status: unconfirmed
+      CA:
+        sold: true
+        source: {kind: vocabulary, ref: "Wikidata Q154389: en-ca label 'Molasses'"}
+        status: unconfirmed
+      GB:
+        sold: true
+        source: {kind: vocabulary, ref: "Wikidata Q154389: en-gb label 'black treacle'"}
+        status: unconfirmed
+  Q10749869:
+    label: vanilla extract
+    family: null
+    names:
+      # Wiktionary gives vanilla essence as a synonym; the survey warns it may be a flavouring: only recognised.
+      en:
+        - vanilla extract
+        - {text: vanilla essence, recognise_only: true}
+      fr: [extrait de vanille]
+      de: [Vanilleextrakt]
+      it: [estratto di vaniglia]
+      es: [extracto de vainilla]
+      nl: [vanille-extract]
+    countries:
+      US:
+        sold: true
+        source:
+          kind: law
+          ref: "21 CFR 169.175(a), vanilla extract"
+          quote: "In vanilla extract the content of ethyl alcohol is not less than 35 percent by volume"
+        status: unconfirmed
+
+  # Wheat flours -----------------------------------------------------------------------------------------------
+  Q95388739:
+    label: all-purpose flour
+    family: wheat-flour
+    names:
+      # Wiktionary: all-purpose flour "US"; plain flour "UK, Irish, Commonwealth" (in US law "plain flour" is
+      # also a name of flour: 21 CFR 137.105(a)).
+      en:
+        - {text: all-purpose flour, regions: [US]}
+        - {text: plain flour, regions: [GB, IE, AU, NZ]}
+      nl: [bloem]
+    countries:
+      US:
+        sold: true
+        source:
+          kind: law
+          ref: "21 CFR 137.105(a), flour; Wiktionary 'all-purpose flour' labelled US"
+          quote: "Flour, white flour, wheat flour, plain flour, is the food prepared by grinding and bolting cleaned wheat"
+        status: unconfirmed
+      GB: &plain
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'plain flour': labelled UK, Irish, Commonwealth"}
+        status: unconfirmed
+      IE: *plain
+      AU: *plain
+      NZ: *plain
+  Q3066934:
+    label: bread flour
+    family: wheat-flour
+    names:
+      # Wiktionary: strong flour "UK, Irish, Commonwealth"; bread flour a synonym, untagged.
+      en:
+        - {text: strong flour, regions: [GB, IE, AU, NZ]}
+        - bread flour
+      fr: [farine panifiable]
+    countries:
+      GB: &strong
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'strong flour': labelled UK, Irish, Commonwealth"}
+        status: unconfirmed
+      IE: *strong
+      AU: *strong
+      NZ: *strong
+  Q30650470:
+    label: cake flour
+    family: wheat-flour
+    names:
+      en: [cake flour]
+    countries: {}
+  cay:pastry-flour:
+    label: pastry flour
+    family: wheat-flour
+    names:
+      en: [pastry flour]
+    countries: {}
+  cay:self-raising-flour:
+    label: self-raising flour
+    family: wheat-flour
+    properties: [co2_pct]
+    guard: true
+    names:
+      en: [{text: self-raising flour, regions: [GB, IE, AU, NZ]}]
+      # "farine fermentante": Wikidata Q2531685 (self-raising flour), its French label.
+      fr: [farine fermentante]
+      nl: [zelfrijzend bakmeel]
+    countries:
+      GB: &self_raising
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'self-raising flour': labelled UK, Irish, Commonwealth"}
+        status: unconfirmed
+      IE: *self_raising
+      AU: *self_raising
+      NZ: *self_raising
+      # US self-rising flour must carry salt, so a raising flour with none is not sold as it: plain flour and
+      # baking powder stand in.
+      US:
+        sold: false
+        use: Q95388739
+        source:
+          kind: law
+          ref: "21 CFR 137.180(a) (as amended 2026-10-13), self-rising flour"
+          quote: "It is seasoned with salt or salt substitute."
+        status: unconfirmed
+  cay:self-rising-flour:
+    label: self-rising flour
+    family: wheat-flour
+    # Its salt is required by law but no source gives how much: no salt_pct yet.
+    properties: [salt_pct, co2_pct]
+    guard: true
+    names:
+      en: [{text: self-rising flour, regions: [US]}]
+    countries:
+      US:
+        sold: true
+        figures:
+          co2_pct:
+            value: 0.5
+            unit: pct
+            basis: legal_min
+            source:
+              kind: law
+              ref: "21 CFR 137.180(a) (as amended 2026-10-13), self-rising flour"
+              quote: "not less than 0.5 percent of carbon dioxide is evolved"
+        source: {kind: vocabulary, ref: "Wiktionary 'self-rising flour': labelled US"}
+        status: unconfirmed
+
+  # Creams -----------------------------------------------------------------------------------------------------
+  cay:heavy-cream:
+    label: heavy cream
+    family: cream
+    properties: [fat_pct]
+    names:
+      en: [{text: heavy cream, regions: [US, CA]}]
+    countries:
+      US:
+        sold: true
+        figures:
+          fat_pct:
+            value: 36
+            unit: pct
+            basis: legal_min
+            source:
+              kind: law
+              ref: "21 CFR 131.150(a), heavy cream"
+              quote: "Heavy cream is cream which contains not less than 36 percent milkfat."
+        source: {kind: vocabulary, ref: "Wiktionary 'heavy cream': labelled North America"}
+        status: unconfirmed
+      CA:
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'heavy cream': labelled North America"}
+        status: unconfirmed
+  Q1142449:
+    label: double cream
+    family: cream
+    properties: [fat_pct]
+    names:
+      en: [{text: double cream, regions: [GB, IE]}]
+      fr: [crème double]
+      it: [panna doppia]
+    countries:
+      GB: &double
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'double cream': labelled UK, Ireland"}
+        status: unconfirmed
+      IE: *double
+  cay:whipping-cream:
+    label: whipping cream
+    family: cream
+    properties: [fat_pct]
+    names:
+      en:
+        - {text: light whipping cream, regions: [US]}
+        - whipping cream
+    countries:
+      US:
+        sold: true
+        figures:
+          fat_pct:
+            value: [30, 36]
+            unit: pct
+            basis: legal_range
+            source:
+              kind: law
+              ref: "21 CFR 131.157(a), light whipping cream"
+              quote: "Light whipping cream is cream which contains not less than 30 percent but less than 36 percent milkfat."
+        source: {kind: law, ref: "21 CFR 131.157(a), light whipping cream"}
+        status: unconfirmed
+  cay:light-cream:
+    label: light cream
+    family: cream
+    properties: [fat_pct]
+    names:
+      en: [{text: light cream, regions: [US, CA]}]
+    countries:
+      US:
+        sold: true
+        figures:
+          fat_pct:
+            value: [18, 30]
+            unit: pct
+            basis: legal_range
+            source:
+              kind: law
+              ref: "21 CFR 131.155(a), light cream"
+              quote: "Light cream is cream which contains not less than 18 percent but less than 30 percent milkfat."
+        source: {kind: vocabulary, ref: "Wiktionary 'light cream': labelled North America"}
+        status: unconfirmed
+      CA:
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'light cream': labelled North America"}
+        status: unconfirmed
+  # Wiktionary defines single cream only against double cream, with no region and no fat.
+  cay:single-cream:
+    label: single cream
+    family: cream
+    properties: [fat_pct]
+    names:
+      en: [single cream]
+    countries: {}
+  Q1031291:
+    label: half-and-half
+    family: cream
+    properties: [fat_pct]
+    names:
+      en:
+        - {text: half-and-half, regions: [US]}
+        - {text: half and half, regions: [US]}
+      de: [Kaffeesahne]
+    countries:
+      US:
+        sold: true
+        figures:
+          fat_pct:
+            value: [10.5, 18]
+            unit: pct
+            basis: legal_range
+            source:
+              kind: law
+              ref: "21 CFR 131.180(a), half-and-half"
+              quote: >-
+                Half-and-half is the food consisting of a mixture of milk and cream which contains not less than
+                10.5 percent but less than 18 percent milkfat.
+        source: {kind: vocabulary, ref: "Wiktionary 'half and half': the cream and milk sense labelled US"}
+        status: unconfirmed
+
+  # Cultured dairy ---------------------------------------------------------------------------------------------
+  Q840171:
+    label: sour cream
+    family: null
+    # No figures: a concept with no family has no tolerance to weigh a figure against, and sour cream is cultured
+    # dairy, not a cream of the cream family (it is not whipped). The US law stays as the entry's source.
+    names:
+      # Wiktionary: soured cream "British, Australia, Canada"; Wikidata en-gb "soured cream".
+      en:
+        - {text: soured cream, regions: [GB, AU, CA]}
+        - sour cream
+      fr: [crème aigre]
+      de: [saure Sahne, Sauerrahm]
+      it: [panna acida]
+      es: [crema agria]
+      nl: [zure room]
+    countries:
+      US:
+        sold: true
+        source:
+          kind: law
+          ref: "21 CFR 131.160(a), sour cream"
+          quote: "Sour cream contains not less than 18 percent milkfat"
+        status: unconfirmed
+      GB: &soured
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'soured cream': labelled British, Australia, Canada"}
+        status: unconfirmed
+      AU: *soured
+      CA: *soured
+  Q1142459:
+    label: crème fraîche
+    family: null
+    names:
+      en: [crème fraîche]
+      fr: [crème fraîche]
+      de: [Crème fraîche]
+      it: [crème fraîche]
+      nl: [crème fraîche]
+    countries: {}
+  Q259642:
+    label: quark
+    family: null
+    names:
+      # Wiktionary: German Topfen "Austria, Bavaria"; Dutch kwark "Netherlands". Wikidata: de-at "Topfen".
+      en: [quark]
+      de:
+        - {text: Topfen, regions: [AT]}
+        - Quark
+        - Speisequark
+      nl: [{text: kwark, regions: [NL]}]
+    countries:
+      AT:
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary German 'Topfen' (Austria, Bavaria); Wikidata Q259642 de-at 'Topfen'"}
+        status: unconfirmed
+      DE:
+        sold: true
+        source: {kind: vocabulary, ref: "Wikidata Q259642: de label 'Quark', alias 'Speisequark'"}
+        status: unconfirmed
+      NL:
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary Dutch 'kwark': labelled Netherlands"}
+        status: unconfirmed
+
+  # Raising agents (guarded) -----------------------------------------------------------------------------------
+  # No US law states baking powder's strength (the 12 % in the survey is a federal purchase description), and
+  # Canada's FDR B.03.002 could not be read (HTTP 403): no co2_pct is drafted.
+  cay:baking-powder:
+    label: baking powder
+    family: raising-agent
+    properties: [co2_pct]
+    guard: true
+    names:
+      # Wikidata Q29476 (baking powder); its es label "gasificante" is left out for its alias.
+      en: [baking powder]
+      fr: [levure chimique]
+      de: [Backpulver]
+      it: [lievito chimico]
+      es: [polvo de hornear]
+      nl: [bakpoeder]
+    countries:
+      US:
+        sold: true
+        source: {kind: vocabulary, ref: "Wikidata Q29476: en-us label 'baking powder'"}
+        status: unconfirmed
+      GB:
+        sold: true
+        source: {kind: vocabulary, ref: "Wikidata Q29476: en-gb label 'baking powder'"}
+        status: unconfirmed
+      CA:
+        sold: true
+        source: {kind: vocabulary, ref: "Wikidata Q29476: en-ca label 'Baking powder'"}
+        status: unconfirmed
+  # Wikidata Q179731 is the compound; its aliases give the kitchen names, none tagged to a country.
+  cay:baking-soda:
+    label: baking soda
+    family: raising-agent
+    guard: true
+    names:
+      en:
+        - baking soda
+        - bicarbonate of soda
+        - {text: bicarb, recognise_only: true}
+      fr: [bicarbonate de soude]
+      de: [Natron]
+      it: [bicarbonato di sodio]
+      es: [bicarbonato de sodio]
+    countries: {}
+
+  # Curing salts (guarded) -------------------------------------------------------------------------------------
+  # Prague Powder #2 (nitrite with nitrate) is not drafted: no allowed source gives its make-up.
+  cay:cure-1:
+    label: curing salt number 1
+    family: curing-salt
+    properties: [nitrite_pct]
+    guard: true
+    names:
+      # CFIA names "Prague Powder"; Wikidata Q5194756 (curing salt) has the aliases "Prague powder" and "Pink
+      # salt". Pink salt is also Himalayan salt (Wiktionary): recognised only.
+      en:
+        - {text: 'Prague Powder #1', regions: [US, CA]}
+        - {text: Prague powder, regions: [US, CA]}
+        - {text: pink salt, recognise_only: true}
+    countries:
+      US: &cure_1
+        sold: true
+        figures:
+          nitrite_pct:
+            value: 6.25
+            unit: pct
+            basis: label
+            source:
+              kind: label
+              ref: >-
+                CFIA, Preventive control recommendations on the use of nitrites in the curing of meat products,
+                worked example: the premix's stated strength, as sodium nitrite. No
+                US law fixes it: 9 CFR 424.21(c) limits the finished product to 200 ppm nitrite.
+              quote: "Prague Powder = 6.25% sodium nitrite"
+        source: {kind: label, ref: "CFIA, Preventive control recommendations on the use of nitrites in the curing of meat products: 'Prague powder or similar premixes'"}
+        status: unconfirmed
+      CA: *cure_1
+      DE:
+        sold: false
+        use: cay:nitrite-curing-salt
+        source: *eu_nitrite
+        status: unconfirmed
+      AT: &cure_1_eu
+        sold: false
+        use: null
+        note: "In the EU nitrite is sold only mixed with salt: use a nitrite curing salt and follow its packet."
+        source: *eu_nitrite
+        status: unconfirmed
+      FR: *cure_1_eu
+      IT: *cure_1_eu
+      ES: *cure_1_eu
+      NL: *cure_1_eu
+      BE: *cure_1_eu
+      IE: *cure_1_eu
+  # Cure #2 (owner, 2026-12-23): nitrite with nitrate, for long dry cures. No Wikidata item, Wiktionary entry, CFIA
+  # or FSIS page that could be read names it (Q5194756 "curing salt" has only "Prague powder" and "Pink salt"; the
+  # FSIS pages answered HTTP 403), so its names are sourced from the pages below, kind: label:
+  #   Cure #2          https://www.meatsandsausages.com/drying-preservation/preserving-meat/curing
+  #                    ("It is sold in the US as Cure #1 or Cure #2.")
+  #   Prague Powder #2, Insta Cure #2
+  #                    https://sausagemaker.com/blogs/blog/curing-salts-explained-insta-cure-1-2-natural-ecocure
+  #                    ("the natural substitute for Insta Cure #2 / Prague Powder #2")
+  # No figures: no law, CFIA or FSIS text that could be read gives its make-up, and the labels disagree on the
+  # nitrate (6.25 % nitrite with 1 % nitrate on the Sausage Maker page; with 4 % on meatsandsausages.com).
+  cay:cure-2:
+    label: curing salt number 2
+    family: curing-salt
+    properties: [nitrite_pct]
+    guard: true
+    names:
+      en:
+        - {text: 'Cure #2', regions: [US]}
+        - {text: 'Prague Powder #2', regions: [US]}
+        - {text: 'Insta Cure #2', regions: [US]}
+    countries:
+      US:
+        sold: true
+        source:
+          kind: label
+          ref: "https://sausagemaker.com/blogs/blog/curing-salts-explained-insta-cure-1-2-natural-ecocure"
+          quote: "Insta Cure #2 contains salt, 6.25% sodium nitrite, and 1% sodium nitrate"
+        status: unconfirmed
+      # The page says it is not sold in Canada "where nitrates are prohibited"; the CFIA page on nitrites allows
+      # sodium nitrate in slow cured products (up to 200 ppm ingoing). Drafted not sold, for the owner to judge.
+      CA:
+        sold: false
+        use: null
+        note: "No cure #2 is sold here: follow a recipe written for a cure sold here."
+        source:
+          kind: label
+          ref: "https://barbecuebible.com/2017/03/10/guide-curing-salts-home-smoked-meats/"
+          quote: "Prague Powder #2 is not sold in Canada, where nitrates are prohibited."
+        status: unconfirmed
+      DE: &cure_2_eu
+        sold: false
+        use: null
+        note: >-
+          No equivalent is sold here: nitrite is sold only mixed with salt, and that nitrite curing salt has no
+          nitrate. Follow a recipe written for nitrite curing salt.
+        source: *eu_nitrite
+        status: unconfirmed
+      AT: *cure_2_eu
+      FR: *cure_2_eu
+      IT: *cure_2_eu
+      ES: *cure_2_eu
+      NL: *cure_2_eu
+      BE: *cure_2_eu
+      IE: *cure_2_eu
+  # No allowed source gives an English or French name for it (the survey's come from Open Food Facts, which is
+  # cited, not copied). Austria's 0.4-0.6 % (BGBl. II 236/2014) could not be read (RIS: HTTP 503): no figure.
+  cay:nitrite-curing-salt:
+    label: nitrite curing salt
+    family: curing-salt
+    properties: [nitrite_pct]
+    guard: true
+    names:
+      de: [Nitritpökelsalz]
+    countries:
+      DE:
+        sold: true
+        source:
+          kind: law
+          ref: "LMZDV § 4(1), Nitrite und Nitritpökelsalz (it sets no nitrite percentage)"
+          quote: "Mischungen aus Natrium- oder Kaliumnitrit mit Kochsalz, jodiertem Kochsalz oder Kochsalzersatz (Nitritpökelsalz)"
+        status: unconfirmed
+
+  # Gelatine (guarded) -----------------------------------------------------------------------------------------
+  # No allowed source names leaf or powdered gelatine apart (Wikidata Q179254 is gelatin of any form; Wiktionary
+  # has no entry for either): the two concepts are drafted with their labels only, so nothing matches them yet.
+  cay:gelatine-leaf:
+    label: leaf gelatine
+    family: gelatine
+    properties: [sheet_g]
+    guard: true
+    names: {}
+    countries: {}
+  cay:gelatine-powder:
+    label: powdered gelatine
+    family: gelatine
+    guard: true
+    names: {}
+    countries: {}
+
+  # Yeast (guarded) --------------------------------------------------------------------------------------------
+  cay:yeast-fresh:
+    label: fresh yeast
+    family: yeast
+    guard: true
+    names:
+      # Wiktionary: fresh yeast, "also known as cake yeast or compressed yeast".
+      en: [fresh yeast, cake yeast, compressed yeast]
+    countries: {}
+  cay:yeast-active-dry:
+    label: active dry yeast
+    family: yeast
+    guard: true
+    names:
+      en: [active dry yeast]
+    countries: {}
+  # Wiktionary has no entry for instant yeast and Wikidata no item: its label only.
+  cay:yeast-instant:
+    label: instant yeast
+    family: yeast
+    guard: true
+    names: {}
+    countries: {}
+
+# What a recipe's own words say of its country. Patterns are matched against folded text (lower case, no
+# accents, straight apostrophes), so they are written folded; the loader refuses one that is not. Each match is
+# a vote for every country listed. A word whose sources disagree (bell pepper: Wiktionary "North America",
+# Wikidata en-gb "bell pepper") or that no source tags (caster sugar, bicarbonate of soda, baking soda,
+# cornstarch, single cream, demerara sugar, snow pea, mince, -ise/-ize, aluminium, yogurt) is left out.
+evidence:
+  # Spelling ---------------------------------------------------------------------------------------------------
+  - pattern: '\bcolour(?:s|ed|ing|ful)?\b'
+    countries: [GB, IE, AU, NZ]
+    kind: spelling
+    source: {kind: vocabulary, ref: "Wiktionary 'colour': standard spelling from Commonwealth, Ireland"}
+    status: unconfirmed
+  - pattern: '\bcolor(?:s|ed|ing|ful)?\b'
+    countries: [US]
+    kind: spelling
+    source: {kind: vocabulary, ref: "Wiktionary 'color': labelled American spelling"}
+    status: unconfirmed
+  - pattern: '\bcentres?\b'
+    countries: [GB, IE, AU, NZ, CA]
+    kind: spelling
+    source: {kind: vocabulary, ref: "Wiktionary 'centre': spelling from Australian, British, Canadian, Irish, New Zealand"}
+    status: unconfirmed
+  - pattern: '\bcenters?\b'
+    countries: [US]
+    kind: spelling
+    source: {kind: vocabulary, ref: "Wiktionary 'center': labelled American spelling (Canadian only as an alternative)"}
+    status: unconfirmed
+  - pattern: '\byoghurts?\b'
+    countries: [GB]
+    kind: spelling
+    source: {kind: vocabulary, ref: "Wiktionary 'yoghurt': labelled mostly Britain"}
+    status: unconfirmed
+  - pattern: '\baluminum\b'
+    countries: [US, CA]
+    kind: spelling
+    source: {kind: vocabulary, ref: "Wiktionary 'aluminum': standard spelling from American and Canadian form"}
+    status: unconfirmed
+  - pattern: '\bflavour(?:s|ed|ing|ings)?\b'
+    countries: [GB]
+    kind: spelling
+    source: {kind: vocabulary, ref: "Wiktionary 'flavour': standard spelling from British form"}
+    status: unconfirmed
+  - pattern: '\bflavor(?:s|ed|ing|ings)?\b'
+    countries: [US]
+    kind: spelling
+    source: {kind: vocabulary, ref: "Wiktionary 'flavor': labelled American spelling"}
+    status: unconfirmed
+  # Words of Australia and New Zealand, and of North America -----------------------------------------------------
+  - pattern: '\brockmelons?\b'
+    countries: [AU, NZ]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'rockmelon': labelled Australia, New Zealand"}
+    status: unconfirmed
+  - pattern: '\bcapsicums?\b'
+    countries: [AU, NZ]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'capsicum': the non-spicy fruit, labelled Australia, New Zealand"}
+    status: unconfirmed
+  - pattern: '\bbroil(?:s|ed|ing|er)?\b'
+    countries: [US, CA]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'broil': to cook by radiant heat, labelled North America"}
+    status: unconfirmed
+  # The F-108 lists (recipeparser/core/stages/refine.py, _UK_NAMES and _US_NAMES), each word with its own source.
+  # British and Irish ----------------------------------------------------------------------------------------------
+  - pattern: '\bplain flour\b'
+    countries: [GB, IE, AU, NZ]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'plain flour': labelled UK, Irish, Commonwealth"}
+    status: unconfirmed
+  - pattern: '\bself[- ]raising flour\b'
+    countries: [GB, IE, AU, NZ]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'self-raising flour': labelled UK, Irish, Commonwealth"}
+    status: unconfirmed
+  - pattern: '\bstrong flour\b'
+    countries: [GB, IE, AU, NZ]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'strong flour': labelled UK, Irish, Commonwealth"}
+    status: unconfirmed
+  - pattern: '\bdouble cream\b'
+    countries: [GB, IE]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'double cream': labelled UK, Ireland"}
+    status: unconfirmed
+  - pattern: '\bcourgettes?\b'
+    countries: [GB, IE]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'courgette': labelled British, Ireland"}
+    status: unconfirmed
+  - pattern: '\baubergines?\b'
+    countries: [GB, IE]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'aubergine': labelled British, Ireland"}
+    status: unconfirmed
+  - pattern: '\bicing sugar\b'
+    countries: [GB, IE, AU, NZ]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'icing sugar': labelled UK, Irish, Commonwealth"}
+    status: unconfirmed
+  - pattern: '\bcastor sugar\b'
+    countries: [GB, IE, AU, NZ]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'castor sugar': labelled UK, Ireland, New Zealand, Australia"}
+    status: unconfirmed
+  - pattern: '\bgolden syrup\b'
+    countries: [GB]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'golden syrup': labelled UK"}
+    status: unconfirmed
+  # Its other sense, a flour ground from corn, carries no label.
+  - pattern: '\bcornflour\b'
+    countries: [GB]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'cornflour': sense 1, the starch, labelled British"}
+    status: unconfirmed
+  - pattern: '\bspring onions?\b'
+    countries: [GB]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wikidata Q774278: en-gb label 'spring onion'"}
+    status: unconfirmed
+  - pattern: '\bstreaky bacon\b'
+    countries: [GB]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'streaky bacon': labelled UK"}
+    status: unconfirmed
+  - pattern: '\bsoured cream\b'
+    countries: [GB, AU, CA]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'soured cream': labelled British, Australia, Canada"}
+    status: unconfirmed
+  # North American -------------------------------------------------------------------------------------------------
+  - pattern: '\ball[- ]purpose flour\b'
+    countries: [US]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'all-purpose flour': labelled US"}
+    status: unconfirmed
+  - pattern: '\bheavy cream\b'
+    countries: [US, CA]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'heavy cream': labelled North America"}
+    status: unconfirmed
+  - pattern: '\bhalf[- ]and[- ]half\b'
+    countries: [US]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'half and half': the cream and milk sense labelled US"}
+    status: unconfirmed
+  - pattern: '\bconfectioners''? sugar\b'
+    countries: [US]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'confectioners' sugar': labelled US"}
+    status: unconfirmed
+  - pattern: '\bpowdered sugar\b'
+    countries: [US]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'powdered sugar': labelled US"}
+    status: unconfirmed
+  - pattern: '\bzucchinis?\b'
+    countries: [US, CA, AU, NZ]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'zucchini': labelled Australian, New Zealand, Canadian, US"}
+    status: unconfirmed
+  - pattern: '\beggplants?\b'
+    countries: [US, CA, AU, NZ]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'eggplant': labelled US, Canada, AU, NZ"}
+    status: unconfirmed
+  - pattern: '\bcilantro\b'
+    countries: [US]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'cilantro': labelled US"}
+    status: unconfirmed
+  - pattern: '\bscallions?\b'
+    countries: [US, IE]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'scallion': labelled now chiefly Northeastern US, Florida, Ireland"}
+    status: unconfirmed
+  - pattern: '\bgreen onions?\b'
+    countries: [US, CA]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'green onion': labelled North America"}
+    status: unconfirmed
+  - pattern: '\bself[- ]rising flour\b'
+    countries: [US]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'self-rising flour': labelled US"}
+    status: unconfirmed
+  - pattern: '\bkosher salt\b'
+    countries: [US]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'kosher salt': labelled US"}
+    status: unconfirmed
+  - pattern: '\brutabagas?\b'
+    countries: [US, CA]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'rutabaga': labelled now North America"}
+    status: unconfirmed
+  - pattern: '\bground beef\b'
+    countries: [US, CA]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'ground beef': labelled North America"}
+    status: unconfirmed
+  - pattern: '\blight cream\b'
+    countries: [US, CA]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'light cream': labelled North America"}
+    status: unconfirmed
+  - pattern: '\bcanadian bacon\b'
+    countries: [US]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'Canadian bacon': labelled US"}
+    status: unconfirmed
+  - pattern: '\bbelgian endives?\b'
+    countries: [US, CA]
+    kind: vocabulary
+    source: {kind: vocabulary, ref: "Wiktionary 'Belgian endive': labelled North America"}
+    status: unconfirmed
