@@ -876,3 +876,21 @@ def test_a_component_in_a_mixed_batch_is_asked_only_the_axes_it_may_have():
     rows = _ops(fake, "recipe_categories")[0][0][1][0]
     assert sorted((r["recipe_id"], r["category_id"]) for r in rows) == [
         (_rid(0), "t2"), (_rid(1), "DN"), (_rid(1), "t2")]
+
+
+def test_an_all_component_batch_is_not_asked_the_skipped_axis_at_all():
+    cats = CATS + [
+        {"id": "ML", "name": "Meal", "parent_id": None, "key": "meal"},
+        {"id": "DN", "name": "Dinner", "parent_id": "ML", "key": "meal.dinner"},
+    ]
+    recipes = [dict(r, yield_spec={"kind": "component"}) for r in _recipes(2)]
+    fake = _fake_with_job(["running"] * 5, recipes, count=2, category_ids=("DN", "t2"))
+    fake.responses["categories"] = cats
+    asked = []
+
+    def cat(batch, axes, client, parents=None):
+        asked.append((next(iter(axes)), [r["id"] for r in batch]))
+        return {}
+
+    _run_to_end(_worker(fake, cat), fake)
+    assert asked == [("Cuisine", [_rid(0), _rid(1)])]        # no Meal request, not even an empty one

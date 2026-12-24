@@ -44,13 +44,14 @@ NIL_UUID = "00000000-0000-0000-0000-000000000000"
 
 # A `running` job whose row has not been touched for this long is assumed
 # abandoned and is reclaimed. The worker writes `updated_at` after every model
-# request and every batch, so the age of the row is a real measure of liveness
-# rather than of job length; and `params.cursor` is written with each batch's
-# write, so a reclaimed job resumes from the last batch it finished instead of
-# starting over. Since
-# F-008 the longest gap between two writes is one request, or the regen poll
-# that runs between two batches, which must stay well inside this lease or a
-# live job could be reclaimed by a second worker.
+# request that answers and after every batch, so the age of the row is a real
+# measure of liveness rather than of job length; and `params.cursor` is written
+# with each batch's write, so a reclaimed job resumes from the last batch it
+# finished instead of starting over. Since F-008 the longest gap between two
+# writes is the regen poll that runs between two batches, or, since a request
+# that fails writes nothing, a failed request plus the retry's first request,
+# each with its back-off. That must stay well inside this lease or a live job
+# could be reclaimed by a second worker.
 STALE_LEASE_MINUTES = 10
 
 
