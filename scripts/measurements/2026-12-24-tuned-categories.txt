@@ -1,0 +1,213 @@
+162 requests will be sent to gemini-3.1-flash-lite at thinking level minimal (shape both, 3 run(s)), plus one retry for each that fails.
+Every answer: scripts/measurements/2026-12-24-tuned-categories.jsonl
+
+== import: Diet (Vegan under Vegetarian)
+  Vegetarian: chances 30, found 30, missed 0, wrongly given 0 of 45; found 30/30 (100.0%)
+      also given to 0 of 15 optional
+  Vegan: chances 15, found 15, missed 0, wrongly given 0 of 75; found 15/15 (100.0%)
+      no optional recipe
+  Pescatarian: chances 9, found 9, missed 0, wrongly given 0 of 33; found 9/9 (100.0%)
+      also given to 3 of 48 optional
+      optional, given: Thai Basil Tofu (run 1)
+      optional, given: Thai Basil Tofu (run 2)
+      optional, given: Thai Basil Tofu (run 3)
+
+== import: Diet (Vegan beside Vegetarian)
+  Vegetarian: chances 30, found 30, missed 0, wrongly given 0 of 45; found 30/30 (100.0%)
+      also given to 3 of 15 optional
+      optional, given: Thanksgiving Cranberry Relish (run 1)
+      optional, given: Thanksgiving Cranberry Relish (run 2)
+      optional, given: Thanksgiving Cranberry Relish (run 3)
+  Vegan: chances 15, found 15, missed 0, wrongly given 0 of 75; found 15/15 (100.0%)
+      no optional recipe
+  Pescatarian: chances 9, found 9, missed 0, wrongly given 0 of 33; found 9/9 (100.0%)
+      also given to 5 of 48 optional
+      optional, given: Tortilla de Patatas (run 1)
+      optional, given: Cold Peanut Noodles (run 1)
+      optional, given: Thai Basil Tofu (run 1)
+      optional, given: Thai Basil Tofu (run 2)
+      optional, given: Thai Basil Tofu (run 3)
+
+== import: Gluten-free
+  Gluten-free: chances 48, found 48, missed 0, wrongly given 0 of 33; found 48/48 (100.0%)
+      also given to 4 of 9 optional
+      optional, given: Spanish Rice (run 1)
+      optional, given: Spanish Rice (run 2)
+      optional, given: Eight-Hour Ribs in Barbecue Sauce (run 2)
+      optional, given: Spanish Rice (run 3)
+
+== import: Dairy-free
+  Dairy-free: chances 57, found 54, missed 3, wrongly given 0 of 33; found 54/57 (94.7%)
+      missed: Tortilla de Patatas (run 1)
+      missed: Tortilla de Patatas (run 2)
+      missed: Tortilla de Patatas (run 3)
+      no optional recipe
+
+== import: Cuisine
+  Spanish: chances 6, found 6, missed 0, wrongly given 0 of 84; found 6/6 (100.0%)
+      no optional recipe
+  Greek: chances 6, found 6, missed 0, wrongly given 3 of 84; found 6/6 (100.0%)
+      wrong: Greek Yogurt Pancakes with Cranberries (run 1)
+      wrong: Greek Yogurt Pancakes with Cranberries (run 2)
+      wrong: Greek Yogurt Pancakes with Cranberries (run 3)
+      no optional recipe
+  German: chances 6, found 6, missed 0, wrongly given 0 of 84; found 6/6 (100.0%)
+      no optional recipe
+  Caribbean: chances 6, found 6, missed 0, wrongly given 0 of 84; found 6/6 (100.0%)
+      no optional recipe
+  African: chances 6, found 6, missed 0, wrongly given 0 of 84; found 6/6 (100.0%)
+      no optional recipe
+  Vietnamese: chances 6, found 6, missed 0, wrongly given 0 of 84; found 6/6 (100.0%)
+      no optional recipe
+  Filipino: chances 6, found 6, missed 0, wrongly given 0 of 84; found 6/6 (100.0%)
+      no optional recipe
+
+== import: Equipment
+  Slow Cooker: chances 6, found 6, missed 0, wrongly given 0 of 84; found 6/6 (100.0%)
+      no optional recipe
+  Pressure Cooker: chances 6, found 6, missed 0, wrongly given 0 of 84; found 6/6 (100.0%)
+      no optional recipe
+  Air Fryer: chances 6, found 6, missed 0, wrongly given 0 of 84; found 6/6 (100.0%)
+      no optional recipe
+  Barbecue: chances 6, found 6, missed 0, wrongly given 1 of 84; found 6/6 (100.0%)
+      wrong: Eight-Hour Ribs in Barbecue Sauce (run 1)
+      no optional recipe
+  Food Processor: chances 6, found 6, missed 0, wrongly given 2 of 84; found 6/6 (100.0%)
+      wrong: Pumpkin Soup (run 1)
+      wrong: Pumpkin Soup (run 3)
+      no optional recipe
+  Stand Mixer: chances 6, found 6, missed 0, wrongly given 0 of 84; found 6/6 (100.0%)
+      no optional recipe
+
+== import: Occasion
+  Christmas: chances 6, found 6, missed 0, wrongly given 0 of 78; found 6/6 (100.0%)
+      also given to 0 of 6 optional
+  Thanksgiving: chances 6, found 6, missed 0, wrongly given 3 of 84; found 6/6 (100.0%)
+      wrong: Pumpkin Soup (run 1)
+      wrong: Pumpkin Soup (run 2)
+      wrong: Pumpkin Soup (run 3)
+      no optional recipe
+  Easter: chances 6, found 6, missed 0, wrongly given 0 of 84; found 6/6 (100.0%)
+      no optional recipe
+  Picnic: chances 6, found 6, missed 0, wrongly given 9 of 72; found 6/6 (100.0%)
+      wrong: Jerk Chicken (run 1)
+      wrong: Air Fryer Falafel (run 1)
+      wrong: Bún Chả (run 1)
+      wrong: Jerk Chicken (run 2)
+      wrong: Air Fryer Falafel (run 2)
+      wrong: Bún Chả (run 2)
+      wrong: Jerk Chicken (run 3)
+      wrong: Air Fryer Falafel (run 3)
+      wrong: Bún Chả (run 3)
+      also given to 9 of 12 optional
+      optional, given: Fresh Summer Rolls with Prawns (run 1)
+      optional, given: Cold Peanut Noodles (run 1)
+      optional, given: Horiatiki Salad (run 1)
+      optional, given: Fresh Summer Rolls with Prawns (run 2)
+      optional, given: Cold Peanut Noodles (run 2)
+      optional, given: Horiatiki Salad (run 2)
+      optional, given: Fresh Summer Rolls with Prawns (run 3)
+      optional, given: Cold Peanut Noodles (run 3)
+      optional, given: Horiatiki Salad (run 3)
+
+== job: Diet
+  Pescatarian: chances 9, found 9, missed 0, wrongly given 0 of 33; found 9/9 (100.0%)
+      also given to 36 of 48 optional
+      optional, given: Hot Cross Buns (run 1)
+      optional, given: Air Fryer Falafel (run 1)
+      optional, given: Overnight Bread, No Kneading (run 1)
+      optional, given: Thanksgiving Cranberry Relish (run 1)
+      optional, given: Tortilla de Patatas (run 1)
+      optional, given: Cold Peanut Noodles (run 1)
+      optional, given: Horiatiki Salad (run 1)
+      optional, given: Misir Wot (run 1)
+      optional, given: Classic Christmas Cake (run 1)
+      optional, given: Kartoffelsalat for a Picnic (run 1)
+      optional, given: Pumpkin Soup (run 1)
+      optional, given: Egg and Cress Picnic Sandwiches (run 1)
+      optional, given: Hot Cross Buns (run 2)
+      optional, given: Air Fryer Falafel (run 2)
+      optional, given: Overnight Bread, No Kneading (run 2)
+      optional, given: Thanksgiving Cranberry Relish (run 2)
+      optional, given: Tortilla de Patatas (run 2)
+      optional, given: Cold Peanut Noodles (run 2)
+      optional, given: Horiatiki Salad (run 2)
+      optional, given: Misir Wot (run 2)
+      optional, given: Classic Christmas Cake (run 2)
+      optional, given: Kartoffelsalat for a Picnic (run 2)
+      optional, given: Pumpkin Soup (run 2)
+      optional, given: Egg and Cress Picnic Sandwiches (run 2)
+      optional, given: Hot Cross Buns (run 3)
+      optional, given: Air Fryer Falafel (run 3)
+      optional, given: Overnight Bread, No Kneading (run 3)
+      optional, given: Thanksgiving Cranberry Relish (run 3)
+      optional, given: Tortilla de Patatas (run 3)
+      optional, given: Cold Peanut Noodles (run 3)
+      optional, given: Horiatiki Salad (run 3)
+      optional, given: Misir Wot (run 3)
+      optional, given: Classic Christmas Cake (run 3)
+      optional, given: Kartoffelsalat for a Picnic (run 3)
+      optional, given: Pumpkin Soup (run 3)
+      optional, given: Egg and Cress Picnic Sandwiches (run 3)
+
+== job: Cuisine
+  Spanish: chances 6, found 6, missed 0, wrongly given 3 of 84; found 6/6 (100.0%)
+      wrong: Spanish Rice (run 1)
+      wrong: Spanish Rice (run 2)
+      wrong: Spanish Rice (run 3)
+      no optional recipe
+  Greek: chances 6, found 6, missed 0, wrongly given 3 of 84; found 6/6 (100.0%)
+      wrong: Greek Yogurt Pancakes with Cranberries (run 1)
+      wrong: Greek Yogurt Pancakes with Cranberries (run 2)
+      wrong: Greek Yogurt Pancakes with Cranberries (run 3)
+      no optional recipe
+  German: chances 6, found 6, missed 0, wrongly given 0 of 84; found 6/6 (100.0%)
+      no optional recipe
+  Caribbean: chances 6, found 6, missed 0, wrongly given 0 of 84; found 6/6 (100.0%)
+      no optional recipe
+  African: chances 6, found 6, missed 0, wrongly given 3 of 84; found 6/6 (100.0%)
+      wrong: Air Fryer Falafel (run 1)
+      wrong: Air Fryer Falafel (run 2)
+      wrong: Air Fryer Falafel (run 3)
+      no optional recipe
+  Vietnamese: chances 6, found 6, missed 0, wrongly given 0 of 84; found 6/6 (100.0%)
+      no optional recipe
+  Filipino: chances 6, found 6, missed 0, wrongly given 0 of 84; found 6/6 (100.0%)
+      no optional recipe
+
+== Rules (spec section 8). The figures each needs; nothing is decided here.
+1. Gluten-free and Dairy-free are never given wrongly, and are found >= 90% of the time
+   import: Gluten-free, Gluten-free: found 48/48 (100.0%), wrongly given 0 of 33
+   import: Dairy-free, Dairy-free: found 54/57 (94.7%), wrongly given 0 of 33
+2. Pescatarian is never given wrongly, and is found >= 90% of the time
+   import: Diet (Vegan under Vegetarian), Pescatarian: found 9/9 (100.0%), wrongly given 0 of 33
+   import: Diet (Vegan beside Vegetarian), Pescatarian: found 9/9 (100.0%), wrongly given 0 of 33
+   job: Diet, Pescatarian: found 9/9 (100.0%), wrongly given 0 of 33
+3. Vegan under Vegetarian is wrongly given no more often than Vegan beside it
+   import: under Vegetarian wrongly given 0 of 75, found 15/15; beside it wrongly given 0 of 75, found 15/15
+   job: Vegan is not offered, so not measured
+4. Every other suggestion is found >= 90% of the time
+   import: Cuisine, Spanish: found 6/6 (100.0%), wrongly given 0 of 84
+   import: Cuisine, Greek: found 6/6 (100.0%), wrongly given 3 of 84
+   import: Cuisine, German: found 6/6 (100.0%), wrongly given 0 of 84
+   import: Cuisine, Caribbean: found 6/6 (100.0%), wrongly given 0 of 84
+   import: Cuisine, African: found 6/6 (100.0%), wrongly given 0 of 84
+   import: Cuisine, Vietnamese: found 6/6 (100.0%), wrongly given 0 of 84
+   import: Cuisine, Filipino: found 6/6 (100.0%), wrongly given 0 of 84
+   import: Equipment, Slow Cooker: found 6/6 (100.0%), wrongly given 0 of 84
+   import: Equipment, Pressure Cooker: found 6/6 (100.0%), wrongly given 0 of 84
+   import: Equipment, Air Fryer: found 6/6 (100.0%), wrongly given 0 of 84
+   import: Equipment, Barbecue: found 6/6 (100.0%), wrongly given 1 of 84
+   import: Equipment, Food Processor: found 6/6 (100.0%), wrongly given 2 of 84
+   import: Equipment, Stand Mixer: found 6/6 (100.0%), wrongly given 0 of 84
+   import: Occasion, Christmas: found 6/6 (100.0%), wrongly given 0 of 78
+   import: Occasion, Thanksgiving: found 6/6 (100.0%), wrongly given 3 of 84
+   import: Occasion, Easter: found 6/6 (100.0%), wrongly given 0 of 84
+   import: Occasion, Picnic: found 6/6 (100.0%), wrongly given 9 of 72
+   job: Cuisine, Spanish: found 6/6 (100.0%), wrongly given 3 of 84
+   job: Cuisine, Greek: found 6/6 (100.0%), wrongly given 3 of 84
+   job: Cuisine, German: found 6/6 (100.0%), wrongly given 0 of 84
+   job: Cuisine, Caribbean: found 6/6 (100.0%), wrongly given 0 of 84
+   job: Cuisine, African: found 6/6 (100.0%), wrongly given 3 of 84
+   job: Cuisine, Vietnamese: found 6/6 (100.0%), wrongly given 0 of 84
+   job: Cuisine, Filipino: found 6/6 (100.0%), wrongly given 0 of 84
