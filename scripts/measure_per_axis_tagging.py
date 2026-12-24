@@ -11,6 +11,16 @@ Re-run it when the model or the tagging prompt changes. Paid calls: 84 per run a
     python scripts/measure_per_axis_tagging.py [runs] [batch size]
 
 Given a batch size, it runs only the batched shape, at that size.
+
+The accuracy test for the tuned categories is a second use (scripts/measure_tuned.py):
+
+    python scripts/measure_per_axis_tagging.py --set tuned --runs 3 [--shape import|job|both]
+
+Thirty recipes with agreed answers, in batches of TAG_BATCH_SIZE, one group per request.
+``import`` (the default) offers whole groups, with Diet in both layouts: 6 batches x 7 groups.
+``job`` offers only the new Diet and Cuisine categories: 6 x 2. Paid calls, for three runs:
+126 import, 36 job, 162 both, plus one retry for each request that fails. It exits 1 if a
+request failed twice.
 """
 
 from __future__ import annotations
@@ -26,6 +36,7 @@ from google import genai  # noqa: E402
 
 from recipeparser.core.stages.tag import TAG_BATCH_SIZE, tag_batch  # noqa: E402
 from recipeparser.gemini import categorize_batch  # noqa: E402
+from scripts import measure_tuned  # noqa: E402
 
 AXES: Dict[str, List[str]] = {
     "Cuisine": ["Asian", "British", "French", "Indian", "Italian", "Thai", "American", "Austrian"],
@@ -324,7 +335,14 @@ def score(recipes: List[R]):
     return passed, total, failed
 
 
+def _tuned_categorize() -> measure_tuned.Categorize:
+    client = genai.Client(api_key=os.environ["GOOGLE_API_KEY"])
+    return lambda rows, axes, parents: categorize_batch(rows, axes, client, parents=parents)
+
+
 def main() -> None:
+    if any(a.startswith("--") for a in sys.argv[1:]):
+        sys.exit(measure_tuned.main(sys.argv[1:], _tuned_categorize))
     runs = int(sys.argv[1]) if len(sys.argv) > 1 else 1
     size = int(sys.argv[2]) if len(sys.argv) > 2 else TAG_BATCH_SIZE
     client = genai.Client(api_key=os.environ["GOOGLE_API_KEY"])
