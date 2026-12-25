@@ -2,9 +2,9 @@
 
 ``adjust_for_region`` ties the parts together: the prefilter (``match``), the text's evidence and the source
 country (``source``), the one Decisions call (``classify``) and the conversion engine (``convert``). It makes at
-most one Decisions call, and none where nothing in the recipe could change. It writes nothing anywhere and
-records nothing in ``ai_usage`` (regional ingredients slice 3); the client is passed in, so this module imports
-no model SDK. A failed call raises ``RegionDecisionError`` to the caller.
+most one Decisions call, and none where nothing in the recipe could change. It writes nothing anywhere; the
+call is recorded under the caller's usage context (``recipeparser.usage``). The client is passed in, so this module
+imports no model SDK. A failed call raises ``RegionDecisionError`` to the caller.
 """
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -46,11 +46,15 @@ class RegionInput:
 
 @dataclass(frozen=True)
 class RegionResult:
-    """The source country, each line the step changed, added to or annotated in line order, and the table's version."""
+    """The source country, each line the step changed, added to or annotated in line order, and the table's version.
+
+    ``decided``: whether the Decisions call was made; an empty result alone does not say.
+    """
 
     source: SourceCountry
     adjustments: tuple[Adjustment, ...]
     table_version: str
+    decided: bool
 
 
 def primary_language(tag: str) -> str:
@@ -76,13 +80,15 @@ def adjust_for_region(inp: RegionInput, client: Any, table: FoodTable | None = N
     """
     foods = load_table() if table is None else table
 
-    def result(source: SourceCountry, adjustments: Sequence[Adjustment] = ()) -> RegionResult:
-        return RegionResult(source=source, adjustments=tuple(adjustments), table_version=foods.version)
+    def result(source: SourceCountry, adjustments: Sequence[Adjustment] = (), *, decided: bool) -> RegionResult:
+        return RegionResult(
+            source=source, adjustments=tuple(adjustments), table_version=foods.version, decided=decided
+        )
 
     # A source region the table does not hold leaves the source unknown, whatever the model says (``settle``).
     unheld_source = inp.source_region is not None and inp.source_region not in foods.countries
     if inp.target_country not in foods.countries or unheld_source:
-        return result(_UNKNOWN)
+        return result(_UNKNOWN, decided=False)
     language = primary_language(inp.language)
     target_language = primary_language(inp.target_language)
     original_language = primary_language(inp.original_language) if inp.original_language is not None else None
@@ -93,16 +99,16 @@ def adjust_for_region(inp: RegionInput, client: Any, table: FoodTable | None = N
         return settle(inp.source_region, inp.source_region_from, language, text_choice, ai_choice, foods)
 
     if not found:
-        return result(settled(None))
+        return result(settled(None), decided=False)
     # A stated or cook-set region the table holds needs no country question.
     held = inp.source_region in foods.countries and inp.source_region_from != "measures"
     if held and inp.source_region == inp.target_country:
-        return result(settled(None))
+        return result(settled(None), decided=False)
     options = () if held else tuple(c for c in language_countries(language) if c in foods.countries)
     classification = classify(client, f"{_hints(inp)}\n\n{inp.recipe_text}", found, options, foods)
     source = settled(classification.country)
     if source.country is None or source.country == inp.target_country:
-        return result(source)
+        return result(source, decided=True)
     adjustments = []
     for candidate in found:
         concept_id = classification.lines[candidate.line_index]
@@ -122,4 +128,4 @@ def adjust_for_region(inp: RegionInput, client: Any, table: FoodTable | None = N
         )
         if adjustment is not None:
             adjustments.append(adjustment)
-    return result(source, adjustments)
+    return result(source, adjustments, decided=True)

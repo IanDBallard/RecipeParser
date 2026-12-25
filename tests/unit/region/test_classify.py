@@ -4,7 +4,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from recipeparser import config
+from recipeparser import config, usage
 from recipeparser.core.region.classify import Classification, classify
 from recipeparser.core.region.match import Candidate
 from recipeparser.core.region.table import load_table
@@ -157,3 +157,36 @@ def test_no_candidates_makes_no_call():
         _classify(client, candidates=())
 
     assert client.calls == []
+
+
+def _recorded(reply: dict) -> list[dict]:
+    with usage.attributed("u1", "region", None, get_client=lambda: None) as ctx:
+        _classify(ScriptedDecisions(reply), countries=())
+        return ctx.snapshot()
+
+
+def test_records_region_usage():
+    reply = _reply(("none", 0.9), ("none", 0.9))
+    reply["usage"] = {"total_input_tokens": 120, "total_output_tokens": 0, "total_thought_tokens": 7}
+
+    (record,) = _recorded(reply)
+
+    assert (record["step"], record["action"], record["model"]) == ("region", "region", config.GEMINI_DECISION_MODEL)
+    assert (record["prompt_tokens"], record["output_tokens"], record["thought_tokens"]) == (120, 0, 7)
+
+
+def test_reply_without_usage_records_none_tokens():
+    (record,) = _recorded(_reply(("none", 0.9), ("none", 0.9)))
+
+    assert (record["prompt_tokens"], record["output_tokens"], record["thought_tokens"]) == (None, None, None)
+
+
+def test_a_reply_that_cannot_be_read_is_still_recorded():
+    reply = {"usage": {"total_input_tokens": 120}}
+
+    with usage.attributed("u1", "region", None, get_client=lambda: None) as ctx:
+        with pytest.raises(RegionDecisionError):
+            _classify(ScriptedDecisions(reply))
+        records = ctx.snapshot()
+
+    assert [r["prompt_tokens"] for r in records] == [120]

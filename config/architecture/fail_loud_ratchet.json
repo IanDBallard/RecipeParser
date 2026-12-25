@@ -23,6 +23,7 @@
     "recipeparser/adapters/recipe_images_api.py": 2,
     "recipeparser/adapters/refusing_hosts.py": 2,
     "recipeparser/adapters/regen_worker.py": 4,
+    "recipeparser/adapters/region_worker.py": 3,
     "recipeparser/adapters/search_api.py": 6,
     "recipeparser/adapters/share_worker.py": 6,
     "recipeparser/adapters/shares_api.py": 2,

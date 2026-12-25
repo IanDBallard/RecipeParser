@@ -1,7 +1,7 @@
 """The region step's one Decisions call: each candidate line's concept, and the source country.
 
 The client is passed in (``recipeparser.decisions.DecisionsClient`` or a test's script), so this module imports
-no model SDK. Nothing is recorded in ``ai_usage`` (regional ingredients slice 3).
+no model SDK. The call is recorded under the caller's usage context (``recipeparser.usage``).
 """
 import json
 from collections.abc import Mapping, Sequence
@@ -10,10 +10,11 @@ from typing import Any
 
 import httpx
 
+from recipeparser import usage
 from recipeparser.config import GEMINI_DECISION_MODEL, REGION_MIN_CONFIDENCE, REGION_TIMEOUT_SECS
 from recipeparser.core.region.match import Candidate
 from recipeparser.core.region.table import FoodTable
-from recipeparser.decisions import DecisionsAPIError, read_choices
+from recipeparser.decisions import DecisionsAPIError, read_choices, usage_of
 from recipeparser.exceptions import RegionDecisionError
 
 _NONE = "none"
@@ -61,6 +62,8 @@ def classify(
         reply = client.create(
             model=GEMINI_DECISION_MODEL, input=_INPUT + recipe_text, questions=keyed, timeout=REGION_TIMEOUT_SECS
         )
+        # Before the answers are read: a reply that cannot be read was still billed.
+        usage.record_interaction("region", GEMINI_DECISION_MODEL, usage_of(reply))
         answers = read_choices(reply, len(questions))
     # ValueError: a 2xx body that is not JSON.
     except (DecisionsAPIError, httpx.HTTPError, ValueError) as error:

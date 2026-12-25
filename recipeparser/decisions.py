@@ -6,6 +6,7 @@ dependencies fit this service (config.GEMINI_DECISIONS_URL says why it does not 
 """
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import httpx
@@ -64,6 +65,15 @@ def choice_questions(prompts: Sequence[str], criteria: Mapping[str, Any]) -> Dic
         f"q{i}": {"type": "choice", "instructions": prompt, "criteria": criteria}
         for i, prompt in enumerate(prompts)
     }
+
+
+def usage_of(reply: Mapping[str, Any]) -> SimpleNamespace:
+    """The reply's usage block, its fields as attributes for ``usage.record_interaction``.
+
+    Empty where the reply has no block, so the call is recorded with no token counts.
+    """
+    block = reply.get("usage") if isinstance(reply, Mapping) else None
+    return SimpleNamespace(**block) if isinstance(block, Mapping) else SimpleNamespace()
 
 
 def read_choices(reply: Mapping[str, Any], count: int) -> List[Tuple[str, float]]:

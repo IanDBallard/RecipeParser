@@ -164,19 +164,31 @@ def test_the_call_is_attributed_as_classify_step_aisles(client, monkeypatch):
         return real(user_id, action, job_id, get_client=get_client)
 
     recorded = []
-    real_record = api.usage.record
+    real_record = api.usage.record_interaction
 
-    def record_spy(step, model, usage_metadata):
-        recorded.append((step, model, usage_metadata.prompt_token_count))
-        return real_record(step, model, usage_metadata)
+    def record_spy(step, model, reply_usage):
+        recorded.append((step, model, reply_usage.total_input_tokens))
+        return real_record(step, model, reply_usage)
 
     monkeypatch.setattr(api.usage, "attributed", spy)
-    monkeypatch.setattr(shopping_aisles.usage, "record", record_spy)
+    monkeypatch.setattr(shopping_aisles.usage, "record_interaction", record_spy)
     monkeypatch.setattr(api, "_get_supabase_service_client", lambda: None)
     _use(monkeypatch, ScriptedDecisions(_reply(_answer("dairy_eggs"))))
     assert _post(_as(client), ["butter"]).status_code == 200
     assert captured == [(USER, "classify")]
     assert recorded == [("aisles", GEMINI_DECISION_MODEL, 321)]
+
+
+def test_records_thought_tokens():
+    reply = _reply(_answer("dairy_eggs"))
+    reply["usage"] = {"total_input_tokens": 120, "total_output_tokens": 0, "total_thought_tokens": 7}
+
+    with api.usage.attributed("u1", "classify", None, get_client=lambda: None) as ctx:
+        shopping_aisles.decide_aisles(ScriptedDecisions(reply), ["butter"])
+        (record,) = ctx.snapshot()
+
+    assert (record["step"], record["model"]) == ("aisles", GEMINI_DECISION_MODEL)
+    assert (record["prompt_tokens"], record["output_tokens"], record["thought_tokens"]) == (120, 0, 7)
 
 
 # --- validation: 400 without a call ----------------------------------------------------

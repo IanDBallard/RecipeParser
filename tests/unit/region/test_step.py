@@ -48,8 +48,25 @@ def _input(lines=(SCALLIONS, FLOUR), text=US_TEXT, **more) -> RegionInput:
     return RegionInput(lines=lines, recipe_text=text, **given)
 
 
-def _empty(source: SourceCountry) -> RegionResult:
-    return RegionResult(source=source, adjustments=(), table_version=TABLE.version)
+def _empty(source: SourceCountry, *, decided: bool = False) -> RegionResult:
+    return RegionResult(source=source, adjustments=(), table_version=TABLE.version, decided=decided)
+
+
+def test_no_call_is_not_decided():
+    client = ScriptedDecisions()
+
+    got = adjust_for_region(_input(lines=(_line("2 eggs", "eggs", 2),), text="Cake\n2 eggs"), client, TABLE)
+
+    assert got.decided is False
+    assert client.calls == []
+
+
+def test_call_is_decided():
+    client = ScriptedDecisions(("cay:scallion", 0.9), ("cay:self-rising-flour", 0.9))
+
+    got = adjust_for_region(_input(source_region="US", source_region_from="stated"), client, TABLE)
+
+    assert got.decided is True
 
 
 def test_same_country_no_call():
@@ -95,7 +112,7 @@ def test_unknown_source_changes_nothing():
 
     got = adjust_for_region(_input(lines=(SCALLIONS,), text=text), client, TABLE)
 
-    assert got == _empty(UNKNOWN)
+    assert got == _empty(UNKNOWN, decided=True)
     assert len(client.calls) == 1
 
 
@@ -104,7 +121,7 @@ def test_model_country_under_the_floor_is_unknown():
 
     got = adjust_for_region(_input(lines=(SCALLIONS,), text="Onions\n3 scallions"), client, TABLE)
 
-    assert got == _empty(UNKNOWN)
+    assert got == _empty(UNKNOWN, decided=True)
 
 
 def test_stated_source_skips_country_question():
