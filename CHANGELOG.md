@@ -19,6 +19,19 @@ The region step can run in shadow: on new recipes, recording what it would chang
 
 ---
 
+## [9.76.3] — 2026-12-24
+
+"Apply to existing recipes" asks the model one group at a time.
+
+### 🔧 Changed
+- **A recategorise job makes one request per group per batch**, where it offered every chosen group in one request. The import already asks this way, because it measured more accurate (F-246). A job over several groups therefore makes more requests. The job row's `updated_at` is now refreshed after each request, so a longer batch is not taken for an abandoned one.
+- A request that still fails on the batch's one retry skips the whole batch, as before. The endpoint, the prompt and the counts are unchanged.
+- An accuracy test for the tuned categories (`scripts/measure_per_axis_tagging.py --set tuned`) saves every answer, and `--rescore` prints its report again without a paid call. Its first run, 162 requests on 2026-12-24, is in `scripts/measurements/`: every category the design suggests was found at least 90% of the time, and Gluten-free, Dairy-free, Vegan and Pescatarian were never given wrongly.
+
+**Deploy notes:** none beyond the API deploy.
+
+---
+
 ## [9.76.2] — 2026-12-24
 
 A yield given as a weight is no longer read as a number of servings.

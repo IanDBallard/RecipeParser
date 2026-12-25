@@ -384,7 +384,7 @@ def test_a_stale_running_job_is_reclaimed_and_resumes_from_its_cursor():
     assert _worker(fake, MagicMock(return_value={})).run_once() == 1
     # Claimed by compare-and-swap on `running`, not on `pending`.
     claims = [o for o in _ops(fake, "ingestion_jobs")
-              if o[0][0] == "update" and ("eq", ("status", "running"), {}) in o]
+              if o[0][0] == "update" and "status" in o[0][1][0] and ("eq", ("status", "running"), {}) in o]
     assert claims, "a stale running job must be claimed on its running status"
     # It resumed rather than restarting: the first page asked for ids above the
     # stored cursor, not above the nil uuid.
@@ -786,3 +786,111 @@ def test_a_servings_recipe_used_as_a_component_is_skipped_by_a_dinner_job():
         return {r["id"]: ["Dinner"] for r in batch}
     _run_to_end(_worker(fake, cat), fake)
     assert asked == [[_rid(1)]]
+
+
+# ── One axis per request, as the import's TAG stage asks (F-246) ────────────
+
+def _two_axis_job(recipes, count):
+    """A job over the Cuisine axis (Thai) and the standalone Quick axis."""
+    return _fake_with_job(["running"] * 5, recipes, count=count, category_ids=("t2", "ax2"))
+
+
+def test_a_job_over_two_axes_asks_one_axis_per_request():
+    fake = _two_axis_job(_recipes(15), count=15)
+    cat = MagicMock(return_value={})
+    _run_to_end(_worker(fake, cat), fake)
+    asked = [c.args[1] for c in cat.call_args_list]
+    assert asked == [{"Cuisine": ["Thai"]}, {"Quick": ["Quick"]}] * 2     # two batches
+
+
+def test_a_recipe_matched_in_two_axes_keeps_both():
+    fake = _two_axis_job(_recipes(1), count=1)
+    cat = MagicMock(side_effect=lambda recipes, axes, client, parents=None: {
+        recipes[0]["id"]: [tag for tags in axes.values() for tag in tags]})
+    _run_to_end(_worker(fake, cat), fake)
+    rows = _ops(fake, "recipe_categories")[0][0][1][0]
+    assert [(r["recipe_id"], r["category_id"]) for r in rows] == [(_rid(0), "t2"), (_rid(0), "ax2")]
+    final = _ops(fake, "ingestion_jobs")[-1][0][1][0]
+    assert final["recipe_count"] == 1
+
+
+def test_one_axis_failing_twice_skips_the_whole_batch():
+    fake = _two_axis_job(_recipes(15), count=15)
+    asked = []
+
+    def cat(recipes, axes, client, parents=None):
+        axis = next(iter(axes))
+        asked.append((recipes[0]["id"], axis))
+        if recipes[0]["id"] != _rid(0):
+            return {}
+        if axis == "Quick":
+            raise RuntimeError("gemini down")
+        return {_rid(0): ["Thai"]}
+
+    _run_to_end(_worker(fake, cat), fake)
+    assert asked == [(_rid(0), "Cuisine"), (_rid(0), "Quick")] * 2 + [(_rid(10), "Cuisine"), (_rid(10), "Quick")]
+    assert _ops(fake, "recipe_categories") == []                # Cuisine's answer is not saved
+    final = _ops(fake, "ingestion_jobs")[-1][0][1][0]
+    assert [e["recipe_id"] for e in final["skipped"]] == [_rid(i) for i in range(10)]
+    assert final["skipped_count"] == 10 and final["recipe_count"] == 0
+
+
+def test_the_job_row_is_touched_after_each_axis():
+    # One batch is now a request per axis, so the lease is refreshed after each
+    # one. Only `updated_at`, and only while `running`: a cancel is not overwritten.
+    fake = _two_axis_job(_recipes(5), count=5)
+    base = fake.handlers["ingestion_jobs"]
+    events = []
+
+    def jobs(q):
+        if q.ops[0][0] == "update" and set(q.ops[0][1][0]) == {"updated_at"}:
+            events.append(("touch", [o[1] for o in q.ops if o[0] == "eq"]))
+        return base(q)
+    fake.handlers["ingestion_jobs"] = jobs
+
+    def cat(recipes, axes, client, parents=None):
+        events.append(("ask", next(iter(axes))))
+        return {}
+
+    assert _worker(fake, cat).run_once() == 1
+    guard = [("id", "j1"), ("status", "running")]
+    assert events == [("ask", "Cuisine"), ("touch", guard), ("ask", "Quick"), ("touch", guard)]
+
+
+def test_a_component_in_a_mixed_batch_is_asked_only_the_axes_it_may_have():
+    cats = CATS + [
+        {"id": "ML", "name": "Meal", "parent_id": None, "key": "meal"},
+        {"id": "DN", "name": "Dinner", "parent_id": "ML", "key": "meal.dinner"},
+    ]
+    recipes = [dict(r, yield_spec={"kind": kind}) for r, kind in zip(_recipes(2), ("component", "servings"))]
+    fake = _fake_with_job(["running"] * 5, recipes, count=2, category_ids=("DN", "t2"))
+    fake.responses["categories"] = cats
+    asked = []
+
+    def cat(batch, axes, client, parents=None):
+        asked.append((next(iter(axes)), [r["id"] for r in batch]))
+        return {r["id"]: [t for tags in axes.values() for t in tags] for r in batch}
+
+    _run_to_end(_worker(fake, cat), fake)
+    assert asked == [("Meal", [_rid(1)]), ("Cuisine", [_rid(0), _rid(1)])]
+    rows = _ops(fake, "recipe_categories")[0][0][1][0]
+    assert sorted((r["recipe_id"], r["category_id"]) for r in rows) == [
+        (_rid(0), "t2"), (_rid(1), "DN"), (_rid(1), "t2")]
+
+
+def test_an_all_component_batch_is_not_asked_the_skipped_axis_at_all():
+    cats = CATS + [
+        {"id": "ML", "name": "Meal", "parent_id": None, "key": "meal"},
+        {"id": "DN", "name": "Dinner", "parent_id": "ML", "key": "meal.dinner"},
+    ]
+    recipes = [dict(r, yield_spec={"kind": "component"}) for r in _recipes(2)]
+    fake = _fake_with_job(["running"] * 5, recipes, count=2, category_ids=("DN", "t2"))
+    fake.responses["categories"] = cats
+    asked = []
+
+    def cat(batch, axes, client, parents=None):
+        asked.append((next(iter(axes)), [r["id"] for r in batch]))
+        return {}
+
+    _run_to_end(_worker(fake, cat), fake)
+    assert asked == [("Cuisine", [_rid(0), _rid(1)])]        # no Meal request, not even an empty one

@@ -62,6 +62,7 @@
     "scripts/clear_book_non_photos.py": 2,
     "scripts/extract_unmatched_paprika.py": 1,
     "scripts/look_goldens.py": 1,
+    "scripts/measure_tuned.py": 1,
     "scripts/probe_yield_kinds.py": 1,
     "scripts/restore_source_urls.py": 1,
     "scripts/retag_axis.py": 2

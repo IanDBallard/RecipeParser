@@ -43,13 +43,15 @@ log = logging.getLogger(__name__)
 NIL_UUID = "00000000-0000-0000-0000-000000000000"
 
 # A `running` job whose row has not been touched for this long is assumed
-# abandoned and is reclaimed. The worker writes `updated_at` after every batch,
-# so the age of the row is a real measure of liveness rather than of job length;
-# and `params.cursor` is written in the same statement, so a reclaimed job
-# resumes from the last batch it finished instead of starting over. Since
-# F-008 the gap between two writes is one batch plus the regen poll that runs
-# between them, which must stay well inside this lease or a live job could be
-# reclaimed by a second worker.
+# abandoned and is reclaimed. The worker writes `updated_at` after every model
+# request that answers and after every batch, so the age of the row is a real
+# measure of liveness rather than of job length; and `params.cursor` is written
+# with each batch's write, so a reclaimed job resumes from the last batch it
+# finished instead of starting over. Since F-008 the longest gap between two
+# writes is the regen poll that runs between two batches, or, since a request
+# that fails writes nothing, a failed request plus the retry's first request,
+# each with its back-off. That must stay well inside this lease or a live job
+# could be reclaimed by a second worker.
 STALE_LEASE_MINUTES = 10
 
 
@@ -174,8 +176,8 @@ class RecatWorker:
         Returns 1 when it did anything, 0 when there was no job to work on.
 
         The job stays held in memory between polls; its row stays `running` with
-        `updated_at` refreshed by every batch, so neither this worker's pending
-        poll nor another worker's stale-lease reclaim will touch it meanwhile.
+        `updated_at` refreshed by every request and batch, so neither this worker's
+        pending poll nor another worker's stale-lease reclaim will touch it meanwhile.
         """
         if self._held is None:
             job = self._claim()
@@ -402,20 +404,27 @@ class RecatWorker:
 
     def _ask(self, held: _HeldJob, batch: List[Dict[str, Any]]) -> Dict[str, List[str]]:
         """
-        The tags the model gives ``batch``.  A component is never offered the Meal or
-        Course axis (spec 6), so it is asked over the job's other axes, and not at
-        all when it has none; the rest of the batch is asked over every axis.
+        The tags the model gives ``batch``, one axis per request, as the import's
+        TAG stage asks (F-246).  A component is never offered the Meal or Course
+        axis (spec 6), so those are asked over the rest of the batch only, and not
+        at all when the batch is all components.  Each request is followed by a
+        touch of the job row, which keeps the lease alive; it writes only while the
+        row is `running`, so it never writes over a cancel.  A request that raises
+        is left to ``_step``, which retries the batch as a whole.
         """
         is_part = [is_component(r.get("used_as"), r.get("used_as_detected"), r.get("yield_spec")) for r in batch]
         dishes = [r for r, part in zip(batch, is_part) if not part]
-        components = [r for r, part in zip(batch, is_part) if part]
-        component_axes = {a: t for a, t in held.new_axes.items() if a not in held.component_skip}
         hits: Dict[str, List[str]] = {}
-        for rows, axes in ((dishes, held.new_axes), (components, component_axes)):
-            if not rows or not axes:
+        for axis, tags in held.new_axes.items():
+            rows = dishes if axis in held.component_skip else batch
+            if not rows:
                 continue
-            raw = self._categorize(rows, axes, self._client, parents=held.parents)
-            hits.update(filter_batch_result(raw, held.offered, axes, held.parents))
+            offered = {axis: tags}
+            raw = self._categorize(rows, offered, self._client, parents=held.parents)
+            self._sb.table("ingestion_jobs").update({"updated_at": _now()}) \
+                .eq("id", held.job_id).eq("status", "running").execute()
+            for recipe_id, kept in filter_batch_result(raw, held.offered, offered, held.parents).items():
+                hits.setdefault(recipe_id, []).extend(kept)
         return hits
 
     def _stale_running_jobs(self) -> List[Dict[str, Any]]:
