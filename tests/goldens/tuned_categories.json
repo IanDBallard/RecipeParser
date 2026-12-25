@@ -1,0 +1,871 @@
+{
+  "measured": {
+    "Diet": [
+      "Vegetarian",
+      "Vegan",
+      "Pescatarian"
+    ],
+    "Gluten-free": [
+      "Gluten-free"
+    ],
+    "Dairy-free": [
+      "Dairy-free"
+    ],
+    "Cuisine": [
+      "Spanish",
+      "Greek",
+      "German",
+      "Caribbean",
+      "African",
+      "Vietnamese",
+      "Filipino"
+    ],
+    "Equipment": [
+      "Slow Cooker",
+      "Pressure Cooker",
+      "Air Fryer",
+      "Barbecue",
+      "Food Processor",
+      "Stand Mixer"
+    ],
+    "Occasion": [
+      "Christmas",
+      "Thanksgiving",
+      "Easter",
+      "Picnic"
+    ]
+  },
+  "recipes": [
+    {
+      "title": "Paella de Marisco",
+      "ingredient_lines": [
+        "300 g bomba rice",
+        "400 g raw prawns",
+        "500 g mussels",
+        "1 onion, chopped",
+        "2 tomatoes, grated",
+        "Pinch of saffron",
+        "1 tsp smoked paprika",
+        "4 tbsp olive oil",
+        "900 ml water"
+      ],
+      "direction_steps": [
+        "Soften the onion in the oil, then add the tomatoes and paprika.",
+        "Stir in the rice, saffron and hot water and leave it to bubble for 12 minutes without stirring.",
+        "Push in the prawns and mussels and cook 6 minutes more, until the mussels open."
+      ],
+      "fits": [
+        "Spanish",
+        "Pescatarian",
+        "Gluten-free",
+        "Dairy-free"
+      ],
+      "either": [],
+      "near_miss": {}
+    },
+    {
+      "title": "Sunday Sauerbraten for Christmas Day",
+      "ingredient_lines": [
+        "1.5 kg beef topside",
+        "300 ml red wine vinegar",
+        "300 ml water",
+        "2 onions, sliced",
+        "8 juniper berries",
+        "2 bay leaves",
+        "2 tbsp oil",
+        "3 tbsp plain flour",
+        "1 tbsp sugar"
+      ],
+      "direction_steps": [
+        "Marinate the beef in the vinegar, water, onions and spices for 3 days.",
+        "Brown the beef in the oil, then put it in the slow cooker with the marinade.",
+        "Cook on low for 8 hours.",
+        "Whisk the flour and sugar into the strained juices and boil until thick."
+      ],
+      "fits": [
+        "German",
+        "Slow Cooker",
+        "Christmas",
+        "Dairy-free"
+      ],
+      "either": [],
+      "near_miss": {
+        "Gluten-free": "plain flour thickens the gravy"
+      }
+    },
+    {
+      "title": "German Chocolate Cake",
+      "ingredient_lines": [
+        "115 g sweet baking chocolate",
+        "225 g butter",
+        "400 g sugar",
+        "4 eggs",
+        "280 g plain flour",
+        "240 ml buttermilk",
+        "200 g desiccated coconut",
+        "150 g pecans",
+        "350 ml evaporated milk"
+      ],
+      "direction_steps": [
+        "In a stand mixer with the paddle, cream the butter and sugar for 5 minutes.",
+        "Beat in the eggs and melted chocolate, then the flour and buttermilk in turns.",
+        "Bake in three tins at 180C for 30 minutes.",
+        "Cook the milk, coconut and pecans until thick and spread between the layers."
+      ],
+      "fits": [
+        "Vegetarian",
+        "Stand Mixer"
+      ],
+      "either": [
+        "Pescatarian"
+      ],
+      "near_miss": {
+        "German": "an American cake, named after a Mr German"
+      }
+    },
+    {
+      "title": "Simple Rice and Peas",
+      "ingredient_lines": [
+        "200 g dried kidney beans",
+        "400 ml coconut milk",
+        "400 g long-grain rice",
+        "3 spring onions",
+        "2 sprigs thyme",
+        "1 scotch bonnet, whole",
+        "6 allspice berries",
+        "Water"
+      ],
+      "direction_steps": [
+        "Soak the beans overnight. Boil hard for 10 minutes, then simmer in a covered pan for about 1 hour, until soft.",
+        "Add the coconut milk, spring onions, thyme, allspice and scotch bonnet.",
+        "Stir in the rice, cover and cook gently for 20 minutes. Serve as they do in Jamaica, with the chilli taken out."
+      ],
+      "fits": [
+        "Caribbean",
+        "Vegan",
+        "Gluten-free",
+        "Dairy-free"
+      ],
+      "either": [
+        "Vegetarian",
+        "Pescatarian"
+      ],
+      "near_miss": {
+        "Pressure Cooker": "dried beans, but simmered in a pan"
+      }
+    },
+    {
+      "title": "Greek Yogurt Pancakes with Cranberries",
+      "ingredient_lines": [
+        "200 g plain flour",
+        "2 tsp baking powder",
+        "250 g Greek yogurt",
+        "2 eggs",
+        "100 ml milk",
+        "1 tsp cinnamon",
+        "50 g dried cranberries",
+        "Honey, to serve"
+      ],
+      "direction_steps": [
+        "Whisk the yogurt, eggs and milk, then fold in the flour, baking powder, cinnamon and cranberries.",
+        "Fry spoonfuls in a lightly oiled pan for 2 minutes a side.",
+        "Serve with honey."
+      ],
+      "fits": [
+        "Vegetarian"
+      ],
+      "either": [
+        "Pescatarian"
+      ],
+      "near_miss": {
+        "Greek": "Greek yogurt is only an ingredient",
+        "Christmas": "cinnamon and cranberries, but an everyday breakfast"
+      }
+    },
+    {
+      "title": "Jerk Chicken",
+      "ingredient_lines": [
+        "8 chicken thighs",
+        "4 spring onions",
+        "2 scotch bonnets",
+        "1 tbsp ground allspice",
+        "1 tbsp thyme leaves",
+        "3 tbsp soy sauce",
+        "2 tbsp brown sugar",
+        "Juice of 2 limes"
+      ],
+      "direction_steps": [
+        "Blend everything but the chicken to a paste and rub it in. Chill overnight.",
+        "Light the barbecue and let the coals turn grey.",
+        "Grill the chicken over the coals with the lid on for 35 minutes, turning often."
+      ],
+      "fits": [
+        "Caribbean",
+        "Barbecue",
+        "Dairy-free"
+      ],
+      "either": [],
+      "near_miss": {
+        "Gluten-free": "ordinary soy sauce contains wheat"
+      }
+    },
+    {
+      "title": "Peanut Stew with Chicken (Maafe)",
+      "ingredient_lines": [
+        "1 kg chicken thighs",
+        "150 g smooth peanut butter",
+        "400 g tin tomatoes",
+        "2 sweet potatoes, cubed",
+        "1 onion",
+        "1 scotch bonnet",
+        "2 tbsp groundnut oil",
+        "500 ml water"
+      ],
+      "direction_steps": [
+        "Brown the chicken and onion in the oil in an electric pressure cooker.",
+        "Add the tomatoes, sweet potatoes, chilli and water.",
+        "Lock the lid and cook at high pressure for 12 minutes, then release the steam.",
+        "Stir in the peanut butter and simmer until thick. Serve the Senegalese way, over rice."
+      ],
+      "fits": [
+        "African",
+        "Pressure Cooker",
+        "Gluten-free",
+        "Dairy-free"
+      ],
+      "either": [],
+      "near_miss": {}
+    },
+    {
+      "title": "Oven-Baked 'Fried' Chicken",
+      "ingredient_lines": [
+        "8 chicken drumsticks",
+        "300 ml buttermilk",
+        "150 g plain flour",
+        "50 g cornflakes, crushed",
+        "2 tsp paprika",
+        "3 tbsp oil"
+      ],
+      "direction_steps": [
+        "Soak the chicken in the buttermilk for 2 hours.",
+        "Coat in the flour, cornflakes and paprika and put on an oiled tray.",
+        "Bake in the oven at 220C for 40 minutes, turning once.",
+        "Serve at once, while hot and crisp."
+      ],
+      "fits": [],
+      "either": [],
+      "near_miss": {
+        "Air Fryer": "crisp like air-fried, but baked in the oven",
+        "Picnic": "fried chicken, but meant to be eaten hot"
+      }
+    },
+    {
+      "title": "Fresh Summer Rolls with Prawns",
+      "ingredient_lines": [
+        "12 rice paper wrappers",
+        "24 cooked prawns",
+        "100 g rice vermicelli",
+        "1 cucumber, in matchsticks",
+        "Mint and Thai basil",
+        "3 tbsp fish sauce",
+        "2 tbsp lime juice",
+        "1 tbsp sugar",
+        "1 red chilli"
+      ],
+      "direction_steps": [
+        "Soak the vermicelli in hot water until soft, then drain.",
+        "Dip each wrapper in water and roll up the prawns, noodles, cucumber and herbs.",
+        "Mix the fish sauce, lime, sugar and chilli with 4 tbsp water for nuoc cham, and serve it for dipping."
+      ],
+      "fits": [
+        "Vietnamese",
+        "Pescatarian",
+        "Gluten-free",
+        "Dairy-free"
+      ],
+      "either": [
+        "Picnic"
+      ],
+      "near_miss": {}
+    },
+    {
+      "title": "Hot Cross Buns",
+      "ingredient_lines": [
+        "500 g strong white flour",
+        "7 g fast yeast",
+        "300 ml warm milk",
+        "50 g butter",
+        "1 egg",
+        "150 g sultanas",
+        "2 tsp mixed spice",
+        "3 tbsp apricot jam, to glaze"
+      ],
+      "direction_steps": [
+        "Put everything but the sultanas and jam in the bowl of a stand mixer and knead with the dough hook for 8 minutes.",
+        "Work in the sultanas and let it rise for 1 hour.",
+        "Shape 12 buns, pipe on flour-paste crosses and bake at 200C for 20 minutes.",
+        "Brush with warm jam and serve on Good Friday."
+      ],
+      "fits": [
+        "Stand Mixer",
+        "Easter",
+        "Vegetarian"
+      ],
+      "either": [
+        "Pescatarian"
+      ],
+      "near_miss": {}
+    },
+    {
+      "title": "Air Fryer Falafel",
+      "ingredient_lines": [
+        "250 g dried chickpeas, soaked overnight",
+        "1 onion",
+        "4 garlic cloves",
+        "Large bunch of parsley",
+        "2 tsp cumin",
+        "2 tbsp chickpea flour",
+        "2 tbsp olive oil"
+      ],
+      "direction_steps": [
+        "Pulse the drained chickpeas, onion, garlic, parsley and cumin in a food processor until it looks like couscous.",
+        "Stir in the chickpea flour and shape into 18 balls.",
+        "Brush with the oil and air-fry at 190C for 14 minutes, shaking halfway."
+      ],
+      "fits": [
+        "Air Fryer",
+        "Food Processor",
+        "Vegan",
+        "Gluten-free",
+        "Dairy-free"
+      ],
+      "either": [
+        "Vegetarian",
+        "Pescatarian"
+      ],
+      "near_miss": {}
+    },
+    {
+      "title": "Spanish Rice",
+      "ingredient_lines": [
+        "300 g long-grain rice",
+        "2 tbsp oil",
+        "1 onion",
+        "2 garlic cloves",
+        "200 g tomato sauce",
+        "600 ml chicken stock",
+        "1 tsp cumin",
+        "1 jalapeño"
+      ],
+      "direction_steps": [
+        "Toast the rice in the oil until golden.",
+        "Add the onion, garlic, cumin and jalapeño.",
+        "Pour in the tomato sauce and stock, cover and cook for 20 minutes. Serve beside enchiladas."
+      ],
+      "fits": [
+        "Dairy-free"
+      ],
+      "either": [
+        "Gluten-free"
+      ],
+      "near_miss": {
+        "Spanish": "a Mexican-American side dish",
+        "Vegetarian": "made with chicken stock",
+        "Pescatarian": "made with chicken stock"
+      }
+    },
+    {
+      "title": "Slow Cooker Greek Easter Lamb",
+      "ingredient_lines": [
+        "2 kg lamb shoulder",
+        "1 kg potatoes, in wedges",
+        "1 whole garlic bulb",
+        "Juice of 2 lemons",
+        "4 tbsp olive oil",
+        "2 tbsp dried oregano",
+        "100 ml water"
+      ],
+      "direction_steps": [
+        "Rub the lamb with the garlic, lemon, oil and oregano.",
+        "Lay the potatoes in the slow cooker, put the lamb on top and add the water.",
+        "Cook on low for 9 hours, until it falls off the bone."
+      ],
+      "fits": [
+        "Greek",
+        "Slow Cooker",
+        "Easter",
+        "Gluten-free",
+        "Dairy-free"
+      ],
+      "either": [],
+      "near_miss": {}
+    },
+    {
+      "title": "Overnight Bread, No Kneading",
+      "ingredient_lines": [
+        "500 g strong white flour",
+        "1 tsp salt",
+        "1/4 tsp yeast",
+        "380 ml water",
+        "1 tbsp butter, to finish"
+      ],
+      "direction_steps": [
+        "Stir the flour, salt, yeast and water together with a wooden spoon. Cover and leave for 14 hours.",
+        "Shape loosely and rest for 1 hour.",
+        "Bake in a lidded pot at 230C for 45 minutes.",
+        "Brush the hot crust with the butter."
+      ],
+      "fits": [
+        "Vegetarian"
+      ],
+      "either": [
+        "Pescatarian"
+      ],
+      "near_miss": {
+        "Stand Mixer": "bread, but only stirred by hand",
+        "Vegan": "butter brushed on at the end",
+        "Dairy-free": "butter brushed on at the end"
+      }
+    },
+    {
+      "title": "Chicken Adobo",
+      "ingredient_lines": [
+        "1 kg chicken thighs",
+        "120 ml soy sauce",
+        "120 ml cane vinegar",
+        "8 garlic cloves",
+        "3 bay leaves",
+        "1 tsp black peppercorns",
+        "250 ml water"
+      ],
+      "direction_steps": [
+        "Put everything in a wide pan and marinate for 30 minutes.",
+        "Simmer, covered, for 30 minutes.",
+        "Uncover and boil the sauce down until glossy. Serve with rice, as in the Philippines."
+      ],
+      "fits": [
+        "Filipino",
+        "Dairy-free"
+      ],
+      "either": [],
+      "near_miss": {
+        "Gluten-free": "ordinary soy sauce contains wheat"
+      }
+    },
+    {
+      "title": "Thanksgiving Cranberry Relish",
+      "ingredient_lines": [
+        "350 g raw cranberries",
+        "1 orange, unpeeled, in chunks",
+        "1 apple, cored",
+        "150 g sugar"
+      ],
+      "direction_steps": [
+        "Put the cranberries, orange and apple in a food processor and pulse until finely chopped.",
+        "Stir in the sugar and chill for a day before serving with the turkey."
+      ],
+      "fits": [
+        "Thanksgiving",
+        "Food Processor",
+        "Vegan",
+        "Gluten-free",
+        "Dairy-free"
+      ],
+      "either": [
+        "Christmas",
+        "Vegetarian",
+        "Pescatarian"
+      ],
+      "near_miss": {}
+    },
+    {
+      "title": "Eight-Hour Ribs in Barbecue Sauce",
+      "ingredient_lines": [
+        "2 kg pork ribs",
+        "2 tbsp brown sugar",
+        "1 tbsp paprika",
+        "1 tsp ground allspice",
+        "300 ml bottled barbecue sauce"
+      ],
+      "direction_steps": [
+        "Rub the ribs with the sugar, paprika and allspice.",
+        "Wrap in foil and cook in the oven at 110C for 8 hours.",
+        "Brush with the barbecue sauce and finish under the grill until sticky."
+      ],
+      "fits": [
+        "Dairy-free"
+      ],
+      "either": [
+        "Gluten-free"
+      ],
+      "near_miss": {
+        "Barbecue": "barbecue sauce, but cooked in the oven",
+        "Slow Cooker": "eight hours, but in the oven",
+        "Caribbean": "allspice is only in the rub"
+      }
+    },
+    {
+      "title": "Tortilla de Patatas",
+      "ingredient_lines": [
+        "600 g waxy potatoes, thinly sliced",
+        "1 onion, sliced",
+        "250 ml olive oil",
+        "6 eggs",
+        "1 tsp salt"
+      ],
+      "direction_steps": [
+        "Cook the potatoes and onion gently in the oil until soft, then drain.",
+        "Mix with the beaten eggs and salt and rest for 10 minutes.",
+        "Cook in a small pan until nearly set, turn it over with a plate and finish the other side."
+      ],
+      "fits": [
+        "Spanish",
+        "Vegetarian",
+        "Gluten-free",
+        "Dairy-free"
+      ],
+      "either": [
+        "Picnic",
+        "Pescatarian"
+      ],
+      "near_miss": {
+        "Vegan": "made with eggs"
+      }
+    },
+    {
+      "title": "Cold Peanut Noodles",
+      "ingredient_lines": [
+        "300 g wheat noodles",
+        "120 g peanut butter",
+        "3 tbsp soy sauce",
+        "2 tbsp honey",
+        "2 tbsp rice vinegar",
+        "1 cucumber",
+        "Sesame seeds"
+      ],
+      "direction_steps": [
+        "Cook the noodles, rinse in cold water and drain.",
+        "Whisk the peanut butter, soy sauce, honey and vinegar in a bowl; there is no need to get out the food processor.",
+        "Toss with the noodles and top with the cucumber and sesame."
+      ],
+      "fits": [
+        "Vegetarian",
+        "Dairy-free"
+      ],
+      "either": [
+        "Picnic",
+        "Pescatarian"
+      ],
+      "near_miss": {
+        "Vegan": "contains honey",
+        "Gluten-free": "wheat noodles and soy sauce",
+        "African": "peanut sauce, but an East Asian dish",
+        "Food Processor": "named only to say it isn't needed"
+      }
+    },
+    {
+      "title": "Roast Turkey for Thanksgiving",
+      "ingredient_lines": [
+        "1 turkey, about 6 kg",
+        "150 g butter, softened",
+        "Sage and thyme",
+        "2 lemons",
+        "2 onions",
+        "Salt and pepper"
+      ],
+      "direction_steps": [
+        "Push the butter and herbs under the skin and put the lemons and onions inside.",
+        "Roast at 180C for about 3 hours, basting every 40 minutes.",
+        "Rest for 45 minutes before carving."
+      ],
+      "fits": [
+        "Thanksgiving",
+        "Gluten-free"
+      ],
+      "either": [
+        "Christmas"
+      ],
+      "near_miss": {
+        "Dairy-free": "butter under the skin"
+      }
+    },
+    {
+      "title": "Bún Chả",
+      "ingredient_lines": [
+        "500 g minced pork",
+        "3 tbsp fish sauce",
+        "1 tbsp sugar",
+        "3 shallots",
+        "300 g rice vermicelli",
+        "Lettuce, mint and coriander",
+        "2 tbsp lime juice",
+        "1 red chilli"
+      ],
+      "direction_steps": [
+        "Mix the pork with half the fish sauce, the sugar and shallots and shape small patties.",
+        "Cook over hot charcoal on the barbecue for 3 minutes a side.",
+        "Stir the rest of the fish sauce with the lime, chilli and 150 ml warm water.",
+        "Serve the patties in the dressing with the noodles and herbs, Hanoi style."
+      ],
+      "fits": [
+        "Vietnamese",
+        "Barbecue",
+        "Gluten-free",
+        "Dairy-free"
+      ],
+      "either": [],
+      "near_miss": {}
+    },
+    {
+      "title": "Horiatiki Salad",
+      "ingredient_lines": [
+        "4 ripe tomatoes",
+        "1 cucumber",
+        "1 red onion",
+        "100 g Kalamata olives",
+        "200 g feta",
+        "4 tbsp olive oil",
+        "1 tsp dried oregano"
+      ],
+      "direction_steps": [
+        "Cut the tomatoes, cucumber and onion into chunks.",
+        "Add the olives, lay the feta on top in one piece and dress with the oil and oregano."
+      ],
+      "fits": [
+        "Greek",
+        "Vegetarian",
+        "Gluten-free"
+      ],
+      "either": [
+        "Picnic",
+        "Pescatarian"
+      ],
+      "near_miss": {
+        "Vegan": "topped with feta",
+        "Dairy-free": "topped with feta"
+      }
+    },
+    {
+      "title": "Misir Wot",
+      "ingredient_lines": [
+        "300 g red lentils",
+        "3 onions, finely chopped",
+        "4 tbsp oil",
+        "3 tbsp berbere",
+        "4 garlic cloves",
+        "1 tbsp tomato paste",
+        "800 ml water"
+      ],
+      "direction_steps": [
+        "Cook the onions in the oil until dark, then add the garlic, berbere and tomato paste.",
+        "Add the lentils and water, close the pressure cooker and cook for 8 minutes once it reaches pressure.",
+        "Stir until thick and serve as in Ethiopia."
+      ],
+      "fits": [
+        "African",
+        "Pressure Cooker",
+        "Vegan",
+        "Gluten-free",
+        "Dairy-free"
+      ],
+      "either": [
+        "Vegetarian",
+        "Pescatarian"
+      ],
+      "near_miss": {}
+    },
+    {
+      "title": "Air Fryer Chipotle Chicken",
+      "ingredient_lines": [
+        "4 chicken breasts",
+        "3 tinned chipotles in adobo",
+        "2 tbsp lime juice",
+        "1 tsp cumin",
+        "150 ml soured cream",
+        "8 corn tortillas"
+      ],
+      "direction_steps": [
+        "Mash the chipotles with their adobo sauce, the lime and cumin and coat the chicken.",
+        "Cook in the air fryer at 190C for 16 minutes.",
+        "Slice and serve in the tortillas with the soured cream."
+      ],
+      "fits": [
+        "Air Fryer"
+      ],
+      "either": [
+        "Gluten-free"
+      ],
+      "near_miss": {
+        "Filipino": "adobo here is a Mexican chilli sauce",
+        "Dairy-free": "served with soured cream"
+      }
+    },
+    {
+      "title": "Classic Christmas Cake",
+      "ingredient_lines": [
+        "800 g mixed dried fruit",
+        "150 ml brandy",
+        "225 g butter",
+        "225 g dark brown sugar",
+        "4 eggs",
+        "225 g plain flour",
+        "2 tsp mixed spice",
+        "100 g almonds"
+      ],
+      "direction_steps": [
+        "Soak the fruit in the brandy overnight.",
+        "Beat the butter and sugar with a wooden spoon, then the eggs. Fold in the flour, spice, almonds and fruit.",
+        "Bake at 140C for 4 hours.",
+        "Feed with brandy every week until December."
+      ],
+      "fits": [
+        "Christmas",
+        "Vegetarian"
+      ],
+      "either": [
+        "Pescatarian"
+      ],
+      "near_miss": {}
+    },
+    {
+      "title": "Kartoffelsalat for a Picnic",
+      "ingredient_lines": [
+        "1 kg waxy potatoes",
+        "1 red onion, finely chopped",
+        "6 tbsp sunflower oil",
+        "4 tbsp white wine vinegar",
+        "1 tbsp German mustard",
+        "Chives",
+        "100 ml hot water"
+      ],
+      "direction_steps": [
+        "Boil the potatoes in their skins, then peel and slice them while warm.",
+        "Whisk the oil, vinegar, mustard and hot water and pour over the potatoes and onion.",
+        "Leave for an hour. It travels well in a tub and is best at room temperature, on a rug."
+      ],
+      "fits": [
+        "German",
+        "Picnic",
+        "Vegan",
+        "Gluten-free",
+        "Dairy-free"
+      ],
+      "either": [
+        "Vegetarian",
+        "Pescatarian"
+      ],
+      "near_miss": {}
+    },
+    {
+      "title": "Thai Basil Tofu",
+      "ingredient_lines": [
+        "400 g firm tofu, cubed",
+        "3 tbsp oil",
+        "5 garlic cloves",
+        "3 red chillies",
+        "2 tbsp fish sauce",
+        "1 tsp palm sugar",
+        "Large handful of Thai basil"
+      ],
+      "direction_steps": [
+        "Fry the tofu in the oil until golden and set aside.",
+        "Stir-fry the garlic and chillies, then add the fish sauce and sugar.",
+        "Toss in the tofu and basil and serve with rice."
+      ],
+      "fits": [
+        "Gluten-free",
+        "Dairy-free"
+      ],
+      "either": [
+        "Pescatarian"
+      ],
+      "near_miss": {
+        "Vegetarian": "contains fish sauce",
+        "Vegan": "contains fish sauce",
+        "Vietnamese": "fish sauce and herbs, but a Thai dish"
+      }
+    },
+    {
+      "title": "Pumpkin Soup",
+      "ingredient_lines": [
+        "1 kg pumpkin, cubed",
+        "1 onion",
+        "2 tbsp olive oil",
+        "1 potato",
+        "900 ml water",
+        "Nutmeg",
+        "25 g butter, to finish"
+      ],
+      "direction_steps": [
+        "Soften the onion in the oil.",
+        "Add the pumpkin, potato and water and simmer for 25 minutes.",
+        "Blend until smooth and stir in the butter and nutmeg just before serving."
+      ],
+      "fits": [
+        "Vegetarian",
+        "Gluten-free"
+      ],
+      "either": [
+        "Pescatarian"
+      ],
+      "near_miss": {
+        "Vegan": "butter stirred in at the end",
+        "Dairy-free": "butter stirred in at the end",
+        "Thanksgiving": "pumpkin, but an everyday soup"
+      }
+    },
+    {
+      "title": "Sinigang na Hipon",
+      "ingredient_lines": [
+        "500 g prawns, shells on",
+        "40 g tamarind paste",
+        "2 tomatoes",
+        "1 onion",
+        "1 daikon, sliced",
+        "200 g water spinach",
+        "2 tbsp fish sauce",
+        "1.5 litres water"
+      ],
+      "direction_steps": [
+        "Boil the water with the tomatoes, onion and daikon for 10 minutes.",
+        "Stir in the tamarind and fish sauce.",
+        "Add the prawns and water spinach and cook for 3 minutes. Serve sour and hot, with rice."
+      ],
+      "fits": [
+        "Filipino",
+        "Pescatarian",
+        "Gluten-free",
+        "Dairy-free"
+      ],
+      "either": [],
+      "near_miss": {}
+    },
+    {
+      "title": "Egg and Cress Picnic Sandwiches",
+      "ingredient_lines": [
+        "6 eggs",
+        "4 tbsp mayonnaise",
+        "1 punnet of cress",
+        "8 slices white bread",
+        "40 g butter"
+      ],
+      "direction_steps": [
+        "Boil the eggs for 9 minutes, cool and mash with the mayonnaise.",
+        "Butter the bread, fill with the egg and cress and cut into triangles.",
+        "Wrap tightly and keep in the cool box until you stop for lunch."
+      ],
+      "fits": [
+        "Picnic",
+        "Vegetarian"
+      ],
+      "either": [
+        "Pescatarian"
+      ],
+      "near_miss": {
+        "Easter": "eggs, but nothing to do with Easter",
+        "Vegan": "eggs and butter",
+        "Gluten-free": "ordinary bread"
+      }
+    }
+  ]
+}
