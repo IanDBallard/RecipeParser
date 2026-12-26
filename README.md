@@ -480,6 +480,7 @@ recipeparser/
 ├── models.py          Pydantic models
 └── paths.py           User-writable paths (app data, categories, output)
 
+scripts/               Operator scripts, run by hand; each one's docstring says how. judge_roles.py judges which recipes are a Dish, a Component or both
 tests/                 pytest suite, golden files and post-build smoke tests
 recipeparser.spec      PyInstaller build spec
 installer.iss          Inno Setup installer script

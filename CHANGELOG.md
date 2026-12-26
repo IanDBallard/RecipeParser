@@ -5,7 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [9.77.1] — 2026-12-26
+## [9.78.1] — 2026-12-26
 
 A long PDF's running headers no longer become recipe names, and the text is cut between recipes instead of at every page (#311).
 
@@ -15,6 +15,23 @@ A long PDF's running headers no longer become recipe names, and the text is cut 
 - **A chunk ends where a recipe starts** (`io/readers/pdf_headings.py`, `pdf_chunks.py`). A start is told by its shape: a short line, larger than the book's text or with white space above and below it, that does not end like a sentence or break into one. Of the headings near a chunk's end the most prominent is taken. A recipe can still be cut where a page shows no heading, or its columns are read out of order.
 
 **Deploy notes:** none beyond the API deploy. A book already imported keeps its recipes until it is imported again.
+
+---
+
+## [9.78.0] — 2026-12-26
+
+The library can be judged for which recipes are a Dish, a Component or both. An operator script does it; nothing a cook sees changes.
+
+### ✨ Added
+- **One judge, `core/roles.py`.** It asks the Decisions API two separate yes/no questions about each recipe: do people eat or drink it as it is, and is it made to be used in or with other dishes (an ingredient or part, or a condiment such as a chutney, a salsa or a pickle). Both can be yes (hummus, naan), and when neither is, the likelier one is given. The import does not use it yet. Two settings: `ROLE_MIN_CHANCE` (0.5), the chance of yes from which a role counts, and `ROLES_TIMEOUT_SECS` (30), the bound on one request.
+- **`scripts/judge_roles.py`**, which judges the library and writes the answers as links to each account's Role categories, in separate steps. `sample` judges a list of recipes twice. `plan` writes every proposed change to a file and nothing to the database. `apply` writes exactly that file, and `undo` puts back what it replaced. A cook's own answer in the editor is never judged, and a tag a cook changed after the plan is left alone.
+- `apply` and `undo` can be killed at any point and run again. Each recipe is read again just before it is written, so a cook's change made during the run stays. Its tags are recorded on disk before they are changed, and a tag is added before the old one is dropped. An apply that has been undone does not resume.
+
+### 🔧 Changed
+- **One function, `decisions.ask`, sends a Decisions request**, records its cost and checks that every answer was one offered. The aisle sorter, the region step, `retag_axis.py` and `region_table_check.py` each had their own copy; the two scripts gain the last check.
+- `scripts/category_links.py` holds what the scripts that file recipes share: the client, the paging, and adding and dropping one link.
+
+**Deploy notes:** no deploy effect: no route or worker calls the judge.
 
 ---
 

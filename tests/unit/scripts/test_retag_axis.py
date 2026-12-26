@@ -229,7 +229,8 @@ class TestSince:
             main(["--user-id", "u", "--apply", "x.csv", "--since", "2026-10-03T21:00:00Z"])
 
     def test_a_bad_since_stops_before_any_connection(self, monkeypatch):
-        monkeypatch.setattr("scripts.retag_axis._supabase", lambda: pytest.fail("connected before checking --since"))
+        monkeypatch.setattr(
+            "scripts.retag_axis.supabase_client", lambda: pytest.fail("connected before checking --since"))
         with pytest.raises(SystemExit, match="no time zone"):
             main(["--user-id", "u", "--axis", "Protein", "--plan", "p.csv", "--since", "2026-10-03"])
 
@@ -351,6 +352,23 @@ class TestPlanDecisions:
 
         plan = plan_decisions(KEYED, DISHES, DISH_LINKS, set(), broken, user_id="u1")
         assert plan.changes == [] and len(plan.failed) >= 3
+
+
+def test_an_answer_that_was_not_offered_is_tried_once_more_then_failed():
+    from scripts import retag_axis
+
+    class Unoffered:
+        calls = 0
+
+        def create(self, **kwargs):
+            self.calls += 1
+            return {"answers": {k: {"choice": "Brunch", "confidence": 0.99} for k in kwargs["questions"]}}
+
+    client = Unoffered()
+    plan = plan_decisions(KEYED, DISHES, DISH_LINKS, set(), retag_axis._decisions_model(client), user_id="u1")
+    assert plan.changes == []
+    assert client.calls == 4  # one batch per axis, each asked twice
+    assert len(plan.failed) == 6 and "not offered" in plan.failed[0][1]
 
 
 def test_the_plan_file_records_probability_and_apply_enforces_the_floor(tmp_path):

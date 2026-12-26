@@ -18,6 +18,7 @@ from recipeparser.core.taxonomy import (
     axes_from_rows,
     component_excluded_axes,
     descendants_of,
+    ids_by_key,
     is_component,
     most_specific,
     parents_from_rows,
@@ -231,3 +232,7 @@ def test_is_component_is_total():
     for unreadable in ("component", ["component"], 3, True, [{"kind": "component"}]):
         assert is_component(None, None, unreadable) is False
     assert is_component("bogus", None, {"kind": "component"}) is True
+
+def test_ids_by_key_leaves_out_rows_without_a_key():
+    rows = [{"id": "a", "key": "role.dish"}, {"id": "b", "key": None}, {"id": "c"}, {"key": "role.component"}]
+    assert ids_by_key(rows) == {"role.dish": "a"}

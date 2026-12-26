@@ -111,6 +111,32 @@ def test_decide_prints_below_for_a_no_and_a_weak_yes(tmp_path: Path, capsys: pyt
     assert not [text for text in asked if "in US who buys 'double cream'" in text]
 
 
+class UnofferedOnce(ScriptedClient):
+    """The first request is answered with a choice no question offered."""
+
+    def create(self, **kwargs: Any) -> Any:
+        reply = super().create(**kwargs)
+        if len(self.requests) == 1:
+            for answer in reply["answers"].values():
+                answer["choice"] = "maybe"
+        return reply
+
+
+def test_an_unoffered_answer_leaves_its_batch_unanswered_and_goes_on(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(check, "_BATCH", 2)
+    table = check.load_table(FIXTURE)
+    client = UnofferedOnce({})
+    lines = list(check.decide(table, client))
+    first = list(client.requests[0]["questions"].values())
+    assert len(client.requests) > 1
+    assert len(lines) == len(first) == 2
+    for line, asked in zip(lines, first):
+        word, concept_id, country = line.split()
+        assert word == "UNANSWERED"
+        assert f"in {country} " in asked["instructions"]
+        assert f"getting {table.concept(concept_id).label}" in asked["instructions"]
+
+
 def test_decide_without_a_key_refuses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
                                       capsys: pytest.CaptureFixture[str]) -> None:
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
