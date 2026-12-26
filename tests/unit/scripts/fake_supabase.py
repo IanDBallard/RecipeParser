@@ -8,7 +8,7 @@ refused too, which is the rule under test.
 from __future__ import annotations
 
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from postgrest.exceptions import APIError
 
@@ -24,10 +24,11 @@ RECIPE_COLUMNS = {
     "servings_min", "servings_max", "notes", "nutritional_info", "description", "difficulty",
     "prep_note", "cook_note", "servings_note",
     "body_rev", "copied_from_recipe_id", "ingredient_lines", "direction_steps",
-    "source_url", "source_title",
+    "source_url", "source_title", "yield_spec", "used_as", "used_as_detected",
 }
 PROFILE_COLUMNS = {"id", "base_language"}
 LINK_COLUMNS = {"id", "user_id", "recipe_id", "category_id"}
+CATEGORY_COLUMNS = {"id", "user_id", "parent_id", "name", "key"}
 
 
 class _Result:
@@ -121,6 +122,7 @@ class _Query:
                     if not ignore:
                         raise APIError({"message": "duplicate key value", "code": "23505"})
                     continue
+                self._db.about_to_write("add", row)
                 stored.append(dict(row))
                 added.append(dict(row))
             return _Result(added)
@@ -128,6 +130,8 @@ class _Query:
             if not self._filters:
                 raise APIError({"message": "DELETE requires a WHERE clause"})
             gone = self._matching()
+            for row in gone:
+                self._db.about_to_write("drop", row)
             self._db.tables[self._table] = [r for r in self._db.tables[self._table] if r not in gone]
             return _Result(gone)
         if self._patch is not None:
@@ -157,10 +161,13 @@ class FakeSupabase:
         self.writes: List[tuple] = []
         self.fail_for: set = set()
         self.max_rows = 1000
+        #: Called with ("add" | "drop", row) just before an upsert or a delete lands. Raise from it to
+        #: refuse that write (APIError) or to be killed there (a BaseException).
+        self.about_to_write: Callable[[str, Dict[str, Any]], None] = lambda op, row: None
 
     def check_columns(self, table: str, cols: List[str]) -> None:
         known = {"recipe_originals": ORIGINAL_COLUMNS, "profiles": PROFILE_COLUMNS,
-                 "recipe_categories": LINK_COLUMNS}.get(table, RECIPE_COLUMNS)
+                 "recipe_categories": LINK_COLUMNS, "categories": CATEGORY_COLUMNS}.get(table, RECIPE_COLUMNS)
         unknown = sorted(set(cols) - known)
         if unknown:
             raise APIError({"message": f"column {table}.{unknown[0]} does not exist", "code": "42703"})
