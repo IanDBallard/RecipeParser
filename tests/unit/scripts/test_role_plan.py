@@ -10,14 +10,17 @@ from scripts.role_plan import (
     Live,
     PlanLine,
     Record,
+    Results,
     cooks_answer,
     decide,
     decide_undo,
     fold,
+    mark_undone,
     on_the_way,
     read_plan,
     read_repaired,
     read_results,
+    undone_by,
     write_csv,
 )
 from tests.unit.scripts.role_plan_samples import BOTH, REPAIR_COLUMNS, C, D, json_line, plan_line, to_csv
@@ -134,6 +137,31 @@ def test_a_recipes_last_line_is_its_state(tmp_path):
     path = tmp_path / "r.jsonl"
     path.write_text(json_line(state="begun") + json_line("r2", "begun") + json_line(), encoding="utf-8")
     assert {rid: rec.state for rid, rec in fold(read_results(str(path))).items()} == {"r1": "done", "r2": "begun"}
+
+
+@pytest.mark.parametrize("torn", [
+    *(json_line("r2")[:n] for n in (1, 8, 40)), json_line("r2").rstrip("\n"),
+    '{"state": "un', '{"state": "undone", "undo": "C:'])
+def test_only_the_beginning_of_our_own_line_is_a_torn_one(tmp_path, torn):
+    path = tmp_path / "r.jsonl"
+    path.write_text(json_line() + torn, encoding="utf-8")
+    assert [rec.recipe_id for rec in read_results(str(path))] == ["r1"]
+    path.write_text(json_line() + "x" + torn, encoding="utf-8")
+    with pytest.raises(ValueError, match="r.jsonl"):
+        read_results(str(path))
+
+
+def test_a_line_as_it_is_really_written_is_known_when_torn(tmp_path):
+    path = tmp_path / "r.jsonl"
+    with Results(str(path), new=True) as results:
+        results.record(Record("r1", "u1", "gone", None, None))
+    mark_undone(str(path), "u.jsonl")
+    record, mark = path.read_bytes().splitlines(keepends=True)
+    assert undone_by(str(path)) == "u.jsonl"
+    for line in (record, mark):
+        for length in range(len(line)):
+            path.write_bytes(line[:length])
+            assert read_results(str(path)) == [] and undone_by(str(path)) is None
 
 
 def test_a_torn_last_line_is_passed_over_and_any_other_stops_the_run(tmp_path):

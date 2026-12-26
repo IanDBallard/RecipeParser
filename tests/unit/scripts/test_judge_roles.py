@@ -10,7 +10,7 @@ import csv
 import json
 import logging
 import threading
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import httpx
 import pytest
@@ -103,6 +103,15 @@ class World:
         rows = self.db.tables["recipe_categories"]
         rows[:] = [r for r in rows if r["recipe_id"] != rid] + [_link(rid, role) for role in roles]
 
+    def while_writing(self, rid: str, change: Callable[[], None]) -> None:
+        """Have ``change`` happen once, just before the first write to ``rid``."""
+        def hook(op: str, row: Dict[str, Any]) -> None:
+            if row["recipe_id"] == rid:
+                self.db.about_to_write = lambda op, row: None
+                change()
+
+        self.db.about_to_write = hook
+
     def run(self, command: str, *args: str, who: Tuple[str, ...] = ("--all-users",)) -> int:
         repair = () if command == "undo" else ("--undo-file", self.repair)
         return judge_roles.main([*repair, *who, command, *args])
@@ -110,11 +119,15 @@ class World:
     def plan(self, *args: str, out: str = "plan.csv", **kw: Any) -> int:
         return self.run("plan", "--out", self.path(out), *args, **kw)
 
+    def _new(self, name: str) -> Tuple[str, ...]:
+        """--new where the file is not there yet, as the operator gives it."""
+        return () if (self.tmp / name).exists() else ("--new",)
+
     def apply(self, plan: str = "plan.csv", results: str = "results.jsonl", **kw: Any) -> int:
-        return self.run("apply", "--plan", self.path(plan), "--results", self.path(results), **kw)
+        return self.run("apply", "--plan", self.path(plan), "--results", self.path(results), *self._new(results), **kw)
 
     def undo(self, results: str = "results.jsonl", out: str = "undo.jsonl", **kw: Any) -> int:
-        return self.run("undo", "--results", self.path(results), "--out", self.path(out), **kw)
+        return self.run("undo", "--results", self.path(results), "--out", self.path(out), *self._new(out), **kw)
 
     def lines(self, name: str = "plan.csv") -> Dict[str, PlanLine]:
         return {line.recipe_id: line for line in read_plan(self.path(name))}
@@ -325,7 +338,7 @@ class TestFurtherPlans:
         w.write_results(json_line("done"), json_line("skipped", "skipped", wrote=None), json_line("begun", "begun"),
                         json_line("back", "rejudge", wrote=None), json_line("settled", "rejudge", wrote=None),
                         name="s1.jsonl")
-        w.write_results(json_line("settled"), name="s2.jsonl")
+        w.write_results(json_line("settled"), '{"state": "undone", "undo": "u.jsonl"}\n', name="s2.jsonl")
         assert w.plan("--absent-from", w.path("p1.csv"), w.path("p2.csv"),
                       "--sent-by", w.path("s1.jsonl"), "--sent-by", w.path("s2.jsonl")) == 0
         assert set(w.lines()) == {"back", "new"}
@@ -512,6 +525,78 @@ class TestApply:
             w.apply(who=("--user-id", "u9"))
 
 
+class TestACookActsWhileTheAccountIsBeingWritten:
+    """r2 is changed while r1, before it in the same account, is being written."""
+
+    def _two(self, w, now=D, proposed=C) -> None:
+        w.add(_recipe("r1"), _recipe("r2"))
+        for rid in ("r1", "r2"):
+            w.set_tags(rid, *now)
+        w.write_plan(plan_line(now, proposed, "r1", "", ""), plan_line(now, proposed, "r2", "", ""))
+
+    def test_apply_leaves_the_cooks_tags(self, w):
+        self._two(w)
+        w.while_writing("r1", lambda: w.set_tags("r2", "dish", "component"))
+        assert w.apply() == 0
+        assert (w.tags("r1"), w.tags("r2")) == ("component", "component dish")
+        assert w.states() == {"r1": "done", "r2": "skipped"}
+
+    def test_undo_leaves_the_cooks_tags(self, w):
+        self._two(w, D, BOTH)
+        assert w.apply() == 0
+        w.while_writing("r1", lambda: w.set_tags("r2", "component"))  # the undo would drop their only tag
+        assert w.undo() == 0
+        assert (w.tags("r1"), w.tags("r2")) == ("dish", "component")
+        assert w.states("undo.jsonl") == {"r1": "done", "r2": "skipped"}
+
+    @pytest.mark.parametrize("command", ["apply", "undo"])
+    def test_a_begun_recipe_is_read_again_too(self, w, command):
+        self._two(w)
+        begun = json_line("r2", "begun")
+        if command == "apply":
+            w.write_results(begun)
+        else:
+            w.set_tags("r1", "component")
+            w.set_tags("r2", "component")
+            w.write_results(json_line("r1"), json_line("r2"))
+            w.write_results(json_line("r2", "begun", found="component", wrote="dish"), name="undo.jsonl")
+        w.while_writing("r1", lambda: w.set_tags("r2"))
+        assert getattr(w, command)() == 0
+        assert w.tags("r2") == ""
+        assert w.states("results.jsonl" if command == "apply" else "undo.jsonl")["r2"] == "skipped"
+
+    def test_a_skipped_verdict_rests_on_the_tags_it_is_recorded_for(self, w):
+        self._two(w, D, BOTH)
+        w.set_tags("r2", "component")
+        w.while_writing("r1", lambda: w.set_tags("r2", "dish"))
+        assert w.apply() == 0
+        assert w.tags("r2") == "component dish" and w.states()["r2"] == "done"
+
+    def test_what_is_recorded_as_found_is_what_was_there(self, w):
+        self._two(w, D, BOTH)
+        w.while_writing("r1", lambda: w.set_tags("r2", "dish", "component"))
+        assert w.apply() == 0
+        assert fold(read_results(w.path("results.jsonl")))["r2"].found == BOTH
+
+    def test_a_recipe_deleted_meanwhile_is_gone(self, w):
+        self._two(w)
+        w.while_writing("r1", lambda: w.db.tables["recipes"].pop())
+        assert w.apply() == 0
+        assert w.states() == {"r1": "done", "r2": "gone"}
+
+    def test_a_recipe_that_cannot_be_read_again_fails_alone(self, w, caplog):
+        self._two(w)
+
+        def fail(table, filters):
+            if filters.get("recipe_id") == "r1":
+                raise APIError({"message": "timeout", "code": "57014"})
+
+        w.db.about_to_read = fail
+        assert w.apply() == 1
+        assert (w.tags("r1"), w.tags("r2")) == ("dish", "component")
+        assert w.states() == {"r2": "done"} and "r1" in caplog.text
+
+
 class TestUndo:
     def _applied(self, w, now=D, proposed=C) -> None:
         w.add(_recipe("r1"))
@@ -522,10 +607,8 @@ class TestUndo:
     @pytest.mark.parametrize(("now", "proposed"), [(D, C), ((), BOTH), (BOTH, D)])
     def test_undo_restores_what_was_found(self, w, now, proposed):
         self._applied(w, now, proposed)
-        before = (w.tmp / "results.jsonl").read_bytes()
         assert w.undo() == 0
         assert w.tags("r1") == " ".join(sorted(now)) and w.states("undo.jsonl") == {"r1": "done"}
-        assert (w.tmp / "results.jsonl").read_bytes() == before
 
     def test_undo_leaves_a_recipe_a_cook_changed(self, w):
         self._applied(w)
@@ -575,7 +658,66 @@ class TestUndo:
         assert w.undo() == 0
         assert w.states("undo.jsonl") == {} and w.tags("r1") == "component"
 
-    def test_undo_never_writes_the_results_file(self, w):
+    def _undone_after_a_kill(self, w) -> None:
+        """An apply of two recipes killed between r1's add and its drop, then undone."""
+        w.add(_recipe("r1"), _recipe("r2"))
+        w.link(_link("r1", "dish"), _link("r2", "dish"))
+        w.write_plan(plan_line(D, C, "r1", "", ""), plan_line(D, C, "r2", "", ""))
+
+        def kill(op, row):
+            if op == "drop":
+                raise Killed
+
+        w.db.about_to_write = kill
+        with pytest.raises(Killed):
+            w.apply()
+        w.db.about_to_write = lambda op, row: None
+        assert w.undo() == 0
+
+    def test_an_apply_that_was_undone_does_not_resume(self, w):
+        """It would write r2 after the undo, and running the undo again would pass over it."""
+        self._undone_after_a_kill(w)
+        before = (w.tmp / "results.jsonl").read_bytes()
+        with pytest.raises(SystemExit, match="new plan and a new results file"):
+            w.apply()
+        assert (w.tags("r1"), w.tags("r2")) == ("dish", "dish")
+        assert (w.tmp / "results.jsonl").read_bytes() == before
+        assert w.undo() == 0 and w.tags("r1") == "dish"
+
+    def test_undo_marks_the_results_file_once_and_before_it_writes(self, w):
+        self._applied(w)
+        results = w.tmp / "results.jsonl"
+        before, seen = results.read_bytes(), []
+        w.db.about_to_write = lambda op, row: seen.append(results.read_bytes())
+        assert w.undo() == 0 and w.undo() == 0
+        after = results.read_bytes()
+        assert after.startswith(before) and seen == [after, after]
+        assert [json.loads(line) for line in after[len(before):].splitlines()] == [
+            {"state": "undone", "undo": str((w.tmp / "undo.jsonl").resolve())}]
+
+    def test_a_second_undo_file_is_refused(self, w):
+        self._undone_after_a_kill(w)
+        before = (w.tmp / "results.jsonl").read_bytes()
+        with pytest.raises(SystemExit, match="undo.jsonl"):
+            w.undo(out="other.jsonl")
+        assert not (w.tmp / "other.jsonl").exists() and (w.tmp / "results.jsonl").read_bytes() == before
+
+    def test_an_undo_that_is_refused_leaves_no_mark(self, w):
+        self._applied(w)
+        before = (w.tmp / "results.jsonl").read_bytes()
+        w.write_results(json_line("stranger"), name="undo.jsonl")
+        with pytest.raises(SystemExit, match="stranger"):
+            w.undo()
+        assert (w.tmp / "results.jsonl").read_bytes() == before
+
+    def test_the_mark_is_readable_after_a_torn_line(self, w):
+        w.add(_recipe("r1"))
+        w.link(_link("r1", "component"))
+        w.write_results(json_line("r1"), json_line("r2", "begun")[:40])
+        assert w.undo() == 0 and w.undo() == 0
+        assert w.tags("r1") == "dish" and w.states() == {"r1": "done"}
+
+    def test_undo_does_not_keep_its_states_in_the_results_file(self, w):
         self._applied(w)
         with pytest.raises(SystemExit, match="another file"):
             w.undo(out="results.jsonl")
@@ -616,6 +758,82 @@ class TestSample:
         (w.tmp / "ids.txt").write_text("r1\nnowhere\n", encoding="utf-8")
         assert w.run("sample", "--recipes", w.path("ids.txt"), "--out", w.path("s.csv")) == 1
         assert "nowhere" in caplog.text
+
+
+class TestTheFilesARunIsGiven:
+    def _ready(self, w) -> None:
+        w.add(_recipe("r1"))
+        w.link(_link("r1", "dish"))
+        w.write_plan(plan_line(D, C, detected="", kind=""))
+
+    @pytest.mark.parametrize("content", [b"a letter to a friend", b"recipe_id,title", b'{"other": 1', b"\x00\x01"])
+    @pytest.mark.parametrize("command", ["apply", "undo"])
+    def test_a_file_that_is_not_ours_is_refused_untouched(self, w, command, content):
+        self._ready(w)
+        name = "results.jsonl" if command == "apply" else "undo.jsonl"
+        w.write_results(json_line())
+        (w.tmp / name).write_bytes(content)
+        with pytest.raises(SystemExit, match=name):
+            getattr(w, command)()
+        assert (w.tmp / name).read_bytes() == content and w.tags("r1") == "dish"
+
+    @pytest.mark.parametrize("command", ["plan", "sample"])
+    def test_an_output_that_is_already_there_is_refused_untouched(self, w, command):
+        self._ready(w)
+        (w.tmp / "ids.txt").write_text("r1", encoding="utf-8")
+        before = (w.tmp / "plan.csv").read_bytes()  # the plan the owner approved, say
+        args = ("--recipes", w.path("ids.txt")) if command == "sample" else ()
+        with pytest.raises(SystemExit, match="plan.csv"):
+            w.run(command, *args, "--out", w.path("plan.csv"))
+        assert (w.tmp / "plan.csv").read_bytes() == before and w.model.batches == []
+
+    def test_a_results_file_is_started_only_with_new(self, w):
+        self._ready(w)
+        args = ("--plan", w.path("plan.csv"), "--results", w.path("results.jsonl"))
+        with pytest.raises(SystemExit, match="--new"):
+            w.run("apply", *args)
+        assert not (w.tmp / "results.jsonl").exists() and w.tags("r1") == "dish"
+        assert w.run("apply", *args, "--new") == 0
+        before = (w.tmp / "results.jsonl").read_bytes()
+        with pytest.raises(SystemExit, match="--new"):
+            w.run("apply", *args, "--new")
+        assert (w.tmp / "results.jsonl").read_bytes() == before
+        assert w.run("apply", *args) == 0
+
+    def test_an_undo_file_is_started_only_with_new(self, w):
+        self._ready(w)
+        w.apply()
+        before = (w.tmp / "results.jsonl").read_bytes()
+        args = ("--results", w.path("results.jsonl"), "--out", w.path("undo.jsonl"))
+        with pytest.raises(SystemExit, match="--new"):
+            w.run("undo", *args)
+        assert not (w.tmp / "undo.jsonl").exists() and (w.tmp / "results.jsonl").read_bytes() == before
+        assert w.run("undo", *args, "--new") == 0
+        with pytest.raises(SystemExit, match="--new"):
+            w.run("undo", *args, "--new")
+        assert w.run("undo", *args) == 0
+
+    def test_a_run_killed_before_its_first_record_is_gone_on_with(self, w):
+        self._ready(w)
+        (w.tmp / "results.jsonl").write_bytes(b"")
+        assert w.apply() == 0 and w.tags("r1") == "component"
+
+    def test_a_csv_that_cannot_be_read_is_a_message_and_not_a_traceback(self, w):
+        self._ready(w)
+        with open(w.path("plan.csv"), "a", encoding="utf-8") as f:
+            f.write('u1,r2,"never closed')
+        with pytest.raises(SystemExit, match="plan.csv"):
+            w.apply()
+
+    def test_the_repair_marks_and_the_cooks_answers_are_counted(self, w, caplog):
+        caplog.set_level(logging.INFO)
+        w.add(_recipe("r1", used_as="dish"), _recipe("r2", used_as="component"), _recipe("fixed", used_as="component"))
+        w.link(_link("r1", "dish"))
+        w.plan()
+        assert "1 repaired marks" in caplog.text and "cooks' answers: 2" in caplog.text
+        caplog.clear()
+        w.apply()
+        assert "1 repaired marks" in caplog.text and "cooks' answers: 2" in caplog.text
 
 
 class TestTheCommandLine:

@@ -3,27 +3,32 @@ scripts/judge_roles.py -- judge which recipes of the library are a Dish, a Compo
 write the answer as links to each account's Role categories (Cayenne design 2026-12-26, section 8).
 
     python scripts/judge_roles.py --undo-file REPAIR.csv --all-users plan --out PLAN.csv
-    python scripts/judge_roles.py --undo-file REPAIR.csv --all-users apply --plan PLAN.csv --results RESULTS.jsonl
-    python scripts/judge_roles.py --all-users undo --results RESULTS.jsonl --out UNDO.jsonl
+    python scripts/judge_roles.py --undo-file REPAIR.csv --all-users apply --plan PLAN.csv --results RESULTS.jsonl --new
+    python scripts/judge_roles.py --all-users undo --results RESULTS.jsonl --out UNDO.jsonl --new
 
 ``plan`` asks the Decisions API about every recipe that has ingredients, one request per ten, and
 writes no data. ``apply`` writes exactly that file and asks nothing. ``sample`` judges a list of
 recipes twice, to see whether the answers hold. All read SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY;
-``plan`` and ``sample`` also GOOGLE_API_KEY. The exit code is 1 when anything failed; run the same
-``apply`` or ``undo`` again to finish it, and ``plan --update PLAN.csv`` to fill a plan's gaps.
+``plan`` and ``sample`` also GOOGLE_API_KEY, and neither replaces a file that is already there. The
+exit code is 1 when anything failed; run the same ``apply`` or ``undo`` again without ``--new`` to
+finish it, and ``plan --update PLAN.csv`` to fill a plan's gaps. ``--new`` starts a results or undo
+file, so that a mistyped name is refused and not taken for a first run.
 
 ``--undo-file`` is the undo file of the yield repair of December 2026. That repair set ``used_as``
 on 310 recipes; any other ``used_as`` is a cook's answer in the old editor and wins over the model.
+Both counts are logged: 310 and none are expected.
 
 A further pass takes the recipes no plan holds and those ``apply`` sent back (``rejudge``):
 
     ... plan --out PLAN2.csv --absent-from PLAN.csv --sent-by RESULTS.jsonl
 
-``apply`` may be killed at any point and run again. Before it writes a recipe it puts the tags it
-found and the tags it will write on disk, in the results file; it adds before it drops, so a recipe
+``apply`` may be killed at any point and run again. It reads each recipe again just before writing
+it, since its cook may be using the app, and decides from that. Then it puts the tags it found and
+the tags it will write on disk, in the results file; it adds before it drops, so a recipe
 is never left without a tag. A re-run passes over what is settled and finishes what was begun, unless
 its tags are ones that write never passes through: a cook has changed it since, so it is ``skipped``.
-That file is what ``undo`` works from.
+That file is what ``undo`` works from. ``undo`` first adds one line to it, naming its own file: an
+apply that has been undone does not resume, and it is undone with that one file only.
 
 A batch the API refuses twice is asked again one recipe at a time, so only the recipe at fault fails.
 
@@ -68,6 +73,7 @@ from scripts.role_plan import (  # noqa: E402
     decide,
     decide_undo,
     fold,
+    mark_undone,
     on_the_way,
     read_plan,
     read_repaired,
@@ -75,6 +81,7 @@ from scripts.role_plan import (  # noqa: E402
     rests_on,
     steps,
     summarise,
+    undone_by,
     write_csv,
 )
 
@@ -98,7 +105,6 @@ class Account:
     role_ids: Dict[Role, str]
     recipes: List[Dict[str, Any]]
     live: Dict[str, Live]
-    blocked: Set[Tuple[str, Role]]  # (recipe, role) pairs that another account's link holds
 
 
 def _kind(yield_spec: Any) -> str:
@@ -106,6 +112,22 @@ def _kind(yield_spec: Any) -> str:
         return ""
     # A spec that is not an object is malformed; the word still compares equal to itself.
     return str(yield_spec.get("kind") or "") if isinstance(yield_spec, Mapping) else "unreadable"
+
+
+def _split_links(links: Iterable[Mapping[str, Any]], user_id: str,
+                 role_ids: Mapping[Role, str]) -> Tuple[Set[Tuple[str, Role]], Set[Tuple[str, Role]]]:
+    """The (recipe, role) pairs of the account's own links, and those another account's link holds."""
+    role_of = {cid: role for role, cid in role_ids.items()}
+    own: Set[Tuple[str, Role]] = set()
+    other: Set[Tuple[str, Role]] = set()
+    for link in links:
+        (own if link["user_id"] == user_id else other).add((link["recipe_id"], role_of[link["category_id"]]))
+    return own, other
+
+
+def _live(recipe: Mapping[str, Any], own: Collection[Tuple[str, Role]]) -> Live:
+    return Live(tuple(role for role in ROLES if (recipe["id"], role) in own),
+                recipe["used_as"], recipe["used_as_detected"] or "", _kind(recipe["yield_spec"]))
 
 
 def load_account(sb: Any, user_id: str, *, bodies: bool) -> Account:
@@ -120,15 +142,8 @@ def load_account(sb: Any, user_id: str, *, bodies: bool) -> Account:
     recipes = paged(lambda: sb.table("recipes").select(columns).eq("user_id", user_id))
     links = paged(lambda: sb.table("recipe_categories").select("id,recipe_id,category_id,user_id")
                   .in_("category_id", list(role_ids.values())))
-    own = {(k["recipe_id"], k["category_id"]) for k in links if k["user_id"] == user_id}
-    other = {(k["recipe_id"], k["category_id"]) for k in links if k["user_id"] != user_id}
-    live = {
-        r["id"]: Live(tuple(role for role in ROLES if (r["id"], role_ids[role]) in own),
-                      r["used_as"], r["used_as_detected"] or "", _kind(r["yield_spec"]))
-        for r in recipes
-    }
-    blocked = {(rid, role) for rid, cid in other for role in ROLES if role_ids[role] == cid}
-    return Account(user_id, role_ids, recipes, live, blocked)
+    own, _other = _split_links(links, user_id, role_ids)
+    return Account(user_id, role_ids, recipes, {r["id"]: _live(r, own) for r in recipes})
 
 
 def _accounts(sb: Any, user_id: Optional[str]) -> List[str]:
@@ -343,27 +358,54 @@ def _sample(args: argparse.Namespace, repaired: Set[str]) -> int:
 # apply and undo
 # ---------------------------------------------------------------------------
 
-def _elsewhere(sb: Any, recipe_ids: Sequence[str]) -> Set[str]:
-    """Which of these recipes exist at all."""
-    found: Set[str] = set()
-    for batch in chunked(list(recipe_ids), 100):  # the ids go in the URL
-        found |= {r["id"] for r in sb.table("recipes").select("id").in_("id", batch).execute().data or []}
-    return found
+def _read_again(sb: Any, account: Account, rid: str) -> Tuple[Optional[Live], Set[Role]]:
+    """One recipe as it is at this moment, None when it is gone, and the roles another account's link blocks.
 
-
-def _write_recipe(sb: Any, results: Results, account: Account, rid: str, found: Roles, target: Roles) -> bool:
-    """Bring one recipe's tags to ``target``, recording it before and after. False when a write failed.
-
-    ``found`` is what the undo puts back: on a recipe already begun, not the tags it has now.
+    An account takes minutes to write, and its cook may be using the app meanwhile, so nothing is
+    decided or written from what ``load_account`` saw at the start. The links are read last.
     """
-    uid = account.user_id
-    writes = steps(account.live[rid].roles, target)
-    if any(op == "add" and (rid, role) in account.blocked for op, role in writes):
+    rows = sb.table("recipes").select("id,user_id,used_as,used_as_detected,yield_spec").eq("id", rid).execute().data
+    if not rows:
+        return None, set()
+    if rows[0]["user_id"] != account.user_id:
+        raise LookupError(f"it is not account {account.user_id}'s")
+    links = (sb.table("recipe_categories").select("id,recipe_id,category_id,user_id").eq("recipe_id", rid)
+             .in_("category_id", list(account.role_ids.values())).execute().data or [])
+    own, blocked = _split_links(links, account.user_id, account.role_ids)
+    return _live(rows[0], own), {role for _rid, role in blocked}
+
+
+def _settle_recipe(sb: Any, results: Results, account: Account, rid: str,
+                   decision: Callable[[str, Optional[Live]], Decision]) -> Optional[str]:
+    """Take one recipe to a settled state, from what it is now. The state, or None when it failed."""
+    uid, begun = account.user_id, results.last.get(rid)
+    try:
+        live, blocked = _read_again(sb, account, rid)
+    except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: nothing is recorded, so the next run takes it
+        log.error("failed: recipe %s is left alone: %s", rid, str(exc)[:300])
+        return None
+    found = live.roles if live else None
+    if begun is None or live is None:
+        action, target = decision(rid, live)
+    else:
+        assert begun.found is not None and begun.wrote is not None  # read_results saw to it
+        if on_the_way(live.roles, begun.found, begun.wrote):
+            # An earlier run's half-written recipe: finished as recorded, and not weighed again.
+            # What the undo puts back is what that run found, not the tags it has now.
+            action, target, found = "write", begun.wrote, begun.found
+        else:
+            action, target = "skipped", None  # a cook has changed it since
+    if action != "write":
+        results.record(Record(rid, uid, action, found, None))
+        log.info("%s: recipe %s (account %s)", action, rid, uid)
+        return action
+    assert live is not None and found is not None and target is not None
+    writes = steps(live.roles, target)
+    if any(op == "add" and role in blocked for op, role in writes):
         # One link per recipe and category: the add would do nothing, and the drop would then
         # leave the recipe bare.
         log.error("failed: recipe %s: another account's link holds the tag to add", rid)
-        return False
-    begun = results.last.get(rid)
+        return None
     if writes and begun is None:
         results.record(Record(rid, uid, "begun", found, target))
     try:
@@ -371,9 +413,9 @@ def _write_recipe(sb: Any, results: Results, account: Account, rid: str, found: 
             (add_link if op == "add" else drop_link)(sb, uid, rid, account.role_ids[role])
     except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: it stays begun, and the next run finishes it
         log.error("failed: recipe %s stays begun: %s", rid, str(exc)[:300])
-        return False
+        return None
     results.record(Record(rid, uid, "done", found, target))
-    return True
+    return "done"
 
 
 def _settle(sb: Any, work: Mapping[str, Sequence[str]], results: Results,
@@ -385,32 +427,15 @@ def _settle(sb: Any, work: Mapping[str, Sequence[str]], results: Results,
             for uid, rids in work.items()}
     settled: Counter[str] = Counter()
     for account in _loaded(sb, [uid for uid, rids in left.items() if rids], failed, bodies=False):
-        uid, rids = account.user_id, left[account.user_id]
-        elsewhere = _elsewhere(sb, [rid for rid in rids if rid not in account.live])
-        for rid in rids:
-            live, begun = account.live.get(rid), results.last.get(rid)
-            if live is None and rid in elsewhere:
-                log.error("failed: recipe %s is not account %s's; it is left alone", rid, uid)
-                failed["recipes"] += 1
+        for rid in left[account.user_id]:
+            live = account.live.get(rid)
+            if rid not in results.last and live is not None and decision(rid, live) == ("write", live.roles):
+                # Already right, so there is nothing to write and no need to read it again.
+                results.record(Record(rid, account.user_id, "done", live.roles, live.roles))
+                settled["done"] += 1
                 continue
-            found = live.roles if live else None
-            if begun is None or live is None:
-                action, target = decision(rid, live)
-            else:
-                assert begun.found is not None and begun.wrote is not None  # read_results saw to it
-                if on_the_way(live.roles, begun.found, begun.wrote):
-                    # An earlier run's half-written recipe: finished as recorded, and not weighed again.
-                    action, target, found = "write", begun.wrote, begun.found
-                else:
-                    action, target = "skipped", None  # a cook has changed it since
-            if action != "write":
-                results.record(Record(rid, uid, action, found, None))
-                settled[action] += 1
-                log.info("%s: recipe %s (account %s)", action, rid, uid)
-                continue
-            assert found is not None and target is not None
-            ok = _write_recipe(sb, results, account, rid, found, target)
-            (settled if ok else failed)["done" if ok else "recipes"] += 1
+            state = _settle_recipe(sb, results, account, rid, decision)
+            (failed if state is None else settled)[state or "recipes"] += 1
     log.info("%d settled before this run; now %s; %d recipes and %d accounts FAILED.", before,
              ", ".join(f"{settled[state]} {state}" for state in STATES[1:]), failed["recipes"], failed["accounts"])
     return 1 if failed.total() else 0
@@ -426,8 +451,8 @@ def _by_account(pairs: Iterable[Tuple[str, str]], user_id: Optional[str], path: 
     return work
 
 
-def _open_results(path: str, known: Collection[Tuple[str, str]], source: str) -> Results:
-    results = Results(path)
+def _open_results(path: str, new: bool, known: Collection[Tuple[str, str]], source: str) -> Results:
+    results = Results(path, new=new)
     strangers = [r.recipe_id for r in results.last.values() if (r.user_id, r.recipe_id) not in known]
     if strangers:
         raise ValueError(f"{path} belongs to another run: {source} does not hold {len(strangers)} of its recipes, "
@@ -439,16 +464,36 @@ def _apply(args: argparse.Namespace, repaired: Set[str]) -> int:
     lines = {line.recipe_id: line for line in read_plan(args.plan)}
     pairs = [(line.user_id, line.recipe_id) for line in lines.values()]
     work = _by_account(pairs, args.user_id, args.plan)
-    with _open_results(args.results, set(pairs), args.plan) as results:
-        return _settle(supabase_client(), work, results, lambda rid, live: decide(lines[rid], live, repaired))
+    cooks: Set[str] = set()
+
+    def decision(rid: str, live: Optional[Live]) -> Decision:
+        if live is not None and cooks_answer(live.used_as, rid, repaired) is not None:
+            cooks.add(rid)
+        return decide(lines[rid], live, repaired)
+
+    results = _open_results(args.results, args.new, set(pairs), args.plan)
+    sb = supabase_client()
+    with results:
+        code = _settle(sb, work, results, decision)
+    log.info("of those weighed in this run, cooks' answers: %d", len(cooks))
+    return code
 
 
 def _undo(args: argparse.Namespace) -> int:
     applied = {rid: r for rid, r in fold(read_results(args.results)).items() if r.state in ("done", "begun")}
     pairs = [(r.user_id, r.recipe_id) for r in applied.values()]
     work = _by_account(pairs, args.user_id, args.results)
-    with _open_results(args.out, set(pairs), args.results) as results:
-        return _settle(supabase_client(), work, results, lambda rid, live: decide_undo(applied[rid], live))
+    own, earlier = Path(args.out).resolve(), undone_by(args.results)
+    if earlier is not None and Path(earlier) != own:
+        raise ValueError(f"{args.results} is already being undone with {earlier}; go on with that file.")
+    results = _open_results(args.out, args.new, set(pairs), args.results)
+    sb = supabase_client()
+    with results:
+        if earlier is None:
+            # Before the first write. A resumed apply would write again after the undo, on recipes
+            # the undo has settled and would pass over when it is run again.
+            mark_undone(args.results, str(own))
+        return _settle(sb, work, results, lambda rid, live: decide_undo(applied[rid], live))
 
 
 # ---------------------------------------------------------------------------
@@ -476,9 +521,11 @@ def _parser() -> argparse.ArgumentParser:
     apply = commands.add_parser("apply", help="Write a plan. Asks no model.")
     apply.add_argument("--plan", required=True, help="The plan CSV.")
     apply.add_argument("--results", required=True, help="Where each recipe's state is kept; give the same file again.")
+    apply.add_argument("--new", action="store_true", help="Start the results file. Without it, go on with it.")
     undo = commands.add_parser("undo", help="Put back what an apply replaced, where no cook has changed it since.")
-    undo.add_argument("--results", required=True, help="The apply's results file. It is only read.")
+    undo.add_argument("--results", required=True, help="The apply's results file. That apply will not resume.")
     undo.add_argument("--out", required=True, help="Where the undo keeps its own states.")
+    undo.add_argument("--new", action="store_true", help="Start the --out file. Without it, go on with it.")
     return parser
 
 
@@ -501,6 +548,8 @@ def _check(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     }[args.command]()
     if Path(out).resolve() in [Path(source).resolve() for source in (*sources, args.undo_file) if source]:
         raise SystemExit(f"{out} is a file this run reads; name another file to write.")
+    if args.command in ("plan", "sample") and Path(out).exists():
+        raise SystemExit(f"{out} is there already, and may be a plan in use; name another file to write.")
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -513,6 +562,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if args.command == "undo":
             return _undo(args)
         repaired = read_repaired(args.undo_file)
+        log.info("%d repaired marks read from %s", len(repaired), args.undo_file)
         return {"sample": _sample, "plan": _plan, "apply": _apply}[args.command](args, repaired)
     except (ValueError, FileNotFoundError) as exc:
         raise SystemExit(str(exc)) from None

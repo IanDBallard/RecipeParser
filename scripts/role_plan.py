@@ -10,7 +10,7 @@ import os
 from collections import Counter
 from dataclasses import astuple, dataclass
 from pathlib import Path
-from typing import Collection, Dict, Iterable, List, NamedTuple, Optional, Sequence, Set, Tuple
+from typing import Any, BinaryIO, Collection, Dict, Iterable, List, Mapping, NamedTuple, Optional, Sequence, Set, Tuple
 
 from recipeparser.core.roles import ROLES, Role
 
@@ -70,6 +70,9 @@ class Decision(NamedTuple):
 
 
 STATES = ("begun", "done", "skipped", "gone", "rejudge")
+#: How each of the two lines a results file holds begins. A test holds them to what is written.
+RECORD_START = b'{"recipe_id": "'
+UNDONE_START = b'{"state": "undone", "undo": "'
 
 
 def cooks_answer(used_as: Optional[str], recipe_id: str, repaired: Collection[str]) -> Optional[Role]:
@@ -153,17 +156,17 @@ def summarise(lines: Collection[PlanLine]) -> List[str]:
 
 def read_csv(path: str, columns: Sequence[str], *, exact: bool = True) -> List[Dict[str, str]]:
     """The rows of a CSV with these columns, and no others when ``exact``. A byte order mark is allowed."""
-    with open(path, newline="", encoding="utf-8-sig") as f:
-        reader = csv.reader(f, strict=True)
-        header = next(reader, [])
-        if header != list(columns) if exact else not set(columns) <= set(header):
-            raise ValueError(f"{path} does not have the columns {', '.join(columns)}.")
-        rows = []
-        for cells in reader:
-            if len(cells) != len(header):
-                raise ValueError(f"Line {reader.line_num} of {path} has {len(cells)} cells, not {len(header)}.")
-            rows.append(dict(zip(header, cells)))
-    return rows
+    try:
+        with open(path, newline="", encoding="utf-8-sig") as f:
+            header, *rows = [*csv.reader(f, strict=True)] or [[]]
+    except (csv.Error, UnicodeDecodeError) as exc:
+        raise ValueError(f"{path} cannot be read as a CSV file: {exc}.") from None
+    if header != list(columns) if exact else not set(columns) <= set(header):
+        raise ValueError(f"{path} does not have the columns {', '.join(columns)}.")
+    for n, cells in enumerate(rows, start=1):
+        if len(cells) != len(header):
+            raise ValueError(f"Line {n} after the header of {path} has {len(cells)} cells, not {len(header)}.")
+    return [dict(zip(header, cells)) for cells in rows]
 
 
 def write_csv(path: str, columns: Sequence[str], rows: Iterable[Sequence[str]]) -> None:
@@ -210,19 +213,36 @@ def _parse_record(raw: bytes) -> Record:
     return record
 
 
-def read_results(path: str) -> List[Record]:
-    """Every record of a results file, oldest first.
+def _read(path: str) -> Tuple[List[Record], Optional[str]]:
+    """A results file's records, oldest first, and the undo file named by its ``undone`` line, if any.
 
     A line counts once its newline is on disk. A last line without one was cut off by a kill, before
-    the write it announces, and is passed over; any other line that cannot be read is an error.
+    the write it announces, and is passed over if it is the beginning of a line of ours; anything
+    else that cannot be read is an error, since the file may be somebody's letter.
     """
-    records = []
-    for n, raw in enumerate(Path(path).read_bytes().split(b"\n")[:-1], start=1):
+    records: List[Record] = []
+    undone: Optional[str] = None
+    *whole, rest = Path(path).read_bytes().split(b"\n")
+    for n, raw in enumerate(whole, start=1):
         try:
-            records.append(_parse_record(raw))
+            if raw.startswith(UNDONE_START):
+                undone = str(json.loads(raw)["undo"])
+            else:
+                records.append(_parse_record(raw))
         except (ValueError, KeyError, TypeError) as exc:
             raise ValueError(f"Line {n} of {path} cannot be read ({type(exc).__name__}).") from None
-    return records
+    if not any(rest[:len(start)] == start[:len(rest)] for start in (RECORD_START, UNDONE_START)):
+        raise ValueError(f"The end of {path} is not a line of a results file. It is left as it is.")
+    return records, undone
+
+
+def read_results(path: str) -> List[Record]:
+    return _read(path)[0]
+
+
+def undone_by(path: str) -> Optional[str]:
+    """The undo file of the undo that has been run on this results file, or None."""
+    return _read(path)[1]
 
 
 def fold(records: Iterable[Record]) -> Dict[str, Record]:
@@ -230,18 +250,48 @@ def fold(records: Iterable[Record]) -> Dict[str, Record]:
     return {record.recipe_id: record for record in records}
 
 
-class Results:
-    """A results file being added to. ``record`` returns once the line is on disk."""
+def _open_to_append(path: str) -> BinaryIO:
+    """Open a file ``_read`` has accepted. A torn last line is cut off, or the next one would be
+    joined to it and neither could be read; whole lines are never touched."""
+    file = open(path, "ab")
+    file.truncate(Path(path).read_bytes().rfind(b"\n") + 1)
+    return file
 
-    def __init__(self, path: str) -> None:
-        self.last = fold(read_results(path)) if os.path.exists(path) else {}
+
+def _append(file: BinaryIO, entry: Mapping[str, Any]) -> None:
+    """Add one line. Returns once it is on disk."""
+    file.write(json.dumps(entry).encode("utf-8") + b"\n")
+    file.flush()
+    os.fsync(file.fileno())
+
+
+def mark_undone(path: str, undo: str) -> None:
+    """Record in an apply's results file that ``undo`` is putting its work back, so it never resumes."""
+    with _open_to_append(path) as file:
+        _append(file, {"state": "undone", "undo": undo})
+
+
+class Results:
+    """A results file being added to. ``record`` returns once the line is on disk.
+
+    ``new`` says whether the operator means to start one: a mistyped name would otherwise start an
+    empty file, and every recipe already settled would be weighed again.
+    """
+
+    def __init__(self, path: str, *, new: bool) -> None:
+        if new and os.path.exists(path):
+            raise ValueError(f"{path} is there already; leave --new out to go on with it.")
+        if not new and not os.path.exists(path):
+            raise ValueError(f"{path} is not there. Check the name, or give --new to start it.")
+        records, undone = ([], None) if new else _read(path)
+        if undone is not None:
+            raise ValueError(f"What {path} records has been undone, with {undone}, and does not resume. "
+                             "Make a new plan and a new results file.")
+        self.last = fold(records)
         self._path = path
 
     def __enter__(self) -> "Results":
-        self._file = open(self._path, "ab")
-        # Cut off a torn last line, or the next one would be joined to it and neither could be read.
-        whole = Path(self._path).read_bytes().rfind(b"\n") + 1
-        self._file.truncate(whole)
+        self._file = _open_to_append(self._path)
         return self
 
     def __exit__(self, *_exc: object) -> None:
@@ -251,7 +301,5 @@ class Results:
         entry = record._asdict()
         for name, roles in (("found", record.found), ("wrote", record.wrote)):
             entry[name] = None if roles is None else word(roles)
-        self._file.write(json.dumps(entry).encode("utf-8") + b"\n")
-        self._file.flush()
-        os.fsync(self._file.fileno())
+        _append(self._file, entry)
         self.last[record.recipe_id] = record

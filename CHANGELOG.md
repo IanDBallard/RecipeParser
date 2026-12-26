@@ -12,7 +12,7 @@ The library can be judged for which recipes are a Dish, a Component or both. An 
 ### ✨ Added
 - **One judge, `core/roles.py`.** It asks the Decisions API two separate yes/no questions about each recipe: is it served on its own, and do other recipes commonly call for it. Both can be yes (hummus, naan), and when neither is, the likelier one is given. The import does not use it yet.
 - **`scripts/judge_roles.py`**, which judges the library and writes the answers as links to each account's Role categories, in separate steps. `sample` judges a list of recipes twice. `plan` writes every proposed change to a file and nothing to the database. `apply` writes exactly that file, and `undo` puts back what it replaced. A cook's own answer in the editor is never judged, and a tag a cook changed after the plan is left alone.
-- `apply` and `undo` can be killed at any point and run again. Each recipe's tags are recorded on disk before they are changed, and a tag is added before the old one is dropped.
+- `apply` and `undo` can be killed at any point and run again. Each recipe is read again just before it is written, so a cook's change made during the run stays. Its tags are recorded on disk before they are changed, and a tag is added before the old one is dropped. An apply that has been undone does not resume.
 
 ### 🔧 Changed
 - **One function, `decisions.ask`, sends a Decisions request**, records its cost and checks that every answer was one offered. The aisle sorter, the region step, `retag_axis.py` and `region_table_check.py` each had their own copy; the two scripts gain the last check.

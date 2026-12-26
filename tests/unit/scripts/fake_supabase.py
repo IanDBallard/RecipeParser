@@ -144,6 +144,7 @@ class _Query:
                 row.update(self._patch)
                 self._db.writes.append((self._table, row["id"], dict(self._patch)))
             return _Result([dict(row) for row in matched])  # PostgREST returns the rows it changed
+        self._db.about_to_read(self._table, {col: value for _kind, col, value in self._filters})
         lo, hi = self._range
         # PostgREST stops at max-rows (1,000) however wide the range asked for.
         rows = self._matching()[lo:hi + 1][:self._db.max_rows]
@@ -164,6 +165,8 @@ class FakeSupabase:
         #: Called with ("add" | "drop", row) just before an upsert or a delete lands. Raise from it to
         #: refuse that write (APIError) or to be killed there (a BaseException).
         self.about_to_write: Callable[[str, Dict[str, Any]], None] = lambda op, row: None
+        #: Called with (table, {column: value} of the filters) before a select. Raise from it to fail the read.
+        self.about_to_read: Callable[[str, Dict[str, Any]], None] = lambda table, filters: None
 
     def check_columns(self, table: str, cols: List[str]) -> None:
         known = {"recipe_originals": ORIGINAL_COLUMNS, "profiles": PROFILE_COLUMNS,
