@@ -164,3 +164,37 @@ def test_a_running_header_that_drifts_in_height_is_left_out(tmp_path):
 def test_a_speck_above_the_header_does_not_hide_it(tmp_path):
     text = _text(_pdf(tmp_path, 30, lambda n: [(30, HEADER)] + ([(12, ".")] if n % 2 else [])))
     assert HEADER not in text
+
+
+def test_a_section_name_beside_the_page_number_is_left_out_though_it_stands_once(tmp_path):
+    # The Boston Cooking-School Cook Book: the book's name on the left page, the section's on the right.
+    sections = {5: "BAKED STUFFED FISH", 7: "FRIED FISH", 9: "FRIED FISH"}
+    text = _text(_pdf(tmp_path, 30, lambda n: [(30, f"{160 + n} {sections.get(n, 'BOSTON COOK BOOK')}")]))
+    assert "BAKED STUFFED FISH" not in text and "FRIED FISH" not in text
+
+
+def test_the_titles_of_a_booklet_that_numbers_its_recipes_are_kept(tmp_path):
+    # One recipe a page: its number climbs like a page number, but no title repeats.
+    text = _text(_pdf(tmp_path, 30, lambda n: [], first=lambda n: f"{n + 1} {_name(n)}"))
+    assert text.count("Recipe ") == 30
+
+
+def test_a_word_of_a_broken_line_that_repeats_under_the_header_is_kept(tmp_path):
+    # A scan's line can come out in pieces: "reserve" stood in the first line of three left pages.
+    doc = pymupdf.open(_pdf(tmp_path, 30, lambda n: [(30, HEADER)]))
+    for n in (10, 12, 14):
+        doc[n].insert_text((400, 60), "reserve", fontsize=8)
+    path = tmp_path / "broken.pdf"
+    doc.save(str(path))
+    text = _text(str(path))
+    assert text.count("reserve") == 3
+    assert HEADER not in text
+
+
+def test_a_header_beside_a_misread_page_number_is_left_out(tmp_path):
+    doc = pymupdf.open(_pdf(tmp_path, 30, lambda n: [(30, HEADER)]))
+    for n in range(30):
+        doc[n].insert_text((400, 30), "S56" if n == 9 else "XXXVlll" if n == 20 else str(147 + n), fontsize=8)
+    path = tmp_path / "numbered.pdf"
+    doc.save(str(path))
+    assert HEADER not in _text(str(path))

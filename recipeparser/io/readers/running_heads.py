@@ -10,7 +10,7 @@ page ("Biros on the Barbecue") and does not stand at quite the same height.
 from __future__ import annotations
 
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from difflib import SequenceMatcher
 from typing import Any, Dict, List, NamedTuple, Optional, Set, Tuple
 
@@ -33,6 +33,13 @@ _MAX_CHARS = 80
 # lengths may differ: "Gloriously Chilled Beef" is the header, "Gloriously Grilled Beef Tacos" a recipe.
 _MISREAD_LIKENESS = 0.8
 _MISREAD_LETTERS = 2
+# Words beside the page number are the header, though a short section's name stands on one page
+# only. That holds where at least this share of them repeat; in a booklet that numbers its
+# recipes, one a page, the words beside the number are titles and none does.
+_REPEATED_SHARE = 0.5
+# A running line has its row to itself, save for a misread page number ("S56", "XXXVlll"). Any longer text
+# left beside it is a line of the recipe that the scan broke in pieces.
+_MISREAD_NUMBER_CHARS = 8
 
 _FIRST_NUMBER = re.compile(r"^\s*[0-9]+(?:\s+[0-9]+)*(?=\s|$)")
 _LAST_NUMBER = re.compile(r"(?<!\S)[0-9]+(?:\s+[0-9]+)*\s*$")
@@ -95,6 +102,9 @@ def _running(rows: Dict[int, List[_Line]]) -> Dict[int, List[_Line]]:
     # Page numbers climb with the pages, so the difference stays the same.
     numbered = {(n, line): int(offset) for offset, seen in offsets.items() for n, line in _repeats(seen)}
 
+    numbered_pages = {n for n, _ in numbered}
+    beside_number: List[Tuple[int, _Line]] = []
+    beside_words: Counter[str] = Counter()
     same_words: Dict[str, List[Tuple[int, _Line]]] = defaultdict(list)
     found: Dict[int, List[_Line]] = defaultdict(list)
     for n, row in rows.items():
@@ -105,14 +115,22 @@ def _running(rows: Dict[int, List[_Line]]) -> Dict[int, List[_Line]]:
                 found[n].append(line)
             elif words is not None:
                 same_words[words].append((n, line))
+                if n in numbered_pages:
+                    beside_number.append((n, line))
+                    beside_words[words] += 1
     headers: List[Tuple[int, _Line]] = []
     for seen in same_words.values():
         headers += _repeats(seen)
+    repeated = sum(count for count in beside_words.values() if count > 1)
+    if beside_number and repeated / len(beside_number) >= _REPEATED_SHARE:
+        headers += [seen for seen in beside_number if seen not in headers]
     for n, line in headers:
         found[n].append(line)
     for n, row in rows.items():
         near = [header for page, header in headers if 0 < abs(page - n) <= _MAX_PAGE_GAP]
         found[n] += [line for line in row if line not in found[n] and _is_misread(line, near)]
+        if any(len(line.text.strip()) > _MISREAD_NUMBER_CHARS for line in row if line not in found[n]):
+            found[n] = []
     return found
 
 
