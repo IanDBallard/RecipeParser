@@ -27,6 +27,7 @@ RECIPE_COLUMNS = {
     "source_url", "source_title",
 }
 PROFILE_COLUMNS = {"id", "base_language"}
+LINK_COLUMNS = {"id", "user_id", "recipe_id", "category_id"}
 
 
 class _Result:
@@ -49,6 +50,8 @@ class _Query:
         self._filters: List[tuple] = []
         self._range = (0, 10**9)
         self._patch: Optional[Dict[str, Any]] = None
+        self._upsert: Optional[tuple] = None
+        self._delete = False
 
     def select(self, cols: str) -> "_Query":
         self._cols = cols.split(",")
@@ -88,6 +91,17 @@ class _Query:
         self._patch = dict(patch)
         return self
 
+    def upsert(self, rows: List[Dict[str, Any]], on_conflict: str, ignore_duplicates: bool = False) -> "_Query":
+        """Only the insert-or-leave form is modelled; a clash without ``ignore_duplicates`` is refused."""
+        for row in rows:
+            self._db.check_columns(self._table, list(row))
+        self._upsert = (rows, on_conflict.split(","), ignore_duplicates)
+        return self
+
+    def delete(self) -> "_Query":
+        self._delete = True
+        return self
+
     def _matching(self) -> List[Dict[str, Any]]:
         rows = sorted(self._db.tables[self._table], key=lambda r: r["id"])
         for kind, col, value in self._filters:
@@ -98,6 +112,24 @@ class _Query:
         return rows
 
     def execute(self) -> _Result:
+        if self._upsert is not None:
+            rows, unique, ignore = self._upsert
+            stored = self._db.tables[self._table]
+            added = []
+            for row in rows:
+                if any(all(old.get(c) == row.get(c) for c in unique) for old in stored):
+                    if not ignore:
+                        raise APIError({"message": "duplicate key value", "code": "23505"})
+                    continue
+                stored.append(dict(row))
+                added.append(dict(row))
+            return _Result(added)
+        if self._delete:
+            if not self._filters:
+                raise APIError({"message": "DELETE requires a WHERE clause"})
+            gone = self._matching()
+            self._db.tables[self._table] = [r for r in self._db.tables[self._table] if r not in gone]
+            return _Result(gone)
         if self._patch is not None:
             if not self._filters:
                 raise APIError({"message": "UPDATE requires a WHERE clause"})
@@ -127,7 +159,8 @@ class FakeSupabase:
         self.max_rows = 1000
 
     def check_columns(self, table: str, cols: List[str]) -> None:
-        known = {"recipe_originals": ORIGINAL_COLUMNS, "profiles": PROFILE_COLUMNS}.get(table, RECIPE_COLUMNS)
+        known = {"recipe_originals": ORIGINAL_COLUMNS, "profiles": PROFILE_COLUMNS,
+                 "recipe_categories": LINK_COLUMNS}.get(table, RECIPE_COLUMNS)
         unknown = sorted(set(cols) - known)
         if unknown:
             raise APIError({"message": f"column {table}.{unknown[0]} does not exist", "code": "42703"})

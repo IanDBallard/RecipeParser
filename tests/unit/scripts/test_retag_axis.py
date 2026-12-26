@@ -229,7 +229,8 @@ class TestSince:
             main(["--user-id", "u", "--apply", "x.csv", "--since", "2026-10-03T21:00:00Z"])
 
     def test_a_bad_since_stops_before_any_connection(self, monkeypatch):
-        monkeypatch.setattr("scripts.retag_axis._supabase", lambda: pytest.fail("connected before checking --since"))
+        monkeypatch.setattr(
+            "scripts.retag_axis.supabase_client", lambda: pytest.fail("connected before checking --since"))
         with pytest.raises(SystemExit, match="no time zone"):
             main(["--user-id", "u", "--axis", "Protein", "--plan", "p.csv", "--since", "2026-10-03"])
 
