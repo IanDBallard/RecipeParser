@@ -1,9 +1,10 @@
 """
 core.roles: is a recipe a Dish, a Component, or both.
 
-A *Dish* is served on its own; a *Component* is what other recipes commonly call for
-as an ingredient or a part. Both can be true (hummus, pulled pork, naan), so the
-Decisions API is asked two separate yes/no questions per recipe. The answer is
+A *Dish* is what people sit down and eat or drink as it is; a *Component* is what cooks
+make to use in or with other dishes: an ingredient or part that other recipes commonly
+call for, or a condiment such as a chutney, a salsa or a pickle. Both can be true
+(hummus, pulled pork, naan), so the Decisions API is asked two separate yes/no questions per recipe. The answer is
 recorded only as category links, which is the caller's business: this module judges
 and writes nothing.
 """
@@ -22,11 +23,16 @@ ROLES: Tuple[Role, ...] = ("dish", "component")
 ROLE_KEYS: Dict[Role, str] = {"dish": "role.dish", "component": "role.component"}
 
 _QUESTIONS: Dict[Role, str] = {
-    "dish": "Is this recipe served on its own, as a dish at a meal, a snack, a drink or a dessert?",
+    "dish": (
+        "Do people sit down and eat or drink this as it is: a main dish, a side, a starter, a snack, a drink, "
+        "a dessert, a bread, or a dip eaten with bread, chips or vegetables? A seasoning, a stock, a condiment "
+        "or a sauce that only goes on or into other food is not."
+    ),
     "component": (
-        "Do other recipes commonly call for this as an ingredient or a part, as they do for a stock, "
-        "a sauce, a pastry, hummus, pulled pork or naan? A dish that is only ever eaten as itself, "
-        "such as a lasagne, is not."
+        "Is this something cooks make to use in or with other dishes: an ingredient or part that other recipes "
+        "commonly call for, such as a stock, a sauce, a pastry, hummus, pulled pork or naan, or a condiment, "
+        "such as a chutney, a salsa or a pickle? A dish that is only ever eaten as itself, such as a lasagne, "
+        "is not, and neither is a dish that merely contains one of these."
     ),
 }
 

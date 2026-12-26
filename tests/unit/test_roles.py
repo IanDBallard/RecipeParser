@@ -27,6 +27,21 @@ STOCK = {
 }
 
 
+# The owner accepted these two wordings from a sample of 100 recipes on 2026-12-26.
+# Changing either needs a new sample.
+DISH_QUESTION = (
+    "Do people sit down and eat or drink this as it is: a main dish, a side, a starter, a snack, a drink, "
+    "a dessert, a bread, or a dip eaten with bread, chips or vegetables? A seasoning, a stock, a condiment "
+    "or a sauce that only goes on or into other food is not."
+)
+COMPONENT_QUESTION = (
+    "Is this something cooks make to use in or with other dishes: an ingredient or part that other recipes "
+    "commonly call for, such as a stock, a sauce, a pastry, hummus, pulled pork or naan, or a condiment, "
+    "such as a chutney, a salsa or a pickle? A dish that is only ever eaten as itself, such as a lasagne, "
+    "is not, and neither is a dish that merely contains one of these."
+)
+
+
 class FakeDecisions:
     def __init__(self, reply):
         self.reply = reply
@@ -85,8 +100,8 @@ def test_one_request_asks_two_yes_no_questions_per_recipe(recorded):
     assert [q["type"] for q in questions] == ["choice"] * 4
     assert all(list(q["criteria"]) == ["yes", "no"] for q in questions)
     # Dish then Component, recipe by recipe.
-    assert ["served on its own" in q["instructions"] for q in questions] == [True, False, True, False]
-    assert ["commonly call for" in q["instructions"] for q in questions] == [False, True, False, True]
+    asked = [q["instructions"].split("\nRecipe: ")[0] for q in questions]
+    assert asked == [DISH_QUESTION, COMPONENT_QUESTION] * 2
     assert ["Hummus" in q["instructions"] for q in questions] == [True, True, False, False]
     assert recorded == ["roles"]
 
