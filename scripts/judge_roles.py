@@ -21,8 +21,11 @@ A further pass takes the recipes no plan holds and those ``apply`` sent back (``
 
 ``apply`` may be killed at any point and run again. Before it writes a recipe it puts the tags it
 found and the tags it will write on disk, in the results file; it adds before it drops, so a recipe
-is never left without a tag. A re-run passes over what is settled and finishes what was begun. That
-file is what ``undo`` works from.
+is never left without a tag. A re-run passes over what is settled and finishes what was begun, unless
+its tags are ones that write never passes through: a cook has changed it since, so it is ``skipped``.
+That file is what ``undo`` works from.
+
+A batch the API refuses twice is asked again one recipe at a time, so only the recipe at fault fails.
 
 Only links whose ``user_id`` is the recipe owner's count as tags. Titles go only into the CSV files:
 most recipes belong to other households, so what is logged is ids and counts.
@@ -30,30 +33,15 @@ most recipes belong to other households, so what is logged is ids and counts.
 from __future__ import annotations
 
 import argparse
-import csv
-import json
 import logging
 import os
 import sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import astuple, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import (
-    Any,
-    Callable,
-    Collection,
-    Dict,
-    Iterable,
-    Iterator,
-    List,
-    Mapping,
-    NamedTuple,
-    Optional,
-    Sequence,
-    Set,
-    Tuple,
-)
+from time import sleep
+from typing import Any, Callable, Collection, Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Set, Tuple
 
 import httpx
 
@@ -65,236 +53,39 @@ from recipeparser.core.regen import raw_body_column  # noqa: E402
 from recipeparser.core.roles import ROLE_KEYS, ROLES, Role, RoleAnswer, judge  # noqa: E402
 from recipeparser.core.stages.categorize import chunked  # noqa: E402
 from recipeparser.core.taxonomy import ids_by_key  # noqa: E402
-from recipeparser.decisions import DecisionsAPIError, DecisionsClient  # noqa: E402
+from recipeparser.decisions import DecisionsAPIError, DecisionsClient, UnofferedAnswerError  # noqa: E402
 from scripts.category_links import add_link, drop_link, paged, supabase_client  # noqa: E402
+from scripts.role_plan import (  # noqa: E402
+    PLAN_COLUMNS,
+    STATES,
+    Decision,
+    Live,
+    PlanLine,
+    Record,
+    Results,
+    Roles,
+    cooks_answer,
+    decide,
+    decide_undo,
+    fold,
+    on_the_way,
+    read_plan,
+    read_repaired,
+    read_results,
+    rests_on,
+    steps,
+    summarise,
+    write_csv,
+)
 
 log = logging.getLogger("judge-roles")
 
 BATCH_SIZE = 10
 #: Requests in flight at once: about 900 of them one by one would take most of an hour.
 WORKERS = 4
-PLAN_COLUMNS = ["user_id", "recipe_id", "title", "roles_now", "roles_proposed", "p_dish", "p_component",
-                "used_as_detected", "kind"]
+#: Before the second try after an error that may pass by itself.
+RETRY_PAUSE_SECS = 5.0
 SAMPLE_COLUMNS = [*PLAN_COLUMNS[:7], "roles_proposed_2", "p_dish_2", "p_component_2", *PLAN_COLUMNS[7:]]
-
-Roles = Tuple[Role, ...]  # in ROLES order
-#: How a set of roles is written in both kinds of file.
-ROLES_BY_WORD: Dict[str, Roles] = {"": (), "dish": ("dish",), "component": ("component",), "dish+component": ROLES}
-
-
-def word(roles: Roles) -> str:
-    return "+".join(roles)
-
-
-# ---------------------------------------------------------------------------
-# The rules
-# ---------------------------------------------------------------------------
-
-@dataclass(frozen=True)
-class PlanLine:
-    user_id: str
-    recipe_id: str
-    title: str
-    roles_now: Roles
-    roles_proposed: Roles
-    p_dish: str  # both empty for a cook's answer
-    p_component: str
-    used_as_detected: str  # this and kind as they were: what the old rule would move a tag by
-    kind: str
-
-    def row(self) -> List[str]:
-        return [word(cell) if isinstance(cell, tuple) else cell for cell in astuple(self)]
-
-
-@dataclass(frozen=True)
-class Live:
-    """What the database says of one recipe now; null is empty."""
-    roles: Roles
-    used_as: Optional[str]
-    used_as_detected: str
-    kind: str
-
-
-class Record(NamedTuple):
-    """One line of a results file. ``found`` and ``wrote`` are None where they do not apply."""
-    recipe_id: str
-    user_id: str
-    state: str
-    found: Optional[Roles]
-    wrote: Optional[Roles]
-
-
-class Decision(NamedTuple):
-    action: str  # "write", or the state to record without writing
-    roles: Optional[Roles] = None
-
-
-STATES = ("begun", "done", "skipped", "gone", "rejudge")
-
-
-def cooks_answer(used_as: Optional[str], recipe_id: str, repaired: Collection[str]) -> Optional[Role]:
-    """The role a cook chose in the old editor, or None. The repair's own marks are not a cook's."""
-    if used_as is None or (used_as == "component" and recipe_id in repaired):
-        return None
-    for role in ROLES:
-        if used_as == role:
-            return role
-    raise ValueError(f"Recipe {recipe_id} has an unknown used_as {used_as!r}.")
-
-
-def decide(line: PlanLine, live: Optional[Live], repaired: Collection[str]) -> Decision:
-    """What applying one plan line does, for a recipe not yet begun."""
-    if live is None:
-        return Decision("gone")
-    answer = cooks_answer(live.used_as, line.recipe_id, repaired)
-    if answer is not None:
-        return Decision("write", (answer,))
-    if live.roles in (line.roles_now, line.roles_proposed):
-        return Decision("write", line.roles_proposed)
-    if (live.used_as_detected, live.kind) != (line.used_as_detected, line.kind):
-        return Decision("rejudge")  # edited, so the old rule may have moved the tag
-    return Decision("skipped")  # nothing else moves a tag: a cook used the new pills
-
-
-def decide_undo(applied: Record, live: Optional[Live]) -> Decision:
-    """What undoing one applied recipe does. Only tags that are still apply's own are put back."""
-    if live is None:
-        return Decision("gone")
-    assert applied.found is not None and applied.wrote is not None  # read_results saw to it
-    now, found, wrote = set(live.roles), set(applied.found), set(applied.wrote)
-    if applied.state == "done":
-        ours = now == wrote
-    else:
-        # Begun: apply was stopped somewhere on its way from found to wrote. It makes every add
-        # before any drop, so on the way the recipe still holds all of found or already holds all
-        # of wrote, and nothing from outside the two. Any other tags are a cook's.
-        ours = now <= found | wrote and (found <= now or wrote <= now)
-    return Decision("write", applied.found) if ours else Decision("skipped")
-
-
-def rests_on(old: PlanLine, user_id: str, live: Live) -> bool:
-    """Whether a judged line's reasons still hold, so ``plan --update`` can keep it unasked."""
-    judged = bool(old.p_dish and old.p_component)  # else it was a cook's answer, since withdrawn
-    return judged and (old.user_id, old.roles_now, old.used_as_detected, old.kind) == (
-        user_id, live.roles, live.used_as_detected, live.kind)
-
-
-def summarise(lines: Collection[PlanLine]) -> List[str]:
-    changes = Counter(f"{word(line.roles_now) or 'none'} -> {word(line.roles_proposed)}"
-                      for line in lines if line.roles_now != line.roles_proposed)
-    return [*(f"{change}: {count}" for change, count in sorted(changes.items())),
-            f"unchanged: {len(lines) - sum(changes.values())}",
-            f"of all these, cooks' answers: {sum(not line.p_dish for line in lines)}"]
-
-
-# ---------------------------------------------------------------------------
-# The files
-# ---------------------------------------------------------------------------
-
-def read_csv(path: str, columns: Sequence[str], *, exact: bool = True) -> List[Dict[str, str]]:
-    """The rows of a CSV with these columns, and no others when ``exact``. A byte order mark is allowed."""
-    with open(path, newline="", encoding="utf-8-sig") as f:
-        reader = csv.reader(f, strict=True)
-        header = next(reader, [])
-        if header != list(columns) if exact else not set(columns) <= set(header):
-            raise ValueError(f"{path} does not have the columns {', '.join(columns)}.")
-        rows = []
-        for cells in reader:
-            if len(cells) != len(header):
-                raise ValueError(f"Line {reader.line_num} of {path} has {len(cells)} cells, not {len(header)}.")
-            rows.append(dict(zip(header, cells)))
-    return rows
-
-
-def write_csv(path: str, columns: Sequence[str], rows: Iterable[Sequence[str]]) -> None:
-    """Written beside and moved into place, so a killed run leaves the last whole file."""
-    part = f"{path}.part"
-    with open(part, "w", newline="", encoding="utf-8") as f:
-        csv.writer(f).writerows([columns, *rows])
-    os.replace(part, path)
-
-
-def read_repaired(path: str) -> Set[str]:
-    """The recipes the December repair marked Component. Refuses a file that names none."""
-    rows = read_csv(path, ["recipe_id", "title", "decision", "old_yield_spec", "old_updated_at"], exact=False)
-    repaired = {row["recipe_id"] for row in rows if row["decision"] == "Component"}
-    if not repaired:
-        raise ValueError(f"{path} has no Component row, so it is not the December repair's undo file.")
-    return repaired
-
-
-def read_plan(path: str) -> List[PlanLine]:
-    lines: Dict[str, PlanLine] = {}
-    for n, row in enumerate(read_csv(path, PLAN_COLUMNS), start=1):
-        rid = row["recipe_id"]
-        if not rid or not row["user_id"]:
-            raise ValueError(f"Plan line {n} of {path} lacks an account or a recipe.")
-        if rid in lines:
-            raise ValueError(f"Plan line {n} of {path} is a second one for recipe {rid}.")
-        now, proposed = ROLES_BY_WORD.get(row["roles_now"]), ROLES_BY_WORD.get(row["roles_proposed"])
-        if now is None or not proposed:
-            raise ValueError(f"Plan line {n} of {path} (recipe {rid}) has an unknown role, or proposes none.")
-        lines[rid] = PlanLine(row["user_id"], rid, row["title"], now, proposed, row["p_dish"], row["p_component"],
-                              row["used_as_detected"], row["kind"])
-    return list(lines.values())
-
-
-def _parse_record(raw: bytes) -> Record:
-    entry = json.loads(raw)
-    found, wrote = (None if entry[k] is None else ROLES_BY_WORD[entry[k]] for k in ("found", "wrote"))
-    record = Record(entry["recipe_id"], entry["user_id"], entry["state"], found, wrote)
-    if record.state not in STATES or not record.recipe_id or not record.user_id:
-        raise ValueError("unknown state, or no recipe or account")
-    if record.state in ("begun", "done") and (found is None or wrote is None):
-        raise ValueError("does not say what was found and written")
-    return record
-
-
-def read_results(path: str) -> List[Record]:
-    """Every record of a results file, oldest first.
-
-    A line counts once its newline is on disk. A last line without one was cut off by a kill, before
-    the write it announces, and is passed over; any other line that cannot be read is an error.
-    """
-    records = []
-    for n, raw in enumerate(Path(path).read_bytes().split(b"\n")[:-1], start=1):
-        try:
-            records.append(_parse_record(raw))
-        except (ValueError, KeyError, TypeError) as exc:
-            raise ValueError(f"Line {n} of {path} cannot be read ({type(exc).__name__}).") from None
-    return records
-
-
-def fold(records: Iterable[Record]) -> Dict[str, Record]:
-    """Each recipe's last record, which is its state."""
-    return {record.recipe_id: record for record in records}
-
-
-class Results:
-    """A results file being added to. ``record`` returns once the line is on disk."""
-
-    def __init__(self, path: str) -> None:
-        self.last = fold(read_results(path)) if os.path.exists(path) else {}
-        self._path = path
-
-    def __enter__(self) -> "Results":
-        self._file = open(self._path, "ab")
-        # Cut off a torn last line, or the next one would be joined to it and neither could be read.
-        whole = Path(self._path).read_bytes().rfind(b"\n") + 1
-        self._file.truncate(whole)
-        return self
-
-    def __exit__(self, *_exc: object) -> None:
-        self._file.close()
-
-    def record(self, record: Record) -> None:
-        entry = record._asdict()
-        for name, roles in (("found", record.found), ("wrote", record.wrote)):
-            entry[name] = None if roles is None else word(roles)
-        self._file.write(json.dumps(entry).encode("utf-8") + b"\n")
-        self._file.flush()
-        os.fsync(self._file.fileno())
-        self.last[record.recipe_id] = record
 
 
 # ---------------------------------------------------------------------------
@@ -403,23 +194,61 @@ def triage(account: Account, repaired: Collection[str], wanted: Callable[[str], 
     return out
 
 
-def judge_all(client: Any, recipes: Sequence[Dict[str, Any]]) -> Dict[str, RoleAnswer]:
-    """The answers by recipe id. A batch that fails twice is listed and missing from them."""
-    def ask_batch(batch: List[Dict[str, Any]]) -> List[RoleAnswer]:
-        reason = ""
-        for _attempt in (1, 2):
-            try:
-                return judge(client, batch)
-            except (RuntimeError, ValueError, httpx.HTTPError) as exc:
-                # Not the message: the service may quote the recipe back in it.
-                reason = type(exc).__name__ + (f" {exc.code}" if isinstance(exc, DecisionsAPIError) else "")
-        log.error("failed: not judged (%s): %s", reason, " ".join(r["id"] for r in batch))
-        return []
+def _refused(exc: Exception) -> bool:
+    """Whether the request itself is at fault, so one recipe in it may be."""
+    return isinstance(exc, UnofferedAnswerError) or (isinstance(exc, DecisionsAPIError) and exc.code == 400)
 
-    batches = chunked(list(recipes), BATCH_SIZE)
+
+def _may_pass(exc: Exception) -> bool:
+    if isinstance(exc, DecisionsAPIError):
+        return exc.code == 429 or exc.code >= 500
+    return isinstance(exc, httpx.TransportError)
+
+
+def _try_judge(client: Any, batch: Sequence[Dict[str, Any]]) -> Tuple[Dict[str, RoleAnswer], Optional[Exception]]:
+    """One request: the answers by recipe id, or none and the error."""
+    try:
+        return {r["id"]: answer for r, answer in zip(batch, judge(client, batch))}, None
+    except (RuntimeError, ValueError, httpx.HTTPError) as exc:
+        return {}, exc
+
+
+def _list_failed(batch: Sequence[Dict[str, Any]], exc: Exception) -> None:
+    # Not the message: the service may quote the recipe back in it.
+    reason = type(exc).__name__ + (f" {exc.code}" if isinstance(exc, DecisionsAPIError) else "")
+    log.error("failed: not judged (%s): %s", reason, " ".join(r["id"] for r in batch))
+
+
+def _judge_batch(client: Any, batch: Sequence[Dict[str, Any]]) -> Dict[str, RoleAnswer]:
+    """The batch's answers by recipe id, in two tries. A recipe that could not be judged is listed and missing."""
+    answers, first = _try_judge(client, batch)
+    if first is None:
+        return answers
+    if _may_pass(first):
+        sleep(RETRY_PAUSE_SECS)
+    answers, second = _try_judge(client, batch)
+    if second is None:
+        return answers
+    if len(batch) == 1 or not (_refused(first) and _refused(second)):
+        _list_failed(batch, second)
+        return {}
+    # Refused twice: one at a time, so the recipe at fault does not cost the others theirs.
+    for n, recipe in enumerate(batch):
+        answer, exc = _try_judge(client, [recipe])
+        answers.update(answer)
+        if exc is not None and not _refused(exc):
+            _list_failed(batch[n:], exc)  # an outage now: asking for the rest would only add calls
+            break
+        if exc is not None:
+            _list_failed([recipe], exc)
+    return answers
+
+
+def judge_all(client: Any, recipes: Sequence[Dict[str, Any]]) -> Dict[str, RoleAnswer]:
+    """The answers by recipe id, a few batches at once. What could not be judged is missing."""
     with ThreadPoolExecutor(WORKERS) as pool:
-        answered = list(pool.map(ask_batch, batches))
-    return {r["id"]: a for batch, answers in zip(batches, answered) for r, a in zip(batch, answers)}
+        answered = pool.map(lambda batch: _judge_batch(client, batch), chunked(list(recipes), BATCH_SIZE))
+        return {rid: answer for answers in answered for rid, answer in answers.items()}
 
 
 def _decisions_client() -> DecisionsClient:
@@ -527,22 +356,19 @@ def _write_recipe(sb: Any, results: Results, account: Account, rid: str, found: 
 
     ``found`` is what the undo puts back: on a recipe already begun, not the tags it has now.
     """
-    uid, now = account.user_id, account.live[rid].roles
-    add = [role for role in ROLES if role in target and role not in now]
-    drop = [role for role in ROLES if role in now and role not in target]
-    if any((rid, role) in account.blocked for role in add):
+    uid = account.user_id
+    writes = steps(account.live[rid].roles, target)
+    if any(op == "add" and (rid, role) in account.blocked for op, role in writes):
         # One link per recipe and category: the add would do nothing, and the drop would then
         # leave the recipe bare.
         log.error("failed: recipe %s: another account's link holds the tag to add", rid)
         return False
     begun = results.last.get(rid)
-    if (add or drop) and begun is None:
+    if writes and begun is None:
         results.record(Record(rid, uid, "begun", found, target))
     try:
-        for role in add:
-            add_link(sb, uid, rid, account.role_ids[role])
-        for role in drop:
-            drop_link(sb, uid, rid, account.role_ids[role])
+        for op, role in writes:
+            (add_link if op == "add" else drop_link)(sb, uid, rid, account.role_ids[role])
     except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: it stays begun, and the next run finishes it
         log.error("failed: recipe %s stays begun: %s", rid, str(exc)[:300])
         return False
@@ -567,17 +393,21 @@ def _settle(sb: Any, work: Mapping[str, Sequence[str]], results: Results,
                 log.error("failed: recipe %s is not account %s's; it is left alone", rid, uid)
                 failed["recipes"] += 1
                 continue
-            if begun is not None and live is not None:
-                # This run's own half-written recipe: finished as recorded, and not weighed again.
-                target, found = begun.wrote, begun.found
-            else:
+            found = live.roles if live else None
+            if begun is None or live is None:
                 action, target = decision(rid, live)
-                found = live.roles if live else None
-                if action != "write":
-                    results.record(Record(rid, uid, action, found, None))
-                    settled[action] += 1
-                    log.info("%s: recipe %s (account %s)", action, rid, uid)
-                    continue
+            else:
+                assert begun.found is not None and begun.wrote is not None  # read_results saw to it
+                if on_the_way(live.roles, begun.found, begun.wrote):
+                    # An earlier run's half-written recipe: finished as recorded, and not weighed again.
+                    action, target, found = "write", begun.wrote, begun.found
+                else:
+                    action, target = "skipped", None  # a cook has changed it since
+            if action != "write":
+                results.record(Record(rid, uid, action, found, None))
+                settled[action] += 1
+                log.info("%s: recipe %s (account %s)", action, rid, uid)
+                continue
             assert found is not None and target is not None
             ok = _write_recipe(sb, results, account, rid, found, target)
             (settled if ok else failed)["done" if ok else "recipes"] += 1

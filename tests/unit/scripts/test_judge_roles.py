@@ -12,168 +12,19 @@ import logging
 import threading
 from typing import Any, Dict, List, Optional, Tuple
 
+import httpx
 import pytest
 from postgrest.exceptions import APIError
 
-from recipeparser.decisions import DecisionsAPIError
+from recipeparser.decisions import DecisionsAPIError, UnofferedAnswerError
 from scripts import judge_roles
-from scripts.judge_roles import (
-    Live,
-    PlanLine,
-    Record,
-    cooks_answer,
-    decide,
-    decide_undo,
-    fold,
-    read_plan,
-    read_repaired,
-    read_results,
-    write_csv,
-)
+from scripts.role_plan import PLAN_COLUMNS, PlanLine, fold, read_plan, read_results, write_csv
 from tests.unit.scripts.fake_supabase import FakeSupabase
-
-D, C, BOTH = ("dish",), ("component",), ("dish", "component")
+from tests.unit.scripts.role_plan_samples import BOTH, REPAIR_COLUMNS, C, D, json_line, plan_line, to_csv
 
 
 class Killed(BaseException):
     """The process dying: not an Exception, so no handler in the script may survive it."""
-
-
-# --- The pure core -----------------------------------------------------------------------------
-
-def _line(now=D, proposed=C, rid="r1", detected="dish", kind="servings", user="u1") -> PlanLine:
-    return PlanLine(user, rid, "Stock", now, proposed, "0.1", "0.9", detected, kind)
-
-
-def _live(roles=D, used_as: Optional[str] = None, detected="dish", kind="servings") -> Live:
-    return Live(roles, used_as, detected, kind)
-
-
-@pytest.mark.parametrize(("live", "repaired", "want"), [
-    (None, (), ("gone", None)),
-    (_live(D, "component"), (), ("write", C)),
-    (_live(D, "component"), ("r1",), ("write", BOTH)),
-    (_live(C, "dish"), ("r1",), ("write", D)),
-    (_live(D), (), ("write", BOTH)),
-    (_live(BOTH), (), ("write", BOTH)),
-    (_live(C, detected="component"), (), ("rejudge", None)),
-    (_live(C, kind="area"), (), ("rejudge", None)),
-    (_live(C), (), ("skipped", None)),
-])
-def test_decide(live, repaired, want):
-    assert decide(_line(D, BOTH), live, repaired) == want
-
-
-def test_a_cooks_answer_wins_over_every_later_rule():
-    assert decide(_line(D, BOTH), _live(BOTH, "dish", detected="component"), ()) == ("write", D)
-
-
-def test_cooks_answer():
-    assert cooks_answer(None, "r1", {"r1"}) is None
-    assert cooks_answer("component", "r1", {"r1"}) is None
-    assert cooks_answer("component", "r2", {"r1"}) == "component"
-    assert cooks_answer("dish", "r1", {"r1"}) == "dish"
-    with pytest.raises(ValueError, match="r1"):
-        cooks_answer("garnish", "r1", ())
-
-
-@pytest.mark.parametrize(("state", "found", "wrote", "live", "want"), [
-    ("done", D, C, C, ("write", D)),
-    ("done", D, C, BOTH, ("skipped", None)),  # half-way tags on a finished recipe are a cook's
-    ("done", D, C, D, ("skipped", None)),
-    ("done", (), BOTH, BOTH, ("write", ())),
-    ("begun", D, C, D, ("write", D)),  # nothing had been written
-    ("begun", D, C, BOTH, ("write", D)),  # added, not yet dropped
-    ("begun", D, C, C, ("write", D)),  # written, not yet recorded
-    ("begun", D, C, (), ("skipped", None)),  # adding first never leaves it bare: a cook's
-    ("begun", BOTH, D, C, ("skipped", None)),
-    ("begun", (), BOTH, C, ("write", ())),
-])
-def test_decide_undo(state, found, wrote, live, want):
-    assert decide_undo(Record("r1", "u1", state, found, wrote), _live(live)) == want
-
-
-def test_undo_of_a_recipe_that_is_gone():
-    assert decide_undo(Record("r1", "u1", "done", D, C), None) == ("gone", None)
-
-
-# --- The files ---------------------------------------------------------------------------------
-
-def _csv(path, header: List[str], rows: List[List[str]]) -> str:
-    with open(path, "w", newline="", encoding="utf-8") as f:
-        csv.writer(f).writerows([header, *rows])
-    return str(path)
-
-
-REPAIR_COLUMNS = ["recipe_id", "title", "decision", "old_yield_spec", "old_updated_at"]
-
-
-def test_the_repair_file(tmp_path):
-    rows = [["r1", "Dough", "Component", "{}", ""], ["r2", "Pie", "Dish", "", ""]]
-    path = _csv(tmp_path / "a.csv", REPAIR_COLUMNS, rows)
-    assert read_repaired(path) == {"r1"}
-
-
-@pytest.mark.parametrize(("header", "rows"), [
-    (["recipe_id", "title"], [["r1", "Dough"]]),
-    (REPAIR_COLUMNS, [["r1", "Pie", "Dish", "", ""]]),
-    (REPAIR_COLUMNS, []),
-])
-def test_a_repair_file_that_would_lose_the_repair_is_refused(tmp_path, header, rows):
-    with pytest.raises(ValueError):
-        read_repaired(_csv(tmp_path / "a.csv", header, rows))
-
-
-def test_the_plan_round_trips_any_title(tmp_path):
-    path = str(tmp_path / "plan.csv")
-    lines = [PlanLine("u1", "r1", 'He said "=1+1", \r\nthen\nü 🥘, ', (), BOTH, "0.9", "0.8", "", ""),
-             PlanLine("u1", "r2", "", BOTH, D, "", "", "dish", "area")]
-    write_csv(path, judge_roles.PLAN_COLUMNS, [line.row() for line in lines])
-    assert read_plan(path) == lines
-
-
-@pytest.mark.parametrize("rows", [
-    [["u1", "r1", "T", "dish", "", "0.1", "0.2", "", ""]],
-    [["u1", "r1", "T", "dish", "garnish", "0.1", "0.2", "", ""]],
-    [["u1", "r1", "T", "starter", "dish", "0.1", "0.2", "", ""]],
-    [["u1", "r1", "T", "dish", "dish", "", "", "", ""]] * 2,
-    [["u1", "", "T", "dish", "dish", "", "", "", ""]],
-    [["", "r1", "T", "dish", "dish", "", "", "", ""]],
-    [["u1", "r1", "T", "dish", "dish"]],
-])
-def test_a_bad_plan_line_is_refused(tmp_path, rows):
-    with pytest.raises(ValueError, match="[Ll]ine"):
-        read_plan(_csv(tmp_path / "plan.csv", judge_roles.PLAN_COLUMNS, rows))
-
-
-def test_a_file_with_other_columns_is_not_a_plan(tmp_path):
-    with pytest.raises(ValueError, match="columns"):
-        read_plan(_csv(tmp_path / "plan.csv", ["action", "user_id"], [["add", "u1"]]))
-
-
-def _json_line(rid="r1", state="done", found="dish", wrote: Optional[str] = "component", user="u1") -> str:
-    return json.dumps({"recipe_id": rid, "user_id": user, "state": state, "found": found, "wrote": wrote}) + "\n"
-
-
-def test_a_recipes_last_line_is_its_state(tmp_path):
-    path = tmp_path / "r.jsonl"
-    path.write_text(_json_line(state="begun") + _json_line("r2", "begun") + _json_line(), encoding="utf-8")
-    assert {rid: rec.state for rid, rec in fold(read_results(str(path))).items()} == {"r1": "done", "r2": "begun"}
-
-
-def test_a_torn_last_line_is_passed_over_and_any_other_stops_the_run(tmp_path):
-    path = tmp_path / "r.jsonl"
-    path.write_text(_json_line() + _json_line("r2")[:30], encoding="utf-8")
-    assert [rec.recipe_id for rec in read_results(str(path))] == ["r1"]
-    path.write_text(_json_line("r2")[:30] + "\n" + _json_line(), encoding="utf-8")
-    with pytest.raises(ValueError, match="[Ll]ine 1"):
-        read_results(str(path))
-    path.write_text(_json_line(state="finished"), encoding="utf-8")
-    with pytest.raises(ValueError, match="[Ll]ine 1"):
-        read_results(str(path))
-    path.write_text(_json_line(wrote=None), encoding="utf-8")  # done, and does not say what was written
-    with pytest.raises(ValueError, match="[Ll]ine 1"):
-        read_results(str(path))
 
 
 # --- The runs ----------------------------------------------------------------------------------
@@ -225,10 +76,12 @@ class World:
     def __init__(self, tmp_path, monkeypatch) -> None:
         self.tmp, self.db, self.model = tmp_path, FakeSupabase([], []), FakeDecisions()
         self.db.tables.update(categories=[*_roles("u1"), *_roles("u2")], recipe_categories=[])
+        self.pauses: List[float] = []
+        monkeypatch.setattr(judge_roles, "sleep", self.pauses.append)
         monkeypatch.setattr(judge_roles, "supabase_client", lambda: self.db)
         monkeypatch.setattr(judge_roles, "DecisionsClient", lambda key: self.model)
         monkeypatch.setenv("GOOGLE_API_KEY", "test")
-        self.repair = _csv(tmp_path / "repair.csv", REPAIR_COLUMNS, [["fixed", "Dough", "Component", "", ""]])
+        self.repair = to_csv(tmp_path / "repair.csv", REPAIR_COLUMNS, [["fixed", "Dough", "Component", "", ""]])
 
     def path(self, name: str) -> str:
         return str(self.tmp / name)
@@ -270,7 +123,7 @@ class World:
         return {rid: rec.state for rid, rec in fold(read_results(self.path(name))).items()}
 
     def write_plan(self, *lines: PlanLine, name: str = "plan.csv") -> None:
-        write_csv(self.path(name), judge_roles.PLAN_COLUMNS, [line.row() for line in lines])
+        write_csv(self.path(name), PLAN_COLUMNS, [line.row() for line in lines])
 
     def write_results(self, *lines: str, name: str = "results.jsonl") -> None:
         (self.tmp / name).write_text("".join(lines), encoding="utf-8")
@@ -333,6 +186,47 @@ class TestPlan:
 
         monkeypatch.setattr(w.model, "create", flaky)
         assert w.plan() == 0 and set(w.lines()) == {"r1"}
+
+    @pytest.mark.parametrize("refusal", [DecisionsAPIError(400, "blocked"), UnofferedAnswerError("maybe")])
+    def test_only_the_recipe_a_refused_batch_is_refused_for_is_left_out(self, w, caplog, refusal):
+        w.add(*[_recipe(f"r{n}") for n in range(10)])
+        w.model.fail_with["T r4"] = refusal
+        assert w.plan() == 1
+        assert list(w.lines()) == [f"r{n}" for n in range(10) if n != 4]
+        assert [len(b) for b in w.model.batches] == [10, 10] + [1] * 10  # once each
+        assert [r.getMessage().split(": ")[-1] for r in caplog.records if r.levelno == logging.ERROR] == ["r4"]
+        assert w.pauses == []
+
+    @pytest.mark.parametrize(("errors", "calls"), [
+        ([DecisionsAPIError(503, "")] * 2, 2),
+        ([DecisionsAPIError(400, ""), DecisionsAPIError(503, "")], 2),
+        ([DecisionsAPIError(503, ""), DecisionsAPIError(400, "")], 2),
+        ([DecisionsAPIError(400, ""), DecisionsAPIError(400, ""), DecisionsAPIError(503, "")], 3),
+    ])
+    def test_an_outage_does_not_multiply_the_calls(self, w, monkeypatch, caplog, errors, calls):
+        w.add(*[_recipe(f"r{n}") for n in range(10)])
+        made: List[int] = []
+
+        def refuse(**kw):
+            made.append(1)
+            raise errors[min(len(made), len(errors)) - 1]
+
+        monkeypatch.setattr(w.model, "create", refuse)
+        assert w.plan() == 1
+        assert len(made) == calls and w.lines() == {}
+        assert all(f"r{n}" in caplog.text for n in range(10))
+
+    @pytest.mark.parametrize(("error", "waits"), [
+        (DecisionsAPIError(429, ""), True), (DecisionsAPIError(500, ""), True), (DecisionsAPIError(503, ""), True),
+        (httpx.ReadTimeout("slow"), True), (httpx.ConnectError("down"), True),
+        (DecisionsAPIError(400, ""), False), (DecisionsAPIError(0, ""), False), (ValueError("not JSON"), False),
+    ])
+    def test_the_second_try_waits_only_for_what_may_pass(self, w, error, waits):
+        w.add(_recipe("r1"))
+        w.model.fail_with["T r1"] = error
+        assert w.plan() == 1
+        assert w.pauses == ([judge_roles.RETRY_PAUSE_SECS] if waits else [])
+        assert len(w.model.batches) == 2  # a batch of one is not asked a third time
 
     @pytest.mark.parametrize("column", ["ingredient_lines", "direction_steps"])
     def test_a_malformed_recipe_does_not_sink_its_batch(self, w, caplog, column):
@@ -426,12 +320,12 @@ class TestFurtherPlans:
     def test_a_further_pass_takes_only_what_no_plan_holds_or_was_last_sent_back(self, w):
         w.add(*[_recipe(rid) for rid in ("done", "skipped", "back", "settled", "begun", "new")])
         first = ("done", "skipped", "back", "settled", "begun")
-        w.write_plan(*[_line(rid=rid) for rid in first], name="p1.csv")
-        w.write_plan(_line(rid="settled"), name="p2.csv")
-        w.write_results(_json_line("done"), _json_line("skipped", "skipped", wrote=None), _json_line("begun", "begun"),
-                        _json_line("back", "rejudge", wrote=None), _json_line("settled", "rejudge", wrote=None),
+        w.write_plan(*[plan_line(rid=rid) for rid in first], name="p1.csv")
+        w.write_plan(plan_line(rid="settled"), name="p2.csv")
+        w.write_results(json_line("done"), json_line("skipped", "skipped", wrote=None), json_line("begun", "begun"),
+                        json_line("back", "rejudge", wrote=None), json_line("settled", "rejudge", wrote=None),
                         name="s1.jsonl")
-        w.write_results(_json_line("settled"), name="s2.jsonl")
+        w.write_results(json_line("settled"), name="s2.jsonl")
         assert w.plan("--absent-from", w.path("p1.csv"), w.path("p2.csv"),
                       "--sent-by", w.path("s1.jsonl"), "--sent-by", w.path("s2.jsonl")) == 0
         assert set(w.lines()) == {"back", "new"}
@@ -449,7 +343,8 @@ class TestApply:
     def test_apply_writes_the_plan(self, w):
         w.add(_recipe("r1"), _recipe("r2", "u2"), _recipe("r3"))
         w.link(_link("r1", "dish"), _link("r2", "component", "u2"), _link("r3", "dish"))
-        w.write_plan(_line(D, C, detected="", kind=""), _line(C, BOTH, "r2", "", "", "u2"), _line(D, D, "r3", "", ""))
+        w.write_plan(plan_line(D, C, "r1", "", ""), plan_line(C, BOTH, "r2", "", "", "u2"),
+                     plan_line(D, D, "r3", "", ""))
         assert w.apply() == 0
         assert (w.tags("r1"), w.tags("r2"), w.tags("r3")) == ("component", "component dish", "dish")
         assert w.states() == {"r1": "done", "r2": "done", "r3": "done"}
@@ -457,7 +352,7 @@ class TestApply:
     def test_a_recipe_already_right_is_recorded_without_a_write(self, w):
         w.add(_recipe("r1"))
         w.link(_link("r1", "component"))
-        w.write_plan(_line(D, C, detected="", kind=""))
+        w.write_plan(plan_line(D, C, detected="", kind=""))
 
         def refuse(op, row):
             raise AssertionError(f"wrote {op}")
@@ -469,7 +364,7 @@ class TestApply:
     def test_apply_adds_before_it_drops_and_keeps_the_old_tag_when_the_add_fails(self, w):
         w.add(_recipe("r1"), _recipe("r2"))
         w.link(_link("r1", "dish"), _link("r2", "dish"))
-        w.write_plan(_line(D, C, "r1", "", ""), _line(D, C, "r2", "", ""))
+        w.write_plan(plan_line(D, C, "r1", "", ""), plan_line(D, C, "r2", "", ""))
 
         def refuse(op, row):
             if (op, row["recipe_id"]) == ("add", "r1"):
@@ -486,7 +381,7 @@ class TestApply:
     def test_the_state_is_on_disk_before_the_write_it_announces(self, w):
         w.add(_recipe("r1"))
         w.link(_link("r1", "dish"))
-        w.write_plan(_line(D, C, detected="", kind=""))
+        w.write_plan(plan_line(D, C, detected="", kind=""))
         seen = []
         w.db.about_to_write = lambda op, row: seen.append((op, w.states()["r1"]))
         w.apply()
@@ -496,7 +391,7 @@ class TestApply:
     def test_a_run_cut_between_writes_is_finished(self, w, killed_at):
         w.add(_recipe("r1"), _recipe("r2"))
         w.link(_link("r1", "dish"), _link("r2", "dish"))
-        w.write_plan(_line(D, C, "r1", "", ""), _line(D, C, "r2", "", ""))
+        w.write_plan(plan_line(D, C, "r1", "", ""), plan_line(D, C, "r2", "", ""))
 
         def kill(op, row):
             if op == killed_at:
@@ -512,25 +407,38 @@ class TestApply:
         assert w.states() == {"r1": "done", "r2": "done"}
         assert fold(read_results(w.path("results.jsonl")))["r1"].found == D  # what the undo needs
 
-    def test_a_begun_recipe_is_finished_whatever_the_plan_would_now_say(self, w):
+    @pytest.mark.parametrize("live", [D, BOTH, C])
+    def test_a_begun_recipe_on_the_way_is_finished_and_not_weighed_again(self, w, live):
         """Both tags look like a cook's to ``decide``, and are this run's own half-written state."""
         w.add(_recipe("r1"))
-        w.link(_link("r1", "dish"), _link("r1", "component"))
-        w.write_plan(_line(D, C, detected="", kind=""))
-        w.write_results(_json_line(state="begun"))
+        w.set_tags("r1", *live)
+        w.write_plan(plan_line(D, C, detected="", kind=""))
+        w.write_results(json_line(state="begun"))
         assert w.apply() == 0
         assert w.tags("r1") == "component" and w.states() == {"r1": "done"}
 
+    @pytest.mark.parametrize(("found", "wrote", "live"), [("dish", "component", ()), ("", "dish", C),
+                                                          ("", "dish", BOTH), ("dish", "dish+component", C)])
+    def test_a_begun_recipe_a_cook_has_changed_is_left_alone(self, w, caplog, found, wrote, live):
+        caplog.set_level(logging.INFO)
+        w.add(_recipe("r1"))
+        w.set_tags("r1", *live)
+        w.write_plan(plan_line(D, C, detected="", kind=""))
+        w.write_results(json_line(state="begun", found=found, wrote=wrote))
+        assert w.apply() == 0
+        assert w.tags("r1") == " ".join(sorted(live)) and w.states() == {"r1": "skipped"}
+        assert "skipped: recipe r1" in caplog.text
+
     def test_a_begun_recipe_that_is_gone_is_recorded_gone(self, w):
-        w.write_plan(_line())
-        w.write_results(_json_line(state="begun"))
+        w.write_plan(plan_line())
+        w.write_results(json_line(state="begun"))
         assert w.apply() == 0
         assert w.states() == {"r1": "gone"}
 
     def test_a_done_recipe_is_never_written_again(self, w):
         w.add(_recipe("r1"))
         w.link(_link("r1", "dish"))
-        w.write_plan(_line(D, C, detected="", kind=""))
+        w.write_plan(plan_line(D, C, detected="", kind=""))
         w.apply()
         w.set_tags("r1", "dish", "component")  # the cook's own choice, afterwards
         assert w.apply() == 0
@@ -539,8 +447,8 @@ class TestApply:
     def test_a_run_resumed_after_a_torn_line_leaves_a_readable_file(self, w):
         w.add(_recipe("r1"), _recipe("r2"))
         w.link(_link("r1", "component"), _link("r2", "dish"))
-        w.write_plan(_line(D, C, "r1", "", ""), _line(D, C, "r2", "", ""))
-        w.write_results(_json_line("r1"), _json_line("r2", "begun")[:40])
+        w.write_plan(plan_line(D, C, "r1", "", ""), plan_line(D, C, "r2", "", ""))
+        w.write_results(json_line("r1"), json_line("r2", "begun")[:40])
         assert w.apply() == 0
         assert w.states() == {"r1": "done", "r2": "done"} and w.tags("r2") == "component"
         assert w.apply() == 0  # and it can be read a third time
@@ -549,7 +457,7 @@ class TestApply:
         caplog.set_level(logging.INFO)
         w.add(_recipe("cook"), _recipe("edited", used_as_detected="component"))
         w.link(_link("cook", "component"), _link("edited", "component"))
-        w.write_plan(*[_line(D, BOTH, rid, "", "") for rid in ("cook", "edited", "missing")])
+        w.write_plan(*[plan_line(D, BOTH, rid, "", "") for rid in ("cook", "edited", "missing")])
         assert w.apply() == 0
         assert w.states() == {"cook": "skipped", "edited": "rejudge", "missing": "gone"}
         assert w.tags("cook") == w.tags("edited") == "component"
@@ -557,8 +465,8 @@ class TestApply:
 
     def test_a_results_file_of_another_plan_is_refused(self, w):
         w.add(_recipe("r1"))
-        w.write_plan(_line())
-        w.write_results(_json_line("other"))
+        w.write_plan(plan_line())
+        w.write_results(json_line("other"))
         with pytest.raises(SystemExit, match="other"):
             w.apply()
         assert w.tags("r1") == ""
@@ -567,7 +475,7 @@ class TestApply:
         w.add(_recipe("r1", "u2"), _recipe("r2"))
         w.link(_link("r1", "dish", "u2"), _link("r2", "dish"))
         before = [r for r in w.db.tables["recipe_categories"] if r["recipe_id"] == "r1"]
-        w.write_plan(_line(D, C, "r1", "", ""), _line(D, C, "r2", "", ""))
+        w.write_plan(plan_line(D, C, "r1", "", ""), plan_line(D, C, "r2", "", ""))
         assert w.apply() == 1
         assert [r for r in w.db.tables["recipe_categories"] if r["recipe_id"] == "r1"] == before
         assert w.states() == {"r2": "done"} and "r1" in caplog.text
@@ -575,7 +483,7 @@ class TestApply:
     def test_a_link_another_account_made_is_neither_read_nor_dropped(self, w):
         w.add(_recipe("r1"))
         w.link(_link("r1", "dish", by="u2"), _link("r1", "component"))
-        w.write_plan(_line(C, C, detected="", kind=""))
+        w.write_plan(plan_line(C, C, detected="", kind=""))
         assert w.apply() == 0
         assert w.tags("r1") == "component dish@u2"
 
@@ -583,20 +491,20 @@ class TestApply:
         """One link per recipe and category: adding beside the other account's would silently do nothing."""
         w.add(_recipe("r1"))
         w.link(_link("r1", "component", by="u2"), _link("r1", "dish"))
-        w.write_plan(_line(D, C, detected="", kind=""))
+        w.write_plan(plan_line(D, C, detected="", kind=""))
         assert w.apply() == 1
         assert w.tags("r1") == "component@u2 dish" and w.states() == {}
 
     def test_an_account_without_both_role_rows_is_listed_and_skipped(self, w, caplog):
         w.db.tables["categories"] = _roles("u1")
         w.add(_recipe("r1"), _recipe("r2", "u2"))
-        w.write_plan(_line(D, C, "r2", "", "", "u2"), _line((), C, "r1", "", ""))
+        w.write_plan(plan_line(D, C, "r2", "", "", "u2"), plan_line((), C, "r1", "", ""))
         assert w.apply() == 1
         assert w.states() == {"r1": "done"} and "u2" in caplog.text
 
     def test_user_id_applies_one_accounts_lines(self, w):
         w.add(_recipe("r1"), _recipe("r2", "u2"))
-        w.write_plan(_line((), C, "r1", "", ""), _line((), C, "r2", "", "", "u2"))
+        w.write_plan(plan_line((), C, "r1", "", ""), plan_line((), C, "r2", "", "", "u2"))
         assert w.apply() == 0 and w.states() == {"r1": "done", "r2": "done"}
         assert w.apply(results="one.jsonl", who=("--user-id", "u2")) == 0
         assert w.states("one.jsonl") == {"r2": "done"}
@@ -608,7 +516,7 @@ class TestUndo:
     def _applied(self, w, now=D, proposed=C) -> None:
         w.add(_recipe("r1"))
         w.set_tags("r1", *now)
-        w.write_plan(_line(now, proposed, detected="", kind=""))
+        w.write_plan(plan_line(now, proposed, detected="", kind=""))
         assert w.apply() == 0
 
     @pytest.mark.parametrize(("now", "proposed"), [(D, C), ((), BOTH), (BOTH, D)])
@@ -653,10 +561,17 @@ class TestUndo:
         w.set_tags("r1", "component")  # what apply wrote, chosen by the cook this time
         assert w.undo() == 0 and w.tags("r1") == "component"
 
+    def test_an_undo_cut_short_leaves_a_recipe_a_cook_has_changed_since(self, w):
+        w.add(_recipe("r1"))
+        w.write_results(json_line("r1"))
+        w.write_results(json_line("r1", "begun", found="component", wrote="dish"), name="undo.jsonl")
+        assert w.undo() == 0
+        assert w.tags("r1") == "" and w.states("undo.jsonl") == {"r1": "skipped"}
+
     def test_undo_takes_only_what_was_written(self, w):
         w.add(_recipe("r1"))
         w.link(_link("r1", "component"))
-        w.write_results(_json_line("r1", "skipped", found="component", wrote=None))
+        w.write_results(json_line("r1", "skipped", found="component", wrote=None))
         assert w.undo() == 0
         assert w.states("undo.jsonl") == {} and w.tags("r1") == "component"
 
