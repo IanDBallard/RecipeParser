@@ -58,15 +58,21 @@ def page_texts(doc: "pymupdf.Document") -> List[str]:
     dropped: List[Set[_Line]] = [set() for _ in pages]
     for top in (True, False):
         looked_at = set(range(len(pages)))
+        worded: Set[int] = set()  # pages whose header or footer words have gone from this edge
         for _ in range(_MAX_ROWS):
             # The next row is looked at only where this one went, so a recipe's own second
-            # line ("Serves four", under a title) is never taken for a running one.
+            # line ("Serves four", under a title) is never taken for a running one. Under a
+            # header's words only a page number is: "METHOD:" can open neighbouring pages too.
             rows = {
                 n: _edge_row([line for line in pages[n] if line not in dropped[n]], top) for n in looked_at
             }
             found = _running(rows)
             for n, lines in found.items():
+                if n in worded:
+                    lines[:] = [line for line in lines if not _letters(line.text)]
                 dropped[n].update(lines)
+                if any(_letters(line.text) for line in lines):
+                    worded.add(n)
             looked_at = {n for n, lines in found.items() if len(lines) == len(rows[n])}
     return [
         "".join(line.text + "\n" for line in pages[n] if line not in dropped[n]) if dropped[n] else doc[n].get_text()

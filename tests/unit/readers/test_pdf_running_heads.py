@@ -198,3 +198,16 @@ def test_a_header_beside_a_misread_page_number_is_left_out(tmp_path):
     path = tmp_path / "numbered.pdf"
     doc.save(str(path))
     assert HEADER not in _text(str(path))
+
+
+def test_a_label_that_repeats_under_the_header_is_kept(tmp_path):
+    # BBQ USA: "METHOD:" opened the text of neighbouring pages, right under the header.
+    first = {10: "METHOD:", 11: "METHOD:", 12: "METHOD:"}
+    text = _text(_pdf(tmp_path, 30, lambda n: [(30, HEADER)], first=lambda n: first.get(n, _name(n))))
+    assert text.count("METHOD:") == 3
+    assert HEADER not in text
+
+
+def test_a_header_and_a_footer_are_both_left_out(tmp_path):
+    text = _text(_pdf(tmp_path, 30, lambda n: [(30, HEADER), (800, "BBQ USA")]))
+    assert HEADER not in text and "BBQ USA" not in text
