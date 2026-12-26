@@ -12,23 +12,23 @@ from __future__ import annotations
 import re
 from collections import Counter, defaultdict
 from difflib import SequenceMatcher
-from typing import Any, Dict, List, NamedTuple, Optional, Set, Tuple
+from typing import Dict, List, Optional, Sequence, Set, Tuple
 
-import pymupdf  # type: ignore[import-untyped]  # PyMuPDF
+from recipeparser.io.readers.pdf_layout import Line, letters
 
 # A running line stands on at least this many pages, none further than _MAX_PAGE_GAP from the
 # one before (left and right pages differ, and a photo page has none). The gap is what tells it
 # from "Salt and pepper", which can top four pages of a book but not four neighbours.
 _MIN_PAGES = 3
 _MAX_PAGE_GAP = 4
-# Points two lines of one row may differ by in height, and a running line from one page to the
-# next: a scanned page is not cropped or straightened exactly like its neighbour.
-_SAME_ROW = 5.0
-_SAME_HEIGHT = 36.0
+# The share of the page's height two lines of one row may differ by, and a running line from one
+# page to the next: a scanned page is not cropped or straightened exactly like its neighbour.
+_SAME_ROW = 0.01
+_SAME_HEIGHT = 0.055
 # A header and a page number can stand on two rows, one outside the other.
 _MAX_ROWS = 2
-# A longer line is a line of prose, not a header.
-_MAX_CHARS = 80
+# A line with more letters is a line of prose, not a header.
+_MAX_LETTERS = 70
 # How alike a misread header is to the one on a neighbouring page, and by how many letters their
 # lengths may differ: "Gloriously Chilled Beef" is the header, "Gloriously Grilled Beef Tacos" a recipe.
 _MISREAD_LIKENESS = 0.8
@@ -41,21 +41,13 @@ _REPEATED_SHARE = 0.5
 # left beside it is a line of the recipe that the scan broke in pieces.
 _MISREAD_NUMBER_CHARS = 8
 
-_FIRST_NUMBER = re.compile(r"^\s*[0-9]+(?:\s+[0-9]+)*(?=\s|$)")
-_LAST_NUMBER = re.compile(r"(?<!\S)[0-9]+(?:\s+[0-9]+)*\s*$")
+_FIRST_NUMBER = re.compile(r"^\s*\d+(?:\s+\d+)*(?=\s|$)")
+_LAST_NUMBER = re.compile(r"(?<!\S)\d+(?:\s+\d+)*\s*$")
 
 
-class _Line(NamedTuple):
-    block: int
-    line: int
-    y: float
-    text: str
-
-
-def page_texts(doc: "pymupdf.Document") -> List[str]:
-    """Each page's text without its running lines; a page that has none is ``page.get_text()`` as it is."""
-    pages = [_lines(page) for page in doc]
-    dropped: List[Set[_Line]] = [set() for _ in pages]
+def without_running_lines(pages: Sequence[List[Line]]) -> List[List[Line]]:
+    """Each page's lines, less its running ones."""
+    dropped: List[Set[Line]] = [set() for _ in pages]
     for top in (True, False):
         looked_at = set(range(len(pages)))
         worded: Set[int] = set()  # pages whose header or footer words have gone from this edge
@@ -69,38 +61,26 @@ def page_texts(doc: "pymupdf.Document") -> List[str]:
             found = _running(rows)
             for n, lines in found.items():
                 if n in worded:
-                    lines[:] = [line for line in lines if not _letters(line.text)]
+                    lines[:] = [line for line in lines if not letters(line.text)]
                 dropped[n].update(lines)
-                if any(_letters(line.text) for line in lines):
+                if any(letters(line.text) for line in lines):
                     worded.add(n)
             looked_at = {n for n, lines in found.items() if len(lines) == len(rows[n])}
-    return [
-        "".join(line.text + "\n" for line in pages[n] if line not in dropped[n]) if dropped[n] else doc[n].get_text()
-        for n in range(len(pages))
-    ]
+    return [[line for line in lines if line not in dropped[n]] for n, lines in enumerate(pages)]
 
 
-def _lines(page: Any) -> List[_Line]:
-    """The page's lines in the order ``get_text()`` gives them, each with its height on the page."""
-    return [
-        _Line(b, i, line["bbox"][1], "".join(span["text"] for span in line["spans"]))
-        for b, block in enumerate(page.get_text("dict", flags=pymupdf.TEXTFLAGS_TEXT)["blocks"])
-        for i, line in enumerate(block.get("lines", []))
-    ]
-
-
-def _edge_row(lines: List[_Line], top: bool) -> List[_Line]:
+def _edge_row(lines: List[Line], top: bool) -> List[Line]:
     """The lines of the page's outermost row that has a letter or a digit, so a scan's speck is no row."""
     written = [line for line in lines if any(c.isalnum() for c in line.text)]
     if not written:
         return []
-    edge = min(line.y for line in written) if top else max(line.y for line in written)
-    return [line for line in written if abs(line.y - edge) <= _SAME_ROW]
+    edge = min(line.top for line in written) if top else max(line.top for line in written)
+    return [line for line in written if abs(line.top - edge) <= _SAME_ROW]
 
 
-def _running(rows: Dict[int, List[_Line]]) -> Dict[int, List[_Line]]:
+def _running(rows: Dict[int, List[Line]]) -> Dict[int, List[Line]]:
     """Of each page's edge row, the lines that repeat on its neighbours: the same words, or the page's number."""
-    offsets: Dict[str, List[Tuple[int, _Line]]] = defaultdict(list)
+    offsets: Dict[str, List[Tuple[int, Line]]] = defaultdict(list)
     for n, row in rows.items():
         for line in row:
             for number in _end_numbers(line.text):
@@ -109,10 +89,10 @@ def _running(rows: Dict[int, List[_Line]]) -> Dict[int, List[_Line]]:
     numbered = {(n, line): int(offset) for offset, seen in offsets.items() for n, line in _repeats(seen)}
 
     numbered_pages = {n for n, _ in numbered}
-    beside_number: List[Tuple[int, _Line]] = []
+    beside_number: List[Tuple[int, Line]] = []
     beside_words: Counter[str] = Counter()
-    same_words: Dict[str, List[Tuple[int, _Line]]] = defaultdict(list)
-    found: Dict[int, List[_Line]] = defaultdict(list)
+    same_words: Dict[str, List[Tuple[int, Line]]] = defaultdict(list)
+    found: Dict[int, List[Line]] = defaultdict(list)
     for n, row in rows.items():
         for line in row:
             offset = numbered.get((n, line))
@@ -124,7 +104,7 @@ def _running(rows: Dict[int, List[_Line]]) -> Dict[int, List[_Line]]:
                 if n in numbered_pages:
                     beside_number.append((n, line))
                     beside_words[words] += 1
-    headers: List[Tuple[int, _Line]] = []
+    headers: List[Tuple[int, Line]] = []
     for seen in same_words.values():
         headers += _repeats(seen)
     repeated = sum(count for count in beside_words.values() if count > 1)
@@ -140,20 +120,15 @@ def _running(rows: Dict[int, List[_Line]]) -> Dict[int, List[_Line]]:
     return found
 
 
-def _is_misread(line: _Line, headers: List[_Line]) -> bool:
+def _is_misread(line: Line, headers: List[Line]) -> bool:
     """Whether ``line`` is one of ``headers``, misread; its digits are not compared, a page number being misread too."""
-    letters = _letters(line.text)
+    own = letters(line.text)
     return any(
-        abs(line.y - header.y) <= _SAME_HEIGHT
-        and abs(len(letters) - len(_letters(header.text))) <= _MISREAD_LETTERS
-        and SequenceMatcher(None, letters, _letters(header.text), autojunk=False).ratio() >= _MISREAD_LIKENESS
+        abs(line.top - header.top) <= _SAME_HEIGHT
+        and abs(len(own) - len(letters(header.text))) <= _MISREAD_LETTERS
+        and SequenceMatcher(None, own, letters(header.text), autojunk=False).ratio() >= _MISREAD_LIKENESS
         for header in headers
     )
-
-
-def _letters(text: str) -> str:
-    """The text's letters alone, without case, so spaced small caps ("B I R D S") match "Birds"."""
-    return "".join(c for c in text.casefold() if c.isalpha())
 
 
 def _end_numbers(text: str) -> List[int]:
@@ -166,7 +141,7 @@ def _words(text: str, page_number: Optional[int]) -> Optional[str]:
     The line's letters, for comparing. Empty for a line that is only the page's number. None for a
     line with any other number ("Serves 4", "2 cups stock"), which is a recipe's own, and for prose.
     """
-    if len(text.strip()) > _MAX_CHARS:
+    if len(letters(text)) > _MAX_LETTERS:
         return None
     if page_number is not None:
         for number in (_FIRST_NUMBER, _LAST_NUMBER):
@@ -175,15 +150,15 @@ def _words(text: str, page_number: Optional[int]) -> Optional[str]:
                 text = text[: match.start()] + text[match.end():]
     if any(c.isnumeric() for c in text):
         return None
-    return _letters(text) if _letters(text) or page_number is not None else None
+    return letters(text) if letters(text) or page_number is not None else None
 
 
-def _repeats(seen: List[Tuple[int, _Line]]) -> List[Tuple[int, _Line]]:
+def _repeats(seen: List[Tuple[int, Line]]) -> List[Tuple[int, Line]]:
     """Those of ``seen`` (in page order) that stand in a run of neighbouring pages, at one height."""
-    kept: List[Tuple[int, _Line]] = []
-    run: List[Tuple[int, _Line]] = []
+    kept: List[Tuple[int, Line]] = []
+    run: List[Tuple[int, Line]] = []
     for n, line in sorted(seen):
-        if run and (n - run[-1][0] > _MAX_PAGE_GAP or abs(line.y - run[-1][1].y) > _SAME_HEIGHT):
+        if run and (n - run[-1][0] > _MAX_PAGE_GAP or abs(line.top - run[-1][1].top) > _SAME_HEIGHT):
             kept += run if len({page for page, _ in run}) >= _MIN_PAGES else []
             run = []
         run.append((n, line))

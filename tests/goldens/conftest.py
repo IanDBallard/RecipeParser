@@ -30,7 +30,7 @@ def read_pdf_by_page(path: str) -> List[Chunk]:
     a real key records the whole-document replies (``--record-gemini``). The reader golden shows
     what the reader returns for it today.
     """
-    with patch("recipeparser.io.readers.pdf._join_pages", lambda pages: (pages, False)):
+    with patch("recipeparser.io.readers.pdf._join_pages", lambda pages: ([page.text for page in pages], False)):
         return PdfReader().read(path)
 
 

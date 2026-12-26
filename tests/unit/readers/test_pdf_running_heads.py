@@ -211,3 +211,25 @@ def test_a_label_that_repeats_under_the_header_is_kept(tmp_path):
 def test_a_header_and_a_footer_are_both_left_out(tmp_path):
     text = _text(_pdf(tmp_path, 30, lambda n: [(30, HEADER), (800, "BBQ USA")]))
     assert HEADER not in text and "BBQ USA" not in text
+
+
+@pytest.mark.parametrize("scale", [0.4, 4.0])
+def test_a_header_is_told_apart_whatever_the_page_measures(tmp_path, scale):
+    # A scan's page can be any size in points. The header drifts by 2% of the page's height.
+    doc = pymupdf.open()
+    for n in range(30):
+        page = doc.new_page(width=612 * scale, height=792 * scale)
+        lines = [(24 + 8 * (n % 3), HEADER), (45, str(147 + n)), *_body(n, _name(n))]
+        for y, text in lines:
+            page.insert_text((60 * scale, (y + 6) * scale), text, fontsize=8 * scale)
+    path = tmp_path / "scaled.pdf"
+    doc.save(str(path))
+    text = _text(str(path))
+    assert HEADER not in text
+    assert text.count("Recipe ") == 30
+
+
+def test_a_long_header_with_spaced_letters_is_left_out(tmp_path):
+    header = " ".join("Vegetables and Salads from the Kitchen Garden")
+    text = _text(_pdf(tmp_path, 30, lambda n: [(30, header)]))
+    assert header not in text
