@@ -18,18 +18,20 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Any, Dict, List, Mapping, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence
 
 import httpx  # noqa: F401 - tests patch shopping_aisles.httpx.post; the client now lives in decisions.py
 from pydantic import BaseModel
 
-from recipeparser import usage
-from recipeparser.config import (
-    AISLE_MIN_CONFIDENCE,
-    AISLES_TIMEOUT_SECS,
-    GEMINI_DECISION_MODEL,
+from recipeparser.config import AISLE_MIN_CONFIDENCE, AISLES_TIMEOUT_SECS
+from recipeparser.decisions import (
+    NO_ANSWERS,
+    DecisionsAPIError,
+    DecisionsClient,  # noqa: F401 - re-exported
+    UnofferedAnswerError,
+    ask,
+    choice_questions,
 )
-from recipeparser.decisions import DecisionsAPIError, DecisionsClient, usage_of  # noqa: F401 - DecisionsClient: re-exported
 from recipeparser.shopping import AISLES, Aisle
 
 log = logging.getLogger(__name__)
@@ -59,6 +61,8 @@ AISLE_CRITERIA: Dict[str, str] = {
 }
 assert tuple(AISLE_CRITERIA) == AISLES, "AISLE_CRITERIA must cover exactly the twelve aisles"
 
+_NOT_EVERY_FOOD = "the aisle decision came back without an answer for every food"
+
 _INPUT = (
     "You are sorting a household's shopping list. Each question names one item a "
     "shopper typed; choose the aisle of a typical supermarket where it is found."
@@ -75,24 +79,14 @@ class AislesCheckError(RuntimeError):
     the stable sentence the endpoint's 502 carries."""
 
 
-def _question_key(index: int) -> str:
-    # Question keys allow [A-Za-z0-9_-]{1,64}; a food does not, so questions are keyed
-    # by position. The model never sees the keys.
-    return f"f{index}"
-
-
-def build_questions(foods: Sequence[str]) -> Dict[str, Dict[str, Any]]:
-    return {
-        _question_key(i): {
-            "type": "choice",
-            "instructions": (
-                f"Which supermarket aisle is this shopping-list item found in: "
-                f"{json.dumps(food, ensure_ascii=False)}?"
-            ),
-            "criteria": AISLE_CRITERIA,
-        }
-        for i, food in enumerate(foods)
-    }
+def build_questions(foods: Sequence[str]) -> List[Dict[str, Any]]:
+    return choice_questions(
+        [
+            f"Which supermarket aisle is this shopping-list item found in: {json.dumps(food, ensure_ascii=False)}?"
+            for food in foods
+        ],
+        AISLE_CRITERIA,
+    )
 
 
 def decide_aisles(client: Any, foods: Sequence[str]) -> List[AisleItem]:
@@ -102,26 +96,22 @@ def decide_aisles(client: Any, foods: Sequence[str]) -> List[AisleItem]:
     ``other`` (config says why). A reply missing an answer, or naming an option that is
     not an aisle, raises ``AislesCheckError``.
     """
-    reply = client.create(
-        model=GEMINI_DECISION_MODEL,
-        input=_INPUT,
-        questions=build_questions(foods),
-        timeout=AISLES_TIMEOUT_SECS,
-    )
-    # Decisions bill input tokens only (output is always 0).
-    usage.record_interaction("aisles", GEMINI_DECISION_MODEL, usage_of(reply))
-    answers = reply.get("answers") if isinstance(reply, Mapping) else None
-    if not isinstance(answers, Mapping):
-        log.warning("Aisles reply had no answers: %.300s", reply)
-        raise AislesCheckError("the aisle decision came back without answers")
+    try:
+        answers = ask(
+            client, input=_INPUT, questions=build_questions(foods), timeout=AISLES_TIMEOUT_SECS, step="aisles"
+        )
+    except UnofferedAnswerError as exc:
+        log.warning("Aisles reply unreadable: %s", exc)
+        raise AislesCheckError(_NOT_EVERY_FOOD) from exc
+    except DecisionsAPIError as exc:
+        if exc.code != 0:  # 0 is ask's unreadable reply; any other is the API's refusal
+            raise
+        log.warning("Aisles reply unreadable: %s", exc)
+        raise AislesCheckError(
+            "the aisle decision came back without answers" if str(exc) == NO_ANSWERS else _NOT_EVERY_FOOD
+        ) from exc
     items: List[AisleItem] = []
-    for i, food in enumerate(foods):
-        answer = answers.get(_question_key(i))
-        choice = answer.get("choice") if isinstance(answer, Mapping) else None
-        confidence = answer.get("confidence") if isinstance(answer, Mapping) else None
-        if choice not in AISLES or not isinstance(confidence, (int, float)):
-            log.warning("Aisles reply unreadable for %s: %.300s", _question_key(i), answer)
-            raise AislesCheckError("the aisle decision came back without an answer for every food")
+    for food, (choice, confidence) in zip(foods, answers):
         aisle = choice if confidence >= AISLE_MIN_CONFIDENCE else "other"
         items.append(AisleItem(food=food, aisle=aisle))
     return items

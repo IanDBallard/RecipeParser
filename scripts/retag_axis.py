@@ -80,7 +80,7 @@ from recipeparser.core.taxonomy import (  # noqa: E402
     subtree_ids,
     without_app_owned,
 )
-from recipeparser.decisions import DecisionsClient, choice_questions, read_choices  # noqa: E402
+from recipeparser.decisions import DecisionsClient, ask, choice_questions  # noqa: E402
 
 log = logging.getLogger("retag-axis")
 
@@ -437,17 +437,17 @@ def _plan(sb: Any, user_id: str, axis: str, path: str, since: Optional[datetime]
 
 
 def _decisions_model(client: DecisionsClient) -> Callable[[str, List[Mapping[str, Any]]], List[Tuple[str, float]]]:
-    from recipeparser.config import AISLES_TIMEOUT_SECS, GEMINI_DECISION_MODEL  # noqa: PLC0415
+    from recipeparser.config import AISLES_TIMEOUT_SECS  # noqa: PLC0415
 
     def choose(axis_key: str, batch: List[Mapping[str, Any]]) -> List[Tuple[str, float]]:
-        reply = client.create(
-            model=GEMINI_DECISION_MODEL,
+        return ask(
+            client,
             input=("You are filing a household's recipes. Each question names one recipe; "
                    "choose the option that fits it best."),
             questions=choice_questions([_recipe_prompt(r, axis_key) for r in batch], DECISION_AXES[axis_key]),
             timeout=AISLES_TIMEOUT_SECS,
+            step="retag",
         )
-        return read_choices(reply, len(batch))
 
     return choose
 

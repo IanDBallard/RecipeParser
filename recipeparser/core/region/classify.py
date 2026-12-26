@@ -10,11 +10,10 @@ from typing import Any
 
 import httpx
 
-from recipeparser import usage
-from recipeparser.config import GEMINI_DECISION_MODEL, REGION_MIN_CONFIDENCE, REGION_TIMEOUT_SECS
+from recipeparser.config import REGION_MIN_CONFIDENCE, REGION_TIMEOUT_SECS
 from recipeparser.core.region.match import Candidate
 from recipeparser.core.region.table import FoodTable
-from recipeparser.decisions import DecisionsAPIError, read_choices, usage_of
+from recipeparser.decisions import DecisionsAPIError, UnofferedAnswerError, ask
 from recipeparser.exceptions import RegionDecisionError
 
 _NONE = "none"
@@ -57,22 +56,16 @@ def classify(
     questions = [_line_question(candidate, table) for candidate in candidates]
     if country_options:
         questions.append(_country_question(country_options))
-    keyed = {f"q{i}": question for i, question in enumerate(questions)}
     try:
-        reply = client.create(
-            model=GEMINI_DECISION_MODEL, input=_INPUT + recipe_text, questions=keyed, timeout=REGION_TIMEOUT_SECS
+        answers = ask(
+            client, input=_INPUT + recipe_text, questions=questions, timeout=REGION_TIMEOUT_SECS, step="region"
         )
-        # Before the answers are read: a reply that cannot be read was still billed.
-        usage.record_interaction("region", GEMINI_DECISION_MODEL, usage_of(reply))
-        answers = read_choices(reply, len(questions))
     # ValueError: a 2xx body that is not JSON.
-    except (DecisionsAPIError, httpx.HTTPError, ValueError) as error:
+    except (DecisionsAPIError, UnofferedAnswerError, httpx.HTTPError, ValueError) as error:
         raise RegionDecisionError(str(error)) from error
 
     chosen: list[str | None] = []
-    for key, (choice, confidence) in zip(keyed, answers):
-        if choice not in keyed[key]["criteria"]:
-            raise RegionDecisionError(f"the decision chose {choice!r} for {key}, which was not offered")
+    for choice, confidence in answers:
         declined = choice in (_NONE, _UNKNOWN) or confidence < REGION_MIN_CONFIDENCE
         chosen.append(None if declined else choice)
     return Classification(
