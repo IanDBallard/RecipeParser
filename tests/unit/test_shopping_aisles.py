@@ -46,7 +46,7 @@ def _answer(choice: str, confidence: float = 0.9) -> dict:
 
 def _reply(*answers: dict) -> dict:
     return {
-        "answers": {f"f{i}": a for i, a in enumerate(answers)},
+        "answers": {f"q{i}": a for i, a in enumerate(answers)},
         "usage": {"total_input_tokens": 321, "total_output_tokens": 0},
     }
 
@@ -112,7 +112,7 @@ def test_a_good_call_answers_each_food_its_aisle_in_order(client, monkeypatch):
 def test_order_follows_the_request_not_the_reply(client, monkeypatch):
     # Answers keyed by question, arriving in a different order from the foods.
     reply = {"answers": {
-        "f2": _answer("frozen"), "f0": _answer("bakery"), "f1": _answer("drinks"),
+        "q2": _answer("frozen"), "q0": _answer("bakery"), "q1": _answer("drinks"),
     }}
     _use(monkeypatch, ScriptedDecisions(reply))
     response = _post(_as(client), ["bagel", "cola", "peas frozen"])
@@ -128,8 +128,8 @@ def test_one_decisions_request_with_one_choice_question_per_food(client, monkeyp
     (call,) = scripted.calls
     assert call["model"] == GEMINI_DECISION_MODEL
     assert call["input"].strip()
-    assert set(call["questions"]) == {"f0", "f1"}
-    for key, food in (("f0", "butter"), ("f1", "dish soap")):
+    assert set(call["questions"]) == {"q0", "q1"}
+    for key, food in (("q0", "butter"), ("q1", "dish soap")):
         q = call["questions"][key]
         assert q["type"] == "choice"
         assert f'"{food}"' in q["instructions"]
@@ -171,7 +171,7 @@ def test_the_call_is_attributed_as_classify_step_aisles(client, monkeypatch):
         return real_record(step, model, reply_usage)
 
     monkeypatch.setattr(api.usage, "attributed", spy)
-    monkeypatch.setattr(shopping_aisles.usage, "record_interaction", record_spy)
+    monkeypatch.setattr(api.usage, "record_interaction", record_spy)
     monkeypatch.setattr(api, "_get_supabase_service_client", lambda: None)
     _use(monkeypatch, ScriptedDecisions(_reply(_answer("dairy_eggs"))))
     assert _post(_as(client), ["butter"]).status_code == 200
@@ -356,9 +356,9 @@ def test_an_unrecognized_exception_is_503_unavailable(client, monkeypatch):
     [
         {},
         {"answers": {}},
-        {"answers": {"f0": _answer("dairy_eggs")}},  # one answer for two foods
-        {"answers": {"f0": _answer("dairy_eggs"), "f1": _answer("deli")}},  # not an aisle
-        {"answers": {"f0": _answer("dairy_eggs"), "f1": {"type": "choice", "choice": "produce"}}},
+        {"answers": {"q0": _answer("dairy_eggs")}},  # one answer for two foods
+        {"answers": {"q0": _answer("dairy_eggs"), "q1": _answer("deli")}},  # not an aisle
+        {"answers": {"q0": _answer("dairy_eggs"), "q1": {"type": "choice", "choice": "produce"}}},
     ],
     ids=["no-answers", "empty-answers", "missing-one", "unknown-aisle", "no-confidence"],
 )
@@ -367,6 +367,21 @@ def test_an_unreadable_reply_is_502(client, monkeypatch, reply):
     response = _post(_as(client), ["butter", "lemon"])
     assert response.status_code == 502
     assert "aisle decision" in response.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    "reply,sentence",
+    [
+        ({}, "the aisle decision came back without answers"),
+        ({"answers": {}}, "the aisle decision came back without an answer for every food"),
+        (_reply(_answer("deli")), "the aisle decision came back without an answer for every food"),
+    ],
+    ids=["no-answers", "missing", "not-an-aisle"],
+)
+def test_an_unusable_reply_raises_the_stable_sentence(reply, sentence):
+    with pytest.raises(shopping_aisles.AislesCheckError) as info:
+        shopping_aisles.decide_aisles(ScriptedDecisions(reply), ["butter"])
+    assert str(info.value) == sentence
 
 
 # --- CORS ------------------------------------------------------------------------------
@@ -407,15 +422,15 @@ def _mock_httpx(monkeypatch, handler) -> list[httpx.Request]:
 def test_the_client_posts_the_sdk_body_with_the_key_header(monkeypatch):
     seen = _mock_httpx(monkeypatch, lambda req: httpx.Response(200, json=_reply(_answer("bakery"))))
     reply = DecisionsClient("k-123", url="https://example.test/v1beta/decisions").create(
-        model="gemini-decision-1", input="ctx", questions={"f0": {"type": "choice"}}, timeout=5,
+        model="gemini-decision-1", input="ctx", questions={"q0": {"type": "choice"}}, timeout=5,
     )
-    assert reply["answers"]["f0"]["choice"] == "bakery"
+    assert reply["answers"]["q0"]["choice"] == "bakery"
     (req,) = seen
     assert req.method == "POST"
     assert str(req.url) == "https://example.test/v1beta/decisions"
     assert req.headers["x-goog-api-key"] == "k-123"
     assert json.loads(req.content) == {
-        "model": "gemini-decision-1", "input": "ctx", "questions": {"f0": {"type": "choice"}},
+        "model": "gemini-decision-1", "input": "ctx", "questions": {"q0": {"type": "choice"}},
     }
 
 

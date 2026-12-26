@@ -16,11 +16,16 @@ Supabase, no I/O, no logging.
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Set
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set
 
 
 def _index(rows: Sequence[Mapping[str, Any]]) -> Dict[str, Mapping[str, Any]]:
     return {r["id"]: r for r in rows if r.get("id")}
+
+
+def ids_by_key(rows: Iterable[Mapping[str, Any]]) -> Dict[str, str]:
+    """``{key: id}`` for the rows that have both; a user's own category has no key."""
+    return {r["key"]: r["id"] for r in rows if r.get("key") and r.get("id")}
 
 
 def root_of(category_id: str, rows: Sequence[Mapping[str, Any]]) -> Optional[str]:

@@ -18,9 +18,13 @@ nitrite_pct 0.4–0.6 pct?") and prints
 
     BELOW <concept> <country> <confidence> <answer>
 
-for every "no", and every "yes" under REGION_MIN_CONFIDENCE. That costs the developer, never a cook, and is a
-hint for the owner: no answer confirms a cell. The script never writes the table. It exits 0 unless the table
-fails to load (1), or --decide is asked for without GEMINI_API_KEY (2).
+for every "no", and every "yes" under REGION_MIN_CONFIDENCE, and
+
+    UNANSWERED <concept> <country>
+
+for every entry of a request whose reply chose something other than yes or no. Asking costs the developer, never a
+cook, and the lines are a hint for the owner: no answer confirms a cell. The script never writes the table. It exits
+0 unless the table fails to load (1), or --decide is asked for without GEMINI_API_KEY (2).
 """
 from __future__ import annotations
 
@@ -36,11 +40,11 @@ from typing import Any
 # would not import. Make the root importable either way.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from recipeparser.config import GEMINI_DECISION_MODEL, REGION_MIN_CONFIDENCE, REGION_TIMEOUT_SECS  # noqa: E402
+from recipeparser.config import REGION_MIN_CONFIDENCE, REGION_TIMEOUT_SECS  # noqa: E402
 from recipeparser.core.region import conversions  # noqa: E402
 from recipeparser.core.region.convert import target_name  # noqa: E402
 from recipeparser.core.region.table import Concept, CountryEntry, Figure, FoodTable, load_table  # noqa: E402
-from recipeparser.decisions import DecisionsClient, choice_questions, read_choices  # noqa: E402
+from recipeparser.decisions import DecisionsClient, UnofferedAnswerError, ask, choice_questions  # noqa: E402
 from recipeparser.exceptions import FoodTableError  # noqa: E402
 
 # The language a cook in each country is asked about; English for the rest.
@@ -102,16 +106,23 @@ def question(concept: Concept, country: str, entry: CountryEntry) -> str | None:
 
 
 def decide(table: FoodTable, client: Any) -> Iterator[str]:
-    """``BELOW`` for every entry the model answers "no", or "yes" under the confidence floor."""
+    """``BELOW`` for every entry the model answers "no", or "yes" under the confidence floor.
+
+    ``UNANSWERED`` for every entry of a batch whose reply chose an option that was not offered.
+    """
     asked = [(concept.id, country, text) for concept in table.concepts.values()
              for country, entry in concept.countries.items()
              if (text := question(concept, country, entry)) is not None]
     for start in range(0, len(asked), _BATCH):
         batch = asked[start:start + _BATCH]
-        reply = client.create(model=GEMINI_DECISION_MODEL, input=_INPUT,
-                              questions=choice_questions([text for _, _, text in batch], _CRITERIA),
-                              timeout=REGION_TIMEOUT_SECS)
-        for (concept_id, country, _), (choice, confidence) in zip(batch, read_choices(reply, len(batch))):
+        try:
+            answers = ask(client, input=_INPUT, questions=choice_questions([text for _, _, text in batch], _CRITERIA),
+                          timeout=REGION_TIMEOUT_SECS, step="region_check")
+        except UnofferedAnswerError:
+            for concept_id, country, _ in batch:
+                yield f"UNANSWERED {concept_id} {country}"
+            continue
+        for (concept_id, country, _), (choice, confidence) in zip(batch, answers):
             if choice != "yes" or confidence < REGION_MIN_CONFIDENCE:
                 yield f"BELOW {concept_id} {country} {confidence:.2f} {choice}"
 

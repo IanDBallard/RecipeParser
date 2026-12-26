@@ -11,7 +11,12 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import httpx
 
-from recipeparser.config import GEMINI_DECISIONS_URL
+from recipeparser import usage
+from recipeparser.config import GEMINI_DECISION_MODEL, GEMINI_DECISIONS_URL
+
+#: ``read_choices``' message for a reply with no answers block; a caller that words the two
+#: unreadable cases differently tells them apart by it.
+NO_ANSWERS = "the decision came back without answers"
 
 
 class DecisionsAPIError(RuntimeError):
@@ -20,6 +25,10 @@ class DecisionsAPIError(RuntimeError):
     def __init__(self, code: int, message: str) -> None:
         super().__init__(message)
         self.code = code
+
+
+class UnofferedAnswerError(RuntimeError):
+    """The reply chose an option its question did not offer."""
 
 
 class DecisionsClient:
@@ -55,16 +64,37 @@ class DecisionsClient:
         return response.json()
 
 
-def choice_questions(prompts: Sequence[str], criteria: Mapping[str, Any]) -> Dict[str, Dict[str, Any]]:
-    """One ``choice`` question per prompt, all over the same options, keyed ``q0, q1, ...``.
+def choice_questions(prompts: Sequence[str], criteria: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    """One ``choice`` question per prompt, all over the same options, for ``ask``."""
+    return [{"type": "choice", "instructions": prompt, "criteria": criteria} for prompt in prompts]
 
-    Question keys allow [A-Za-z0-9_-]{1,64}, so questions are keyed by position; the
-    model never sees the keys.
+
+def ask(
+    client: Any,
+    *,
+    input: Any,  # noqa: A002 - the API's own field name
+    questions: Sequence[Mapping[str, Any]],
+    timeout: float,
+    step: str,
+) -> List[Tuple[str, float]]:
+    """One request for *questions*: ``(choice, confidence)`` for each, in order.
+
+    The call is recorded as *step* under the caller's usage context. Raises
+    ``DecisionsAPIError(0, ...)`` for a reply that cannot be read and ``UnofferedAnswerError``
+    for a choice that is not in its question's ``criteria``; the client's own errors
+    (``DecisionsAPIError``, ``httpx``, a body that is not JSON) pass through.
     """
-    return {
-        f"q{i}": {"type": "choice", "instructions": prompt, "criteria": criteria}
-        for i, prompt in enumerate(prompts)
-    }
+    # Question keys allow [A-Za-z0-9_-]{1,64}, so questions are keyed by position; the
+    # model never sees the keys.
+    keyed = {f"q{i}": question for i, question in enumerate(questions)}
+    reply = client.create(model=GEMINI_DECISION_MODEL, input=input, questions=keyed, timeout=timeout)
+    # Before the answers are read: a reply that cannot be read was still billed.
+    usage.record_interaction(step, GEMINI_DECISION_MODEL, usage_of(reply))
+    answers = read_choices(reply, len(keyed))
+    for (key, question), (choice, _) in zip(keyed.items(), answers):
+        if choice not in question["criteria"]:
+            raise UnofferedAnswerError(f"the decision chose {choice!r} for {key}, which was not offered")
+    return answers
 
 
 def usage_of(reply: Mapping[str, Any]) -> SimpleNamespace:
@@ -84,7 +114,7 @@ def read_choices(reply: Mapping[str, Any], count: int) -> List[Tuple[str, float]
     """
     answers = reply.get("answers") if isinstance(reply, Mapping) else None
     if not isinstance(answers, Mapping):
-        raise DecisionsAPIError(0, "the decision came back without answers")
+        raise DecisionsAPIError(0, NO_ANSWERS)
     out: List[Tuple[str, float]] = []
     for i in range(count):
         answer = answers.get(f"q{i}")

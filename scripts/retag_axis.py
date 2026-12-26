@@ -58,7 +58,6 @@ import csv
 import logging
 import os
 import sys
-import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -75,16 +74,17 @@ from recipeparser.core.stages.categorize import chunked, filter_batch_result  # 
 from recipeparser.core.stages.tag import TAG_BATCH_SIZE  # noqa: E402
 from recipeparser.core.taxonomy import (  # noqa: E402
     descendants_of,
+    ids_by_key,
     is_component,
     parents_from_rows,
     subtree_ids,
     without_app_owned,
 )
-from recipeparser.decisions import DecisionsClient, choice_questions, read_choices  # noqa: E402
+from recipeparser.decisions import DecisionsClient, ask, choice_questions  # noqa: E402
+from scripts.category_links import add_link, drop_link, paged, supabase_client  # noqa: E402
 
 log = logging.getLogger("retag-axis")
 
-PAGE = 500
 #: The import's TAG stage size, so the retag, the import and Apply to existing recipes
 #: ask in the same batches (Cayenne Fix Roadmap F-246, F-256).
 BATCH_SIZE = TAG_BATCH_SIZE
@@ -252,7 +252,7 @@ def plan_decisions(
     disagreement list, and has no link under that axis. An answer that is not Breakfast, Dessert,
     Dinner or Side, or is under the floor, is recorded as a ``skip`` line and never written.
     """
-    by_key = {r["key"]: r["id"] for r in rows if r.get("key") and r.get("id")}
+    by_key = ids_by_key(rows)
     dish_id = by_key.get("role.dish")
     plan = Plan()
     if dish_id is None:
@@ -352,15 +352,10 @@ def apply_plan(sb: Any, user_id: str, changes: Sequence[Change]) -> Tuple[int, i
     for c in [c for c in changes if c.action == "add"] + [c for c in changes if c.action == "drop"]:
         try:
             if c.action == "add":
-                sb.table("recipe_categories").upsert(
-                    [{"id": str(uuid.uuid4()), "recipe_id": c.recipe_id, "category_id": c.category_id,
-                      "user_id": user_id}],
-                    on_conflict="recipe_id,category_id", ignore_duplicates=True,
-                ).execute()
+                add_link(sb, user_id, c.recipe_id, c.category_id)
                 added += 1
             else:
-                (sb.table("recipe_categories").delete()
-                 .eq("recipe_id", c.recipe_id).eq("category_id", c.category_id).eq("user_id", user_id).execute())
+                drop_link(sb, user_id, c.recipe_id, c.category_id)
                 dropped += 1
         except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: report it and carry on with the rest
             failed += 1
@@ -371,26 +366,6 @@ def apply_plan(sb: Any, user_id: str, changes: Sequence[Change]) -> Tuple[int, i
 # ---------------------------------------------------------------------------
 # The I/O shell
 # ---------------------------------------------------------------------------
-
-def _paged(query: Callable[[], Any], order: str = "id") -> List[Dict[str, Any]]:
-    out: List[Dict[str, Any]] = []
-    offset = 0
-    while True:
-        page = query().order(order).range(offset, offset + PAGE - 1).execute().data or []
-        out.extend(page)
-        if len(page) < PAGE:
-            return out
-        offset += PAGE
-
-
-def _supabase() -> Any:
-    url = os.environ.get("SUPABASE_URL", "")
-    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
-    if not url or not key:
-        raise SystemExit("SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must both be set.")
-    from supabase import create_client  # noqa: PLC0415
-    return create_client(url, key)
-
 
 def _gemini() -> Any:
     key = os.environ.get("GOOGLE_API_KEY", "")
@@ -404,20 +379,20 @@ def _plan(sb: Any, user_id: str, axis: str, path: str, since: Optional[datetime]
     from recipeparser.gemini import categorize_batch  # noqa: PLC0415
 
     client = _gemini()
-    rows = _paged(lambda: sb.table("categories").select("id,name,parent_id,key").eq("user_id", user_id))
+    rows = paged(lambda: sb.table("categories").select("id,name,parent_id,key").eq("user_id", user_id))
     rows = without_app_owned(rows)  # Lists and Role are never re-tagged
     try:
         offer = axis_offer(rows, axis)
     except ValueError as exc:
         raise SystemExit(str(exc)) from None
-    recipes = _paged(lambda: sb.table("recipes").select("id,title,ingredient_lines,direction_steps,created_at")
-                     .eq("user_id", user_id))
+    recipes = paged(lambda: sb.table("recipes").select("id,title,ingredient_lines,direction_steps,created_at")
+                    .eq("user_id", user_id))
     if since is not None:
         everything = len(recipes)
         recipes = created_after(recipes, since)
         log.info("--since %s: %d of %d recipes.", since.isoformat(), len(recipes), everything)
-    links = _paged(lambda: sb.table("recipe_categories").select("id,recipe_id,category_id")
-                   .in_("category_id", sorted(offer.scope)))
+    links = paged(lambda: sb.table("recipe_categories").select("id,recipe_id,category_id")
+                  .in_("category_id", sorted(offer.scope)))
     log.info("%s: %d tags, %d recipes, %d links on the axis. One model call per %d recipes.",
              axis, len(offer.tag_ids), len(recipes), len(links), BATCH_SIZE)
 
@@ -437,23 +412,23 @@ def _plan(sb: Any, user_id: str, axis: str, path: str, since: Optional[datetime]
 
 
 def _decisions_model(client: DecisionsClient) -> Callable[[str, List[Mapping[str, Any]]], List[Tuple[str, float]]]:
-    from recipeparser.config import AISLES_TIMEOUT_SECS, GEMINI_DECISION_MODEL  # noqa: PLC0415
+    from recipeparser.config import AISLES_TIMEOUT_SECS  # noqa: PLC0415
 
     def choose(axis_key: str, batch: List[Mapping[str, Any]]) -> List[Tuple[str, float]]:
-        reply = client.create(
-            model=GEMINI_DECISION_MODEL,
+        return ask(
+            client,
             input=("You are filing a household's recipes. Each question names one recipe; "
                    "choose the option that fits it best."),
             questions=choice_questions([_recipe_prompt(r, axis_key) for r in batch], DECISION_AXES[axis_key]),
             timeout=AISLES_TIMEOUT_SECS,
+            step="retag",
         )
-        return read_choices(reply, len(batch))
 
     return choose
 
 
 def _users_with_meal(sb: Any) -> List[str]:
-    rows = _paged(lambda: sb.table("categories").select("id,user_id").eq("key", "meal"))
+    rows = paged(lambda: sb.table("categories").select("id,user_id").eq("key", "meal"))
     return sorted({r["user_id"] for r in rows})
 
 
@@ -467,15 +442,15 @@ class UserState:
 
 def _load_user(sb: Any, user_id: str) -> UserState:
     """One account's categories, recipes, Role/Meal/Course links and disagreement list."""
-    rows = _paged(lambda: sb.table("categories").select("id,name,parent_id,key").eq("user_id", user_id))
-    by_key = {r["key"]: r["id"] for r in rows if r.get("key")}
+    rows = paged(lambda: sb.table("categories").select("id,name,parent_id,key").eq("user_id", user_id))
+    by_key = ids_by_key(rows)
     watched = sorted(subtree_ids("meal", rows) | subtree_ids("course", rows) | {by_key.get("role.dish", "")} - {""})
-    recipes = _paged(
+    recipes = paged(
         lambda: sb.table("recipes")
         .select("id,title,ingredient_lines,yield_spec,used_as,used_as_detected").eq("user_id", user_id)
     )
-    links = _paged(lambda: sb.table("recipe_categories").select("id,recipe_id,category_id").in_("category_id", watched))
-    disagreed = {r["recipe_id"] for r in _paged(
+    links = paged(lambda: sb.table("recipe_categories").select("id,recipe_id,category_id").in_("category_id", watched))
+    disagreed = {r["recipe_id"] for r in paged(
         lambda: sb.table("role_disagreements").select("recipe_id").eq("user_id", user_id), order="recipe_id")}
     return UserState(rows, recipes, links, disagreed)
 
@@ -492,7 +467,7 @@ def vet_decisions(changes: Sequence[Change], st: UserState) -> Tuple[List[Change
     the recipe still qualifies now: a Dish (role.dish link, not a component), not on the disagreement
     list, and with no link yet under the tag's axis (counting lines accepted earlier in this run).
     """
-    by_key = {r["key"]: r["id"] for r in st.rows if r.get("key")}
+    by_key = ids_by_key(st.rows)
     recipes = {r["id"]: r for r in st.recipes}
     linked: Dict[str, Set[str]] = {}
     for link in st.links:
@@ -599,7 +574,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         since = parse_since(args.since) if args.since else None
     except ValueError as exc:
         raise SystemExit(str(exc)) from None
-    sb = _supabase()
+    sb = supabase_client()
     if args.plan and args.model == "decisions":
         return _plan_all_decisions(sb, _users_with_meal(sb) if args.all_users else [args.user_id], args.plan)
     if args.plan:
