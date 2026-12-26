@@ -3,10 +3,15 @@
 A cookbook prints its chapter's name at the top of every page. Read as text, that line is the
 first on the page, and on a page that carries on a recipe it is the only one that looks like a
 title: the model named a dozen half recipes of BBQ USA "Birds on the Barbecue" (#311).
+
+A scanned book's text layer was read by a machine, so a header is not spelled the same on every
+page ("Biros on the Barbecue") and does not stand at quite the same height.
 """
 from __future__ import annotations
 
+import re
 from collections import defaultdict
+from difflib import SequenceMatcher
 from typing import Any, Dict, List, NamedTuple, Optional, Set, Tuple
 
 import pymupdf  # type: ignore[import-untyped]  # PyMuPDF
@@ -16,12 +21,21 @@ import pymupdf  # type: ignore[import-untyped]  # PyMuPDF
 # from "Salt and pepper", which can top four pages of a book but not four neighbours.
 _MIN_PAGES = 3
 _MAX_PAGE_GAP = 4
-# Points its height may differ by from one page to the next.
-_SAME_HEIGHT = 5.0
+# Points two lines of one row may differ by in height, and a running line from one page to the
+# next: a scanned page is not cropped or straightened exactly like its neighbour.
+_SAME_ROW = 5.0
+_SAME_HEIGHT = 36.0
 # A header and a page number can stand on two rows, one outside the other.
 _MAX_ROWS = 2
 # A longer line is a line of prose, not a header.
 _MAX_CHARS = 80
+# How alike a misread header is to the one on a neighbouring page, and by how many letters their
+# lengths may differ: "Gloriously Chilled Beef" is the header, "Gloriously Grilled Beef Tacos" a recipe.
+_MISREAD_LIKENESS = 0.8
+_MISREAD_LETTERS = 2
+
+_FIRST_NUMBER = re.compile(r"^\s*[0-9]+(?:\s+[0-9]+)*(?=\s|$)")
+_LAST_NUMBER = re.compile(r"(?<!\S)[0-9]+(?:\s+[0-9]+)*\s*$")
 
 
 class _Line(NamedTuple):
@@ -63,12 +77,12 @@ def _lines(page: Any) -> List[_Line]:
 
 
 def _edge_row(lines: List[_Line], top: bool) -> List[_Line]:
-    """The lines of the page's outermost row that has any text."""
-    written = [line for line in lines if line.text.strip()]
+    """The lines of the page's outermost row that has a letter or a digit, so a scan's speck is no row."""
+    written = [line for line in lines if any(c.isalnum() for c in line.text)]
     if not written:
         return []
     edge = min(line.y for line in written) if top else max(line.y for line in written)
-    return [line for line in written if abs(line.y - edge) <= _SAME_HEIGHT]
+    return [line for line in written if abs(line.y - edge) <= _SAME_ROW]
 
 
 def _running(rows: Dict[int, List[_Line]]) -> Dict[int, List[_Line]]:
@@ -91,36 +105,53 @@ def _running(rows: Dict[int, List[_Line]]) -> Dict[int, List[_Line]]:
                 found[n].append(line)
             elif words is not None:
                 same_words[words].append((n, line))
+    headers: List[Tuple[int, _Line]] = []
     for seen in same_words.values():
-        for n, line in _repeats(seen):
-            found[n].append(line)
+        headers += _repeats(seen)
+    for n, line in headers:
+        found[n].append(line)
+    for n, row in rows.items():
+        near = [header for page, header in headers if 0 < abs(page - n) <= _MAX_PAGE_GAP]
+        found[n] += [line for line in row if line not in found[n] and _is_misread(line, near)]
     return found
 
 
+def _is_misread(line: _Line, headers: List[_Line]) -> bool:
+    """Whether ``line`` is one of ``headers``, misread; its digits are not compared, a page number being misread too."""
+    letters = _letters(line.text)
+    return any(
+        abs(line.y - header.y) <= _SAME_HEIGHT
+        and abs(len(letters) - len(_letters(header.text))) <= _MISREAD_LETTERS
+        and SequenceMatcher(None, letters, _letters(header.text), autojunk=False).ratio() >= _MISREAD_LIKENESS
+        for header in headers
+    )
+
+
+def _letters(text: str) -> str:
+    """The text's letters alone, without case, so spaced small caps ("B I R D S") match "Birds"."""
+    return "".join(c for c in text.casefold() if c.isalpha())
+
+
 def _end_numbers(text: str) -> List[int]:
-    """The numbers a line starts and ends with, where a page number stands."""
-    tokens = text.split()
-    return [int(t) for t in {tokens[0], tokens[-1]} if t.isdecimal()] if tokens else []
+    """The numbers a line starts and ends with, where a page number stands, its digits spaced or not ("2 3 6")."""
+    return [int("".join(m.group().split())) for m in (_FIRST_NUMBER.match(text), _LAST_NUMBER.search(text)) if m]
 
 
 def _words(text: str, page_number: Optional[int]) -> Optional[str]:
     """
-    The line's letters, for comparing: without case or spaces, so small caps that come out as
-    "B I R D S" match "Birds". Empty for a line that is only the page's number. None for a line
-    with any other number ("Serves 4", "2 cups stock"), which is a recipe's own, and for prose.
+    The line's letters, for comparing. Empty for a line that is only the page's number. None for a
+    line with any other number ("Serves 4", "2 cups stock"), which is a recipe's own, and for prose.
     """
-    tokens = text.split()
-    if len(" ".join(tokens)) > _MAX_CHARS:
+    if len(text.strip()) > _MAX_CHARS:
         return None
     if page_number is not None:
-        for end in (0, -1):
-            if tokens and tokens[end] == str(page_number):
-                del tokens[end]
-    joined = "".join(tokens)
-    if any(c.isnumeric() for c in joined):
+        for number in (_FIRST_NUMBER, _LAST_NUMBER):
+            match = number.search(text)
+            if match and int("".join(match.group().split())) == page_number:
+                text = text[: match.start()] + text[match.end():]
+    if any(c.isnumeric() for c in text):
         return None
-    letters = "".join(c for c in joined.casefold() if c.isalpha())
-    return letters if letters or page_number is not None else None
+    return _letters(text) if _letters(text) or page_number is not None else None
 
 
 def _repeats(seen: List[Tuple[int, _Line]]) -> List[Tuple[int, _Line]]:

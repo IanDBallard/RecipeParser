@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Callable, List, Optional, Tuple
 
 import pymupdf  # PyMuPDF
+import pytest
 
 from recipeparser.config import MAX_CHUNK_CHARS
 from recipeparser.io.readers.pdf import PdfReader
@@ -122,3 +123,44 @@ def test_a_long_line_that_repeats_is_kept(tmp_path):
     prose = "Rinse the bird inside and out, blot it dry and season it inside and out with the salt and pepper."
     text = _text(_pdf(tmp_path, 30, lambda n: [], first=lambda n: prose))
     assert text.count(prose) == 30
+
+
+# BBQ USA's text was read from a scan by a machine, which misread the header on some pages and
+# spaced its letters on others. Each variant here became a recipe's title in the reporter's log.
+
+
+def _with_misread(tmp_path: Path, header: str, misread: str) -> str:
+    return _text(_pdf(tmp_path, 30, lambda n: [(30, misread if n % 7 == 3 else header)]))
+
+
+@pytest.mark.parametrize("header, misread", [
+    ("Birds on the Barbecue", "Biros on the Barbecue"),
+    ("Going Whole Hog", "Coing Whole Hog"),
+    ("Going Whole Hog", "G O I N G W H O L e O Q"),
+    ("Gloriously Grilled Beef", "GLORIOUSLY CHILLED BEEF"),
+    ("Going Whole Hog", "2 3 6 C O I N G W H O L e H O G"),
+])
+def test_a_misread_running_header_is_left_out(tmp_path, header, misread):
+    text = _with_misread(tmp_path, header, misread)
+    assert header not in text and misread not in text
+
+
+@pytest.mark.parametrize("title", ["Gloriously Grilled Beef Tacos", "Grilled Beef Ribs"])
+def test_a_title_that_only_resembles_the_header_is_kept(tmp_path, title):
+    text = _with_misread(tmp_path, "Gloriously Grilled Beef", title)
+    assert text.count(title) == 4
+
+
+def test_a_page_number_with_spaced_digits_is_left_out(tmp_path):
+    text = _text(_pdf(tmp_path, 30, lambda n: [(30, " ".join(str(357 + n)) + " " + HEADER)]))
+    assert HEADER not in text
+
+
+def test_a_running_header_that_drifts_in_height_is_left_out(tmp_path):
+    text = _text(_pdf(tmp_path, 30, lambda n: [(24 + 7 * (n % 3), HEADER)]))
+    assert HEADER not in text
+
+
+def test_a_speck_above_the_header_does_not_hide_it(tmp_path):
+    text = _text(_pdf(tmp_path, 30, lambda n: [(30, HEADER)] + ([(12, ".")] if n % 2 else [])))
+    assert HEADER not in text
