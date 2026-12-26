@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.77.1] — 2026-12-26
+
+A long PDF's running headers no longer become recipe names, and its recipes are no longer cut at every page (#311).
+
+### 🐛 Fixed
+- **Running headers, footers and page numbers are left out of a PDF's text** (`io/readers/running_heads.py`). In BBQ USA the header "Birds on the Barbecue" became the title of a dozen entries. A running line is one that stands at the edge of the page, at the same height, on at least three neighbouring pages. A line with a number other than the page's own ("Serves 4"), and a line over 80 characters, are always kept.
+- **A long PDF's pages are joined into chunks of up to `MAX_CHUNK_CHARS`**, as a short PDF's have been since 9.3.2. Each page was its own chunk, so a recipe that ran onto the next page reached the model in halves. A recipe can still be cut where two chunks meet.
+
+**Deploy notes:** none beyond the API deploy. A book already imported keeps its recipes until it is imported again.
+
+---
+
 ## [9.77.0] — 2026-12-24
 
 The region step can run in shadow: on new recipes, recording what it would change and changing nothing.

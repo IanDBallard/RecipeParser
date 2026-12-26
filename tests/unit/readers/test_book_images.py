@@ -110,8 +110,8 @@ def test_pdf_reader_chunks_carry_their_page_photo(tmp_path, monkeypatch):
     (whole,) = PdfReader().read(str(path))
     assert list(whole.images) == ["page2_img1.jpeg"]
 
-    # A document too long for one chunk is read page by page, each page with its own photo.
-    monkeypatch.setattr("recipeparser.io.readers.pdf.MAX_CHUNK_CHARS", 100)
+    # A document too long for one chunk is cut between pages, each chunk with its own photo.
+    monkeypatch.setattr("recipeparser.io.readers.pdf.MAX_CHUNK_CHARS", 150)
     chunks = PdfReader().read(str(path))
     carried = [list(c.images) for c in chunks]
     assert carried == [[], ["page2_img1.jpeg"], []]
