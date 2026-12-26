@@ -40,6 +40,7 @@ recipeparser/
 │   ├── regen.py                   # Pure helpers for regenerating derived recipe data
 │   ├── citation.py                # Where a recipe came from, as four citation columns
 │   ├── taxonomy.py                # The one walk from a category to its axis
+│   ├── roles.py                   # The one judge of whether a recipe is a Dish, a Component or both
 │   ├── clock.py                   # utc_timestamp: the one timestamp format written
 │   ├── db_text.py                 # Text taken down to what the database can hold
 │   │

@@ -597,6 +597,54 @@ class TestACookActsWhileTheAccountIsBeingWritten:
         assert w.states() == {"r2": "done"} and "r1" in caplog.text
 
 
+class TestWhatStopsARun:
+    """r1 fails; r2 in the same account and r3 in the next one come after it."""
+
+    def _failing(self, w, place: str, error: Exception) -> None:
+        w.add(_recipe("r1"), _recipe("r2"), _recipe("r3", "u2"))
+        w.link(_link("r1", "dish"), _link("r2", "dish"), _link("r3", "dish", "u2"))
+        w.write_plan(*[plan_line(D, C, rid, "", "", user) for rid, user in (("r1", "u1"), ("r2", "u1"), ("r3", "u2"))])
+
+        def read(table, filters):
+            if (place, table) == ("account", "categories") and filters["user_id"] == "u1":
+                raise error
+            if place == "recipe" and filters.get("id") == "r1":
+                raise error
+
+        def write(op, row):
+            if place == "write" and row["recipe_id"] == "r1":
+                raise error
+
+        w.db.about_to_read, w.db.about_to_write = read, write
+
+    def _mend(self, w) -> None:
+        w.db.about_to_read = lambda table, filters: None
+        w.db.about_to_write = lambda op, row: None
+
+    @pytest.mark.parametrize("error", [APIError({"message": "Bad Gateway", "code": "502"}), httpx.ReadTimeout("")])
+    @pytest.mark.parametrize("place", ["account", "recipe", "write"])
+    def test_an_outage_is_listed_and_the_run_goes_on(self, w, caplog, place, error):
+        self._failing(w, place, error)
+        assert w.apply() == 1
+        assert w.tags("r3") == "component" and w.tags("r2") == ("dish" if place == "account" else "component")
+        assert w.tags("r1") == "dish"
+        listed = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
+        assert len(listed) == 1 and type(error).__name__ in listed[0]
+        assert ("account u1" if place == "account" else "recipe r1") in listed[0]
+        self._mend(w)
+        assert w.apply() == 0 and {w.tags(rid) for rid in ("r1", "r2", "r3")} == {"component"}
+
+    @pytest.mark.parametrize("error", [KeyError("used_as"), TypeError("oops"), AssertionError()])
+    @pytest.mark.parametrize("place", ["account", "recipe", "write"])
+    def test_a_programming_error_stops_the_run_and_a_re_run_finishes(self, w, place, error):
+        self._failing(w, place, error)
+        with pytest.raises(type(error)):
+            w.apply()
+        assert w.tags("r3") == "dish"
+        self._mend(w)
+        assert w.apply() == 0 and {w.tags(rid) for rid in ("r1", "r2", "r3")} == {"component"}
+
+
 class TestUndo:
     def _applied(self, w, now=D, proposed=C) -> None:
         w.add(_recipe("r1"))

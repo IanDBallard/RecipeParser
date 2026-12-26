@@ -49,6 +49,7 @@ from time import sleep
 from typing import Any, Callable, Collection, Dict, Iterable, Iterator, List, Mapping, Optional, Sequence, Set, Tuple
 
 import httpx
+from postgrest.exceptions import APIError
 
 # Running this file directly puts scripts/ on sys.path rather than the repository
 # root, so `recipeparser` would not import. Make the root importable either way.
@@ -99,6 +100,20 @@ SAMPLE_COLUMNS = [*PLAN_COLUMNS[:7], "roles_proposed_2", "p_dish_2", "p_componen
 # Reading the library
 # ---------------------------------------------------------------------------
 
+#: The database refusing or failing (a gateway's error page included), and no answer at all. One
+#: recipe or account is listed for it and the run goes on; any other error is a fault here and stops
+#: the run, which can be resumed.
+DATABASE_ERRORS = (APIError, httpx.HTTPError)
+
+
+class NotUsableError(Exception):
+    """An account or a recipe is not what this run may work on."""
+
+
+def _why(exc: Exception) -> str:
+    return f"{type(exc).__name__}: {str(exc)[:300]}"  # a timeout's own message can be empty
+
+
 @dataclass(frozen=True)
 class Account:
     user_id: str
@@ -137,7 +152,7 @@ def load_account(sb: Any, user_id: str, *, bodies: bool) -> Account:
     by_key = ids_by_key(rows)
     role_ids = {role: by_key[key] for role, key in ROLE_KEYS.items() if key in by_key}
     if len(role_ids) < len(ROLES):
-        raise LookupError("it does not have both Role rows")
+        raise NotUsableError("it does not have both Role rows")
     columns = "id,title,used_as,used_as_detected,yield_spec" + (",ingredient_lines,direction_steps" if bodies else "")
     recipes = paged(lambda: sb.table("recipes").select(columns).eq("user_id", user_id))
     links = paged(lambda: sb.table("recipe_categories").select("id,recipe_id,category_id,user_id")
@@ -158,8 +173,8 @@ def _loaded(sb: Any, user_ids: Iterable[str], failed: Counter[str], *, bodies: b
     for uid in user_ids:
         try:
             account = load_account(sb, uid, bodies=bodies)
-        except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: report it, do the other accounts
-            log.error("account %s skipped: %s", uid, str(exc)[:300])
+        except (*DATABASE_ERRORS, NotUsableError) as exc:
+            log.error("account %s skipped: %s", uid, _why(exc))
             failed["accounts"] += 1
             continue
         yield account
@@ -368,7 +383,7 @@ def _read_again(sb: Any, account: Account, rid: str) -> Tuple[Optional[Live], Se
     if not rows:
         return None, set()
     if rows[0]["user_id"] != account.user_id:
-        raise LookupError(f"it is not account {account.user_id}'s")
+        raise NotUsableError(f"it is not account {account.user_id}'s")
     links = (sb.table("recipe_categories").select("id,recipe_id,category_id,user_id").eq("recipe_id", rid)
              .in_("category_id", list(account.role_ids.values())).execute().data or [])
     own, blocked = _split_links(links, account.user_id, account.role_ids)
@@ -381,8 +396,8 @@ def _settle_recipe(sb: Any, results: Results, account: Account, rid: str,
     uid, begun = account.user_id, results.last.get(rid)
     try:
         live, blocked = _read_again(sb, account, rid)
-    except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: nothing is recorded, so the next run takes it
-        log.error("failed: recipe %s is left alone: %s", rid, str(exc)[:300])
+    except (*DATABASE_ERRORS, NotUsableError) as exc:  # nothing is recorded, so the next run takes it
+        log.error("failed: recipe %s is left alone: %s", rid, _why(exc))
         return None
     found = live.roles if live else None
     if begun is None or live is None:
@@ -411,8 +426,8 @@ def _settle_recipe(sb: Any, results: Results, account: Account, rid: str,
     try:
         for op, role in writes:
             (add_link if op == "add" else drop_link)(sb, uid, rid, account.role_ids[role])
-    except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: it stays begun, and the next run finishes it
-        log.error("failed: recipe %s stays begun: %s", rid, str(exc)[:300])
+    except DATABASE_ERRORS as exc:  # it stays begun, and the next run finishes it
+        log.error("failed: recipe %s stays begun: %s", rid, _why(exc))
         return None
     results.record(Record(rid, uid, "done", found, target))
     return "done"
