@@ -150,6 +150,15 @@ REGION_MIN_CONFIDENCE: float = float(os.environ.get("REGION_MIN_CONFIDENCE", "0.
 # The same call's HTTP timeout in seconds; never retried. Override with REGION_TIMEOUT_SECS.
 REGION_TIMEOUT_SECS: float = float(os.environ.get("REGION_TIMEOUT_SECS", "20"))
 
+# The Role judge (core.roles) says a recipe is a Dish, a Component, or both: a role whose
+# chance of yes reaches this counts. Even odds, until a sample read by the owner says
+# otherwise. Override with ROLE_MIN_CHANCE.
+ROLE_MIN_CHANCE: float = float(os.environ.get("ROLE_MIN_CHANCE", "0.5"))
+
+# The judge's HTTP timeout in seconds, so a batch job never hangs on one request; never
+# retried. Override with ROLES_TIMEOUT_SECS.
+ROLES_TIMEOUT_SECS: float = float(os.environ.get("ROLES_TIMEOUT_SECS", "30"))
+
 # Every call this package makes is a bounded extraction, refinement or
 # classification task with one correct JSON (or plain-text) answer, not
 # open-ended reasoning — thinking tokens buy nothing here and bill at the

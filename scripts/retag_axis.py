@@ -75,6 +75,7 @@ from recipeparser.core.stages.categorize import chunked, filter_batch_result  # 
 from recipeparser.core.stages.tag import TAG_BATCH_SIZE  # noqa: E402
 from recipeparser.core.taxonomy import (  # noqa: E402
     descendants_of,
+    ids_by_key,
     is_component,
     parents_from_rows,
     subtree_ids,
@@ -252,7 +253,7 @@ def plan_decisions(
     disagreement list, and has no link under that axis. An answer that is not Breakfast, Dessert,
     Dinner or Side, or is under the floor, is recorded as a ``skip`` line and never written.
     """
-    by_key = {r["key"]: r["id"] for r in rows if r.get("key") and r.get("id")}
+    by_key = ids_by_key(rows)
     dish_id = by_key.get("role.dish")
     plan = Plan()
     if dish_id is None:
@@ -468,7 +469,7 @@ class UserState:
 def _load_user(sb: Any, user_id: str) -> UserState:
     """One account's categories, recipes, Role/Meal/Course links and disagreement list."""
     rows = _paged(lambda: sb.table("categories").select("id,name,parent_id,key").eq("user_id", user_id))
-    by_key = {r["key"]: r["id"] for r in rows if r.get("key")}
+    by_key = ids_by_key(rows)
     watched = sorted(subtree_ids("meal", rows) | subtree_ids("course", rows) | {by_key.get("role.dish", "")} - {""})
     recipes = _paged(
         lambda: sb.table("recipes")
@@ -492,7 +493,7 @@ def vet_decisions(changes: Sequence[Change], st: UserState) -> Tuple[List[Change
     the recipe still qualifies now: a Dish (role.dish link, not a component), not on the disagreement
     list, and with no link yet under the tag's axis (counting lines accepted earlier in this run).
     """
-    by_key = {r["key"]: r["id"] for r in st.rows if r.get("key")}
+    by_key = ids_by_key(st.rows)
     recipes = {r["id"]: r for r in st.recipes}
     linked: Dict[str, Set[str]] = {}
     for link in st.links:
