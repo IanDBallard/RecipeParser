@@ -746,7 +746,7 @@ The `[HERO IMAGE:]` look-ahead mechanism specifically addresses books where the 
 
 ## Known Limitations
 
-- **Scanned PDFs** have no text to read, and the CLI and the Windows app refuse them. The API transcribes scans of up to 40 pages with AI.
+- **Scanned PDFs** without a text layer have no text to read, and the CLI and the Windows app refuse them. Run the file through an OCR program first ([OCRmyPDF](https://github.com/ocrmypdf/OCRmyPDF) is a free one) and use the copy it makes. The API transcribes scans of up to 40 pages with AI.
 - **Image-only EPUBs** cannot be processed.
 - **Very long PDFs**, over 2,000 pages, are refused.
 - **DRM-protected EPUBs** and **password-protected PDFs** cannot be opened. You must hold a legitimate copy in a DRM-free format (e.g. via your own Calibre library).

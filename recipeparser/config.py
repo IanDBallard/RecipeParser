@@ -303,9 +303,8 @@ TOC_PDF_FRONT_MATTER_PAGES: int = 10
 # PDF pre-flight (Phase 1)
 # ---------------------------------------------------------------------------
 
-# Below this average chars per page (over first N pages), PDF is treated as no text layer / scan.
+# Below this average of chars per page, over the whole document, a PDF is taken for a scan.
 PDF_PREFLIGHT_MIN_CHARS_PER_PAGE: int = 100
-PDF_PREFLIGHT_SAMPLE_PAGES: int = 5
 PDF_PREFLIGHT_MIN_PAGES: int = 1  # Reject if 0 pages; warn if below this (e.g. pamphlet).
 PDF_PREFLIGHT_MAX_PAGES: Optional[int] = 2000  # Optional cap to avoid runaway cost; None = no cap.
 # A scan is transcribed one vision call per page; a photo or a few pages is the use case, not a scanned book.

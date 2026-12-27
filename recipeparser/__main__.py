@@ -337,8 +337,9 @@ def main():
                 )
                 print(f"  ✓ {book.name} → {result}")
             except (RecipeParserError, RuntimeError, ValueError) as e:
-                log.error("  ✗ %s: %s", book.name, e)
-                errors.append((book.name, str(e)))
+                why = str(e).removeprefix(f"{book.name} ")  # an unreadable book's error opens with its name
+                log.error("  ✗ %s: %s", book.name, why)
+                errors.append((book.name, why))
 
         if errors:
             print(f"\n{len(errors)} book(s) failed:", file=sys.stderr)

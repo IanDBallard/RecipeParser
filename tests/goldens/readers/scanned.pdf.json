@@ -1,4 +1,4 @@
 {
   "error": "PdfExtractionError",
-  "message_prefix": "has little or no extractable text (avg 0 chars/p"
+  "message_prefix": "has little or no extractable text: it looks like"
 }
