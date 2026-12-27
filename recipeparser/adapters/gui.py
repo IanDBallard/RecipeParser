@@ -22,6 +22,7 @@ import yaml
 
 from recipeparser.categories import _CATEGORIES_FILE
 from recipeparser.io.formats import kinds_for
+from recipeparser.logging_setup import RUN_LOG_DATE_FORMAT, RUN_LOG_FORMAT
 from recipeparser.paths import get_default_output_dir, get_env_file
 
 if TYPE_CHECKING:
@@ -755,7 +756,7 @@ class ParseFrame(ctk.CTkFrame):
 
         # Attach queue handler to root logger for this run
         handler = _QueueHandler(self._log_queue)
-        handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(message)s", "%H:%M:%S"))
+        handler.setFormatter(logging.Formatter(RUN_LOG_FORMAT, RUN_LOG_DATE_FORMAT))
         root_log = logging.getLogger()
         root_log.addHandler(handler)
         root_log.setLevel(logging.INFO)

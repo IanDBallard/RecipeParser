@@ -17,6 +17,12 @@ from typing import Optional
 
 _FORMAT = "%(levelname)s %(name)s: %(message)s"
 
+#: The lines of a conversion run, in the CLI's log and the desktop app's log panel. A long book
+#: converts over days, so each line has its date, and the UTC offset rather than the zone's name,
+#: which Windows spells out ("Eastern Standard Time").
+RUN_LOG_FORMAT = "%(asctime)s [%(levelname)s] %(message)s"
+RUN_LOG_DATE_FORMAT = "%Y-%m-%d %H:%M:%S %z"
+
 
 def configure_logging(logger: Optional[logging.Logger] = None) -> None:
     """Install one stderr handler on a bare logger (the root by default), at ``LOG_LEVEL`` (default INFO)."""

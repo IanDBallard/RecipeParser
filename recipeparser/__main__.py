@@ -13,13 +13,14 @@ from recipeparser.adapters.cli import run_cli_pipeline
 from recipeparser.categories import _CATEGORIES_FILE
 from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE
 from recipeparser.io.formats import kinds_for
+from recipeparser.logging_setup import RUN_LOG_DATE_FORMAT, RUN_LOG_FORMAT
 from recipeparser.paprika_db import find_paprika_db, read_categories_from_db
 from recipeparser.paths import get_default_output_dir, get_env_file
 
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-    datefmt="%H:%M:%S",
+    format=RUN_LOG_FORMAT,
+    datefmt=RUN_LOG_DATE_FORMAT,
 )
 
 log = logging.getLogger(__name__)

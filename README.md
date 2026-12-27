@@ -195,6 +195,10 @@ waiting. If a run stops early — you press Ctrl-C, `docker stop` it, it gives u
 fails — the recipes finished so far are saved to `<book>-partial.paprikarecipes` beside
 the normal output.
 
+Each log line starts with the date, the time and the offset from UTC, such as
+`2026-12-25 07:07:49 -0800`. A Docker container's clock is usually UTC (`+0000`). To log in your
+own time, set `TZ`: `docker compose run -e TZ=America/Los_Angeles …`.
+
 **Examples:**
 
 ```bash
