@@ -15,7 +15,7 @@ from recipeparser.core.region import conversions
 from recipeparser.core.region.convert import convert_line, target_name
 from recipeparser.core.region.match import candidates
 from recipeparser.core.region.source import SourceCountry
-from recipeparser.core.region.table import Concept, FoodTable, fold_name, load_table
+from recipeparser.core.region.table import Concept, CountryEntry, FoodTable, fold_name, load_table
 from recipeparser.models import StructuredIngredient
 
 CONVERSIONS_PY = Path(conversions.__file__)
@@ -133,15 +133,26 @@ def _pairs(concept: Concept) -> tuple[tuple[str, str], ...]:
     return tuple(pair for a, b in base for pair in ((a, b), (b, a)))
 
 
+def _needs_family(here: CountryEntry, there: CountryEntry) -> bool:
+    """Whether convert_line reads the family's status for this pair: a conversion, or figures that differ."""
+    shared = [key for key in here.figures if key in there.figures]
+    return not there.sold or any(here.figures[key] != there.figures[key] for key in shared)
+
+
 def _run_confirmed_pairs(table: FoodTable) -> tuple[list[str], list[str]]:
-    """Every pair whose cells are confirmed, held to its ``EXPECTED`` answer; returns (ran, waiting)."""
+    """Every pair whose cells, and family where it goes through one, are confirmed, held to its ``EXPECTED`` answer.
+
+    Returns (ran, waiting).
+    """
     ran, waiting = [], []
     for concept in table.concepts.values():
         for source, target in _pairs(concept):
             here, there = concept.countries.get(source), concept.countries.get(target)
             if here is None or there is None:
                 continue
-            if here.status != "confirmed" or there.status != "confirmed":
+            family = table.families[concept.family] if concept.family else None
+            family_waits = family is not None and family.status != "confirmed" and _needs_family(here, there)
+            if here.status != "confirmed" or there.status != "confirmed" or family_waits:
                 waiting.append(f"{concept.id} {source}->{target}")
                 continue
             language = LANGUAGE.get(source, "en")

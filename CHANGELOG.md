@@ -15,6 +15,10 @@ The food table (`recipeparser/data/foods.yaml`, version `2026-12-27.1`) gains th
 - **Cake and pastry flour**, Canada's single soft flour, as a food of its own (owner, 2026-12-27). A line naming it is no longer read as pastry flour.
 - **Whole wheat flour**: whole wheat flour in the US and Canada, wholemeal flour in Britain, each from its law.
 
+### 🔧 Changed
+- **The first confirmed cells.** The owner confirmed batch 1 of the cell list (31 cells: all-purpose flour, cilantro, cornstarch, baking powder, scallion, superfine sugar, heavy and double cream, sour cream, powdered sugar, self-raising flour, ground beef and bell pepper, with the four wheat-flour figures), written in under the owner's name. The renames between them now run in the shadow step. A British self-raising flour line for a US cook still waits: the wheat-flour family itself, and the US salt cell, are not confirmed.
+- `test_confirmed_pairs` holds a pair back while the family it converts through is unconfirmed, as `convert_line` does.
+
 ---
 
 ## [9.79.0] — 2026-12-27

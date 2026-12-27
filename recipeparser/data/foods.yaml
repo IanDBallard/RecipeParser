@@ -20,6 +20,9 @@
 # the CFR 2026 edition on govinfo. A label source is the maker's own product page, cited by product name and page.
 # Non-English names are Wikidata labels and aliases, or Wiktionary entries; a label that is a botanical name, a
 # brand or another product was left out (noted at the concept).
+# CONFIRMED on 2026-12-27: the owner confirmed batch 1 of the cell list (Cayenne
+# docs/reviews/regional-ingredients/2026-12-26-cells-to-confirm.md, rows 1 to 21, with the four wheat-flour figures
+# row 19 uses) and had them written in under the owner's name. The wheat-flour family's own status was not in it.
 version: "2026-12-27.1"
 countries: [US, GB, CA, AU, IE, NZ, FR, DE, IT, ES, NL, AT, CH, BE]
 x-eu-nitrite: &eu_nitrite
@@ -47,7 +50,9 @@ families:
           kind: table
           ref: "USDA FDC 168894 (SR Legacy 20081), wheat flour, white, all-purpose, enriched, bleached: 1 cup"
           quote: "1.0 cup = 125.0 g"
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       baking_powder_tsp_g:
         value: 4.6
         unit: g/tsp
@@ -56,7 +61,9 @@ families:
           kind: table
           ref: "USDA FDC 172803 (SR Legacy 18369), baking powder, double-acting, sodium aluminum sulfate: 1 tsp"
           quote: "1.0 tsp = 4.6 g"
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       salt_tsp_g:
         value: 6
         unit: g/tsp
@@ -65,7 +72,9 @@ families:
           kind: table
           ref: "USDA FDC 173468 (SR Legacy 2047), salt, table: 1 tsp"
           quote: "1.0 tsp = 6.0 g"
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       # The law caps the leavening in US self-rising flour; no source states how much baking powder makes plain
       # flour self-raising. 4.5 g is that cap read as baking powder, which also holds starch: the owner decides
       # whether it stands.
@@ -79,7 +88,9 @@ families:
           quote: >-
             The combined weight of such acid-reacting substance and sodium bicarbonate is not more than 4.5 parts
             to each 100 parts of flour used.
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
     status: unconfirmed
   curing-salt:
     conversion: curing_salt
@@ -156,19 +167,27 @@ concepts:
       US:
         sold: true
         source: {kind: vocabulary, ref: "Wiktionary 'green onion' (North America); 'scallion' (chiefly Northeastern US)"}
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       CA:
         sold: true
         source: {kind: vocabulary, ref: "Wiktionary 'green onion': labelled North America"}
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       GB:
         sold: true
         source: {kind: vocabulary, ref: "Wikidata Q774278: en-gb label 'spring onion'"}
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       IE:
         sold: true
         source: {kind: vocabulary, ref: "Wiktionary 'scallion': labelled now chiefly Northeastern US, Florida, Ireland"}
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
   Q65523167:
     label: cilantro
     family: null
@@ -188,15 +207,21 @@ concepts:
       US:
         sold: true
         source: {kind: vocabulary, ref: "Wiktionary 'cilantro': labelled US"}
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       GB:
         sold: true
         source: {kind: vocabulary, ref: "Wiktionary 'coriander' (AU, UK, Irish); Wikidata Q65523167 en-gb 'coriander leaf'"}
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       IE: &coriander
         sold: true
         source: {kind: vocabulary, ref: "Wiktionary 'coriander': labelled AU, UK, Irish"}
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       AU: *coriander
 
   # Starches and corn ------------------------------------------------------------------------------------------
@@ -218,11 +243,15 @@ concepts:
       US:
         sold: true
         source: {kind: vocabulary, ref: "Wikidata Q3393961: en label 'corn starch', alias 'cornstarch'"}
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       GB:
         sold: true
         source: {kind: vocabulary, ref: "Wiktionary 'cornflour': sense 1, the starch, labelled British"}
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       CA:
         sold: true
         source:
@@ -344,12 +373,16 @@ concepts:
       US: &bell
         sold: true
         source: {kind: vocabulary, ref: "Wiktionary 'bell pepper': labelled North America"}
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       CA: *bell
       GB:
         sold: true
         source: {kind: vocabulary, ref: "Wikidata Q1548030: en-gb label 'bell pepper'"}
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       AU: &capsicum
         sold: true
         source: {kind: vocabulary, ref: "Wiktionary 'capsicum': the non-spicy fruit, labelled Australia, New Zealand"}
@@ -448,7 +481,9 @@ concepts:
       US: &ground
         sold: true
         source: {kind: vocabulary, ref: "Wiktionary 'ground beef': labelled North America"}
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       CA: *ground
   cay:streaky-bacon:
     label: belly bacon
@@ -511,7 +546,9 @@ concepts:
       GB: &caster
         sold: true
         source: {kind: vocabulary, ref: "Wiktionary 'castor sugar': spelling of caster sugar, labelled UK, Ireland, New Zealand, Australia"}
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       IE: *caster
       AU: *caster
       NZ: *caster
@@ -542,11 +579,15 @@ concepts:
       US:
         sold: true
         source: {kind: vocabulary, ref: "Wiktionary 'powdered sugar' and 'confectioners' sugar': labelled US"}
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       GB: &icing
         sold: true
         source: {kind: vocabulary, ref: "Wiktionary 'icing sugar': labelled UK, Irish, Commonwealth"}
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       IE: *icing
       AU: *icing
       NZ: *icing
@@ -674,11 +715,15 @@ concepts:
           kind: law
           ref: "21 CFR 137.105(a), flour; Wiktionary 'all-purpose flour' labelled US"
           quote: "Flour, white flour, wheat flour, plain flour, is the food prepared by grinding and bolting cleaned wheat"
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       GB: &plain
         sold: true
         source: {kind: vocabulary, ref: "Wiktionary 'plain flour': labelled UK, Irish, Commonwealth"}
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       IE: *plain
       AU: *plain
       NZ: *plain
@@ -802,7 +847,9 @@ concepts:
       GB: &self_raising
         sold: true
         source: {kind: vocabulary, ref: "Wiktionary 'self-raising flour': labelled UK, Irish, Commonwealth"}
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       IE: *self_raising
       AU: *self_raising
       NZ: *self_raising
@@ -815,7 +862,9 @@ concepts:
           kind: law
           ref: "21 CFR 137.180(a) (as amended 2026-10-13), self-rising flour"
           quote: "It is seasoned with salt or salt substitute."
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
   cay:self-rising-flour:
     label: self-rising flour
     family: wheat-flour
@@ -859,11 +908,15 @@ concepts:
               ref: "21 CFR 131.150(a), heavy cream"
               quote: "Heavy cream is cream which contains not less than 36 percent milkfat."
         source: {kind: vocabulary, ref: "Wiktionary 'heavy cream': labelled North America"}
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       CA:
         sold: true
         source: {kind: vocabulary, ref: "Wiktionary 'heavy cream': labelled North America"}
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
   Q1142449:
     label: double cream
     family: cream
@@ -876,7 +929,9 @@ concepts:
       GB: &double
         sold: true
         source: {kind: vocabulary, ref: "Wiktionary 'double cream': labelled UK, Ireland"}
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       IE: *double
   cay:whipping-cream:
     label: whipping cream
@@ -992,11 +1047,15 @@ concepts:
           kind: law
           ref: "21 CFR 131.160(a), sour cream"
           quote: "Sour cream contains not less than 18 percent milkfat"
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       GB: &soured
         sold: true
         source: {kind: vocabulary, ref: "Wiktionary 'soured cream': labelled British, Australia, Canada"}
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       AU: *soured
       CA: *soured
   Q1142459:
@@ -1054,15 +1113,21 @@ concepts:
       US:
         sold: true
         source: {kind: vocabulary, ref: "Wikidata Q29476: en-us label 'baking powder'"}
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       GB:
         sold: true
         source: {kind: vocabulary, ref: "Wikidata Q29476: en-gb label 'baking powder'"}
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       CA:
         sold: true
         source: {kind: vocabulary, ref: "Wikidata Q29476: en-ca label 'Baking powder'"}
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
   # Wikidata Q179731 is the compound; its aliases give the kitchen names, none tagged to a country.
   cay:baking-soda:
     label: baking soda
