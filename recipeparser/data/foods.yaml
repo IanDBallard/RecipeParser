@@ -14,9 +14,13 @@
 #   whose usage is often labelled apart, is left out unless named).
 # A name no source places in a region is written without regions; one no source gives is not written. A country
 # no source speaks for has no entry: the table has no fact about it.
+# DRAFT of 2026-12-27: Canadian cells, US flour cells, cake and pastry flour and whole wheat flour, read that day.
+# Canada's Food and Drug Regulations could not be read (laws-lois.justice.gc.ca: HTTP 403), so Canadian law is the
+# CFIA Canadian Food Compositional Standards it incorporates by reference; the eCFR could not be read, so US law is
+# the CFR 2026 edition on govinfo. A label source is the maker's own product page, cited by product name and page.
 # Non-English names are Wikidata labels and aliases, or Wiktionary entries; a label that is a botanical name, a
 # brand or another product was left out (noted at the concept).
-version: "2026-12-23.2"
+version: "2026-12-27.1"
 countries: [US, GB, CA, AU, IE, NZ, FR, DE, IT, ES, NL, AT, CH, BE]
 x-eu-nitrite: &eu_nitrite
   kind: law
@@ -218,6 +222,13 @@ concepts:
       GB:
         sold: true
         source: {kind: vocabulary, ref: "Wiktionary 'cornflour': sense 1, the starch, labelled British"}
+        status: unconfirmed
+      CA:
+        sold: true
+        source:
+          kind: law
+          ref: "CFIA, Canadian Food Compositional Standards (incorporated by reference in the Food and Drug Regulations) 12.1.9, corn starch"
+          quote: "Corn starch is starch made from maize and contains not less than 84% starch."
         status: unconfirmed
   # North American corn flour: a fine meal, not a starch (the false friend of British cornflour).
   Q110184114:
@@ -469,11 +480,15 @@ concepts:
     family: null
     # Wikidata's fr "gros sel" (coarse salt) and nl "keukenzout" (table salt) are other products: left out.
     names:
-      en: [{text: kosher salt, regions: [US]}]
+      en: [{text: kosher salt, regions: [US, CA]}]
     countries:
       US:
         sold: true
         source: {kind: vocabulary, ref: "Wiktionary 'kosher salt': labelled US"}
+        status: unconfirmed
+      CA:
+        sold: true
+        source: {kind: label, ref: "Windsor 'Coarse Kosher Salt' (windsorsalt.com/kitchen-product/windsor-coarse-kosher-salt)"}
         status: unconfirmed
 
   # Sugars and syrups ------------------------------------------------------------------------------------------
@@ -485,7 +500,10 @@ concepts:
       # Wiktionary: castor sugar, the alternative spelling of caster sugar, "UK, Ireland, New Zealand,
       # Australia"; caster sugar itself carries no label. Wikidata alias "superfine sugar", untagged.
       en:
+        # Wiktionary: berry sugar "Canada", ultra-fine sugar, synonym caster sugar; sold as Rogers "Super Fine &
+        # Berry Sugar" (lanticrogers.com).
         - {text: caster sugar, regions: [GB, IE, AU, NZ]}
+        - {text: berry sugar, regions: [CA]}
         - superfine sugar
         - {text: castor sugar, recognise_only: true}
       fr: [sucre extra-fin]
@@ -497,16 +515,21 @@ concepts:
       IE: *caster
       AU: *caster
       NZ: *caster
+      CA:
+        sold: true
+        source: {kind: vocabulary, ref: "Wiktionary 'berry sugar': labelled Canada, ultra-fine sugar; synonym caster sugar"}
+        status: unconfirmed
   Q151070:
     label: powdered sugar
     family: null
     names:
-      # Wiktionary: powdered sugar "US", confectioners' sugar "US", icing sugar "UK, Irish, Commonwealth".
-      # Wikidata: en-gb "icing sugar", de-at "Staubzucker".
+      # Wiktionary: powdered sugar "US", confectioners' sugar "US", icing sugar "UK, Irish, Commonwealth"; the
+      # powdered sugar entry gives icing sugar as its synonym "Canada, UK". Wikidata: en-gb "icing sugar", de-at
+      # "Staubzucker". Canada's standard names it Icing Sugar.
       en:
         - {text: powdered sugar, regions: [US]}
         - {text: confectioners' sugar, regions: [US]}
-        - {text: icing sugar, regions: [GB, IE, AU, NZ]}
+        - {text: icing sugar, regions: [GB, IE, AU, NZ, CA]}
         - {text: confectioner's sugar, recognise_only: true}
       fr: [sucre glace]
       de:
@@ -527,6 +550,13 @@ concepts:
       IE: *icing
       AU: *icing
       NZ: *icing
+      CA:
+        sold: true
+        source:
+          kind: law
+          ref: "CFIA, Canadian Food Compositional Standards (incorporated by reference in the Food and Drug Regulations) 15.1.5, icing sugar; Wiktionary 'powdered sugar': synonym icing sugar, Canada, UK"
+          quote: "Icing Sugar (a) is powdered sugar"
+        status: unconfirmed
   # Wikidata Q11190742 is brown sugar of any kind; its en alias "soft brown sugar" is untagged.
   cay:soft-brown-sugar:
     label: brown sugar
@@ -614,6 +644,15 @@ concepts:
           ref: "21 CFR 169.175(a), vanilla extract"
           quote: "In vanilla extract the content of ethyl alcohol is not less than 35 percent by volume"
         status: unconfirmed
+      # Canada's one standard covers vanilla extract, vanilla essence and vanilla flavour alike, so a Canadian
+      # recipe's "vanilla essence" is the extract; the name stays recognise-only, as a recipe's country may be wrong.
+      CA:
+        sold: true
+        source:
+          kind: law
+          ref: "CFIA, Canadian Food Compositional Standards (incorporated by reference in the Food and Drug Regulations) 9.1.23, vanilla extract, vanilla essence and vanilla flavour"
+          quote: "Vanilla Extract, Vanilla Essence and Vanilla Flavour (a) are the extract, essence or flavour prepared from the vanilla bean"
+        status: unconfirmed
 
   # Wheat flours -----------------------------------------------------------------------------------------------
   Q95388739:
@@ -623,7 +662,9 @@ concepts:
       # Wiktionary: all-purpose flour "US"; plain flour "UK, Irish, Commonwealth" (in US law "plain flour" is
       # also a name of flour: 21 CFR 137.105(a)).
       en:
-        - {text: all-purpose flour, regions: [US]}
+        # Canada: the makers' labels (Robin Hood "Original All Purpose Flour", Five Roses "All Purpose Never
+        # Bleached Flour"); its law names it only Flour or White Flour.
+        - {text: all-purpose flour, regions: [US, CA]}
         - {text: plain flour, regions: [GB, IE, AU, NZ]}
       nl: [bloem]
     countries:
@@ -641,6 +682,13 @@ concepts:
       IE: *plain
       AU: *plain
       NZ: *plain
+      CA:
+        sold: true
+        source:
+          kind: law
+          ref: "CFIA, Canadian Food Compositional Standards (incorporated by reference in the Food and Drug Regulations) 12.1.1, flour; name: Robin Hood label 'Original All Purpose Flour' (robinhood.ca/en/products/all-purpose-flours/original)"
+          quote: "Flour, White Flour, Enriched Flour or Enriched White Flour is the food prepared by the grinding and bolting"
+        status: unconfirmed
   Q3066934:
     label: bread flour
     family: wheat-flour
@@ -658,18 +706,88 @@ concepts:
       IE: *strong
       AU: *strong
       NZ: *strong
+      # No law in either country names bread flour: the makers' labels.
+      US:
+        sold: true
+        source: {kind: label, ref: "King Arthur 'Bread Flour', 12.7 % protein (shop.kingarthurbaking.com/items/bread-flour)"}
+        status: unconfirmed
+      CA:
+        sold: true
+        source: {kind: label, ref: "Robin Hood 'Best for Bread Homestyle White Flour' (robinhood.ca/en/products/best-for-flours/bread-homestyle-white)"}
+        status: unconfirmed
+  # The US sells cake flour and pastry flour apart; no law names either (21 CFR 137 has no standard for them), so
+  # both are sourced from the makers' labels. Canada sells one soft flour for both, below.
   Q30650470:
     label: cake flour
     family: wheat-flour
     names:
       en: [cake flour]
-    countries: {}
+    countries:
+      US:
+        sold: true
+        source: {kind: label, ref: "King Arthur 'Unbleached Cake Flour', 10 % protein (shop.kingarthurbaking.com/items/unbleached-cake-flour); Swans Down 'Cake Flour', 6-8 % (swansdown.com/faq)"}
+        status: unconfirmed
   cay:pastry-flour:
     label: pastry flour
     family: wheat-flour
     names:
       en: [pastry flour]
-    countries: {}
+    countries:
+      US:
+        sold: true
+        source: {kind: label, ref: "King Arthur 'Pastry Flour', 8 % protein (shop.kingarthurbaking.com/items/pastry-flour)"}
+        status: unconfirmed
+  # Canada's cake and pastry flour is its own food (owner, 2026-12-27): one soft flour sold where the US sells cake
+  # flour and pastry flour apart. No law names it. Its maker gives 1 cup + 2 tbsp for each cup of its all-purpose
+  # flour ("the character of your recipe will change"); no figure is drafted from that, and no other country's cell:
+  # what a US or British cook uses instead is still to be sourced.
+  cay:cake-and-pastry-flour:
+    label: cake and pastry flour
+    family: wheat-flour
+    names:
+      en:
+        - {text: cake and pastry flour, regions: [CA]}
+        - {text: cake & pastry flour, recognise_only: true}
+    countries:
+      CA:
+        sold: true
+        source: {kind: label, ref: "Robin Hood 'Best for Cake & Pastry Flour' (robinhood.ca/en/products/best-for-flours/cake-and-pastry)"}
+        status: unconfirmed
+  # Wikidata Q13225835: en-us label "whole-wheat flour", aliases "whole wheat flour", "wholemeal flour". Each name
+  # below is the law's own. Canada's graham flour is another standard (flour with bran added back), so graham flour,
+  # one of the US law's names for whole wheat flour, is not recognised here.
+  Q13225835:
+    label: whole wheat flour
+    family: wheat-flour
+    names:
+      en:
+        - {text: whole wheat flour, regions: [US, CA]}
+        - {text: wholemeal flour, regions: [GB]}
+        - {text: whole-wheat flour, recognise_only: true}
+        - {text: wholewheat flour, recognise_only: true}
+        - {text: entire wheat flour, recognise_only: true}
+    countries:
+      US:
+        sold: true
+        source:
+          kind: law
+          ref: "21 CFR 137.200(a), whole wheat flour (CFR 2026 edition, govinfo)"
+          quote: "Whole wheat flour, graham flour, entire wheat flour is the food prepared by so grinding cleaned wheat"
+        status: unconfirmed
+      CA:
+        sold: true
+        source:
+          kind: law
+          ref: "CFIA, Canadian Food Compositional Standards (incorporated by reference in the Food and Drug Regulations) 12.1.3, whole wheat flour"
+          quote: "Whole Wheat Flour or Entire Wheat Flour is the food prepared by the grinding and bolting of cleaned, milling grades of wheat"
+        status: unconfirmed
+      GB:
+        sold: true
+        source:
+          kind: law
+          ref: "The Bread and Flour Regulations 1998 (SI 1998/141), reg. 2(1), wholemeal flour"
+          quote: "\u201cwholemeal flour\u201d means the flour consisting of the whole of the product obtained from the milling or grinding of cleaned cereals."
+        status: unconfirmed
   cay:self-raising-flour:
     label: self-raising flour
     family: wheat-flour
@@ -781,6 +899,17 @@ concepts:
               ref: "21 CFR 131.157(a), light whipping cream"
               quote: "Light whipping cream is cream which contains not less than 30 percent but less than 36 percent milkfat."
         source: {kind: law, ref: "21 CFR 131.157(a), light whipping cream"}
+        status: unconfirmed
+      # Canada's standard sets no fat for cream (CFIA Food Compositional Standards 7.2.1): the makers' label.
+      CA:
+        sold: true
+        figures:
+          fat_pct:
+            value: 35
+            unit: pct
+            basis: label
+            source: {kind: label, ref: "Lactantia '35% Whipping Cream' (lactantia.ca); Natrel 'Lactose Free 35% Whipping Cream' (natrel.ca)"}
+        source: {kind: label, ref: "Lactantia '35% Whipping Cream' (lactantia.ca/food_product/lactantia-35-old-fashioned-whipping-cream)"}
         status: unconfirmed
   cay:light-cream:
     label: light cream

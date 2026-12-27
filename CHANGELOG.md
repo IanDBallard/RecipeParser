@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.79.1] — 2026-12-27
+
+The food table (`recipeparser/data/foods.yaml`, version `2026-12-27.1`) gains the entries Canadian and US cooks' recipes need most. Every new cell is drafted unconfirmed, with its source; only the owner confirms one.
+
+### ✨ Added
+- **Canadian cells** for all-purpose flour, bread flour, cornstarch, superfine sugar ("berry sugar"), powdered sugar ("icing sugar"), vanilla extract, whipping cream (35 %) and kosher salt. Canadian law is read from the CFIA Canadian Food Compositional Standards, which the Food and Drug Regulations incorporate (the Regulations' own site refused the request).
+- **US cells** for bread flour, cake flour and pastry flour, from the makers' labels: no US law names them.
+- **Cake and pastry flour**, Canada's single soft flour, as a food of its own (owner, 2026-12-27). A line naming it is no longer read as pastry flour.
+- **Whole wheat flour**: whole wheat flour in the US and Canada, wholemeal flour in Britain, each from its law.
+
+---
+
 ## [9.79.0] — 2026-12-27
 
 Dish and Component are two tags a recipe can have both of, or neither. A new recipe is judged when it is imported, and everything that needs to know reads the tags.

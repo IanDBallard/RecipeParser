@@ -13,6 +13,7 @@ import yaml
 
 from recipeparser.core.region import conversions
 from recipeparser.core.region.convert import convert_line, target_name
+from recipeparser.core.region.match import candidates
 from recipeparser.core.region.source import SourceCountry
 from recipeparser.core.region.table import Concept, FoodTable, fold_name, load_table
 from recipeparser.models import StructuredIngredient
@@ -39,6 +40,11 @@ UOM = {"US": "US", "CA": "US", "GB": "UK", "IE": "UK", "NZ": "UK", "AU": "AU"}
 EXPECTED: dict[tuple[str, str, str], tuple[str | None, float | None, bool]] = {
     ("Q95388739", "US", "GB"): ("rename", 10, False),
     ("Q95388739", "GB", "US"): ("rename", 10, False),
+    # Drafted 2026-12-27: US bread flour is British strong flour, US whole wheat flour British wholemeal flour.
+    ("Q3066934", "US", "GB"): ("rename", 10, False),
+    ("Q3066934", "GB", "US"): ("rename", 10, False),
+    ("Q13225835", "US", "GB"): ("rename", 10, False),
+    ("Q13225835", "GB", "US"): ("rename", 10, False),
     ("cay:baking-powder", "US", "GB"): ("rename_note", None, False),
     ("cay:baking-powder", "GB", "US"): ("rename_note", None, False),
     ("cay:baking-powder", "CA", "US"): ("rename_note", None, False),
@@ -203,3 +209,11 @@ def test_cure_2_for_a_german_cook_is_kept_with_its_notes(table: FoodTable, name:
     assert got is not None
     assert (got.kind, got.new_line, got.added_line) == ("keep_note", None, None)
     assert got.note == f"Not checked for US and DE yet. {CURE_2_DE} {CURING_NOTE}"
+
+
+@pytest.mark.parametrize("text", ["1 cup cake and pastry flour, sifted", "250g Cake & Pastry Flour"])
+def test_cake_and_pastry_flour_is_its_own_food(table: FoodTable, text: str) -> None:
+    """Canada's cake and pastry flour is one food (owner, 2026-12-27), never read as the US's pastry flour."""
+    line = StructuredIngredient(id="ing_01", kind="ingredient", name=text, fallback_string=text, line_index=0)
+    found = candidates([line], "en", table)
+    assert [candidate.concept_ids for candidate in found] == [("cay:cake-and-pastry-flour",)]
