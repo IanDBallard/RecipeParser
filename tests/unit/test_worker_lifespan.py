@@ -13,6 +13,14 @@ from fastapi.testclient import TestClient  # noqa: E402
 import recipeparser.adapters.api as api  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _no_import_queue():
+    """The MagicMock service client answers "one import is pending": without this each test runs that made-up
+    import, which gets as far as the machine's own Supabase settings let it."""
+    with patch.object(api._ingest, "serve", new=AsyncMock()):
+        yield
+
+
 def test_worker_enabled_parsing():
     assert api._worker_enabled({"REGEN_WORKER_ENABLED": "1"})
     assert api._worker_enabled({"REGEN_WORKER_ENABLED": "true"})
