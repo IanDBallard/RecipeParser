@@ -115,20 +115,6 @@ def component_only(roles: Optional[Collection[str]]) -> bool:
     return roles is not None and "component" in roles and "dish" not in roles
 
 
-def is_component(used_as: object, used_as_detected: object, yield_spec: object) -> bool:
-    """
-    True when the recipe's Role is Component: the first of ``used_as`` (the cook's
-    statement), ``used_as_detected`` (the importer's answer) and the yield kind's
-    default (``component`` is a component, anything else a dish) that is readable
-    decides.  Total: a value outside ``dish``/``component`` counts as absent, and a
-    ``yield_spec`` that is not a mapping counts as a dish (spec 6).
-    """
-    for value in (used_as, used_as_detected):
-        if value in ("dish", "component"):
-            return value == "component"
-    return isinstance(yield_spec, Mapping) and yield_spec.get("kind") == "component"
-
-
 def axes_from_rows(rows: Sequence[Mapping[str, Any]]) -> Dict[str, List[str]]:
     """
     ``{axis name: [tag names]}`` for a whole taxonomy.

@@ -167,7 +167,7 @@ def build_router(
         if any(cid in subtree_ids("role", rows) for cid in requested):
             raise HTTPException(
                 status_code=HTTP_422,
-                detail="Role is set from each recipe's yield, not tagged automatically.",
+                detail="Role is set in the recipe's editor, under Used as.",
             )
 
         # D4: a folder offers its subtree. Expanded here, with the same walk the

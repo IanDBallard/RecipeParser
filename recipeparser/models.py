@@ -653,9 +653,9 @@ class CayenneRecipe(BaseModel):
         if not isinstance(v, list):
             log.warning("roles is a %s, not a list; dropped", type(v).__name__)
             return None
-        unknown = [word for word in v if word not in ROLES]
+        unknown = sum(word not in ROLES for word in v)
         if unknown:
-            log.warning("roles: unknown words dropped: %s", repr(unknown)[:200])
+            log.warning("roles: %d unknown words dropped", unknown)
         return list(dict.fromkeys(word for word in v if word in ROLES))
 
     @field_validator("language", "source_region", "source_region_from", mode="before")

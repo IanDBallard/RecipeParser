@@ -221,6 +221,13 @@ def test_an_archives_roles_never_cost_the_recipe(stated, kept, warns, caplog):
     assert any("roles" in m for m in caplog.messages) is warns
 
 
+def test_an_archives_unknown_role_words_are_counted_not_logged(caplog):
+    from recipeparser.models import CayenneRecipe
+    with caplog.at_level("WARNING", logger="recipeparser.models"):
+        CayenneRecipe.model_validate({**_V2, "roles": ["dish", "gravy secret", "sauce"]})
+    assert caplog.messages == ["roles: 2 unknown words dropped"]
+
+
 def test_the_old_used_as_keys_are_not_read():
     from recipeparser.models import CayenneRecipe
     r = CayenneRecipe.model_validate({**_V2, "used_as": "component", "used_as_detected": "component"})

@@ -23,11 +23,13 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 from recipeparser import usage
 from recipeparser.adapters.job_claim import claim_pending
 from recipeparser.core.clock import utc_timestamp
+from recipeparser.core.roles import ROLE_KEYS
 from recipeparser.core.stages.categorize import filter_batch_result
 from recipeparser.core.stages.tag import TAG_BATCH_SIZE
 from recipeparser.core.taxonomy import (
     component_excluded_axes,
-    is_component,
+    component_only,
+    ids_by_key,
     parents_from_rows,
     root_of,
     without_app_owned,
@@ -131,6 +133,7 @@ class _HeldJob:
     tag_ids: Dict[str, str]
     parents: Dict[str, str]
     component_skip: Set[str]
+    role_names: Dict[str, str]  # Role category id -> "dish" / "component"; empty without the rows
     total_batches: int
     skipped: List[Dict[str, Any]]
     skipped_count: int
@@ -263,6 +266,8 @@ class RecatWorker:
             or []
         )
         component_skip = component_excluded_axes(cat_rows)  # read by key, before any row is dropped
+        by_key = ids_by_key(cat_rows)
+        role_names: Dict[str, str] = {by_key[key]: role for role, key in ROLE_KEYS.items() if key in by_key}
         cat_rows = without_app_owned(cat_rows)  # Lists and Role are never tagged by the AI
         requested = list(params.get("category_ids") or [])
         new_axes, tag_ids = resolve_new_axes(cat_rows, requested)
@@ -314,6 +319,7 @@ class RecatWorker:
             tag_ids=tag_ids,
             parents=parents_from_rows(cat_rows),
             component_skip=component_skip,
+            role_names=role_names,
             offered=set(tag_ids),
             total_batches=max(1, math.ceil(total / self._batch_size)),
             skipped=list(job.get("skipped") or []),
@@ -326,7 +332,7 @@ class RecatWorker:
     def _step(self, held: _HeldJob) -> bool:
         """Run the batch after ``params.cursor``, or finish the job. True when finished."""
         batch = (
-            self._sb.table("recipes").select("id,title,ingredient_lines,direction_steps,yield_spec,used_as,used_as_detected")
+            self._sb.table("recipes").select("id,title,ingredient_lines,direction_steps,yield_spec")
             .eq("user_id", held.user_id).gt("id", held.params["cursor"]).order("id")
             .limit(self._batch_size).execute().data or []
         )
@@ -405,15 +411,15 @@ class RecatWorker:
     def _ask(self, held: _HeldJob, batch: List[Dict[str, Any]]) -> Dict[str, List[str]]:
         """
         The tags the model gives ``batch``, one axis per request, as the import's
-        TAG stage asks (F-246).  A component is never offered the Meal or Course
-        axis (spec 6), so those are asked over the rest of the batch only, and not
-        at all when the batch is all components.  Each request is followed by a
-        touch of the job row, which keeps the lease alive; it writes only while the
-        row is `running`, so it never writes over a cancel.  A request that raises
-        is left to ``_step``, which retries the batch as a whole.
+        TAG stage asks (F-246).  A recipe tagged Component and not Dish is never
+        offered the Meal or Course axis, so those are asked over the rest of the
+        batch only, and not at all when there is no rest.  Each request is followed
+        by a touch of the job row, which keeps the lease alive; it writes only while
+        the row is `running`, so it never writes over a cancel.  A request that
+        raises is left to ``_step``, which retries the batch as a whole.
         """
-        is_part = [is_component(r.get("used_as"), r.get("used_as_detected"), r.get("yield_spec")) for r in batch]
-        dishes = [r for r, part in zip(batch, is_part) if not part]
+        parts = self._component_only_ids(held, batch)
+        dishes = [r for r in batch if r["id"] not in parts]
         hits: Dict[str, List[str]] = {}
         for axis, tags in held.new_axes.items():
             rows = dishes if axis in held.component_skip else batch
@@ -426,6 +432,26 @@ class RecatWorker:
             for recipe_id, kept in filter_batch_result(raw, held.offered, offered, held.parents).items():
                 hits.setdefault(recipe_id, []).extend(kept)
         return hits
+
+    def _component_only_ids(self, held: _HeldJob, batch: List[Dict[str, Any]]) -> Set[str]:
+        """
+        The recipes of ``batch`` tagged Component and not Dish, by the owner's own
+        Role links.  Read with each batch, so a mark set while the job runs counts,
+        and only when the job asks an axis a component is kept from.  No limit: a
+        recipe has at most two Role links, far inside one answer.  A read that
+        fails raises, and ``_step`` treats it as it does a failed model request.
+        """
+        if not held.role_names or held.component_skip.isdisjoint(held.new_axes):
+            return set()
+        links = (
+            self._sb.table("recipe_categories").select("recipe_id,category_id")
+            .eq("user_id", held.user_id).in_("recipe_id", [r["id"] for r in batch])
+            .in_("category_id", sorted(held.role_names)).execute().data
+        )
+        roles: Dict[str, Set[str]] = {}
+        for link in links:
+            roles.setdefault(link["recipe_id"], set()).add(held.role_names[link["category_id"]])
+        return {recipe_id for recipe_id, tagged in roles.items() if component_only(tagged)}
 
     def _stale_running_jobs(self) -> List[Dict[str, Any]]:
         """A recategorise job left `running` past the lease, oldest first."""

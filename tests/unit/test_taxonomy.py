@@ -16,7 +16,6 @@ from recipeparser.core.taxonomy import (
     component_only,
     descendants_of,
     ids_by_key,
-    is_component,
     most_specific,
     parents_from_rows,
     root_of,
@@ -209,12 +208,6 @@ def test_component_excluded_axes_follow_a_rename():
 def test_component_excluded_axes_is_empty_without_the_keyed_roots():
     assert component_excluded_axes(THREE_DEEP) == set()
 
-
-def test_is_component_is_total():
-    # A yield that cannot be read counts as a dish; a Used as outside the two values counts as absent.
-    for unreadable in ("component", ["component"], 3, True, [{"kind": "component"}]):
-        assert is_component(None, None, unreadable) is False
-    assert is_component("bogus", None, {"kind": "component"}) is True
 
 def test_ids_by_key_leaves_out_rows_without_a_key():
     rows = [{"id": "a", "key": "role.dish"}, {"id": "b", "key": None}, {"id": "c"}, {"key": "role.component"}]
