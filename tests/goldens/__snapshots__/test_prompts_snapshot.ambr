@@ -356,6 +356,9 @@
      - Leave both null when nothing above applies.
   
   5. TINS AND BAKING:
+     - "base_servings", answered for every recipe: how many people one batch serves. The number the recipe
+       states; when it states none, your best estimate for a home cook from the whole recipe. Never null, and
+       never the number of cakes, loaves, tins, pans or jars it makes.
      - "pans": every baking tin, pan, tray or dish the recipe names with a size, in order of first
        mention, ids pan_01, pan_02, ... One entry per size: "two 20cm sandwich tins" is ONE entry with
        "count": 2. "raw" is the recipe's words, copied exactly.
@@ -607,6 +610,9 @@
      - Leave both null when nothing above applies.
   
   5. TINS AND BAKING:
+     - "base_servings", answered for every recipe: how many people one batch serves. The number the recipe
+       states; when it states none, your best estimate for a home cook from the whole recipe. Never null, and
+       never the number of cakes, loaves, tins, pans or jars it makes.
      - "pans": every baking tin, pan, tray or dish the recipe names with a size, in order of first
        mention, ids pan_01, pan_02, ... One entry per size: "two 20cm sandwich tins" is ONE entry with
        "count": 2. "raw" is the recipe's words, copied exactly.

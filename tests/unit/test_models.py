@@ -234,6 +234,24 @@ def test_refine_is_not_asked_what_a_recipe_is_used_as():
     assert "used_as" not in build_refine_prompt("Stock\n\n1 bone", None)
 
 
+SERVINGS_RULE = (
+    '   - "base_servings", answered for every recipe: how many people one batch serves. The number the recipe\n'
+    "     states; when it states none, your best estimate for a home cook from the whole recipe. Never null, and\n"
+    "     never the number of cakes, loaves, tins, pans or jars it makes.\n"
+)
+
+
+def test_refine_is_asked_for_servings_outright_and_a_null_still_costs_no_recipe():
+    from recipeparser.gemini import build_refine_prompt
+    from recipeparser.models import CayenneRefinement
+
+    for measures in (False, True):
+        assert "5. TINS AND BAKING:\n" + SERVINGS_RULE in build_refine_prompt("RAW", None, measures=measures)
+    assert CayenneRefinement.model_validate({
+        "title": "T", "base_servings": None, "structured_ingredients": [], "tokenized_directions": [],
+    }).base_servings is None
+
+
 def test_cayenne_recipe_v1_meta_still_validates():
     from recipeparser.models import CayenneRecipe
     r = CayenneRecipe.model_validate({"title": "T", "structured_ingredients": [], "tokenized_directions": []})

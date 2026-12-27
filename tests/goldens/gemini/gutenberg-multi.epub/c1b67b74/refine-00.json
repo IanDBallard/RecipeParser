@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "672421244ebe4d7b145128727a3231f3b7f2dc707607f61212c57c086c5f1033",
-  "response_text": "{\n  \"title\": \"VIOLET WINE\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Fresh violets\",\n      \"fallback_string\": \"Fresh violets\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Honey\",\n      \"fallback_string\": \"Honey\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"In a similar way as above like the rose wine violet wine is made of {{ing_01|fresh violets|none}}, and tempered with {{ing_02|honey|none}}, as directed.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+  "prompt_sha256": "52e3af9f2f6c99732a34b1b64e57c72fbb7689f25a229c314d3a564a8497e70a",
+  "response_text": "{\n  \"title\": \"VIOLET WINE\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Fresh violets\",\n      \"fallback_string\": \"Fresh violets\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Honey\",\n      \"fallback_string\": \"Honey\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"In a similar way as above like the rose wine violet wine is made of {{ing_01|fresh violets|all}}, and tempered with {{ing_02|honey|all}}, as directed.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
 }

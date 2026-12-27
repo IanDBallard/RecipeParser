@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "5f57ca23dcb58fee526a55b88b667135d6db4d1b29314ea81bc73a876defeb7e",
-  "response_text": "{\n  \"title\": \"Another Way\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"The above sauce\",\n      \"fallback_string\": \"The above sauce\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"The above, when boiling, may be tied with {{ing_01|roux|none}}.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+  "prompt_sha256": "ebe2f946c960db5ee757edc6a1ae503b76def6abe2b5e1b36152424edc124bbe",
+  "response_text": "{\n  \"title\": \"Another Way\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"The above sauce\",\n      \"fallback_string\": \"The above sauce\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"The above, when boiling, may be tied with roux.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
 }

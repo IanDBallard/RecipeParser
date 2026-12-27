@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "236f3dd9e72877acf25605086923143ad84a570c0a06e321c3d475c2bdb78266",
-  "response_text": "{\n  \"title\": \"Meat ball with laser\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"meat\",\n      \"fallback_string\": \"meat\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"laser\",\n      \"fallback_string\": \"laser\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Prepare {{ing_01|meat|all}} ball with {{ing_02|laser|all}}.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+  "prompt_sha256": "b274781b167d43497e837695b349bb35a29a5b82a3f6a295209dc9d5f9812215",
+  "response_text": "{\n  \"title\": \"Meat ball with laser\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"meat\",\n      \"fallback_string\": \"meat\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"laser\",\n      \"fallback_string\": \"laser\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Prepare {{ing_01|meat|all}} ball with {{ing_02|laser|all}}.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
 }

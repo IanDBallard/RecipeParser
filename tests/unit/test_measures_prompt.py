@@ -48,14 +48,14 @@ def _sha(text: str) -> str:
 @pytest.mark.parametrize(
     ("host", "measures", "sha"),
     [
-        (None, True, "1c95d59aefe8357c9a107939ed29a371d9f659d645d9b6bd0c520a97773aa0e3"),
-        ("taste.com.au", True, "d75c8e3984eb0f4281f6d98c4dd8f6c0a36ac3351bc3301e676f6e460560da99"),
-        (None, False, "1c94733ac199e5f36b5aa4ff80b35348ceec4ae3fde5d4dceee8b14868b26cc4"),
-        ("taste.com.au", False, "51a944beb146de668332a38b696a62960a49f84cce62ae7e08df6d9346d56d72"),
+        (None, True, "008d103de0b17497b805d84ae525b76fa2dfc3a1f72bcec6b908388dd29758c2"),
+        ("taste.com.au", True, "b115dd6c9165e3f31f38f1c2661bca0877f433c74e3ee4478ca76704163919bb"),
+        (None, False, "8559d0b907c576c1922820dd5c75f5b628dc9b3b62117e6d858fbd177d0d2f50"),
+        ("taste.com.au", False, "d0c6f6bc24269f7ec9269b2be0f55e38b58ff7b535412cd2ad6d5bf5a492deea"),
     ],
 )
 def test_the_prompts_are_byte_identical_to_the_ones_scored(host: Any, measures: bool, sha: str) -> None:
-    # Taken when the Used as question left the prompt (role tags): the facts ask, and REFINE's own.
+    # Taken when REFINE was first asked for servings outright (role tags): the facts ask, and REFINE's own.
     raw = RecipeExtraction(name="Pantry", ingredients=["1 cup flour", "2 onions"], directions=["Put everything away."])
     assert _sha(gemini.build_refine_prompt(raw, host, measures=measures)) == sha
 

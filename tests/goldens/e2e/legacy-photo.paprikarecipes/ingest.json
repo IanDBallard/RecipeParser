@@ -169,13 +169,7 @@
           "text": "Cool, then stir in the {{ing_04|vanilla|all}}."
         }
       ],
-      "yield_spec": {
-        "area": null,
-        "container": null,
-        "edited": false,
-        "kind": "servings",
-        "pieces": null
-      }
+      "yield_spec": null
     }
   ]
 }

@@ -84,7 +84,7 @@
           "g_per_ml": null,
           "id": "ing_01",
           "kind": "heading",
-          "line_index": null,
+          "line_index": 0,
           "measure_food": null,
           "measure_form": null,
           "name": "PHASE 1 — Levain",
@@ -152,7 +152,7 @@
           "g_per_ml": null,
           "id": "ing_05",
           "kind": "heading",
-          "line_index": null,
+          "line_index": 4,
           "measure_food": null,
           "measure_form": null,
           "name": "PHASE 2 — Final Dough",
@@ -248,7 +248,7 @@
         {
           "kind": "step",
           "step": 4,
-          "text": "Mix the {{ing_06|flours|all}} and {{ing_08|water|all}} and rest for 40 minutes."
+          "text": "Mix the flours and water and rest for 40 minutes."
         },
         {
           "kind": "step",

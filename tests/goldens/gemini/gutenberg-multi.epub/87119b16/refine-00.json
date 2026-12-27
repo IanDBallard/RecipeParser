@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "49f8f1cc88d13f1e8eff6eb3b7a5104bf9b5050f78ea335c232edb33393b0601",
-  "response_text": "{\n  \"title\": \"Omelette with sardines\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"sardines\",\n      \"fallback_string\": \"sardines\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"omelette\",\n      \"fallback_string\": \"omelette\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Prepare {{ing_02|omelette|all}} with {{ing_01|sardines|all}}.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+  "prompt_sha256": "700365d5edad2d7db44a974e68e782809cf4cc06698307c465eaeefbe56dedf0",
+  "response_text": "{\n  \"title\": \"Omelette with sardines\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"sardines\",\n      \"fallback_string\": \"sardines\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"omelette\",\n      \"fallback_string\": \"omelette\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Prepare {{ing_02|omelette|all}} with {{ing_01|sardines|all}}.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": {\n    \"kind\": \"servings\"\n  }\n}"
 }

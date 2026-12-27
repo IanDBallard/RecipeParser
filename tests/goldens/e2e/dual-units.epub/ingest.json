@@ -85,7 +85,7 @@
           "measure_food": null,
           "measure_form": null,
           "name": "butter",
-          "state": "solid",
+          "state": "liquid",
           "unit": "tablespoons"
         },
         {
@@ -165,7 +165,20 @@
       ],
       "yield_spec": {
         "area": null,
-        "container": null,
+        "container": {
+          "base": true,
+          "component_lines": [
+            "ing_01",
+            "ing_02",
+            "ing_03",
+            "ing_04"
+          ],
+          "pastry": "shortcrust",
+          "sides": "none",
+          "thickness": "standard",
+          "top": "none",
+          "topping_lines": []
+        },
         "edited": false,
         "kind": "servings",
         "pieces": null

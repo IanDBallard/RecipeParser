@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "658eebba11a90185e3f9d78ba7670c252610a4bd1331f22a2814eacfaf297fd0",
-  "response_text": "{\n  \"title\": \"Meat loaf\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"meat\",\n      \"fallback_string\": \"meat\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Prepare {{ing_01|meat|all}} loaf.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+  "prompt_sha256": "fa001a9afea83e6d74629337f2177268ee2e9a7b4890c5c68f5bae8746d79de4",
+  "response_text": "{\n  \"title\": \"Meat loaf\",\n  \"base_servings\": 6,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"meat\",\n      \"fallback_string\": \"meat\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Prepare {{ing_01|meat|all}} loaf.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
 }

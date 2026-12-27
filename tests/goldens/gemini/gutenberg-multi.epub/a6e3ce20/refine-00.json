@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "a3bfe91a475366dc5df44b3d001e6cc5ad79b5a36b165f94cd162a30cb2ccc10",
-  "response_text": "{\n  \"title\": \"Stuffed Capon Likewise\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"capon\",\n      \"fallback_string\": \"capon\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"The {{ing_01|capon|all}} is stuffed in a similar way but is cooked with all the bones removed.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+  "prompt_sha256": "0a5a5bc66f7271498b016873b13d91d6f3983b19d198b1b9805d9f9b571f227c",
+  "response_text": "{\n  \"title\": \"Stuffed Capon Likewise\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"capon\",\n      \"fallback_string\": \"capon\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"The {{ing_01|capon|none}} is stuffed in a similar way but is cooked with all the bones removed.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
 }

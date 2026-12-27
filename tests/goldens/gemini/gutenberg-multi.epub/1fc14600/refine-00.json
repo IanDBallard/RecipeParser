@@ -11,6 +11,6 @@
       "thinking_level": "minimal"
     }
   },
-  "prompt_sha256": "297924a48a2c837df20338ba939bc6ec67c87b2ba60f1b0f273ff381dda8c212",
-  "response_text": "{\n  \"title\": \"A STILL BETTER WAY\",\n  \"base_servings\": null,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Preparation from previous recipe\",\n      \"fallback_string\": \"Preparation from previous recipe\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Milk\",\n      \"fallback_string\": \"Milk\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Prepare with {{ing_02|Milk|all}} instead of water.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+  "prompt_sha256": "dbd55ae04565eb2d2ca7c2a9ff2004b864fce8db81880ecef58de379cd26a97c",
+  "response_text": "{\n  \"title\": \"A STILL BETTER WAY\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Preparation from previous recipe\",\n      \"fallback_string\": \"Preparation from previous recipe\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Milk\",\n      \"fallback_string\": \"Milk\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Prepare with {{ing_02|Milk|all}} instead of water.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
 }
