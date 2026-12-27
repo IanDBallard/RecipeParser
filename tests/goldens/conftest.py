@@ -22,15 +22,15 @@ FIXED_AXES: Dict[str, List[str]] = {
 
 
 def read_pdf_by_page(path: str) -> List[Chunk]:
-    """``PdfReader().read`` held to one chunk per page, the path a PDF too long for one chunk takes.
+    """``PdfReader().read`` held to one chunk per page, as the recordings were made.
 
     ``text-pages.pdf`` (four pages, about 10,000 characters) now fits in one chunk, so the reader
     sends it whole; its recorded extract and refine replies are keyed to its page chunks. The
-    Gemini-backed families keep it on the page path, which long PDFs still take, until a run with
+    Gemini-backed families keep it on page chunks, which no PDF is read in any more, until a run with
     a real key records the whole-document replies (``--record-gemini``). The reader golden shows
     what the reader returns for it today.
     """
-    with patch("recipeparser.io.readers.pdf.MAX_CHUNK_CHARS", 0):
+    with patch("recipeparser.io.readers.pdf._join_pages", lambda pages: ([page.text for page in pages], False)):
         return PdfReader().read(path)
 
 

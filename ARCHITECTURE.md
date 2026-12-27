@@ -79,7 +79,11 @@ recipeparser/
 │   ├── formats.py                 # The one registry of what an import accepts (§7)
 │   ├── readers/                   # RecipeReader (in __init__.py): source → List[Chunk]
 │   │   ├── epub.py                # EpubReader: text, images and chunking
-│   │   ├── pdf.py                 # PdfReader: pre-flight, images, page chunks
+│   │   ├── pdf.py                 # PdfReader: pre-flight, images, pages joined into chunks
+│   │   ├── pdf_chunks.py          # Joins a PDF's pages into chunks, cut where a recipe starts
+│   │   ├── pdf_headings.py        # Finds a PDF's headings by size and white space, by no word
+│   │   ├── pdf_layout.py          # A PDF page's lines, measured as shares of its height
+│   │   ├── running_heads.py       # Leaves a PDF's running headers and page numbers out
 │   │   ├── url.py                 # UrlReader: via r.jina.ai, direct fetch on failure
 │   │   ├── image.py               # ImageReader: a photographed recipe, through vision OCR
 │   │   ├── paprika.py             # PaprikaReader: .paprikarecipes archives (Paprika and Cayenne)
@@ -292,7 +296,7 @@ class RecipeReader(ABC):
 | Reader | Class | Input | Notes |
 |--------|-------|-------|-------|
 | `epub.py` | `EpubReader` | File path | Extracts text + images from EPUB spine |
-| `pdf.py` | `PdfReader` | File path | Extracts text + embedded images from PDF |
+| `pdf.py` | `PdfReader` | File path | Extracts text + embedded images from PDF; leaves out running headers and page numbers (`running_heads.py`) and joins the pages into chunks of up to `MAX_CHUNK_CHARS` (`pdf_chunks.py`), cut at headings (`pdf_headings.py`) |
 | `url.py` | `UrlReader` | URL string | Fetches via `https://r.jina.ai/{url}`; when Jina fails, fetches the page directly, asking for it in the job owner's base language (`profiles.base_language`), and reads its schema.org Recipe JSON-LD, else its article text. The page's pictures and stated details are fetched beside it (`adapters/page_fetch.py`) |
 | `image.py` | `ImageReader` | File path | A JPEG or PNG photograph of a recipe, transcribed by vision OCR |
 | `paprika.py` | `PaprikaReader` | File path | Handles both Paprika and Cayenne `.paprikarecipes` formats |

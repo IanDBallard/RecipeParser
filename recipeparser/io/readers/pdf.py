@@ -23,22 +23,27 @@ from recipeparser.exceptions import PdfExtractionError
 from recipeparser.io.readers import RecipeReader
 from recipeparser.io.readers.book_images import images_named_in, inject_hero_markers
 from recipeparser.io.readers.epub import split_large_chunk
+from recipeparser.io.readers.pdf_chunks import PdfPage, chunk_pages
+from recipeparser.io.readers.pdf_headings import body_size, headings
+from recipeparser.io.readers.pdf_layout import page_lines
 from recipeparser.io.readers.photo_check import keep_as_photo
+from recipeparser.io.readers.running_heads import without_running_lines
 
 log = logging.getLogger(__name__)
 
 
 class PdfReader(RecipeReader):
     """
-    Reads a PDF file and returns one Chunk per page (or page group), or one
-    Chunk for the whole document when its text fits in one.
+    Reads a PDF file and returns its pages joined into as few Chunks as hold
+    them, one for the whole document when its text fits.
 
     Each chunk carries:
-    - ``text``: page text with [IMAGE: filename] breadcrumb markers
+    - ``text``: page text with [IMAGE: filename] breadcrumb markers, without
+      running headers (see ``running_heads``)
     - ``input_type``: InputType.PDF
     - ``source_url``: None (a book has no URL)
     - ``citation``: the PDF's title and author metadata, if any; None for an
-      untitled PDF short enough to be one chunk (see ``_whole_if_short``)
+      untitled PDF short enough to be one chunk (see ``_join_pages``)
     - ``images``: the bytes of every photo the text marks, keyed by filename
 
     Images are extracted to a temporary directory that is gone once read()
@@ -53,15 +58,15 @@ class PdfReader(RecipeReader):
 
     def read(self, source: str) -> List[Chunk]:
         """
-        Parse a PDF file and return page chunks. A scan is transcribed by
+        Parse a PDF file and return its chunks. A scan is transcribed by
         vision OCR when a client was given.
 
         Args:
             source: File-system path to the .pdf file.
 
         Returns:
-            List of Chunk objects, one per non-empty page — or a single chunk
-            when the whole document fits in ``MAX_CHUNK_CHARS``.
+            List of Chunk objects of at most ``MAX_CHUNK_CHARS`` each, a page's
+            text split only where a recipe starts in it or when it is longer than that.
 
         Raises:
             PdfExtractionError: pre-flight checks (encrypted, no pages, too
@@ -77,20 +82,21 @@ class PdfReader(RecipeReader):
 
     def _read_in_dir(self, source: str, output_dir: str) -> List[Chunk]:
         """Internal helper — called with a managed temp directory."""
-        citation, image_dir, _qualifying, raw_chunks = load_pdf(source, output_dir, client=self._client)
+        citation, image_dir, _qualifying, pages = _load_pages(source, output_dir, client=self._client)
 
         chunks: List[Chunk] = []
         # A photo-only page's image moves onto the page after it; the bytes are
         # read now because image_dir is deleted when read() returns. The hero
-        # pass runs on the pages before a short document is joined: it is a rule
+        # pass runs on the pages before they are joined: it is a rule
         # about a page and the page after it.
-        texts, short = _whole_if_short([t for t in inject_hero_markers(raw_chunks) if t.strip()])
+        marked = inject_hero_markers([page.text for page in pages])
+        texts, short = _join_pages([page._replace(text=text) for page, text in zip(pages, marked) if text.strip()])
         # An untitled PDF of a page or two is a phone scan, not a book the reader
         # knows: "an unknown book" would settle the source (see resolve_citation)
         # and throw away the cookbook the page names. With no citation the model's
         # reading names it, as it does for a photo. A long untitled PDF stays one
         # unknown book, so its recipes keep one source rather than whatever each
-        # page's model reading says.
+        # chunk's model reading says.
         chunk_citation: Optional[Citation] = None if short and citation.kind == "unknown" else citation
         for text in texts:
             if text.strip():
@@ -111,19 +117,18 @@ class PdfReader(RecipeReader):
         return chunks
 
 
-def _whole_if_short(pages: List[str]) -> Tuple[List[str], bool]:
-    """The pages as one chunk when their joined text fits in ``MAX_CHUNK_CHARS``, else unchanged; and whether it fit.
+def _join_pages(pages: List[PdfPage]) -> Tuple[List[str], bool]:
+    """The pages joined into chunks of at most ``MAX_CHUNK_CHARS``; and whether one chunk held them all.
 
-    A recipe that runs onto the next page — a cookbook page photographed or
-    scanned as two — was cut in two by the page split, and the model saw half a
-    recipe each time. A document that short is a recipe or a few, not a book, and
-    a chunk holding several recipes is the shape an EPUB chapter and a scan
-    transcript already take. A longer document keeps its page chunks.
+    A recipe that runs onto the next page was cut in two by a page split, and the
+    model saw half a recipe each time (#311). A chunk holding several recipes is
+    the shape an EPUB chapter and a scan transcript already take. A longer
+    document is cut where a recipe starts (see ``chunk_pages``).
     """
-    joined = "\n\n".join(pages)
-    if len(joined) > MAX_CHUNK_CHARS:
-        return pages, False
-    return ([joined] if len(pages) > 1 else pages), True
+    joined = "\n\n".join(page.text for page in pages)
+    if len(joined) <= MAX_CHUNK_CHARS:
+        return ([joined] if pages else []), True
+    return chunk_pages(pages, MAX_CHUNK_CHARS), False
 
 
 def load_pdf(path: str, output_dir: str, client: Any = None) -> Tuple[Citation, str, Set[str], List[str]]:
@@ -143,6 +148,12 @@ def load_pdf(path: str, output_dir: str, client: Any = None) -> Tuple[Citation, 
     Returns:
         (citation, image_dir, qualifying_images, raw_chunks)
     """
+    citation, image_dir, qualifying_images, pages = _load_pages(path, output_dir, client)
+    return citation, image_dir, qualifying_images, [page.text for page in pages]
+
+
+def _load_pages(path: str, output_dir: str, client: Any = None) -> Tuple[Citation, str, Set[str], List[PdfPage]]:
+    """``load_pdf``, with each page's headings beside its text; a transcribed scan shows none."""
     try:
         doc = pymupdf.open(path)
     except Exception as e:
@@ -161,7 +172,7 @@ def load_pdf(path: str, output_dir: str, client: Any = None) -> Tuple[Citation, 
             from recipeparser.gemini import extract_text_via_vision  # noqa: PLC0415
 
             transcript = extract_text_via_vision(doc, client)
-            split_chunks = [part for part in split_large_chunk(transcript) if part.strip()]
+            split_chunks = [PdfPage(part) for part in split_large_chunk(transcript) if part.strip()]
             return citation, image_dir, set(), split_chunks
 
         qualifying_images: Set[str] = set()
@@ -173,16 +184,24 @@ def load_pdf(path: str, output_dir: str, client: Any = None) -> Tuple[Citation, 
             qualifying_images.update(filenames)
             page_image_lists.append(filenames)
 
-        raw_chunks = []
-        for page_num in range(len(doc)):
-            page = doc[page_num]
-            text = page.get_text()
+        pages = []
+        kept = without_running_lines([page_lines(page) for page in doc])
+        body = body_size(kept)
+        for page_num, lines in enumerate(kept):
+            text = "".join(line.text + "\n" for line in lines).rstrip()
+            opens = headings(lines, body, kept[page_num - 1] if page_num else ())
+            starts = []
+            at = 0
+            for line in lines:
+                if line.index in opens:
+                    starts.append((len(text) - at, opens[line.index]))
+                at += len(line.text) + 1
             markers = "".join(f"\n[IMAGE: {f}]\n" for f in page_image_lists[page_num])
             chunk = (markers + text).strip() if (markers or text.strip()) else ""
             if chunk:
-                raw_chunks.append(chunk)
+                pages.append(PdfPage(chunk, tuple(starts)))
 
-        return citation, image_dir, qualifying_images, raw_chunks
+        return citation, image_dir, qualifying_images, pages
     finally:
         doc.close()
 
