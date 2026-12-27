@@ -223,6 +223,15 @@ concepts:
         confirmed_by: Ian Ballard
         confirmed_on: 2026-12-27
       AU: *coriander
+      # Health Canada's food table gives both names. Its entry is the USDA's, unchanged (source code 0), so it shows
+      # the herb is in Canada's food list under both names, not which one Canadians use: no Canadian name is tagged.
+      CA:
+        sold: true
+        source:
+          kind: table
+          ref: "Canadian Nutrient File 2026, food 2067 (USDA 11165; food source code 0, USDA data unchanged)"
+          quote: "Coriander (cilantro), raw"
+        status: unconfirmed
 
   # Starches and corn ------------------------------------------------------------------------------------------
   Q3393961:
@@ -761,7 +770,8 @@ concepts:
         source: {kind: label, ref: "Robin Hood 'Best for Bread Homestyle White Flour' (robinhood.ca/en/products/best-for-flours/bread-homestyle-white)"}
         status: unconfirmed
   # The US sells cake flour and pastry flour apart; no law names either (21 CFR 137 has no standard for them), so
-  # both are sourced from the makers' labels. Canada sells one soft flour for both, below.
+  # both are sourced from the makers' labels. Canada sells cake and pastry flour as one soft flour, below; Health
+  # Canada also sampled a cake flour sold in Canada.
   Q30650470:
     label: cake flour
     family: wheat-flour
@@ -771,6 +781,13 @@ concepts:
       US:
         sold: true
         source: {kind: label, ref: "King Arthur 'Unbleached Cake Flour', 10 % protein (shop.kingarthurbaking.com/items/unbleached-cake-flour); Swans Down 'Cake Flour', 6-8 % (swansdown.com/faq)"}
+        status: unconfirmed
+      CA:
+        sold: true
+        source:
+          kind: table
+          ref: "Canadian Nutrient File 2026, food 4446 (food source code 37, CNF Sampling and Analysis Program: sampled in Canada)"
+          quote: "Grains, wheat flour, white, cake flour"
         status: unconfirmed
   cay:pastry-flour:
     label: pastry flour
@@ -886,6 +903,16 @@ concepts:
               ref: "21 CFR 137.180(a) (as amended 2026-10-13), self-rising flour"
               quote: "not less than 0.5 percent of carbon dioxide is evolved"
         source: {kind: vocabulary, ref: "Wiktionary 'self-rising flour': labelled US"}
+        status: unconfirmed
+      # Health Canada's entry is the USDA's self-rising flour (salted, as US law requires), with some nutrients
+      # changed to meet Canadian rules: a Canadian cell here, none on self-raising flour. No source gives Canada's own
+      # carbon dioxide or salt, so no figure.
+      CA:
+        sold: true
+        source:
+          kind: table
+          ref: "Canadian Nutrient File 2026, food 4444 (USDA 20082; food source code 1, USDA data with some nutrients changed to meet Canadian regulations)"
+          quote: "Grains, wheat flour, white, self-rising"
         status: unconfirmed
 
   # Creams -----------------------------------------------------------------------------------------------------

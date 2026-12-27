@@ -69,6 +69,9 @@ EXPECTED: dict[tuple[str, str, str], tuple[str | None, float | None, bool]] = {
     ("cay:self-raising-flour", "GB", "US"): ("convert", 10, True),
     ("cay:self-raising-flour", "GB", "AU"): ("rename_note", None, False),
     ("cay:self-raising-flour", "AU", "GB"): ("rename_note", None, False),
+    # Drafted 2026-12-27: Canada's self-rising flour is the US's (Canadian Nutrient File 4444); kept with the note.
+    ("cay:self-rising-flour", "CA", "US"): ("rename_note", None, False),
+    ("cay:self-rising-flour", "US", "CA"): ("rename_note", None, False),
 }
 
 
