@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.78.2] — 2026-12-27
+
+The Dish and Component judge reads a cookbook variation as the dish it names.
+
+### 🔧 Changed
+- **Both questions of `core/roles.py` now say what a variation is.** A cookbook often writes out only what changes from another recipe ("proceed as for the master recipe"), so the judge saw a sauce or a stuffing and answered Component for *Boeuf au Gingembre*. It is now told to judge the finished food the title names. The Dish question also rules out a raw dough or batter. In a trial of 1,770 doubtful recipes and 400 others, all 23 variations found misjudged in the owner's library came out right, and 2 of the 400 changed.
+
+**Deploy notes:** no deploy effect: no route or worker calls the judge. The library plan made with the old questions must be made again before it is applied.
+
+---
+
 ## [9.78.1] — 2026-12-26
 
 A long PDF's running headers no longer become recipe names, and the text is cut between recipes instead of at every page (#311).

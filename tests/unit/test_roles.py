@@ -27,18 +27,24 @@ STOCK = {
 }
 
 
-# The owner accepted these two wordings from a sample of 100 recipes on 2026-12-26.
-# Changing either needs a new sample.
+# The owner accepted these wordings: the questions from a sample of 100 recipes on 2026-12-26, and
+# what they say of variations, doughs and batters from a trial of 2,170 on 2026-12-27.
+# Changing any of it needs a new sample.
+VARIATION = (
+    "A cookbook variation may give only what changes from another recipe, so its text may be no more than a "
+    "sauce, a topping, a stuffing or a flavoring. Then judge the finished food its title names, not the part "
+    "written out."
+)
 DISH_QUESTION = (
     "Do people sit down and eat or drink this as it is: a main dish, a side, a starter, a snack, a drink, "
-    "a dessert, a bread, or a dip eaten with bread, chips or vegetables? A seasoning, a stock, a condiment "
-    "or a sauce that only goes on or into other food is not."
+    "a dessert, a bread, or a dip eaten with bread, chips or vegetables? A raw dough or batter, a seasoning, "
+    "a stock, a condiment or a sauce that only goes on or into other food is not. " + VARIATION
 )
 COMPONENT_QUESTION = (
     "Is this something cooks make to use in or with other dishes: an ingredient or part that other recipes "
     "commonly call for, such as a stock, a sauce, a pastry, hummus, pulled pork or naan, or a condiment, "
     "such as a chutney, a salsa or a pickle? A dish that is only ever eaten as itself, such as a lasagne, "
-    "is not, and neither is a dish that merely contains one of these."
+    "is not, and neither is a dish that merely contains one of these. " + VARIATION
 )
 
 

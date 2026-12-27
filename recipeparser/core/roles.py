@@ -22,17 +22,24 @@ Role = Literal["dish", "component"]
 ROLES: Tuple[Role, ...] = ("dish", "component")
 ROLE_KEYS: Dict[Role, str] = {"dish": "role.dish", "component": "role.component"}
 
+#: Without it the judge calls a braise a Component when only its sauce is written out.
+_VARIATION = (
+    "A cookbook variation may give only what changes from another recipe, so its text may be no more than a "
+    "sauce, a topping, a stuffing or a flavoring. Then judge the finished food its title names, not the part "
+    "written out."
+)
+
 _QUESTIONS: Dict[Role, str] = {
     "dish": (
         "Do people sit down and eat or drink this as it is: a main dish, a side, a starter, a snack, a drink, "
-        "a dessert, a bread, or a dip eaten with bread, chips or vegetables? A seasoning, a stock, a condiment "
-        "or a sauce that only goes on or into other food is not."
+        "a dessert, a bread, or a dip eaten with bread, chips or vegetables? A raw dough or batter, "
+        "a seasoning, a stock, a condiment or a sauce that only goes on or into other food is not. " + _VARIATION
     ),
     "component": (
         "Is this something cooks make to use in or with other dishes: an ingredient or part that other recipes "
         "commonly call for, such as a stock, a sauce, a pastry, hummus, pulled pork or naan, or a condiment, "
         "such as a chutney, a salsa or a pickle? A dish that is only ever eaten as itself, such as a lasagne, "
-        "is not, and neither is a dish that merely contains one of these."
+        "is not, and neither is a dish that merely contains one of these. " + _VARIATION
     ),
 }
 
