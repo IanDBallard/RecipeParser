@@ -1283,12 +1283,11 @@ RULES:
    - "source_uom_system_evidence": the words you relied on, quoted exactly from the RAW RECIPE, or
      the SOURCE HOST exactly as given. One short quote.
    - Leave both null when nothing above applies.
-   - "used_as_detected", a question of its own, answered for every recipe: is the recipe served as a
-     dish, or made to go into or onto another dish (a sauce, a stock, a dough)? Exactly one of "dish" or
-     "component". It does not follow how the yield is measured: a sauce served in portions is still
-     "component", and a cake measured in servings is "dish".
 
 5. TINS AND BAKING:
+   - "base_servings", answered for every recipe: how many people one batch serves. The number the recipe
+     states; when it states none, your best estimate for a home cook from the whole recipe. Never null, and
+     never the number of cakes, loaves, tins, pans or jars it makes.
 {_TINS_RULES_TEXT}{measure_rules}
 
 SOURCE HOST: {source_host or "none"}

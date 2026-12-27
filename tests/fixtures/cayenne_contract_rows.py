@@ -7,6 +7,7 @@ tests/fixtures/cayenne-export-contract.paprikarecipes is the export of these
 nine rows; a restore of it must give them back. JSON columns are written here
 as the parsed values the row carries, not as JSON text. The rev counters are what
 a restore writes: 0 and 0, or 1 and 0 for a row whose body is ahead of its derived data.
+``roles`` is not a column: it is what the recipe's Role links say, restored as links.
 """
 from typing import Any, Dict
 
@@ -46,7 +47,7 @@ _PLAIN: Dict[str, Any] = {
     "base_servings": 8,
     "rating": None, "is_favourite": False,
     "source_uom_system": None, "source_uom_system_detected": None,
-    "used_as": None, "used_as_detected": None,
+    "roles": [],
     "image_source": None,
     "pans": [],
     "embedding_length": 1536,
@@ -59,7 +60,7 @@ LEMON = {
     "cook_min_minutes": 45, "cook_max_minutes": 45,
     "rating": None, "is_favourite": False,
     "source_uom_system": None, "source_uom_system_detected": None,
-    "used_as": None, "used_as_detected": None,
+    "roles": [],
     "image_source": None,
     "pans": [
         _pan("pan_01", "a 20 cm tin", edited=True),
@@ -100,7 +101,7 @@ XMAS = {
     "cook_min_minutes": 180, "cook_max_minutes": 180,
     "rating": 4, "is_favourite": True,
     "source_uom_system": "UK", "source_uom_system_detected": "UK",
-    "used_as": None, "used_as_detected": None,
+    "roles": ["dish", "component"],
     "image_source": "generated",
     "pans": [],
     "ingredient_lines": ["500 g mixed fruit", "250 g butter"],
@@ -125,7 +126,7 @@ SCONES = {
     "base_servings": 6,
     "rating": None, "is_favourite": False,
     "source_uom_system": None, "source_uom_system_detected": None,
-    "used_as": None, "used_as_detected": None,
+    "roles": [],
     "image_source": None,
     "pans": [],
     "ingredient_lines": ["225 g self-raising flour"],
@@ -145,7 +146,7 @@ CHICKENS = {
     "base_servings": 8,
     "rating": None, "is_favourite": False,
     "source_uom_system": None, "source_uom_system_detected": None,
-    "used_as": None, "used_as_detected": None,
+    "roles": [],
     "image_source": None,
     "pans": [],
     "ingredient_lines": ["CHICKENS", "2 cups sifted flour", "2 (5-pound) chickens"],

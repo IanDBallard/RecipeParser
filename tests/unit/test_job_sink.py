@@ -4,6 +4,8 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from recipeparser.adapters.job_sink import SKIPPED_LIST_CAP, JobSink
 from recipeparser.core.models import Chunk, InputType
 from recipeparser.core.picture_loss import LostPicture
@@ -38,6 +40,7 @@ class _Recipe:
     def __init__(self, title: str = "R") -> None:
         self.title = title
         self.source_key: Optional[str] = None
+        self.roles: Optional[List[str]] = None
 
 
 def test_each_result_is_written_immediately_and_counted():
@@ -317,10 +320,14 @@ class _Tagged:
     def __init__(self, title: str, grid: Dict[str, List[str]]) -> None:
         self.title = title
         self.grid_categories = grid
+        self.roles: Optional[List[str]] = None
         self.source_key: Optional[str] = None
 
 
-def _tag_sink(write_links, row_id: Optional[str] = "row-1") -> JobSink:
+_ROLE_IDS = {"role.dish": "r-dish", "role.component": "r-comp"}
+
+
+def _tag_sink(write_links, row_id: Optional[str] = "row-1", **kwargs: Any) -> JobSink:
     def _write(
         recipe, user_id, recipe_id=None, category_ids=None, on_link_refused=None, ingestion_job_id=None, *,
         ai_processed,
@@ -331,7 +338,7 @@ def _tag_sink(write_links, row_id: Optional[str] = "row-1") -> JobSink:
 
     return JobSink(
         job_id="job-1", user_id="user-1", category_ids={"Italian": "cat-it"},
-        write=_write, now=lambda: "fixed-ts", write_links=write_links,
+        write=_write, now=lambda: "fixed-ts", write_links=write_links, **kwargs,
     )
 
 
@@ -343,6 +350,52 @@ def test_tags_are_written_to_the_row_the_recipe_was_written_as():
     recipe.grid_categories = {"Cuisine": ["Italian"]}
     sink.on_tags(recipe)
     assert calls == [("row-1", "user-1", {"Cuisine": ["Italian"]}, {"Italian": "cat-it"})]
+
+
+def test_on_tags_links_roles_by_key_beside_the_grid():
+    linked: List[tuple] = []
+
+    def _write_links(rid, uid, grid, ids, on_link_refused=None):
+        linked.extend((rid, ids.get(name)) for names in grid.values() for name in names)
+
+    # A category of the cook's own named "Dish" is not the Role row.
+    sink = _tag_sink(_write_links, role_ids=_ROLE_IDS)
+    sink._category_ids["Dish"] = "user-dish"
+    recipe = _Tagged("Hummus", {"Cuisine": ["Italian"]})
+    sink.on_result(recipe)
+    recipe.roles = ["dish", "component"]
+    sink.on_tags(recipe)
+    assert linked == [("row-1", "cat-it"), ("row-1", "r-dish"), ("row-1", "r-comp")]
+
+
+def test_roles_are_written_for_a_recipe_with_no_grid_tags():
+    calls: List[tuple] = []
+    sink = _tag_sink(lambda rid, uid, grid, ids, on_link_refused=None: calls.append((grid, ids)), role_ids=_ROLE_IDS)
+    recipe = _Tagged("Stock", {})
+    sink.on_result(recipe)
+    recipe.roles = ["component"]
+    sink.on_tags(recipe)
+    assert calls == [({"Role": ["role.component"]}, _ROLE_IDS)]
+
+
+@pytest.mark.parametrize("failing", ["grid", "roles"])
+def test_one_refused_link_write_does_not_cost_the_other(failing):
+    written: List[str] = []
+
+    def _write_links(rid, uid, grid, ids, on_link_refused=None):
+        kind = "roles" if "Role" in grid else "grid"
+        if kind == failing:
+            raise RuntimeError("network down")
+        written.append(kind)
+
+    sink = _tag_sink(_write_links, role_ids=_ROLE_IDS)
+    recipe = _Tagged("Hummus", {"Cuisine": ["Italian"]})
+    sink.on_result(recipe)
+    recipe.roles = ["dish"]
+    sink.on_tags(recipe)  # must not raise
+    assert written == [{"grid": "roles", "roles": "grid"}[failing]]
+    assert sink.refused_link_count == 1
+    assert "network down" in sink.refused_links[0]["reason"]
 
 
 def test_a_recipe_that_was_never_written_gets_no_tags():
@@ -778,3 +831,68 @@ def test_half_a_surrogate_pair_in_a_title_still_ends_the_job_with_its_counts():
     sink.on_skip(Chunk(text="", input_type=InputType.EPUB, label="Pie \ud83d"), "no recipe here", 0)
     payload = sink.finalize_payload(True)
     assert ascii(payload["skipped"][0]["label"]) == "'Pie '"  # escaped, so a failure can print it
+
+
+# --- a restored recipe's Role links (role tags design section 7) -------------
+
+
+def _restored_from_archive(tmp_path, roles: Any) -> IngestResponse:
+    """The recipe a restore makes of a Cayenne archive stating ``roles``, with a client that may not be called."""
+    from tests.unit.writers.test_supabase_row import _restored_recipe
+
+    return _restored_recipe(tmp_path, roles=roles)
+
+
+def _restoring_sink(role_ids: Dict[str, str], links: List[tuple], **kwargs: Any) -> JobSink:
+    def _write_links(rid, uid, grid, ids, on_link_refused=None):
+        links.extend((rid, uid, ids[name]) for names in grid.values() for name in names)
+
+    return _tag_sink(kwargs.pop("write_links", _write_links), role_ids=role_ids, **kwargs)
+
+
+def test_a_restored_recipes_roles_are_linked_by_key_and_cost_no_allowance(tmp_path):
+    links: List[tuple] = []
+    spent: List[str] = []
+    sink = _restoring_sink(_ROLE_IDS, links, consume=lambda u: not spent.append(u))
+    sink.on_result(_restored_from_archive(tmp_path, ["dish", "component"]), ai_processed=False)
+    assert links == [("row-1", "user-1", "r-dish"), ("row-1", "user-1", "r-comp")]
+    assert spent == [] and sink.refused_link_count == 0
+
+
+@pytest.mark.parametrize("roles", [[], None])
+def test_a_restored_recipe_stating_no_role_is_linked_to_none(tmp_path, roles):
+    links: List[tuple] = []
+    sink = _restoring_sink(_ROLE_IDS, links)
+    sink.on_result(_restored_from_archive(tmp_path, roles), ai_processed=False)
+    assert links == [] and sink.refused_link_count == 0
+
+
+def test_a_missing_role_row_is_reported_and_the_other_link_still_made(tmp_path):
+    links: List[tuple] = []
+    sink = _restoring_sink({"role.dish": "r-dish"}, links)
+    assert sink.on_result(_restored_from_archive(tmp_path, ["dish", "component"]), ai_processed=False) is None
+    assert links == [("row-1", "user-1", "r-dish")]
+    assert sink.recipe_count == 1
+    assert sink.refused_link_count == 1
+    assert sink.refused_links[0]["category_id"] == "role.component"
+    assert "Role" in sink.refused_links[0]["reason"]
+
+
+def test_a_failed_role_write_never_fails_the_restored_recipe(tmp_path):
+    def _boom(*_a, **_k):
+        raise RuntimeError("network down")
+
+    sink = _restoring_sink(_ROLE_IDS, [], write_links=_boom)
+    assert sink.on_result(_restored_from_archive(tmp_path, ["dish"]), ai_processed=False) is None
+    assert (sink.recipe_count, sink.skipped_count, sink.refused_link_count) == (1, 0, 1)
+    assert "network down" in sink.refused_links[0]["reason"]
+
+
+def test_a_refused_role_link_of_a_restored_recipe_is_counted(tmp_path):
+    def _refuse(rid, uid, grid, ids, on_link_refused=None):
+        on_link_refused({"category_id": "r-dish", "reason": "409 foreign key"})
+
+    sink = _restoring_sink(_ROLE_IDS, [], write_links=_refuse)
+    recipe = _restored_from_archive(tmp_path, ["dish"])
+    sink.on_result(recipe, ai_processed=False)
+    assert sink.refused_links == [{"label": recipe.title, "category_id": "r-dish", "reason": "409 foreign key"}]

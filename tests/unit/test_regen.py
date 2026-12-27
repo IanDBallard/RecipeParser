@@ -111,7 +111,6 @@ def test_build_update_payload():
         "facts_claimed_at": None,
         "source_uom_system_detected": None,
         "source_uom_system_evidence": None,
-        "used_as_detected": None,
         "pans": [ref.pans[0].model_dump()],
         "bake_type": "sponge",
         "bake_step": 1,
@@ -120,20 +119,6 @@ def test_build_update_payload():
     # base_servings, grid_categories and title are user-owned after ingest (D3, 3.6)
     assert "base_servings" not in payload and "title" not in payload
     assert "servings_source" not in payload
-
-
-def test_build_update_writes_refines_used_as_answer():
-    ref = CayenneRefinement(
-        title="Bechamel", base_servings=4,
-        structured_ingredients=[StructuredIngredient(id="ing_01", kind="ingredient", name="milk",
-                                                     fallback_string="500 ml milk", line_index=0)],
-        tokenized_directions=[TokenizedDirection(step=1, kind="step", text="Heat {{ing_01|the milk}}.")],
-        used_as_detected="component",
-    )
-    payload = build_update(ref, [0.1] * 3, read_rev=1, conv=EN)
-    assert payload["used_as_detected"] == "component"
-    # The cook's statement is the editor's alone; regen never writes it.
-    assert "used_as" not in payload
 
 
 @pytest.mark.parametrize(

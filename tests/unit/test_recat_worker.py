@@ -742,50 +742,143 @@ def test_a_cancel_raised_inside_a_batch_finishes_the_job_as_cancelled():
     assert final["skipped_count"] == 0
 
 
-def test_a_dinner_job_skips_a_component_and_files_the_servings_recipe():
-    cats = [
-        {"id": "ML", "name": "Meal", "parent_id": None, "key": "meal"},
-        {"id": "DN", "name": "Dinner", "parent_id": "ML", "key": "meal.dinner"},
-    ]
-    recipes = [
-        {"id": _rid(0), "title": "Pie crust", "ingredient_lines": [], "direction_steps": [],
-         "yield_spec": {"kind": "component"}},
-        {"id": _rid(1), "title": "Roast", "ingredient_lines": [], "direction_steps": [],
-         "yield_spec": {"kind": "servings"}},
-    ]
-    fake = _fake_with_job(["running"] * 5, recipes, count=2, category_ids=("DN",))
+# -- Component means tagged Component and not Dish (role tags, R7) --------------
+
+MEAL_CATS = CATS + [
+    {"id": "ML", "name": "Meal", "parent_id": None, "key": "meal"},
+    {"id": "DN", "name": "Dinner", "parent_id": "ML", "key": "meal.dinner"},
+]
+ROLE_CATS = MEAL_CATS + [
+    {"id": "RO", "name": "Role", "parent_id": None, "key": "role"},
+    {"id": "RD", "name": "Plat", "parent_id": "RO", "key": "role.dish"},          # renamed: found by key
+    {"id": "RC", "name": "Part", "parent_id": "RO", "key": "role.component"},
+]
+
+
+def _link(recipe, category, user="u1"):
+    return {"recipe_id": _rid(recipe), "category_id": category, "user_id": user}
+
+
+def _role_links(fake, links, failures=0):
+    """recipe_categories as the database answers: eq, in_ and limit applied; writes accepted.
+    The first ``failures`` reads raise."""
+    left = [failures]
+
+    def handler(q):
+        if q.ops[0][0] != "select":
+            return _Result([])
+        if left[0]:
+            left[0] -= 1
+            raise RuntimeError("links unreadable")
+        rows = list(links)
+        for name, args, _ in q.ops:
+            if name == "eq":
+                rows = [r for r in rows if r.get(args[0]) == args[1]]
+            elif name == "in_":
+                rows = [r for r in rows if r.get(args[0]) in args[1]]
+            elif name == "limit":
+                rows = rows[:args[0]]
+        return _Result(rows)
+    fake.handlers["recipe_categories"] = handler
+
+
+def _link_reads(fake):
+    return [ops for ops in _ops(fake, "recipe_categories") if ops[0][0] == "select"]
+
+
+def _upserted(fake):
+    return [row for ops in _ops(fake, "recipe_categories") if ops[0][0] == "upsert" for row in ops[0][1][0]]
+
+
+def _role_job(n, links, cats=ROLE_CATS, category_ids=("DN",), failures=0):
+    fake = _fake_with_job(["running"] * 8, _recipes(n), count=n, category_ids=category_ids)
     fake.responses["categories"] = cats
-    asked = []
+    _role_links(fake, links, failures)
+    return fake
 
+
+def _asking(asked):
     def cat(batch, axes, client, parents=None):
-        asked.append([r["id"] for r in batch])
-        return {r["id"]: ["Dinner"] for r in batch}
-    _run_to_end(_worker(fake, cat), fake)
-    assert asked == [[_rid(1)]]
-    rows = _ops(fake, "recipe_categories")[0][0][1][0]
-    assert [r["recipe_id"] for r in rows] == [_rid(1)]
+        asked.append((next(iter(axes)), [r["id"] for r in batch]))
+        return {r["id"]: [t for tags in axes.values() for t in tags] for r in batch}
+    return cat
 
 
-def test_a_servings_recipe_used_as_a_component_is_skipped_by_a_dinner_job():
-    cats = [
-        {"id": "ML", "name": "Meal", "parent_id": None, "key": "meal"},
-        {"id": "DN", "name": "Dinner", "parent_id": "ML", "key": "meal.dinner"},
-    ]
-    recipes = [
-        {"id": _rid(0), "title": "Gravy", "ingredient_lines": [], "direction_steps": [],
-         "yield_spec": {"kind": "servings"}, "used_as": "component", "used_as_detected": None},
-        {"id": _rid(1), "title": "Roast", "ingredient_lines": [], "direction_steps": [],
-         "yield_spec": {"kind": "servings"}, "used_as": None, "used_as_detected": None},
-    ]
-    fake = _fake_with_job(["running"] * 5, recipes, count=2, category_ids=("DN",))
-    fake.responses["categories"] = cats
+def test_only_a_component_that_is_not_a_dish_is_kept_from_dinner():
+    # 0 component, 1 both, 2 dish, 3 untagged
+    fake = _role_job(4, [_link(0, "RC"), _link(1, "RC"), _link(1, "RD"), _link(2, "RD")])
     asked = []
+    _run_to_end(_worker(fake, _asking(asked)), fake)
+    assert asked == [("Meal", [_rid(1), _rid(2), _rid(3)])]
+    assert [r["recipe_id"] for r in _upserted(fake)] == [_rid(1), _rid(2), _rid(3)]
 
-    def cat(batch, axes, client, parents=None):
-        asked.append([r["id"] for r in batch])
-        return {r["id"]: ["Dinner"] for r in batch}
-    _run_to_end(_worker(fake, cat), fake)
-    assert asked == [[_rid(1)]]
+
+def test_another_accounts_role_link_is_ignored():
+    # 0: only another account says component. 1: the owner says component; another account says dish.
+    fake = _role_job(2, [_link(0, "RC", "u2"), _link(1, "RC"), _link(1, "RD", "u2")])
+    asked = []
+    _run_to_end(_worker(fake, _asking(asked)), fake)
+    assert asked == [("Meal", [_rid(0)])]
+
+
+def test_a_mark_changed_during_a_long_job_counts():
+    links: List[Dict[str, Any]] = []
+    fake = _role_job(15, links)
+    asked = []
+    worker = _worker(fake, _asking(asked))
+    assert worker.run_once() == 1
+    links.append(_link(10, "RC"))                       # the cook sets it between the two batches
+    _run_to_end(worker, fake)
+    assert asked[1] == ("Meal", [_rid(i) for i in range(11, 15)])
+
+
+def test_the_links_of_a_batch_of_two_tag_recipes_are_all_read():
+    links = [_link(i, c) for i in range(9) for c in ("RD", "RC")] + [_link(9, "RC")]
+    fake = _role_job(10, links)
+    asked = []
+    _run_to_end(_worker(fake, _asking(asked)), fake)
+    assert asked == [("Meal", [_rid(i) for i in range(9)])]
+
+
+def test_a_batch_of_components_is_not_asked_dinner_at_all():
+    fake = _role_job(2, [_link(0, "RC"), _link(1, "RC")], category_ids=("DN", "t2"))
+    asked = []
+    _run_to_end(_worker(fake, _asking(asked)), fake)
+    assert asked == [("Cuisine", [_rid(0), _rid(1)])]
+
+
+def test_a_job_asking_no_skipped_axis_reads_no_role_links():
+    fake = _role_job(2, [_link(0, "RC")], category_ids=("t2",))
+    asked = []
+    _run_to_end(_worker(fake, _asking(asked)), fake)
+    assert asked == [("Cuisine", [_rid(0), _rid(1)])]
+    assert _link_reads(fake) == []
+
+
+def test_an_account_with_no_role_rows_has_no_components():
+    fake = _role_job(2, [_link(0, "RC")], cats=MEAL_CATS)
+    asked = []
+    _run_to_end(_worker(fake, _asking(asked)), fake)
+    assert asked == [("Meal", [_rid(0), _rid(1)])]
+    assert _link_reads(fake) == []
+
+
+def test_a_failed_role_read_is_retried():
+    fake = _role_job(2, [_link(0, "RC")], failures=1)
+    asked = []
+    _run_to_end(_worker(fake, _asking(asked)), fake)
+    assert asked == [("Meal", [_rid(1)])]
+    assert _ops(fake, "ingestion_jobs")[-1][0][1][0]["skipped_count"] == 0
+
+
+def test_a_role_read_that_fails_twice_skips_the_batch_and_asks_nothing():
+    fake = _role_job(2, [_link(0, "RC")], failures=2)
+    asked = []
+    _run_to_end(_worker(fake, _asking(asked)), fake)
+    assert asked == [] and _upserted(fake) == []
+    final = _ops(fake, "ingestion_jobs")[-1][0][1][0]
+    assert final["skipped"] == [{"recipe_id": _rid(i), "reason": "links unreadable"} for i in range(2)]
+    assert final["status"] == "error"
 
 
 # ── One axis per request, as the import's TAG stage asks (F-246) ────────────
@@ -858,39 +951,9 @@ def test_the_job_row_is_touched_after_each_axis():
 
 
 def test_a_component_in_a_mixed_batch_is_asked_only_the_axes_it_may_have():
-    cats = CATS + [
-        {"id": "ML", "name": "Meal", "parent_id": None, "key": "meal"},
-        {"id": "DN", "name": "Dinner", "parent_id": "ML", "key": "meal.dinner"},
-    ]
-    recipes = [dict(r, yield_spec={"kind": kind}) for r, kind in zip(_recipes(2), ("component", "servings"))]
-    fake = _fake_with_job(["running"] * 5, recipes, count=2, category_ids=("DN", "t2"))
-    fake.responses["categories"] = cats
+    fake = _role_job(2, [_link(0, "RC"), _link(1, "RD")], category_ids=("DN", "t2"))
     asked = []
-
-    def cat(batch, axes, client, parents=None):
-        asked.append((next(iter(axes)), [r["id"] for r in batch]))
-        return {r["id"]: [t for tags in axes.values() for t in tags] for r in batch}
-
-    _run_to_end(_worker(fake, cat), fake)
+    _run_to_end(_worker(fake, _asking(asked)), fake)
     assert asked == [("Meal", [_rid(1)]), ("Cuisine", [_rid(0), _rid(1)])]
-    rows = _ops(fake, "recipe_categories")[0][0][1][0]
-    assert sorted((r["recipe_id"], r["category_id"]) for r in rows) == [
+    assert sorted((r["recipe_id"], r["category_id"]) for r in _upserted(fake)) == [
         (_rid(0), "t2"), (_rid(1), "DN"), (_rid(1), "t2")]
-
-
-def test_an_all_component_batch_is_not_asked_the_skipped_axis_at_all():
-    cats = CATS + [
-        {"id": "ML", "name": "Meal", "parent_id": None, "key": "meal"},
-        {"id": "DN", "name": "Dinner", "parent_id": "ML", "key": "meal.dinner"},
-    ]
-    recipes = [dict(r, yield_spec={"kind": "component"}) for r in _recipes(2)]
-    fake = _fake_with_job(["running"] * 5, recipes, count=2, category_ids=("DN", "t2"))
-    fake.responses["categories"] = cats
-    asked = []
-
-    def cat(batch, axes, client, parents=None):
-        asked.append((next(iter(axes)), [r["id"] for r in batch]))
-        return {}
-
-    _run_to_end(_worker(fake, cat), fake)
-    assert asked == [("Cuisine", [_rid(0), _rid(1)])]        # no Meal request, not even an empty one

@@ -31,8 +31,8 @@ GNOCCHI = {"id": "g", "title": "Potato Gnocchi", "ingredient_lines": [], "direct
 CURRY = {"id": "k", "title": "Chicken Curry", "ingredient_lines": [], "direction_steps": []}
 
 
-def _links(*pairs):
-    return [{"recipe_id": r, "category_id": c} for r, c in pairs]
+def _links(*pairs, user="u1"):
+    return [{"recipe_id": r, "category_id": c, "user_id": user} for r, c in pairs]
 
 
 def _answer(by_recipe: Dict[str, List[str]]):
@@ -287,9 +287,9 @@ def _fake_model(answers):
     return choose
 
 
-def _decide(links, recipes, answers, disagreed=frozenset()):
+def _decide(links, recipes, answers):
     model = _fake_model(answers)
-    plan = plan_decisions(KEYED, recipes, links, set(disagreed), model, user_id="u1")
+    plan = plan_decisions(KEYED, recipes, links, model, user_id="u1")
     return plan, model
 
 
@@ -299,22 +299,20 @@ DISH_LINKS = _links(("d1", "rd"), ("d2", "rd"), ("d3", "rd"))
 
 class TestPlanDecisions:
     def test_only_dinner_is_added_lunch_and_a_low_dessert_are_not(self):
-        recipes = DISHES + [_recipe("cmp", {"kind": "component"}), _recipe("dis")]
-        links = DISH_LINKS + _links(("cmp", "rc"), ("dis", "rd"))
         plan, model = _decide(
-            links, recipes,
+            DISH_LINKS, DISHES,
             {("meal", "d1"): ("Dinner", 0.9), ("meal", "d2"): ("Lunch", 0.95), ("meal", "d3"): ("Dessert", 0.7)},
-            disagreed={"dis"},
         )
         adds = [(c.recipe_id, c.tag, c.category_id) for c in plan.changes if c.action == "add"]
         assert adds == [("d1", "Dinner", "di")]
-        asked_ids = {rid for _, rid in model.asked}
-        assert asked_ids == {"d1", "d2", "d3"}  # the component and the disagreement are never put to the model
-
-    def test_a_servings_recipe_used_as_a_component_is_never_put_to_the_model(self):
-        used = dict(_recipe("usd", {"kind": "servings"}), used_as="component", used_as_detected=None)
-        _, model = _decide(DISH_LINKS + _links(("usd", "rd")), DISHES + [used], {})
         assert {rid for _, rid in model.asked} == {"d1", "d2", "d3"}
+
+    def test_a_recipe_that_is_both_is_planned_and_a_component_only_or_untagged_one_is_left(self):
+        recipes = [_recipe("both"), _recipe("cmp"), _recipe("untagged")]
+        links = _links(("both", "rd"), ("both", "rc"), ("cmp", "rc"))
+        plan, model = _decide(links, recipes, {("meal", r): ("Dinner", 0.9) for r in ("both", "cmp", "untagged")})
+        assert [(c.recipe_id, c.tag) for c in plan.changes if c.action == "add"] == [("both", "Dinner")]
+        assert {rid for _, rid in model.asked} == {"both"}
 
     def test_every_other_answer_is_recorded_with_its_probability(self):
         plan, _ = _decide(
@@ -350,7 +348,7 @@ class TestPlanDecisions:
         def broken(axis, batch):
             raise RuntimeError("model down")
 
-        plan = plan_decisions(KEYED, DISHES, DISH_LINKS, set(), broken, user_id="u1")
+        plan = plan_decisions(KEYED, DISHES, DISH_LINKS, broken, user_id="u1")
         assert plan.changes == [] and len(plan.failed) >= 3
 
 
@@ -365,7 +363,7 @@ def test_an_answer_that_was_not_offered_is_tried_once_more_then_failed():
             return {"answers": {k: {"choice": "Brunch", "confidence": 0.99} for k in kwargs["questions"]}}
 
     client = Unoffered()
-    plan = plan_decisions(KEYED, DISHES, DISH_LINKS, set(), retag_axis._decisions_model(client), user_id="u1")
+    plan = plan_decisions(KEYED, DISHES, DISH_LINKS, retag_axis._decisions_model(client), user_id="u1")
     assert plan.changes == []
     assert client.calls == 4  # one batch per axis, each asked twice
     assert len(plan.failed) == 6 and "not offered" in plan.failed[0][1]
@@ -425,17 +423,16 @@ _COLUMNS = {
     "categories": {"id", "user_id", "name", "parent_id", "key"},
     "recipes": {
         "id", "user_id", "title", "ingredient_lines", "direction_steps", "created_at", "yield_spec",
-        "used_as", "used_as_detected",
     },
-    "recipe_categories": {"id", "recipe_id", "category_id"},
-    "role_disagreements": {"recipe_id", "user_id", "old_role_key", "yield_role_key", "recorded_at"},
+    "recipe_categories": {"id", "recipe_id", "category_id", "user_id"},
 }
 
 
 class _FakeSb:
     """A read-only fake of the Supabase client: table(name).select().eq()/in_().order().range().execute().
 
-    It rejects a column the real table lacks, in select, eq, in_ and order."""
+    It rejects a column the real table lacks, in select, eq, in_ and order. ``used_as``,
+    ``used_as_detected`` and the ``role_disagreements`` table are being dropped, so reading one fails."""
 
     def __init__(self, tables):
         self.tables, self.name, self.filters = tables, None, []
@@ -477,14 +474,15 @@ class _FakeSb:
         return type("R", (), {"data": rows[self._a:self._b + 1]})()
 
 
-def test_the_run_reads_the_disagreement_list_with_the_service_client():
+def test_the_run_reads_only_the_owners_links():
     from scripts import retag_axis
 
     tables = {
         "categories": [dict(r, user_id="u1") for r in KEYED],
-        "recipes": [dict(_recipe(r), user_id="u1") for r in ("d1", "dis")],
-        "recipe_categories": [{"recipe_id": r, "category_id": "rd"} for r in ("d1", "dis")],
-        "role_disagreements": [{"user_id": "u1", "recipe_id": "dis"}, {"user_id": "u2", "recipe_id": "d1"}],
+        "recipes": [dict(_recipe(r), user_id="u1") for r in ("d1", "theirs")],
+        "recipe_categories": _links(("d1", "rd"))
+        # another account's links: no Dish tag, and no Meal filled, as far as the owner's run goes
+        + _links(("theirs", "rd"), ("d1", "lu"), user="u2"),
     }
     model = _fake_model({("meal", "d1"): ("Dinner", 0.9)})
     plan = retag_axis._plan_decisions_for(_FakeSb(tables), "u1", model)
@@ -498,11 +496,11 @@ class TestApplyRechecksTheLiveData:
         t = {
             "categories": [dict(r, user_id="u1") for r in KEYED] + [
                 {"id": "x-di", "name": "Dinner", "parent_id": None, "key": "meal.dinner", "user_id": "u2"}],
-            "recipes": [dict(_recipe(r), user_id="u1") for r in ("d1", "dis", "late", "has")]
-            + [dict(_recipe("cmp", {"kind": "component"}), user_id="u1"), dict(_recipe("o1"), user_id="u2")],
-            "recipe_categories": [{"recipe_id": r, "category_id": "rd"} for r in ("d1", "dis", "late", "has")]
-            + [{"recipe_id": "cmp", "category_id": "rd"}, {"recipe_id": "has", "category_id": "lu"}],
-            "role_disagreements": [{"user_id": "u1", "recipe_id": "dis"}],
+            "recipes": [dict(_recipe(r), user_id="u1") for r in ("d1", "late", "has", "cmp", "both", "theirs")]
+            + [dict(_recipe("o1"), user_id="u2")],
+            "recipe_categories": _links(("d1", "rd"), ("late", "rd"), ("has", "rd"), ("has", "lu"),
+                                        ("cmp", "rc"), ("both", "rd"), ("both", "rc"))
+            + _links(("theirs", "rd"), user="u2"),
         }
         t.update(extra)
         return t
@@ -525,21 +523,22 @@ class TestApplyRechecksTheLiveData:
             Change("add", "late", "L", "Dinner", "rc", "0.9", "u1"),       # role.component's id
             Change("add", "late", "L", "Dinner", "x-di", "0.9", "u1"),     # another account's row
             Change("add", "o1", "O", "Dinner", "di", "0.9", "u1"),         # another user's recipe
-            Change("add", "dis", "X", "Dinner", "di", "0.9", "u1"),        # on the disagreement list
-            Change("add", "cmp", "C", "Dinner", "di", "0.9", "u1"),        # a component
+            Change("add", "theirs", "T", "Dinner", "di", "0.9", "u1"),     # only another account says Dish
+            Change("add", "cmp", "C", "Dinner", "di", "0.9", "u1"),        # component only
             Change("add", "has", "H", "Dinner", "di", "0.9", "u1"),        # Meal no longer empty
             Change("add", "late", "L", "Lunch", "lu", "0.99", "u1"),       # not writable
             Change("add", "late", "L", "Dinner", "di", "", "u1"),          # blank probability
             Change("drop", "d1", "D1", "Dinner", "di", "0.9", "u1"),       # a drop
             Change("add", "late", "L", "Dinner", "di", "0.9", "u1"),
             Change("add", "late", "L", "Dessert", "de", "0.9", "u1"),      # second Meal link, same run
+            Change("add", "both", "B", "Dinner", "di", "0.9", "u1"),       # Dish and Component: good
         ]
         import logging
         with caplog.at_level(logging.WARNING):
             calls = self._run(tmp_path, lines, monkeypatch)
-        assert calls == [("u1", [("d1", "di"), ("late", "di")])]
+        assert calls == [("u1", [("d1", "di"), ("late", "di"), ("both", "di")])]
         assert caplog.text.count("refused") == 10
-        assert "disagreement" in caplog.text and "no longer a Dish" in caplog.text
+        assert caplog.text.count("no longer a Dish") == 2
         assert "already has a link" in caplog.text
 
     def test_a_line_without_a_user_is_refused_under_all_users(self, tmp_path):

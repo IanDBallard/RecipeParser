@@ -54,6 +54,7 @@
         "prep_note": null,
         "prep_time": "10 mins",
         "rating": null,
+        "roles": null,
         "servings_max": 6,
         "servings_min": 6,
         "servings_note": null,
@@ -101,7 +102,7 @@
             "measure_food": null,
             "measure_form": null,
             "name": "eggs",
-            "state": "solid",
+            "state": null,
             "unit": null
           },
           {
@@ -167,8 +168,6 @@
             "text": "Cool, then stir in the {{ing_04|vanilla|all}}."
           }
         ],
-        "used_as": null,
-        "used_as_detected": "dish",
         "yield_spec": null
       },
       "categories": [

@@ -26,7 +26,6 @@ from dotenv import load_dotenv
 from recipeparser.config import live_writes_blocked
 from recipeparser.core.db_text import storable_text
 from recipeparser.core.measure_facts import due, dump_lines
-from recipeparser.core.yields import USED_AS
 from recipeparser.models import IngestResponse
 
 load_dotenv()
@@ -283,8 +282,6 @@ def _recipe_row(recipe: IngestResponse, user_id: str, rid: str, ingestion_job_id
         # What REFINE detected (verbatim ingestion D5, Cayenne migration verbatim_ingestion).
         "source_uom_system_detected": recipe.source_uom_system_detected,
         "source_uom_system_evidence": recipe.source_uom_system_evidence,
-        # REFINE's Used as answer (Cayenne Used as design 2026-12-10); check-constrained to dish | component.
-        "used_as_detected": recipe.used_as_detected if recipe.used_as_detected in USED_AS else None,
         # Tins (pan-aware scaling): pans is jsonb, so a real list of dicts like the two below;
         # bake_type is text and bake_step an integer >= 0.
         "pans": [p.model_dump() for p in recipe.pans],
@@ -295,8 +292,6 @@ def _recipe_row(recipe: IngestResponse, user_id: str, rid: str, ingestion_job_id
         # Restore fields (_cayenne_meta v2). is_favourite is NOT NULL; the others are check-constrained.
         "is_favourite": bool(recipe.is_favourite),
         "source_uom_system": recipe.source_uom_system if recipe.source_uom_system in _UOM_SYSTEMS else None,
-        # The cook's Used as, only ever from a restore: an import never states it.
-        "used_as": recipe.used_as if recipe.used_as in USED_AS else None,
         "image_source": "generated" if recipe.image_source == "generated" else None,
         # jsonb columns — send the list itself. json.dumps()ing it here handed
         # Postgres a JSON *string* containing an array, and that is what jsonb

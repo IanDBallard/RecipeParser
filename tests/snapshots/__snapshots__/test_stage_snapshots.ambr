@@ -47,6 +47,7 @@
     'prep_note': None,
     'prep_time': None,
     'rating': None,
+    'roles': None,
     'servings_max': None,
     'servings_min': None,
     'servings_note': None,
@@ -90,8 +91,6 @@
         'text': 'Mix {{ing_01|1.5 cups flour}} until smooth.',
       }),
     ]),
-    'used_as': None,
-    'used_as_detected': None,
     'yield_spec': None,
   })
 # ---
@@ -183,7 +182,6 @@
         'text': 'Mix {{ing_01|1.5 cups flour}} until smooth.',
       }),
     ]),
-    'used_as_detected': None,
     'yield_checked': None,
     'yield_spec': None,
   })

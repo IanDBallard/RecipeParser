@@ -43,12 +43,13 @@ from recipeparser.core.picture_loss import LostPicture
 from recipeparser.core.ports import CategorySource, ImageStore
 from recipeparser.core.rate_limiter import GlobalRateLimiter
 from recipeparser.core.recipe_pictures import RecipePictures, chunk_photo
+from recipeparser.core.roles import ROLE_KEYS, RoleAnswer, judge
 from recipeparser.core.servings import servings_for_restore
 from recipeparser.core.stages.assemble import assemble
 from recipeparser.core.stages.embed import embed
 from recipeparser.core.stages.extract import extract
 from recipeparser.core.stages.refine import refine
-from recipeparser.core.stages.tag import TAG_BATCH_SIZE, TagFailure, tag_batch
+from recipeparser.core.stages.tag import TAG_BATCH_SIZE, JudgeRun, RolesFn, TagFailure, judge_roles, tag_batch
 from recipeparser.core.yields import YIELD_KINDS
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
 from recipeparser.gemini import categorize_batch
@@ -157,6 +158,7 @@ class RecipePipeline:
         categorize_fn: Optional[Callable[..., Dict[str, List[str]]]] = None,
         picture_source: Optional[Any] = None,
         food_check: Optional[AskFood] = None,
+        decisions_client: Optional[Any] = None,
     ) -> None:
         """
         Args:
@@ -184,7 +186,11 @@ class RecipePipeline:
                                 stored and does not ride the result. A Cayenne
                                 restore's picture is not asked about. Without one
                                 every picture is kept, which is what shipped before.
+            decisions_client:   Optional ``decisions.DecisionsClient``: TAG asks it
+                                whether each recipe is a dish, a component or both
+                                (``core.roles``). Without one no recipe is judged.
         """
+        self._decisions_client = decisions_client
         self._client = client
         self._controller = controller
         self._category_source = category_source
@@ -249,11 +255,12 @@ class RecipePipeline:
                          a skip.  A recipe EXTRACT dropped as rewritten is
                          reported the same way, with the reason naming it.
             on_tags:     Optional callback fired once per tagged recipe, from this
-                         thread, after TAG has written its ``grid_categories`` and
-                         ``categories`` onto it.  The recipe was already handed to
+                         thread, after TAG has written its ``grid_categories``,
+                         ``categories`` and, when judged, ``roles`` onto it.  The recipe was already handed to
                          ``on_result``, untagged (Fix Roadmap F-246, design D1).
             on_tag_failed: Optional callback fired once per axis whose TAG call
-                         failed twice for a batch (design D8).
+                         failed for a batch (design D8), and once per group of
+                         recipes whose roles could not be judged ("Used as").
             on_picture_lost: Optional callback ``(loss) -> None`` fired, from this
                          thread, once per picture the ImageStore refused
                          (``ImageStoreError``, code ``not_stored``) or a restore's bucket
@@ -301,6 +308,9 @@ class RecipePipeline:
         parents: Dict[str, str] = self._category_source.load_parents(user_id) if user_axes else {}
         # The axes a component recipe is never filed under (Meal, Course), by key.
         component_skip = self._category_source.load_component_skip(user_id) if user_axes else set()
+        # Judged only where there is a client to ask and both Role rows to link to, axes or none.
+        ask_roles = self._role_judge(user_id)
+        judge_run = JudgeRun()  # so a judge that keeps failing is asked no more in this run
 
         # Transition FSM to RUNNING.
         self._controller.transition("start")
@@ -342,13 +352,20 @@ class RecipePipeline:
             """Tag what is queued (design D1) and hand each recipe on; never fail the run."""
             batch = [recipe for _i, _j, recipe in sorted(tag_queue, key=lambda q: (q[0], q[1]))]
             tag_queue.clear()
-            if not batch or not user_axes:
+            if not batch or not (user_axes or ask_roles):
                 return
-            self._controller.notify_stage_change("CATEGORIZING")
+            try:
+                self._controller.notify_stage_change("CATEGORIZING")
+            except (DailyQuotaExhaustedError, JobCancelledError):
+                raise  # the run stops (exceptions.py)
+            except Exception:  # noqa: BLE001  # fail-loud.bare-except-ok: logged; the recipes are stored, so a stale stage label must not make their chunk a skip or run it again
+                log.exception("RecipePipeline: the CATEGORIZING status could not be written; tagging goes on.")
             # Shielded (Cayenne F-426): the recipes it tags are already written, and a cancel
             # must not leave them untagged or report their axes as failed.
             with job_signal.shielded():
-                failures = tag_batch(batch, user_axes, parents, _categorize, component_skip)
+                # Roles first: who is asked for Meal and Course depends on them.
+                failures = judge_roles(batch, ask_roles, judge_run) if ask_roles else []
+                failures += tag_batch(batch, user_axes, parents, _categorize, component_skip)
             for recipe in batch:
                 if on_tags is not None:
                     try:
@@ -532,6 +549,27 @@ class RecipePipeline:
             completed - failed, total, failed, retried, len(all_results),
         )
         return all_results
+
+    def _role_judge(self, user_id: str) -> Optional[RolesFn]:
+        """``roles.judge`` with its client bound, or None when this run judges nothing."""
+        client = self._decisions_client
+        if client is None:
+            return None
+        ids = self._category_source.load_role_ids(user_id)
+        missing = [key for key in ROLE_KEYS.values() if key not in ids]
+        if missing:
+            # With one row, half the answers would have nowhere to be linked; with neither, the
+            # source has no keyed rows and there is nothing to say.
+            if len(missing) < len(ROLE_KEYS):
+                log.warning("No recipe is judged: the account has no %s category.", ", ".join(missing))
+            return None
+
+        def _ask(rows: List[Dict[str, Any]]) -> List[RoleAnswer]:
+            self._limiter.wait_then_record_start()
+            job_signal.touch()  # as a Gemini call's checkpoint does, so failing requests are not read as a hung job
+            return judge(client, rows)
+
+        return _ask
 
     # ──────────────────────────────────────────────────────────────────────────
     # Stage routing
@@ -893,7 +931,6 @@ def _pre_parsed_to_refinement(
         yield_checked=_restored_yield(pr.yield_spec),
         source_uom_system_detected=pr.source_uom_system_detected,
         source_uom_system_evidence=pr.source_uom_system_evidence,
-        used_as_detected=pr.used_as_detected,
     )
 
 
@@ -935,11 +972,11 @@ def _restore_spans(pr: CayenneRecipe) -> Dict[str, Any]:
 
 
 def _restore_fields(pr: CayenneRecipe) -> RestoreFields:
-    """The favourite, chosen measures, Used as, picture origin and stale flag a Cayenne export carried."""
+    """The favourite, chosen measures, roles, picture origin and stale flag a Cayenne export carried."""
     return RestoreFields(
         is_favourite=bool(pr.is_favourite),
         source_uom_system=pr.source_uom_system,
-        used_as=pr.used_as,
+        roles=None if pr.roles is None else tuple(pr.roles),
         image_source=pr.image_source,
         stale=bool(pr.stale),
     )

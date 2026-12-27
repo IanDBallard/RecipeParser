@@ -3,8 +3,6 @@ import hashlib
 import json
 from pathlib import Path
 
-import pytest
-
 from recipeparser.core.yields import (
     _AREA_DIAMETER_MM,
     _PIECE_DIAMETER_MM,
@@ -15,7 +13,6 @@ from recipeparser.core.yields import (
     THICKNESSES,
     TOPS,
     YIELD_KINDS,
-    check_used_as,
     check_yield,
 )
 from recipeparser.gemini import _YIELD_RULES_TEXT
@@ -352,7 +349,7 @@ def test_no_container_is_filled_on_a_tinned_component_or_any_other_kind():
     assert check_yield(YieldAnswer(kind="pieces", pieces=YieldPieces(count=6)), ING)[0]["container"] is None
 
 
-# --- Area in the model's words; Used as (Cayenne Used as design 2026-12-10, section 7) ---------------
+# --- Area in the model's words (Cayenne Used as design 2026-12-10, section 7) ---------------------
 
 
 def test_check_yield_stores_area_as_component():
@@ -371,22 +368,6 @@ def test_area_on_a_servings_answer_is_still_dropped():
     area = YieldArea(count=2, noun="round", diameter_mm=300)
     spec, warnings = check_yield(YieldAnswer(kind="servings", area=area), ING)
     assert spec["kind"] == "servings" and spec["area"] is None and warnings
-
-
-@pytest.mark.parametrize(
-    "answer,stored",
-    [("dish", "dish"), ("component", "component"), (None, None), ("sauce", None), ("", None),
-     (" Component ", "component")],
-)
-def test_check_used_as_costs_the_field(answer, stored):
-    assert check_used_as(answer)[0] == stored
-
-
-def test_check_used_as_warns_only_on_a_bad_answer():
-    assert check_used_as("dish") == ("dish", [])
-    assert check_used_as(None) == (None, [])
-    value, warnings = check_used_as("sauce")
-    assert value is None and len(warnings) == 1
 
 
 def test_model_yield_kinds_fill_the_prompt():

@@ -24,7 +24,7 @@
       ],
       "embedding": {
         "len": 1536,
-        "sha256": "729c3cb86bf24329d2ba35a0f0d4d3d2b53341f50817ff6e271c4a2c8d4f6e35"
+        "sha256": "625d0f7456a0b5ccbf454de3cb7742b8805fadb00704d17f1be8c02518dcb4ff"
       },
       "grid_categories": {
         "Meal Type": [
@@ -56,6 +56,7 @@
       "prep_note": null,
       "prep_time": "14 hours",
       "rating": null,
+      "roles": null,
       "servings_max": 10,
       "servings_min": 10,
       "servings_note": null,
@@ -237,7 +238,7 @@
         {
           "kind": "step",
           "step": 2,
-          "text": "Mix the {{ing_02|whole wheat flour|all}}, {{ing_03|water|all}}, and {{ing_04|ripe starter|all}} and leave at room temperature for 10 hours."
+          "text": "Mix the levain ingredients and leave at room temperature for 10 hours."
         },
         {
           "kind": "heading",
@@ -247,12 +248,12 @@
         {
           "kind": "step",
           "step": 4,
-          "text": "Mix the {{ing_06|bread flour|all}}, {{ing_07|whole wheat flour|all}} and {{ing_08|water|all}} and rest for 40 minutes."
+          "text": "Mix the flours and water and rest for 40 minutes."
         },
         {
           "kind": "step",
           "step": 5,
-          "text": "Add the {{ing_02|levain|none}} and {{ing_09|fine salt|all}}, then fold every 30 minutes for 3 hours."
+          "text": "Add the levain and {{ing_09|salt|all}}, then fold every 30 minutes for 3 hours."
         },
         {
           "kind": "step",
@@ -260,8 +261,6 @@
           "text": "Shape, retard overnight, and bake at {{temp:475F,oven|475F}} in a covered pot for 20 minutes, then 20 uncovered."
         }
       ],
-      "used_as": null,
-      "used_as_detected": "dish",
       "yield_spec": {
         "area": null,
         "container": null,
@@ -324,6 +323,7 @@
       "prep_note": null,
       "prep_time": "3 hours",
       "rating": null,
+      "roles": null,
       "servings_max": 12,
       "servings_min": 12,
       "servings_note": null,
@@ -445,19 +445,12 @@
           "text": "Bake at {{temp:400F,oven|400F}} for 35 minutes."
         }
       ],
-      "used_as": null,
-      "used_as_detected": "dish",
       "yield_spec": {
         "area": null,
         "container": null,
         "edited": false,
-        "kind": "pieces",
-        "pieces": {
-          "count": 1,
-          "diameter_mm": null,
-          "noun": "loaf",
-          "weight_g": null
-        }
+        "kind": "servings",
+        "pieces": null
       }
     }
   ]

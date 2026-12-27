@@ -1,6 +1,10 @@
 """SourceMeta's normalisation rule (design §5.1) and Chunk's new field."""
 from __future__ import annotations
 
+import json
+
+import pytest
+
 from recipeparser.core.models import Chunk, InputType, SourceMeta
 
 
@@ -195,18 +199,64 @@ def test_cayenne_recipe_accepts_v2_fields():
     assert r.source_uom_system == "UK" and r.image_source == "generated" and r.stale is True
 
 
-def test_cayenne_recipe_keeps_both_used_as_values_from_an_archive_meta():
+@pytest.mark.parametrize(
+    "stated,kept,warns",
+    [
+        (["dish", "component"], ["dish", "component"], False),
+        ([], [], False),
+        (None, None, False),
+        (["component", "component"], ["component"], False),
+        (["dish", "sauce"], ["dish"], True),
+        (["Dish", 3, None, {"a": 1}, ["dish"], "component"], ["component"], True),
+        ("component", None, True),
+        ({"dish": True}, None, True),
+        (7, None, True),
+    ],
+)
+def test_an_archives_roles_never_cost_the_recipe(stated, kept, warns, caplog):
     from recipeparser.models import CayenneRecipe
-    r = CayenneRecipe.model_validate({**_V2, "used_as": "component", "used_as_detected": "dish"})
-    assert (r.used_as, r.used_as_detected) == ("component", "dish")
+    with caplog.at_level("WARNING", logger="recipeparser.models"):
+        r = CayenneRecipe.model_validate({**_V2, "roles": stated})
+    assert r.roles == kept
+    assert any("roles" in m for m in caplog.messages) is warns
 
 
-def test_cayenne_refinement_has_the_used_as_answer():
+def test_an_archives_unknown_role_words_are_counted_not_logged(caplog):
+    from recipeparser.models import CayenneRecipe
+    with caplog.at_level("WARNING", logger="recipeparser.models"):
+        CayenneRecipe.model_validate({**_V2, "roles": ["dish", "gravy secret", "sauce"]})
+    assert caplog.messages == ["roles: 2 unknown words dropped"]
+
+
+def test_the_old_used_as_keys_are_not_read():
+    from recipeparser.models import CayenneRecipe
+    r = CayenneRecipe.model_validate({**_V2, "used_as": "component", "used_as_detected": "component"})
+    assert r.roles is None
+    assert not {"used_as", "used_as_detected"} & set(r.model_dump())
+
+
+def test_refine_is_not_asked_what_a_recipe_is_used_as():
+    from recipeparser.gemini import build_refine_prompt, refine_json_schema
+    assert "used_as" not in json.dumps(refine_json_schema())
+    assert "used_as" not in build_refine_prompt("Stock\n\n1 bone", None)
+
+
+SERVINGS_RULE = (
+    '   - "base_servings", answered for every recipe: how many people one batch serves. The number the recipe\n'
+    "     states; when it states none, your best estimate for a home cook from the whole recipe. Never null, and\n"
+    "     never the number of cakes, loaves, tins, pans or jars it makes.\n"
+)
+
+
+def test_refine_is_asked_for_servings_outright_and_a_null_still_costs_no_recipe():
+    from recipeparser.gemini import build_refine_prompt
     from recipeparser.models import CayenneRefinement
-    r = CayenneRefinement.model_validate({"title": "T", "base_servings": 4, "structured_ingredients": [],
-                                          "tokenized_directions": [], "used_as_detected": "component"})
-    assert r.used_as_detected == "component"
-    assert "used_as_detected" in CayenneRefinement.model_json_schema()["properties"]
+
+    for measures in (False, True):
+        assert "5. TINS AND BAKING:\n" + SERVINGS_RULE in build_refine_prompt("RAW", None, measures=measures)
+    assert CayenneRefinement.model_validate({
+        "title": "T", "base_servings": None, "structured_ingredients": [], "tokenized_directions": [],
+    }).base_servings is None
 
 
 def test_cayenne_recipe_v1_meta_still_validates():

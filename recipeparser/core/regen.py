@@ -224,8 +224,6 @@ def build_update(
         "facts_claimed_at": None,
         "source_uom_system_detected": refinement.source_uom_system_detected,
         "source_uom_system_evidence": refinement.source_uom_system_evidence,
-        # REFINE's Used as answer (Cayenne Used as design); the cook's used_as is the editor's alone.
-        "used_as_detected": refinement.used_as_detected,
         "pans": pans,
         "bake_type": refinement.bake_type,
         "bake_step": refinement.bake_step,

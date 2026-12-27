@@ -84,6 +84,34 @@ def _run(jobs: IngestJobs, params: Dict[str, Any]) -> None:
     asyncio.run(jobs.run_claimed({"id": "job-1", "user_id": "cook-1", "params": params}))
 
 
+def test_an_import_hands_the_pipeline_the_judge_client_and_the_sink_the_role_rows(
+    monkeypatch: pytest.MonkeyPatch, pipeline: MagicMock,
+) -> None:
+    decisions, role_ids = object(), {"role.dish": "d", "role.component": "c"}
+    ingest_jobs.SupabaseCategorySource.return_value.load_role_ids.return_value = role_ids
+    sink = create_autospec(ingest_jobs.JobSink)
+    for count in ("recipe_count", "skipped_count", "refused_link_count", "pictures_lost_count"):
+        setattr(sink.return_value, count, 0)
+    sink.return_value.finalize_payload.return_value = {}
+    monkeypatch.setattr(ingest_jobs, "JobSink", sink)
+    jobs = _jobs(_Profiles([{"base_language": "en"}]), _Rows())
+    jobs._decisions_client = lambda: decisions
+    _run(jobs, {"text": "Flour. " * 200})
+    assert pipeline.call_args.kwargs["decisions_client"] is decisions
+    assert sink.call_args.kwargs["role_ids"] == role_ids
+
+
+@pytest.mark.parametrize("key,built", [("", False), ("k", True)], ids=["no key", "key"])
+def test_the_api_builds_a_judge_client_only_with_a_google_key(
+    monkeypatch: pytest.MonkeyPatch, key: str, built: bool,
+) -> None:
+    from recipeparser.adapters import api
+    from recipeparser.decisions import DecisionsClient
+
+    monkeypatch.setenv("GOOGLE_API_KEY", key)
+    assert isinstance(api._ingest._decisions_client(), DecisionsClient) is built
+
+
 def test_a_url_import_fetches_and_parses_in_its_owners_base_language(
     monkeypatch: pytest.MonkeyPatch, pipeline: MagicMock,
 ) -> None:

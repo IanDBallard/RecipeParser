@@ -8,18 +8,14 @@ the two answers differ.
 """
 from __future__ import annotations
 
-import hashlib
-import json
-from pathlib import Path
-
 import pytest
 
 from recipeparser.core.taxonomy import (
     axes_from_rows,
     component_excluded_axes,
+    component_only,
     descendants_of,
     ids_by_key,
-    is_component,
     most_specific,
     parents_from_rows,
     root_of,
@@ -213,26 +209,13 @@ def test_component_excluded_axes_is_empty_without_the_keyed_roots():
     assert component_excluded_axes(THREE_DEEP) == set()
 
 
-FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "role_cases.json"
-# The same file as Cayenne's cayenne-web/tests/fixtures/role_cases.json; Cayenne's CI pins the same digest.
-ROLE_CASES_SHA256 = "b5b1b178ddb8478bb8ddd14b7a47aaad53219ca51966da4565a90c3fa68d9695"
-
-
-def test_role_cases_is_byte_pinned():
-    assert hashlib.sha256(FIXTURE.read_bytes()).hexdigest() == ROLE_CASES_SHA256
-
-
-@pytest.mark.parametrize("used_as,detected,spec,key", json.loads(FIXTURE.read_text(encoding="utf-8")))
-def test_is_component_follows_role_cases(used_as, detected, spec, key):
-    assert is_component(used_as, detected, spec) is (key == "role.component")
-
-
-def test_is_component_is_total():
-    # A yield that cannot be read counts as a dish; a Used as outside the two values counts as absent.
-    for unreadable in ("component", ["component"], 3, True, [{"kind": "component"}]):
-        assert is_component(None, None, unreadable) is False
-    assert is_component("bogus", None, {"kind": "component"}) is True
-
 def test_ids_by_key_leaves_out_rows_without_a_key():
     rows = [{"id": "a", "key": "role.dish"}, {"id": "b", "key": None}, {"id": "c"}, {"key": "role.component"}]
     assert ids_by_key(rows) == {"role.dish": "a"}
+
+
+@pytest.mark.parametrize("roles,expected", [
+    (None, False), ([], False), (["dish"], False), (["component"], True), (["dish", "component"], False),
+])
+def test_component_only_is_a_component_that_is_not_also_a_dish(roles, expected):
+    assert component_only(roles) is expected

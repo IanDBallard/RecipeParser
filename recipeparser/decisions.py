@@ -31,6 +31,14 @@ class UnofferedAnswerError(RuntimeError):
     """The reply chose an option its question did not offer."""
 
 
+def error_name(exc: Exception) -> str:
+    """The error's type, and its status code when the API gave one: what may be logged and reported.
+
+    Never its message: the service may quote the recipe back in it.
+    """
+    return type(exc).__name__ + (f" {exc.code}" if isinstance(exc, DecisionsAPIError) else "")
+
+
 class DecisionsClient:
     """A minimal client for ``POST /v1beta/decisions`` over httpx.
 

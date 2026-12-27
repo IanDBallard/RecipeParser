@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Set, Tuple
 
 from recipeparser.core.clock import utc_timestamp
 from recipeparser.core.db_text import UNSTORABLE, strip_text
 from recipeparser.core.models import Chunk
 from recipeparser.core.picture_loss import LostPicture
+from recipeparser.core.roles import ROLE_KEYS
 from recipeparser.core.stages.tag import TagFailure
 from recipeparser.io.writers.supabase import write_recipe_categories, write_recipe_to_supabase
 from recipeparser.models import IngestResponse
@@ -32,6 +33,8 @@ WriteFn = Callable[..., Any]
 EnsureListsFn = Callable[[List[Tuple[str, ...]]], Dict[Tuple[str, ...], str]]
 # The grid axis an import's list links are written under; the writer only reads the names.
 _LISTS_AXIS = "lists"
+# The same for the Role links, whose "names" are the rows' keys (role.dish), never what they are called.
+_ROLE_AXIS = "Role"
 # How many recipes in a list may try to make it before the job gives up on that list.
 _LIST_TRIES = 3
 # What a recipe's title or a file's name can carry that the job row must not. The characters the
@@ -62,10 +65,12 @@ class JobSink:
         on_cap: Callable[[], None] = lambda: None,
         ensure_lists: EnsureListsFn = lambda _p: {},
         reload_category_ids: Callable[[], Dict[str, str]] = dict,
+        role_ids: Optional[Mapping[str, str]] = None,
     ) -> None:
         self._job_id = job_id
         self._user_id = user_id
         self._category_ids = category_ids
+        self._role_ids = dict(role_ids or {})  # {key: id} for role.dish and role.component
         self._write = write
         self._write_links = write_links
         self._now = now
@@ -179,6 +184,9 @@ class JobSink:
         if ai_processed and isinstance(rid, str):
             # A restore's lists are already in its grid and were linked by the write.
             self._link_lists(recipe, rid, _link_refused)
+        if isinstance(rid, str):
+            # A restored recipe states its roles now; an imported one has none until TAG (on_tags).
+            self._link_roles(recipe, rid, _link_refused)
 
     def _link_lists(self, recipe: IngestResponse, rid: str, refuse: Callable[[Dict[str, str]], None]) -> None:
         """Make the recipe's lists not made yet this job, then link the recipe to each. Never raises.
@@ -227,9 +235,12 @@ class JobSink:
                 refuse({"category_id": name, "reason": f"its list could not be linked: {exc}"})
 
     def on_tags(self, recipe: IngestResponse) -> None:
-        """Write the links TAG gave a recipe already written (F-246). Never raises."""
+        """Write the links TAG gave a recipe already written (F-246): its grid's, then its roles'.
+
+        Two writes, so one refusal does not cost the other. Never raises.
+        """
         rid = self._row_ids.get(id(recipe))
-        if rid is None or not recipe.grid_categories:
+        if rid is None:
             return
         title = recipe.title
 
@@ -242,16 +253,35 @@ class JobSink:
                 self._job_id, title, link.get("category_id"), link.get("reason"),
             )
 
+        if recipe.grid_categories:
+            self._write_tags(rid, title, "tags", recipe.grid_categories, self._category_ids, _link_refused)
+        self._link_roles(recipe, rid, _link_refused)
+
+    def _link_roles(self, recipe: IngestResponse, rid: str, refuse: Callable[[Dict[str, str]], None]) -> None:
+        """Link the recipe to the Role rows its ``roles`` name, found by key. Never raises.
+
+        A role whose row the account does not have is counted as a refused link.
+        """
+        keys = [key for role, key in ROLE_KEYS.items() if role in (recipe.roles or [])]
+        for key in keys:
+            if key not in self._role_ids:
+                refuse({"category_id": key, "reason": "the account has no such Role category"})
+        found = [key for key in keys if key in self._role_ids]
+        if found:
+            self._write_tags(rid, recipe.title, "Used as", {_ROLE_AXIS: found}, self._role_ids, refuse)
+
+    def _write_tags(
+        self, rid: str, title: str, what: str, links: Dict[str, List[str]], ids: Dict[str, str],
+        refuse: Callable[[Dict[str, str]], None],
+    ) -> None:
+        """One write of category links for a recipe already written. Never raises."""
         try:
-            self._write_links(
-                rid, self._user_id, recipe.grid_categories, self._category_ids,
-                on_link_refused=_link_refused,
-            )
+            self._write_links(rid, self._user_id, links, ids, on_link_refused=refuse)
         except Exception as exc:  # fail-loud.bare-except-ok: counted on the job as a refused link
-            # The recipe is written; only its tags are lost. One entry for the recipe, as
+            # The recipe is written; only these links are lost. One entry for the recipe, as
             # on_tag_failed counts one per recipe an axis left untagged.
-            log.exception("Job %s: the tags for recipe %r could not be written.", self._job_id, title)
-            self._refuse(title, {"reason": f"its tags could not be written: {exc}"})
+            log.exception("Job %s: the %s for recipe %r could not be written.", self._job_id, what, title)
+            self._refuse(title, {"reason": f"its {what} could not be written: {exc}"})
 
     def on_picture_lost(self, loss: LostPicture) -> None:
         """A recipe kept without its picture (ImageStoreError, or a restore's copy failed).
@@ -268,7 +298,7 @@ class JobSink:
         )
 
     def on_tag_failed(self, failure: TagFailure) -> None:
-        """An axis TAG could not ask for a batch (F-246, design D8): counted with the refused links."""
+        """An axis TAG could not ask, or a group's "Used as" (F-246, design D8): counted with the refused links."""
         for title in failure.titles:
             self.refused_link_count += 1
             if len(self.refused_links) < SKIPPED_LIST_CAP:

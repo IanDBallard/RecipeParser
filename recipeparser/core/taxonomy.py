@@ -16,7 +16,7 @@ Supabase, no I/O, no logging.
 """
 from __future__ import annotations
 
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set
+from typing import Any, Collection, Dict, Iterable, List, Mapping, Optional, Sequence, Set
 
 
 def _index(rows: Sequence[Mapping[str, Any]]) -> Dict[str, Mapping[str, Any]]:
@@ -82,8 +82,9 @@ def without_app_owned(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """
     ``rows`` minus the ``lists`` and ``role`` subtrees.
 
-    Lists are the user's own bookkeeping and Role follows each recipe's yield
-    kind: neither is a taxonomy, and no AI path may offer, propose or apply them.
+    Lists are the user's own bookkeeping, and Role is judged by its own two
+    questions (core/roles.py): neither is a taxonomy, and no AI path may offer,
+    propose or apply them as one.
     """
     owned: Set[str] = set()
     for key in APP_OWNED_KEYS:
@@ -106,20 +107,12 @@ def component_excluded_axes(rows: Sequence[Mapping[str, Any]]) -> Set[str]:
     }
 
 
-def is_component(used_as: object, used_as_detected: object, yield_spec: object) -> bool:
+def component_only(roles: Optional[Collection[str]]) -> bool:
     """
-    True when the recipe's Role is Component: the first of ``used_as`` (the cook's
-    statement), ``used_as_detected`` (the importer's answer) and the yield kind's
-    default (``component`` is a component, anything else a dish) that is readable
-    decides.  Total: a value outside ``dish``/``component`` counts as absent, and a
-    ``yield_spec`` that is not a mapping counts as a dish (spec 6).  Pinned by
-    ``tests/fixtures/role_cases.json``, the file Cayenne's ``roleOf`` (and SQL
-    ``role_key_for``) is pinned by.
+    True when the recipe is a component and not also a dish: the one kind never filed
+    under a meal or a course.  Unjudged (None) is not one.
     """
-    for value in (used_as, used_as_detected):
-        if value in ("dish", "component"):
-            return value == "component"
-    return isinstance(yield_spec, Mapping) and yield_spec.get("kind") == "component"
+    return roles is not None and "component" in roles and "dish" not in roles
 
 
 def axes_from_rows(rows: Sequence[Mapping[str, Any]]) -> Dict[str, List[str]]:

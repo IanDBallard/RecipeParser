@@ -5,6 +5,27 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.79.0] — 2026-12-27
+
+Dish and Component are two tags a recipe can have both of, or neither. A new recipe is judged when it is imported, and everything that needs to know reads the tags.
+
+### ✨ Added
+- **A new recipe is judged Dish, Component or both at import** (`core/roles.py`, in the TAG stage), at most ten recipes to a request. The tags are links to the account's `role.dish` and `role.component` rows. A recipe with no ingredient lines is not judged. A judge that fails leaves the recipe untagged and the import does not fail for it: the failure goes to the server's log and is counted in the job's completion line there, not shown on the job.
+- **After three groups of recipes in a row have failed, each tried twice (once when the quota is spent), the judge is asked no more in that import**, so one that hangs cannot hold up the other imports for an hour. The recipes left are untagged and logged the same way.
+- **A restored backup gets the tags its `roles` states.** A restore makes no model call.
+
+### 🔧 Changed
+- **The recategorise job and the Meal and Course re-tag read the tags.** Meal and Course are kept only from a recipe tagged Component and not Dish: one tagged both, or not tagged, is offered them by recategorise. The re-tag fills them for recipes tagged Dish, those also tagged Component included, and leaves the rest alone. Both use only the owner's own links. The refusal to recategorise by Role now reads "Role is set in the recipe's editor, under Used as."
+- **The REFINE prompt asks for `base_servings` outright.** Of 120 test recipes, the previous live prompt left 78 without a count, the prompt without the Used as question 103, and this one none. More imports will show an estimated count.
+- The REFINE and facts replies were recorded again.
+
+### 🗑️ Removed
+- **`used_as` and `used_as_detected`** are gone from the package, with the question that asked for them in REFINE. There is no reader for them in old archives: a recipe restored from one arrives untagged.
+
+**Deploy notes:** goes live the same day as, and after, Cayenne's Migration 1 (`20261228120000`): the re-tag script and this worker rely on the tags, and Cayenne's guard refuses Role links before it. Nothing to set.
+
+---
+
 ## [9.78.4] — 2026-12-27
 
 A scanned PDF is refused in words that say what to do, and a book with blank opening pages is no longer taken for one (#317).

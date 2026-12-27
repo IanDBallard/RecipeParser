@@ -42,10 +42,10 @@ lines are the links to put back.
 
 ``--model decisions`` is the planning-tree re-tag (design 2026-12-09, section 7). It
 fills an EMPTY Meal and an EMPTY Course for each Dish, through the Gemini Decisions
-API, and never replaces a link. The axes are found by key (``meal``, ``course``), a
-Dish is a recipe linked to the ``role.dish`` row whose yield is not a component, and
-a recipe on ``role_disagreements`` is left alone. Every answer and its probability
-goes in the plan; ``--apply`` writes only Breakfast, Dessert, Dinner and Side at 0.8
+API, and never replaces a link. The axes are found by key (``meal``, ``course``), and a
+Dish is a recipe its owner's link puts under the ``role.dish`` row, whether or not it is
+also a Component; one that is only a Component, or untagged, is left alone. Every
+answer and its probability goes in the plan; ``--apply`` writes only Breakfast, Dessert, Dinner and Side at 0.8
 or above. ``--all-users`` runs it for every account that has a Meal row.
 
     python scripts/retag_axis.py --model decisions --all-users --plan planning.csv
@@ -75,7 +75,6 @@ from recipeparser.core.stages.tag import TAG_BATCH_SIZE  # noqa: E402
 from recipeparser.core.taxonomy import (  # noqa: E402
     descendants_of,
     ids_by_key,
-    is_component,
     parents_from_rows,
     subtree_ids,
     without_app_owned,
@@ -238,19 +237,18 @@ def plan_decisions(
     rows: Sequence[Mapping[str, Any]],
     recipes: Sequence[Mapping[str, Any]],
     links: Iterable[Mapping[str, Any]],
-    disagreed: Set[str],
     choose: Callable[[str, List[Mapping[str, Any]]], List[Tuple[str, float]]],
     user_id: str = "",
     batch_size: int = DECISIONS_BATCH_SIZE,
 ) -> Plan:
     """Fill each Dish's empty Meal and Course. No writes.
 
-    ``rows`` are one account's categories (id, name, parent_id, key); ``links`` its recipe links,
+    ``rows`` are one account's categories (id, name, parent_id, key); ``links`` its own recipe links,
     which must include the Role and axis links. ``choose(axis_key, batch)`` answers one
     ``(option, probability)`` per recipe. A recipe is put to the model for an axis only when it is
-    a Dish (linked to the ``role.dish`` row and its yield is not a component), is not on the
-    disagreement list, and has no link under that axis. An answer that is not Breakfast, Dessert,
-    Dinner or Side, or is under the floor, is recorded as a ``skip`` line and never written.
+    a Dish (linked to the ``role.dish`` row) and has no link under that axis. An answer that is not
+    Breakfast, Dessert, Dinner or Side, or is under the floor, is recorded as a ``skip`` line and
+    never written.
     """
     by_key = ids_by_key(rows)
     dish_id = by_key.get("role.dish")
@@ -260,12 +258,7 @@ def plan_decisions(
     linked: Dict[str, Set[str]] = {}
     for link in links:
         linked.setdefault(link["recipe_id"], set()).add(link["category_id"])
-    dishes = [
-        r for r in recipes
-        if dish_id in linked.get(r["id"], set())
-        and not is_component(r.get("used_as"), r.get("used_as_detected"), r.get("yield_spec"))
-        and r["id"] not in disagreed
-    ]
+    dishes = [r for r in recipes if dish_id in linked.get(r["id"], set())]
     for axis_key in DECISION_AXES:
         scope = subtree_ids(axis_key, rows)
         if not scope:
@@ -437,38 +430,34 @@ class UserState:
     rows: List[Dict[str, Any]]
     recipes: List[Dict[str, Any]]
     links: List[Dict[str, Any]]
-    disagreed: Set[str]
 
 
 def _load_user(sb: Any, user_id: str) -> UserState:
-    """One account's categories, recipes, Role/Meal/Course links and disagreement list."""
+    """One account's categories, recipes and own Role/Meal/Course links."""
     rows = paged(lambda: sb.table("categories").select("id,name,parent_id,key").eq("user_id", user_id))
     by_key = ids_by_key(rows)
-    watched = sorted(subtree_ids("meal", rows) | subtree_ids("course", rows) | {by_key.get("role.dish", "")} - {""})
-    recipes = paged(
-        lambda: sb.table("recipes")
-        .select("id,title,ingredient_lines,yield_spec,used_as,used_as_detected").eq("user_id", user_id)
-    )
-    links = paged(lambda: sb.table("recipe_categories").select("id,recipe_id,category_id").in_("category_id", watched))
-    disagreed = {r["recipe_id"] for r in paged(
-        lambda: sb.table("role_disagreements").select("recipe_id").eq("user_id", user_id), order="recipe_id")}
-    return UserState(rows, recipes, links, disagreed)
+    role_ids = {by_key.get("role.dish", ""), by_key.get("role.component", "")}
+    watched = sorted(subtree_ids("meal", rows) | subtree_ids("course", rows) | role_ids - {""})
+    recipes = paged(lambda: sb.table("recipes").select("id,title,ingredient_lines").eq("user_id", user_id))
+    links = paged(lambda: sb.table("recipe_categories").select("id,recipe_id,category_id")
+                  .eq("user_id", user_id).in_("category_id", watched))
+    return UserState(rows, recipes, links)
 
 
 def _plan_decisions_for(sb: Any, user_id: str, choose: Any) -> Plan:
     st = _load_user(sb, user_id)
-    return plan_decisions(st.rows, st.recipes, st.links, st.disagreed, choose, user_id=user_id)
+    return plan_decisions(st.rows, st.recipes, st.links, choose, user_id=user_id)
 
 
 def vet_decisions(changes: Sequence[Change], st: UserState) -> Tuple[List[Change], List[Tuple[Change, str]]]:
     """Split one user's decisions lines into those still safe to write and those refused, with a reason.
 
     A line is safe when the recipe is this user's, the category is this user's row for the tag, and
-    the recipe still qualifies now: a Dish (role.dish link, not a component), not on the disagreement
-    list, and with no link yet under the tag's axis (counting lines accepted earlier in this run).
+    the recipe still qualifies now: a Dish (its owner's role.dish link), and with no link yet under
+    the tag's axis (counting lines accepted earlier in this run).
     """
     by_key = ids_by_key(st.rows)
-    recipes = {r["id"]: r for r in st.recipes}
+    recipes = {r["id"] for r in st.recipes}
     linked: Dict[str, Set[str]] = {}
     for link in st.links:
         linked.setdefault(link["recipe_id"], set()).add(link["category_id"])
@@ -477,19 +466,12 @@ def vet_decisions(changes: Sequence[Change], st: UserState) -> Tuple[List[Change
     refused: List[Tuple[Change, str]] = []
     for c in changes:
         key = WRITABLE_KEYS.get(c.tag)
-        recipe = recipes.get(c.recipe_id)
         if key is None or by_key.get(key) != c.category_id:
             reason = "category is not this user's row for the tag"
-        elif recipe is None:
+        elif c.recipe_id not in recipes:
             reason = "recipe is not this user's"
-        elif (
-            dish_id is None
-            or dish_id not in linked.get(c.recipe_id, set())
-            or is_component(recipe.get("used_as"), recipe.get("used_as_detected"), recipe.get("yield_spec"))
-        ):
+        elif dish_id is None or dish_id not in linked.get(c.recipe_id, set()):
             reason = "recipe is no longer a Dish"
-        elif c.recipe_id in st.disagreed:
-            reason = "recipe is on the role disagreement list"
         elif linked.get(c.recipe_id, set()) & subtree_ids(key.split(".")[0], st.rows):
             reason = "axis already has a link"
         else:

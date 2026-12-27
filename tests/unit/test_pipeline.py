@@ -11,8 +11,10 @@ import time
 from typing import Dict, List, Optional, Tuple
 from unittest.mock import MagicMock, patch
 
+import httpx
 import pytest
 
+from recipeparser.core import job_signal
 from recipeparser.core.citation import web_citation
 from recipeparser.core.fsm import PipelineController
 from recipeparser.core.models import Chunk, InputType, RestoreFields, SourceMeta
@@ -20,6 +22,7 @@ from recipeparser.core.pipeline import ChunkResult, RecipePipeline
 from recipeparser.core.ports import CategorySource, ImageStore
 from recipeparser.core.rate_limiter import GlobalRateLimiter
 from recipeparser.core.stages.extract import Extraction
+from recipeparser.core.stages.tag import JUDGING_STOPPED, TagFailure
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
 from recipeparser.models import (
     CayenneRecipe,
@@ -29,6 +32,7 @@ from recipeparser.models import (
     StructuredIngredient,
     TokenizedDirection,
 )
+from tests.unit.role_fakes import RoleDecisions
 
 # ---------------------------------------------------------------------------
 # Shared fixtures
@@ -1250,10 +1254,15 @@ def test_restore_keeps_title_and_uom():
     assert result.source_uom_system_evidence == "caster sugar"
 
 
-def test_restore_carries_both_used_as_values():
-    chunk = _restore_chunk(used_as="component", used_as_detected="dish")
-    result = _make_pipeline()._process_chunk(chunk, ["ASSEMBLE"], "en").results[0]
-    assert (result.used_as, result.used_as_detected) == ("component", "dish")
+@pytest.mark.parametrize("stages", [["ASSEMBLE"], ["EMBED", "ASSEMBLE"]], ids=["with embedding", "without"])
+@pytest.mark.parametrize("stated", [["dish", "component"], [], None])
+def test_restore_carries_the_archives_roles(stages, stated):
+    chunk = _restore_chunk(roles=stated)
+    if "EMBED" in stages:
+        chunk.pre_parsed_embedding = None
+    with patch("recipeparser.core.pipeline.embed", return_value=FAKE_EMBEDDING):
+        result = _make_pipeline()._process_chunk(chunk, stages, "en").results[0]
+    assert result.roles == stated
 
 
 def test_restore_keeps_title_on_the_embed_path_too():
@@ -1916,22 +1925,228 @@ def test_a_recipe_keeper_chunk_is_extracted_in_plain_text_mode():
     assert seen["plain_text_mode"] is True
 
 
-def test_a_component_is_not_asked_for_the_axes_the_source_skips():
-    class _Skipping(_NestedCategorySource):
-        def load_component_skip(self, user_id: str = ""):
-            return {"Cuisine"}
+class _RoleSource(_NestedCategorySource):
+    """An account with a Meal axis, kept from components, and both Role rows."""
 
-    def refined(raw, **_):
-        r = _make_refinement(raw.name)
-        r.yield_checked = {"kind": "component"}
-        return r
+    def __init__(self, axes: Optional[Dict[str, List[str]]] = None, role_ids: bool = True,
+                 keys: Tuple[str, ...] = ("role.dish", "role.component")) -> None:
+        super().__init__()
+        self.axes = {"Meal": ["Dinner"], "Cuisine": ["Thai"]} if axes is None else axes
+        self.role_ids = role_ids
+        self.keys = keys
 
+    def load_axes(self, user_id: str = "") -> Dict[str, List[str]]:
+        return dict(self.axes)
+
+    def load_component_skip(self, user_id: str = ""):
+        return {"Meal"}
+
+    def load_role_ids(self, user_id: str = "") -> Dict[str, str]:
+        return {key: f"id-{key}" for key in self.keys} if self.role_ids else {}
+
+
+def _role_run(client, *, source: Optional[_RoleSource] = None, log: Optional[List[str]] = None):
+    """One recipe, "Crust", through the pipeline with the Decisions client faked."""
     GlobalRateLimiter().reset()
-    tagger = _FakeTagger({"Cuisine": ["Thai"], "Protein": ["Chicken"]})
+    tagger = _FakeTagger({"Meal": ["Dinner"], "Cuisine": ["Thai"]})
+
+    def categorize(rows, axes, c, parents=None, limiter=None):
+        if log is not None:
+            log.append(next(iter(axes)))
+        return tagger(rows, axes, c, parents=parents, limiter=limiter)
+
     pipeline = RecipePipeline(client=MagicMock(), controller=PipelineController(),
-                              category_source=_Skipping(), rpm=9999, categorize_fn=tagger, concurrency=1)
+                              category_source=source or _RoleSource(), rpm=9999, categorize_fn=categorize,
+                              concurrency=1, decisions_client=client)
+    written: List[str] = []
+    tagged: List[IngestResponse] = []
+    failures: list = []
     with patch(_PATCH_EXTRACT, return_value=Extraction([_named("Crust", None)], [])), \
-         patch(_PATCH_REFINE, side_effect=refined), patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
-        results = pipeline.run([Chunk(text="Crust", input_type=InputType.URL)], base_language="en")
-    assert [next(iter(axes)) for _t, axes, _p in tagger.calls] == ["Protein"]
-    assert results[0].grid_categories == {"Protein": ["Chicken"]}
+         patch(_PATCH_REFINE, side_effect=lambda raw, **_: _make_refinement(raw.name)), \
+         patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
+        results = pipeline.run([Chunk(text="Crust", input_type=InputType.URL)], base_language="en",
+                               on_result=lambda r, _ai: written.append(r.title), on_tags=tagged.append,
+                               on_tag_failed=failures.append)
+    return results, written, tagged, failures
+
+
+def test_roles_are_judged_before_the_axes_and_a_component_is_not_asked_for_meal():
+    log: List[str] = []
+    results, _written, tagged, failures = _role_run(
+        RoleDecisions({"Crust": ["component"]}, log=log), log=log
+    )
+    assert log == ["judge", "Cuisine"]
+    assert results[0].roles == ["component"] and tagged == results and failures == []
+    assert results[0].grid_categories == {"Cuisine": ["Thai"]}
+
+
+def test_a_recipe_that_is_both_is_asked_for_meal():
+    results, *_ = _role_run(RoleDecisions({"Crust": ["dish", "component"]}))
+    assert results[0].roles == ["dish", "component"]
+    assert results[0].grid_categories == {"Meal": ["Dinner"], "Cuisine": ["Thai"]}
+
+
+def test_a_failed_judge_costs_only_the_roles():
+    client = RoleDecisions(errors=[RuntimeError("down"), RuntimeError("down")])
+    results, written, tagged, failures = _role_run(client)
+    assert written == ["Crust"] and tagged == results
+    assert results[0].roles is None
+    assert results[0].grid_categories == {"Meal": ["Dinner"], "Cuisine": ["Thai"]}
+    assert failures == [TagFailure("Used as", ["Crust"], "RuntimeError")]
+
+
+def test_an_account_with_no_axes_still_gets_roles():
+    log: List[str] = []
+    results, _written, tagged, _failures = _role_run(
+        RoleDecisions(log=log), source=_RoleSource(axes={}), log=log
+    )
+    assert log == ["judge"]
+    assert tagged == results and results[0].roles == ["dish"]
+
+
+@pytest.mark.parametrize("client,source", [
+    (None, _RoleSource()), (RoleDecisions(), _RoleSource(role_ids=False)),
+], ids=["no client", "no role rows"])
+def test_without_a_client_or_the_role_rows_nothing_is_judged(client, source):
+    results, *_ = _role_run(client, source=source)
+    assert results[0].roles is None and results[0].grid_categories["Cuisine"] == ["Thai"]
+    assert client is None or client.calls == 0
+
+
+def test_the_judge_takes_a_rate_limiter_slot_like_any_call():
+    def slots(client) -> int:
+        with patch.object(GlobalRateLimiter, "wait_then_record_start") as slot:
+            _role_run(client)
+        return slot.call_count
+
+    assert slots(RoleDecisions()) == slots(None) + 1
+
+
+def test_a_quota_stop_in_the_judge_stops_the_run():
+    with pytest.raises(DailyQuotaExhaustedError):
+        _role_run(RoleDecisions(errors=[DailyQuotaExhaustedError(3600)]))
+
+
+@pytest.mark.parametrize("present", ["role.dish", "role.component"])
+def test_with_one_role_row_nothing_is_judged_and_the_log_says_which_is_missing(present, caplog):
+    client = RoleDecisions()
+    results, *_ = _role_run(client, source=_RoleSource(keys=(present,)))
+    assert client.calls == 0 and results[0].roles is None
+    (missing,) = {"role.dish", "role.component"} - {present}
+    (warning,) = [r for r in caplog.records if r.levelname == "WARNING" and "role." in r.getMessage()]
+    assert missing in warning.getMessage() and "Crust" not in warning.getMessage()
+
+
+def test_a_cayenne_restore_is_never_judged():
+    # Its archive states its roles; a restore asks no model.
+    client = RoleDecisions()
+    GlobalRateLimiter().reset()
+    pipeline = RecipePipeline(client=MagicMock(), controller=PipelineController(),
+                              category_source=_RoleSource(), rpm=9999, decisions_client=client)
+    results = pipeline.run([_restore_chunk()], base_language="en")
+    assert len(results) == 1 and results[0].roles is None
+    assert client.calls == 0
+
+
+class _RunLog:
+    """What one run handed to its callbacks."""
+
+    def __init__(self) -> None:
+        self.written: List[str] = []
+        self.tagged: List[IngestResponse] = []
+        self.failures: List[TagFailure] = []
+        self.skipped: List[str] = []
+
+
+def _role_runs(client, counts: Tuple[int, ...], controller: Optional[PipelineController] = None) -> List[_RunLog]:
+    """One pipeline run per count, each over that many one-recipe chunks: TAG flushes every five."""
+    GlobalRateLimiter().reset()
+    pipeline = RecipePipeline(client=MagicMock(), controller=controller or PipelineController(),
+                              category_source=_RoleSource(), rpm=9999, concurrency=1, decisions_client=client,
+                              categorize_fn=_FakeTagger({"Meal": ["Dinner"], "Cuisine": ["Thai"]}))
+    logs: List[_RunLog] = []
+    # The limiter is one per process, and its 60 a minute would make a run this long really wait.
+    with patch.object(GlobalRateLimiter, "wait_then_record_start"), \
+         patch(_PATCH_EXTRACT, side_effect=lambda chunk_text, **_: Extraction([_named(chunk_text, None)], [])), \
+         patch(_PATCH_REFINE, side_effect=lambda raw, **_: _make_refinement(raw.name)), \
+         patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
+        for count in counts:
+            run = _RunLog()
+            logs.append(run)
+            pipeline.run([Chunk(text=f"r{i:02}", input_type=InputType.URL) for i in range(count)], base_language="en",
+                         on_result=lambda r, _ai, run=run: run.written.append(r.title), on_tags=run.tagged.append,
+                         on_tag_failed=run.failures.append,
+                         on_skip=lambda _c, reason, _i, run=run: run.skipped.append(reason))
+    return logs
+
+
+def _hung(times: int) -> List[Optional[BaseException]]:
+    return [httpx.ReadTimeout("hung") for _ in range(times)]
+
+
+def test_a_judge_that_keeps_failing_is_asked_no_more_in_that_run(caplog):
+    client = RoleDecisions(errors=_hung(1000))
+    (run,) = _role_runs(client, (30,))
+    titles = [f"r{i:02}" for i in range(30)]
+    assert client.calls == 6  # three groups, two tries each; six flushes
+    assert sorted(run.written) == titles and run.skipped == []
+    assert sorted(r.title for r in run.tagged) == titles
+    assert all(r.roles is None and r.grid_categories["Cuisine"] == ["Thai"] for r in run.tagged)
+    assert sorted(t for f in run.failures for t in f.titles) == titles
+    assert {f.axis for f in run.failures} == {"Used as"}
+    assert [f.reason for f in run.failures] == ["ReadTimeout"] * 3 + [JUDGING_STOPPED] * 3
+    assert len([r for r in caplog.records if "no more recipes are judged" in r.getMessage()]) == 1
+
+
+def test_an_answered_group_starts_the_count_again():
+    client = RoleDecisions(errors=[*_hung(4), None, *_hung(4), None])
+    (run,) = _role_runs(client, (30,))
+    assert client.calls == 10
+    assert [f.reason for f in run.failures] == ["ReadTimeout"] * 4
+    assert len([r for r in run.tagged if r.roles == ["dish"]]) == 10
+
+
+def test_a_second_run_judges_again():
+    client = RoleDecisions(errors=_hung(6))
+    first, second = _role_runs(client, (20, 5))
+    assert [f.reason for f in first.failures] == ["ReadTimeout"] * 3 + [JUDGING_STOPPED]
+    assert client.calls == 7 and second.failures == []
+    assert [r.roles for r in second.tagged] == [["dish"]] * 5
+
+
+def test_each_request_to_the_judge_is_a_sign_of_life():
+    now = [0.0]
+    signal = job_signal.JobSignal(clock=lambda: now[0])
+    idle: List[float] = []
+
+    class _Hangs(RoleDecisions):
+        def create(self, **kwargs):
+            idle.append(signal.idle_seconds())
+            now[0] += 30  # the request's timeout passes
+            return super().create(**kwargs)
+
+    with job_signal.active(signal):
+        _role_runs(_Hangs(errors=_hung(100)), (15,))
+    assert idle == [0.0] * 6
+
+
+def test_a_status_write_that_fails_costs_no_recipe_its_tags_and_writes_none_twice():
+    def stage(name: str) -> None:
+        if name == "CATEGORIZING":
+            raise RuntimeError("429 quota")  # read as a busy Gemini, it would give the chunk a second pass
+
+    (run,) = _role_runs(RoleDecisions(), (7,), PipelineController(on_stage_change=stage))
+    titles = [f"r{i:02}" for i in range(7)]
+    assert sorted(run.written) == titles and sorted(r.title for r in run.tagged) == titles
+    assert all(r.roles == ["dish"] and r.grid_categories["Cuisine"] == ["Thai"] for r in run.tagged)
+    assert run.skipped == [] and run.failures == []
+
+
+@pytest.mark.parametrize("stop", [DailyQuotaExhaustedError(3600), JobCancelledError("cancelled")])
+def test_a_stop_raised_by_the_status_write_still_stops_the_run(stop):
+    def stage(name: str) -> None:
+        if name == "CATEGORIZING":
+            raise stop
+
+    with pytest.raises(type(stop)):
+        _role_runs(RoleDecisions(), (1,), PipelineController(on_stage_change=stage))

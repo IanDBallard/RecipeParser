@@ -1,4 +1,6 @@
 """tests/unit/stages/test_assemble.py — ASSEMBLE resolves the citation into the four columns."""
+import pytest
+
 from recipeparser.core.citation import book_citation, web_citation
 from recipeparser.core.models import SourceMeta
 from recipeparser.core.stages.assemble import assemble
@@ -185,17 +187,12 @@ def test_assemble_carries_restore_fields():
     assert (r.is_favourite, r.source_uom_system, r.image_source, r.stale) == (True, "UK", "generated", True)
 
 
-def test_assemble_carries_the_detected_used_as_and_a_restores_statement():
+@pytest.mark.parametrize("stated,kept", [(("dish", "component"), ["dish", "component"]), ((), []), (None, None)])
+def test_assemble_carries_a_restores_roles(stated, kept):
     from recipeparser.core.models import RestoreFields
 
-    refined = _refined()
-    refined.used_as_detected = "dish"
-    fresh = assemble(recipe=refined, embedding=[0.0] * 1536, source_url=None, image_url=None, grid_categories={},
-        language="en", stated_region=None)
-    assert (fresh.used_as_detected, fresh.used_as) == ("dish", None)
-    restored = assemble(recipe=refined, embedding=[0.0] * 1536, source_url=None, image_url=None, grid_categories={},
-                        restore=RestoreFields(used_as="component"), language="en", stated_region=None)
-    assert (restored.used_as_detected, restored.used_as) == ("dish", "component")
+    assert _assemble(restore=RestoreFields(roles=stated)).roles == kept
+    assert _assemble().roles is None
 
 
 # --- servings_source (servings at ingest, D44) --------------------------------
