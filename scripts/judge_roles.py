@@ -59,7 +59,7 @@ from recipeparser.core.regen import raw_body_column  # noqa: E402
 from recipeparser.core.roles import ROLE_KEYS, ROLES, ROLES_BATCH_SIZE, Role, RoleAnswer, judge  # noqa: E402
 from recipeparser.core.stages.categorize import chunked  # noqa: E402
 from recipeparser.core.taxonomy import ids_by_key  # noqa: E402
-from recipeparser.decisions import DecisionsAPIError, DecisionsClient, UnofferedAnswerError  # noqa: E402
+from recipeparser.decisions import DecisionsAPIError, DecisionsClient, UnofferedAnswerError, error_name  # noqa: E402
 from scripts.category_links import add_link, drop_link, paged, supabase_client  # noqa: E402
 from scripts.role_plan import (  # noqa: E402
     PLAN_COLUMNS,
@@ -243,9 +243,7 @@ def _try_judge(client: Any, batch: Sequence[Dict[str, Any]]) -> Tuple[Dict[str, 
 
 
 def _list_failed(batch: Sequence[Dict[str, Any]], exc: Exception) -> None:
-    # Not the message: the service may quote the recipe back in it.
-    reason = type(exc).__name__ + (f" {exc.code}" if isinstance(exc, DecisionsAPIError) else "")
-    log.error("failed: not judged (%s): %s", reason, " ".join(r["id"] for r in batch))
+    log.error("failed: not judged (%s): %s", error_name(exc), " ".join(r["id"] for r in batch))
 
 
 def _judge_batch(client: Any, batch: Sequence[Dict[str, Any]]) -> Dict[str, RoleAnswer]:

@@ -151,12 +151,13 @@ REGION_MIN_CONFIDENCE: float = float(os.environ.get("REGION_MIN_CONFIDENCE", "0.
 REGION_TIMEOUT_SECS: float = float(os.environ.get("REGION_TIMEOUT_SECS", "20"))
 
 # The Role judge (core.roles) says a recipe is a Dish, a Component, or both: a role whose
-# chance of yes reaches this counts. Even odds, until a sample read by the owner says
-# otherwise. Override with ROLE_MIN_CHANCE.
+# chance of yes reaches this counts. Even odds: the owner read a judged sample and accepted
+# it with this threshold (2026-12-26). Override with ROLE_MIN_CHANCE.
 ROLE_MIN_CHANCE: float = float(os.environ.get("ROLE_MIN_CHANCE", "0.5"))
 
-# The judge's HTTP timeout in seconds, so a batch job never hangs on one request; never
-# retried. Override with ROLES_TIMEOUT_SECS.
+# The judge's HTTP timeout in seconds, so a batch job never hangs on one request. Both callers
+# (the TAG stage, scripts/judge_roles.py) try a request twice, so one that hangs costs double.
+# Override with ROLES_TIMEOUT_SECS.
 ROLES_TIMEOUT_SECS: float = float(os.environ.get("ROLES_TIMEOUT_SECS", "30"))
 
 # Every call this package makes is a bounded extraction, refinement or

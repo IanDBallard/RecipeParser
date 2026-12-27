@@ -10,7 +10,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 Dish and Component are two tags a recipe can have both of, or neither. A new recipe is judged when it is imported, and everything that needs to know reads the tags.
 
 ### ✨ Added
-- **A new recipe is judged Dish, Component or both at import** (`core/roles.py`, in the TAG stage), at most ten recipes to a request. The tags are links to the account's `role.dish` and `role.component` rows. A recipe with no ingredient lines is not judged. A judge that fails leaves the recipe untagged and is reported on the job; the import does not fail for it.
+- **A new recipe is judged Dish, Component or both at import** (`core/roles.py`, in the TAG stage), at most ten recipes to a request. The tags are links to the account's `role.dish` and `role.component` rows. A recipe with no ingredient lines is not judged. A judge that fails leaves the recipe untagged and the import does not fail for it: the failure goes to the server's log and is counted in the job's completion line there, not shown on the job.
+- **After three groups of recipes in a row have failed, each tried twice (once when the quota is spent), the judge is asked no more in that import**, so one that hangs cannot hold up the other imports for an hour. The recipes left are untagged and logged the same way.
 - **A restored backup gets the tags its `roles` states.** A restore makes no model call.
 
 ### 🔧 Changed

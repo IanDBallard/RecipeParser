@@ -8,7 +8,15 @@ from typing import Dict, List, Optional
 import pytest
 
 from recipeparser.core.roles import ROLES_BATCH_SIZE, judge
-from recipeparser.core.stages.tag import TAG_BATCH_SIZE, TagFailure, judge_roles, tag_batch
+from recipeparser.core.stages.tag import (
+    JUDGING_STOPPED,
+    ROLES_STOP_AFTER,
+    TAG_BATCH_SIZE,
+    JudgeRun,
+    TagFailure,
+    judge_roles,
+    tag_batch,
+)
 from recipeparser.decisions import DecisionsAPIError
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
 from tests.unit.role_fakes import RoleDecisions
@@ -179,7 +187,7 @@ def test_a_judge_that_fails_twice_leaves_the_recipes_unjudged_and_says_so():
     a, b, empty = _Recipe("a"), _Recipe("b"), _Recipe("empty")
     empty.ingredient_lines = []
     client = RoleDecisions(errors=[DecisionsAPIError(500, "down"), DecisionsAPIError(500, "still down")])
-    assert judge_roles([a, empty, b], _ask(client)) == [TagFailure("Used as", ["a", "b"], "still down")]
+    assert judge_roles([a, empty, b], _ask(client)) == [TagFailure("Used as", ["a", "b"], "DecisionsAPIError 500")]
     assert (a.roles, b.roles) == (None, None) and client.calls == 2
 
 
@@ -187,7 +195,7 @@ def test_a_quota_429_from_the_decisions_api_is_not_tried_again():
     # As the region step reads it: the Decisions client raises its own 429, never DailyQuotaExhaustedError.
     stew = _Recipe("stew")
     client = RoleDecisions(errors=[DecisionsAPIError(429, "quota spent")])
-    assert judge_roles([stew], _ask(client)) == [TagFailure("Used as", ["stew"], "quota spent")]
+    assert judge_roles([stew], _ask(client)) == [TagFailure("Used as", ["stew"], "DecisionsAPIError 429")]
     assert stew.roles is None and client.calls == 1
 
 
@@ -219,7 +227,7 @@ def test_a_group_that_fails_twice_costs_only_that_group():
     recipes, roles = _many()
     titles = [r.title for r in recipes]
     client = RoleDecisions(roles, errors=[None, DecisionsAPIError(500, "down"), DecisionsAPIError(500, "still down")])
-    assert judge_roles(recipes, _ask(client)) == [TagFailure("Used as", titles[10:20], "still down")]
+    assert judge_roles(recipes, _ask(client)) == [TagFailure("Used as", titles[10:20], "DecisionsAPIError 500")]
     assert [r.roles for r in recipes[10:20]] == [None] * 10
     assert {r.title: r.roles for r in recipes[:10] + recipes[20:]} == {t: roles[t] for t in titles[:10] + titles[20:]}
     assert client.calls == 4
@@ -230,6 +238,33 @@ def test_a_429_gives_up_on_the_groups_still_to_ask():
     titles = [r.title for r in recipes]
     client = RoleDecisions(errors=[DecisionsAPIError(429, "quota spent")])
     assert judge_roles(recipes, _ask(client)) == [
-        TagFailure("Used as", group, "quota spent") for group in (titles[:10], titles[10:20], titles[20:])
+        TagFailure("Used as", group, "DecisionsAPIError 429") for group in (titles[:10], titles[10:20], titles[20:])
     ]
     assert client.calls == 1 and all(r.roles is None for r in recipes)
+
+
+def test_neither_the_log_nor_the_reason_quotes_the_services_own_error(caplog):
+    # The API may quote the recipe back in it.
+    client = RoleDecisions(errors=[DecisionsAPIError(400, "bad input: Aunt May's stew")] * 2)
+    (failure,) = judge_roles([_Recipe("stew")], _ask(client))
+    assert failure.reason == "DecisionsAPIError 400"
+    assert "DecisionsAPIError 400" in caplog.text and "Aunt May" not in caplog.text
+
+
+def test_three_failed_groups_in_a_row_stop_the_judging_inside_one_batch(caplog):
+    recipes, _roles = _many(45)
+    titles = [r.title for r in recipes]
+    client = RoleDecisions(errors=[DecisionsAPIError(500, "down")] * 100)
+    assert ROLES_STOP_AFTER == 3
+    failures = judge_roles(recipes, _ask(client), JudgeRun())
+    assert client.calls == 6
+    assert [f.titles for f in failures] == [titles[i:i + 10] for i in range(0, 45, 10)]
+    assert [f.reason for f in failures] == ["DecisionsAPIError 500"] * 3 + [JUDGING_STOPPED] * 2
+
+
+def test_a_429_counts_as_one_failed_group_however_many_it_gave_up_on():
+    client = RoleDecisions(errors=[DecisionsAPIError(429, "quota spent")] * 100)
+    run = JudgeRun()
+    reasons = [[f.reason for f in judge_roles(_many()[0], _ask(client), run)] for _batch in range(4)]
+    assert client.calls == 3  # one per batch, until the third
+    assert reasons == [["DecisionsAPIError 429"] * 3] * 3 + [[JUDGING_STOPPED] * 3]

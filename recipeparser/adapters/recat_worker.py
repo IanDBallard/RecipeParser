@@ -332,7 +332,7 @@ class RecatWorker:
     def _step(self, held: _HeldJob) -> bool:
         """Run the batch after ``params.cursor``, or finish the job. True when finished."""
         batch = (
-            self._sb.table("recipes").select("id,title,ingredient_lines,direction_steps,yield_spec")
+            self._sb.table("recipes").select("id,title,ingredient_lines,direction_steps")
             .eq("user_id", held.user_id).gt("id", held.params["cursor"]).order("id")
             .limit(self._batch_size).execute().data or []
         )

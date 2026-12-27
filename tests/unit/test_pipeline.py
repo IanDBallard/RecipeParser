@@ -11,8 +11,10 @@ import time
 from typing import Dict, List, Optional, Tuple
 from unittest.mock import MagicMock, patch
 
+import httpx
 import pytest
 
+from recipeparser.core import job_signal
 from recipeparser.core.citation import web_citation
 from recipeparser.core.fsm import PipelineController
 from recipeparser.core.models import Chunk, InputType, RestoreFields, SourceMeta
@@ -20,7 +22,7 @@ from recipeparser.core.pipeline import ChunkResult, RecipePipeline
 from recipeparser.core.ports import CategorySource, ImageStore
 from recipeparser.core.rate_limiter import GlobalRateLimiter
 from recipeparser.core.stages.extract import Extraction
-from recipeparser.core.stages.tag import TagFailure
+from recipeparser.core.stages.tag import JUDGING_STOPPED, TagFailure
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
 from recipeparser.models import (
     CayenneRecipe,
@@ -1990,7 +1992,7 @@ def test_a_failed_judge_costs_only_the_roles():
     assert written == ["Crust"] and tagged == results
     assert results[0].roles is None
     assert results[0].grid_categories == {"Meal": ["Dinner"], "Cuisine": ["Thai"]}
-    assert failures == [TagFailure("Used as", ["Crust"], "down")]
+    assert failures == [TagFailure("Used as", ["Crust"], "RuntimeError")]
 
 
 def test_an_account_with_no_axes_still_gets_roles():
@@ -2044,3 +2046,107 @@ def test_a_cayenne_restore_is_never_judged():
     results = pipeline.run([_restore_chunk()], base_language="en")
     assert len(results) == 1 and results[0].roles is None
     assert client.calls == 0
+
+
+class _RunLog:
+    """What one run handed to its callbacks."""
+
+    def __init__(self) -> None:
+        self.written: List[str] = []
+        self.tagged: List[IngestResponse] = []
+        self.failures: List[TagFailure] = []
+        self.skipped: List[str] = []
+
+
+def _role_runs(client, counts: Tuple[int, ...], controller: Optional[PipelineController] = None) -> List[_RunLog]:
+    """One pipeline run per count, each over that many one-recipe chunks: TAG flushes every five."""
+    GlobalRateLimiter().reset()
+    pipeline = RecipePipeline(client=MagicMock(), controller=controller or PipelineController(),
+                              category_source=_RoleSource(), rpm=9999, concurrency=1, decisions_client=client,
+                              categorize_fn=_FakeTagger({"Meal": ["Dinner"], "Cuisine": ["Thai"]}))
+    logs: List[_RunLog] = []
+    # The limiter is one per process, and its 60 a minute would make a run this long really wait.
+    with patch.object(GlobalRateLimiter, "wait_then_record_start"), \
+         patch(_PATCH_EXTRACT, side_effect=lambda chunk_text, **_: Extraction([_named(chunk_text, None)], [])), \
+         patch(_PATCH_REFINE, side_effect=lambda raw, **_: _make_refinement(raw.name)), \
+         patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
+        for count in counts:
+            run = _RunLog()
+            logs.append(run)
+            pipeline.run([Chunk(text=f"r{i:02}", input_type=InputType.URL) for i in range(count)], base_language="en",
+                         on_result=lambda r, _ai, run=run: run.written.append(r.title), on_tags=run.tagged.append,
+                         on_tag_failed=run.failures.append,
+                         on_skip=lambda _c, reason, _i, run=run: run.skipped.append(reason))
+    return logs
+
+
+def _hung(times: int) -> List[Optional[BaseException]]:
+    return [httpx.ReadTimeout("hung") for _ in range(times)]
+
+
+def test_a_judge_that_keeps_failing_is_asked_no_more_in_that_run(caplog):
+    client = RoleDecisions(errors=_hung(1000))
+    (run,) = _role_runs(client, (30,))
+    titles = [f"r{i:02}" for i in range(30)]
+    assert client.calls == 6  # three groups, two tries each; six flushes
+    assert sorted(run.written) == titles and run.skipped == []
+    assert sorted(r.title for r in run.tagged) == titles
+    assert all(r.roles is None and r.grid_categories["Cuisine"] == ["Thai"] for r in run.tagged)
+    assert sorted(t for f in run.failures for t in f.titles) == titles
+    assert {f.axis for f in run.failures} == {"Used as"}
+    assert [f.reason for f in run.failures] == ["ReadTimeout"] * 3 + [JUDGING_STOPPED] * 3
+    assert len([r for r in caplog.records if "no more recipes are judged" in r.getMessage()]) == 1
+
+
+def test_an_answered_group_starts_the_count_again():
+    client = RoleDecisions(errors=[*_hung(4), None, *_hung(4), None])
+    (run,) = _role_runs(client, (30,))
+    assert client.calls == 10
+    assert [f.reason for f in run.failures] == ["ReadTimeout"] * 4
+    assert len([r for r in run.tagged if r.roles == ["dish"]]) == 10
+
+
+def test_a_second_run_judges_again():
+    client = RoleDecisions(errors=_hung(6))
+    first, second = _role_runs(client, (20, 5))
+    assert [f.reason for f in first.failures] == ["ReadTimeout"] * 3 + [JUDGING_STOPPED]
+    assert client.calls == 7 and second.failures == []
+    assert [r.roles for r in second.tagged] == [["dish"]] * 5
+
+
+def test_each_request_to_the_judge_is_a_sign_of_life():
+    now = [0.0]
+    signal = job_signal.JobSignal(clock=lambda: now[0])
+    idle: List[float] = []
+
+    class _Hangs(RoleDecisions):
+        def create(self, **kwargs):
+            idle.append(signal.idle_seconds())
+            now[0] += 30  # the request's timeout passes
+            return super().create(**kwargs)
+
+    with job_signal.active(signal):
+        _role_runs(_Hangs(errors=_hung(100)), (15,))
+    assert idle == [0.0] * 6
+
+
+def test_a_status_write_that_fails_costs_no_recipe_its_tags_and_writes_none_twice():
+    def stage(name: str) -> None:
+        if name == "CATEGORIZING":
+            raise RuntimeError("429 quota")  # read as a busy Gemini, it would give the chunk a second pass
+
+    (run,) = _role_runs(RoleDecisions(), (7,), PipelineController(on_stage_change=stage))
+    titles = [f"r{i:02}" for i in range(7)]
+    assert sorted(run.written) == titles and sorted(r.title for r in run.tagged) == titles
+    assert all(r.roles == ["dish"] and r.grid_categories["Cuisine"] == ["Thai"] for r in run.tagged)
+    assert run.skipped == [] and run.failures == []
+
+
+@pytest.mark.parametrize("stop", [DailyQuotaExhaustedError(3600), JobCancelledError("cancelled")])
+def test_a_stop_raised_by_the_status_write_still_stops_the_run(stop):
+    def stage(name: str) -> None:
+        if name == "CATEGORIZING":
+            raise stop
+
+    with pytest.raises(type(stop)):
+        _role_runs(RoleDecisions(), (1,), PipelineController(on_stage_change=stage))
