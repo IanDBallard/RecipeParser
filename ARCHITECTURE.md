@@ -224,7 +224,7 @@ List[Chunk]
 
 TAG is not a per-chunk stage: it runs over recipes `on_result` has already received, so a tagging failure never costs a recipe.
 
-Before the axes, TAG has each recipe with ingredient lines judged Dish, Component or both (`core/roles.py`, `IngestResponse.roles`), for an account with no axes too, because a recipe that is a Component and not a Dish is not asked for Meal or Course. It judges only with a Decisions client (the API passes one when `GOOGLE_API_KEY` is set) and an account that has the Role rows; `on_tags` links them by key (`role.dish`, `role.component`), in a write of its own. A judge that fails twice, or once with a 429, leaves the roles unset and is reported as a failed "Used as"; the Decisions client raises its own `DecisionsAPIError` for a spent quota, so that neither waits in `QuotaWait` nor stops the run.
+Before the axes, TAG has each recipe with ingredient lines judged Dish, Component or both (`core/roles.py`, `IngestResponse.roles`), for an account with no axes too, because a recipe that is a Component and not a Dish is not asked for Meal or Course. It judges only with a Decisions client (the API passes one when `GOOGLE_API_KEY` is set) and an account that has both Role rows, ten recipes to a request (`ROLES_BATCH_SIZE`); `on_tags` links them by key (`role.dish`, `role.component`), in a write of its own. A request that fails twice leaves its recipes' roles unset and is reported as a failed "Used as"; a 429 is not tried again, and the requests still to make are given up on with it; the Decisions client raises its own `DecisionsAPIError` for a spent quota, so that neither waits in `QuotaWait` nor stops the run.
 
 ### What a failure costs
 

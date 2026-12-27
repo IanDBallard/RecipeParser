@@ -43,7 +43,7 @@ from recipeparser.core.picture_loss import LostPicture
 from recipeparser.core.ports import CategorySource, ImageStore
 from recipeparser.core.rate_limiter import GlobalRateLimiter
 from recipeparser.core.recipe_pictures import RecipePictures, chunk_photo
-from recipeparser.core.roles import RoleAnswer, judge
+from recipeparser.core.roles import ROLE_KEYS, RoleAnswer, judge
 from recipeparser.core.servings import servings_for_restore
 from recipeparser.core.stages.assemble import assemble
 from recipeparser.core.stages.embed import embed
@@ -259,8 +259,8 @@ class RecipePipeline:
                          ``categories`` and, when judged, ``roles`` onto it.  The recipe was already handed to
                          ``on_result``, untagged (Fix Roadmap F-246, design D1).
             on_tag_failed: Optional callback fired once per axis whose TAG call
-                         failed for a batch (design D8), and once for its roles
-                         ("Used as").
+                         failed for a batch (design D8), and once per group of
+                         recipes whose roles could not be judged ("Used as").
             on_picture_lost: Optional callback ``(loss) -> None`` fired, from this
                          thread, once per picture the ImageStore refused
                          (``ImageStoreError``, code ``not_stored``) or a restore's bucket
@@ -308,7 +308,7 @@ class RecipePipeline:
         parents: Dict[str, str] = self._category_source.load_parents(user_id) if user_axes else {}
         # The axes a component recipe is never filed under (Meal, Course), by key.
         component_skip = self._category_source.load_component_skip(user_id) if user_axes else set()
-        # Judged only where there is a client to ask and a Role row to link to, axes or none.
+        # Judged only where there is a client to ask and both Role rows to link to, axes or none.
         ask_roles = self._role_judge(user_id)
 
         # Transition FSM to RUNNING.
@@ -547,7 +547,15 @@ class RecipePipeline:
     def _role_judge(self, user_id: str) -> Optional[RolesFn]:
         """``roles.judge`` with its client bound, or None when this run judges nothing."""
         client = self._decisions_client
-        if client is None or not self._category_source.load_role_ids(user_id):
+        if client is None:
+            return None
+        ids = self._category_source.load_role_ids(user_id)
+        missing = [key for key in ROLE_KEYS.values() if key not in ids]
+        if missing:
+            # With one row, half the answers would have nowhere to be linked; with neither, the
+            # source has no keyed rows and there is nothing to say.
+            if len(missing) < len(ROLE_KEYS):
+                log.warning("No recipe is judged: the account has no %s category.", ", ".join(missing))
             return None
 
         def _ask(rows: List[Dict[str, Any]]) -> List[RoleAnswer]:

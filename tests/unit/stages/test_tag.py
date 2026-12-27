@@ -7,7 +7,7 @@ from typing import Dict, List, Optional
 
 import pytest
 
-from recipeparser.core.roles import judge
+from recipeparser.core.roles import ROLES_BATCH_SIZE, judge
 from recipeparser.core.stages.tag import TAG_BATCH_SIZE, TagFailure, judge_roles, tag_batch
 from recipeparser.decisions import DecisionsAPIError
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
@@ -197,3 +197,39 @@ def test_a_stop_in_the_judge_is_not_a_failure(stop):
     with pytest.raises(type(stop)):
         judge_roles([_Recipe("stew")], _ask(client))
     assert client.calls == 1
+
+
+def _many(n: int = 23):
+    """``n`` recipes and the roles each is to get: no two neighbours alike, so a shifted answer shows."""
+    cycle = (["dish"], ["component"], ["dish", "component"])
+    recipes = [_Recipe(f"r{i:02}") for i in range(n)]
+    return recipes, {r.title: cycle[i % 3] for i, r in enumerate(recipes)}
+
+
+def test_at_most_ten_recipes_go_in_one_request():
+    recipes, roles = _many()
+    client = RoleDecisions(roles)
+    assert ROLES_BATCH_SIZE == 10
+    assert judge_roles(recipes, _ask(client)) == []
+    assert [len(titles) for titles in client.asked] == [10, 10, 3]
+    assert {r.title: r.roles for r in recipes} == roles
+
+
+def test_a_group_that_fails_twice_costs_only_that_group():
+    recipes, roles = _many()
+    titles = [r.title for r in recipes]
+    client = RoleDecisions(roles, errors=[None, DecisionsAPIError(500, "down"), DecisionsAPIError(500, "still down")])
+    assert judge_roles(recipes, _ask(client)) == [TagFailure("Used as", titles[10:20], "still down")]
+    assert [r.roles for r in recipes[10:20]] == [None] * 10
+    assert {r.title: r.roles for r in recipes[:10] + recipes[20:]} == {t: roles[t] for t in titles[:10] + titles[20:]}
+    assert client.calls == 4
+
+
+def test_a_429_gives_up_on_the_groups_still_to_ask():
+    recipes, _roles = _many()
+    titles = [r.title for r in recipes]
+    client = RoleDecisions(errors=[DecisionsAPIError(429, "quota spent")])
+    assert judge_roles(recipes, _ask(client)) == [
+        TagFailure("Used as", group, "quota spent") for group in (titles[:10], titles[10:20], titles[20:])
+    ]
+    assert client.calls == 1 and all(r.roles is None for r in recipes)

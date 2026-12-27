@@ -56,7 +56,7 @@ from postgrest.exceptions import APIError
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from recipeparser.core.regen import raw_body_column  # noqa: E402
-from recipeparser.core.roles import ROLE_KEYS, ROLES, Role, RoleAnswer, judge  # noqa: E402
+from recipeparser.core.roles import ROLE_KEYS, ROLES, ROLES_BATCH_SIZE, Role, RoleAnswer, judge  # noqa: E402
 from recipeparser.core.stages.categorize import chunked  # noqa: E402
 from recipeparser.core.taxonomy import ids_by_key  # noqa: E402
 from recipeparser.decisions import DecisionsAPIError, DecisionsClient, UnofferedAnswerError  # noqa: E402
@@ -88,7 +88,6 @@ from scripts.role_plan import (  # noqa: E402
 
 log = logging.getLogger("judge-roles")
 
-BATCH_SIZE = 10
 #: Requests in flight at once: about 900 of them one by one would take most of an hour.
 WORKERS = 4
 #: Before the second try after an error that may pass by itself.
@@ -277,7 +276,7 @@ def _judge_batch(client: Any, batch: Sequence[Dict[str, Any]]) -> Dict[str, Role
 def judge_all(client: Any, recipes: Sequence[Dict[str, Any]]) -> Dict[str, RoleAnswer]:
     """The answers by recipe id, a few batches at once. What could not be judged is missing."""
     with ThreadPoolExecutor(WORKERS) as pool:
-        answered = pool.map(lambda batch: _judge_batch(client, batch), chunked(list(recipes), BATCH_SIZE))
+        answered = pool.map(lambda batch: _judge_batch(client, batch), chunked(list(recipes), ROLES_BATCH_SIZE))
         return {rid: answer for answers in answered for rid, answer in answers.items()}
 
 

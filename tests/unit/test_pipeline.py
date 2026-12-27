@@ -1921,10 +1921,12 @@ def test_a_recipe_keeper_chunk_is_extracted_in_plain_text_mode():
 class _RoleSource(_NestedCategorySource):
     """An account with a Meal axis, kept from components, and both Role rows."""
 
-    def __init__(self, axes: Optional[Dict[str, List[str]]] = None, role_ids: bool = True) -> None:
+    def __init__(self, axes: Optional[Dict[str, List[str]]] = None, role_ids: bool = True,
+                 keys: Tuple[str, ...] = ("role.dish", "role.component")) -> None:
         super().__init__()
         self.axes = {"Meal": ["Dinner"], "Cuisine": ["Thai"]} if axes is None else axes
         self.role_ids = role_ids
+        self.keys = keys
 
     def load_axes(self, user_id: str = "") -> Dict[str, List[str]]:
         return dict(self.axes)
@@ -1933,7 +1935,7 @@ class _RoleSource(_NestedCategorySource):
         return {"Meal"}
 
     def load_role_ids(self, user_id: str = "") -> Dict[str, str]:
-        return {"role.dish": "d", "role.component": "c"} if self.role_ids else {}
+        return {key: f"id-{key}" for key in self.keys} if self.role_ids else {}
 
 
 def _role_run(client, *, source: Optional[_RoleSource] = None, log: Optional[List[str]] = None):
@@ -2016,3 +2018,24 @@ def test_the_judge_takes_a_rate_limiter_slot_like_any_call():
 def test_a_quota_stop_in_the_judge_stops_the_run():
     with pytest.raises(DailyQuotaExhaustedError):
         _role_run(RoleDecisions(errors=[DailyQuotaExhaustedError(3600)]))
+
+
+@pytest.mark.parametrize("present", ["role.dish", "role.component"])
+def test_with_one_role_row_nothing_is_judged_and_the_log_says_which_is_missing(present, caplog):
+    client = RoleDecisions()
+    results, *_ = _role_run(client, source=_RoleSource(keys=(present,)))
+    assert client.calls == 0 and results[0].roles is None
+    (missing,) = {"role.dish", "role.component"} - {present}
+    (warning,) = [r for r in caplog.records if r.levelname == "WARNING" and "role." in r.getMessage()]
+    assert missing in warning.getMessage() and "Crust" not in warning.getMessage()
+
+
+def test_a_cayenne_restore_is_never_judged():
+    # Its archive states its roles; a restore asks no model.
+    client = RoleDecisions()
+    GlobalRateLimiter().reset()
+    pipeline = RecipePipeline(client=MagicMock(), controller=PipelineController(),
+                              category_source=_RoleSource(), rpm=9999, decisions_client=client)
+    results = pipeline.run([_restore_chunk()], base_language="en")
+    assert len(results) == 1 and results[0].roles is None
+    assert client.calls == 0

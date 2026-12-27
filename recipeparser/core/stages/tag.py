@@ -17,10 +17,10 @@ No imports from recipeparser.io or recipeparser.adapters are permitted here.
 """
 import logging
 from dataclasses import dataclass
-from typing import Any, Callable, Collection, Dict, List, Mapping, Optional, Sequence
+from typing import Any, Callable, Collection, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from recipeparser.core.roles import RoleAnswer
-from recipeparser.core.stages.categorize import filter_batch_result
+from recipeparser.core.roles import ROLES_BATCH_SIZE, RoleAnswer
+from recipeparser.core.stages.categorize import chunked, filter_batch_result
 from recipeparser.core.taxonomy import component_only
 from recipeparser.decisions import DecisionsAPIError
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
@@ -46,7 +46,7 @@ RolesFn = Callable[[List[Dict[str, Any]]], Sequence[RoleAnswer]]
 
 @dataclass(frozen=True)
 class TagFailure:
-    """One axis (or "Used as", the roles) that could not be asked for one batch: those recipes keep none."""
+    """One axis (or "Used as", the roles) that could not be asked for some recipes: they keep none."""
     axis: str
     titles: List[str]
     reason: str
@@ -65,37 +65,56 @@ def _rows(recipes: Sequence[IngestResponse]) -> List[Dict[str, Any]]:
     ]
 
 
+def _quota_spent(error: Exception) -> bool:
+    return isinstance(error, DecisionsAPIError) and error.code == 429
+
+
+def _judge_group(group: Sequence[Tuple[Dict[str, Any], IngestResponse]], ask_roles: RolesFn) -> Optional[Exception]:
+    """One request, tried twice (once on a 429): sets each recipe's ``roles``, or returns what stopped it."""
+    error: Optional[Exception] = None
+    for _attempt in (1, 2):
+        try:
+            answers = ask_roles([row for row, _recipe in group])
+        except (DailyQuotaExhaustedError, JobCancelledError):
+            raise  # the run stops (exceptions.py)
+        except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: the recipes are written; only their roles are lost
+            error = exc
+            log.warning("TAG: the Used as call failed for %d recipe(s): %s", len(group), str(exc)[:300])
+            if _quota_spent(exc):
+                break
+        else:
+            for (_row, recipe), answer in zip(group, answers):
+                recipe.roles = list(answer.roles)
+            return None
+    return error
+
+
 def judge_roles(recipes: Sequence[IngestResponse], ask_roles: RolesFn) -> List[TagFailure]:
     """
-    Set ``roles`` on each recipe that has ingredient lines, in one request.  A recipe
-    without them has too little to judge and keeps ``roles`` None.
+    Set ``roles`` on each recipe that has ingredient lines, ``ROLES_BATCH_SIZE`` of
+    them to a request.  A recipe without them has too little to judge and keeps
+    ``roles`` None.
 
-    A request that fails twice leaves them all None and is returned as one
-    ``TagFailure``.  A 429 is not tried again: the Decisions client raises its own
-    error for a used-up quota, and, as the region step does, the call is given up on.
+    A request that fails twice leaves its own recipes None and is returned as a
+    ``TagFailure``; the other groups are unaffected.  A 429 is not tried again, and
+    the groups still to ask are given up on with it: the Decisions client raises its
+    own error for a used-up quota, and, as the region step does, the call is not
+    repeated.
     """
     judged = [
         (row, recipe) for row, recipe in zip(_rows(recipes), recipes)
         if any(line.strip() for line in recipe.ingredient_lines)
     ]
-    if not judged:
-        return []
-    reason = ""
-    for _attempt in (1, 2):
-        try:
-            answers = ask_roles([row for row, _recipe in judged])
-        except (DailyQuotaExhaustedError, JobCancelledError):
-            raise  # the run stops (exceptions.py)
-        except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: the recipes are written; only their roles are lost
-            reason = str(exc)[:300]
-            log.warning("TAG: the Used as call failed for %d recipe(s): %s", len(judged), reason)
-            if isinstance(exc, DecisionsAPIError) and exc.code == 429:
-                break
-        else:
-            for (_row, recipe), answer in zip(judged, answers):
-                recipe.roles = list(answer.roles)
-            return []
-    return [TagFailure("Used as", [recipe.title for _row, recipe in judged], reason)]
+    failures: List[TagFailure] = []
+    spent: Optional[Exception] = None  # the 429 that ended the asking
+    for group in chunked(judged, ROLES_BATCH_SIZE):
+        error = spent or _judge_group(group, ask_roles)
+        if error is None:
+            continue
+        if _quota_spent(error):
+            spent = error
+        failures.append(TagFailure("Used as", [recipe.title for _row, recipe in group], str(error)[:300]))
+    return failures
 
 
 def tag_batch(

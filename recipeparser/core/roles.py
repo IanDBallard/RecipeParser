@@ -21,6 +21,8 @@ from recipeparser.decisions import ask, choice_questions
 Role = Literal["dish", "component"]
 ROLES: Tuple[Role, ...] = ("dish", "component")
 ROLE_KEYS: Dict[Role, str] = {"dish": "role.dish", "component": "role.component"}
+#: The most recipes one request is asked about: the size the judge was measured at.
+ROLES_BATCH_SIZE = 10
 
 #: Without it the judge calls a braise a Component when only its sauce is written out.
 _VARIATION = (

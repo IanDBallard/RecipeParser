@@ -8,13 +8,13 @@ from typing import Any, Collection, Dict, List, Mapping, Optional
 class RoleDecisions:
     """Answers each yes/no Role question from ``roles`` (title -> its roles; an unlisted title is a dish).
 
-    ``errors`` are raised by the first calls, one each; ``log`` gets ``"judge"`` per request.
+    ``errors`` are raised by the first calls, one each (None lets a call answer); ``log`` gets ``"judge"`` per request.
     """
 
     def __init__(
         self,
         roles: Optional[Mapping[str, Collection[str]]] = None,
-        errors: Collection[BaseException] = (),
+        errors: Collection[Optional[BaseException]] = (),
         log: Optional[List[str]] = None,
     ) -> None:
         self.roles = dict(roles or {})
@@ -27,8 +27,9 @@ class RoleDecisions:
         self.calls += 1
         if self.log is not None:
             self.log.append("judge")
-        if self.errors:
-            raise self.errors.pop(0)
+        error = self.errors.pop(0) if self.errors else None
+        if error is not None:
+            raise error
         answers: Dict[str, Any] = {}
         titles: List[str] = []
         for key, question in questions.items():

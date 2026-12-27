@@ -280,7 +280,7 @@ class JobSink:
         )
 
     def on_tag_failed(self, failure: TagFailure) -> None:
-        """An axis TAG could not ask for a batch (F-246, design D8): counted with the refused links."""
+        """An axis TAG could not ask, or a group's "Used as" (F-246, design D8): counted with the refused links."""
         for title in failure.titles:
             self.refused_link_count += 1
             if len(self.refused_links) < SKIPPED_LIST_CAP:
