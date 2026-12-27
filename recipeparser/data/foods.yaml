@@ -765,9 +765,14 @@ concepts:
         sold: true
         source: {kind: label, ref: "King Arthur 'Bread Flour', 12.7 % protein (shop.kingarthurbaking.com/items/bread-flour)"}
         status: unconfirmed
+      # Health Canada sampled a bread flour sold in Canada (a maker's label: Robin Hood 'Best for Bread Homestyle
+      # White Flour').
       CA:
         sold: true
-        source: {kind: label, ref: "Robin Hood 'Best for Bread Homestyle White Flour' (robinhood.ca/en/products/best-for-flours/bread-homestyle-white)"}
+        source:
+          kind: table
+          ref: "Canadian Nutrient File 2026, food 4445 (food source code 37, CNF Sampling and Analysis Program: sampled in Canada)"
+          quote: "Grains, wheat flour, white, bread flour"
         status: unconfirmed
   # The US sells cake flour and pastry flour apart; no law names either (21 CFR 137 has no standard for them), so
   # both are sourced from the makers' labels. Canada sells cake and pastry flour as one soft flour, below; Health
@@ -982,16 +987,24 @@ concepts:
               quote: "Light whipping cream is cream which contains not less than 30 percent but less than 36 percent milkfat."
         source: {kind: law, ref: "21 CFR 131.157(a), light whipping cream"}
         status: unconfirmed
-      # Canada's standard sets no fat for cream (CFIA Food Compositional Standards 7.2.1): the makers' label.
+      # Canada's standard sets no fat for cream (CFIA Food Compositional Standards 7.2.1): Health Canada's food table,
+      # which lists whipping cream at 35 % and at 32 % (food 137). 35 % is the one the makers' labels name (Lactantia
+      # '35% Whipping Cream', Natrel 'Lactose Free 35% Whipping Cream').
       CA:
         sold: true
         figures:
           fat_pct:
             value: 35
             unit: pct
-            basis: label
-            source: {kind: label, ref: "Lactantia '35% Whipping Cream' (lactantia.ca); Natrel 'Lactose Free 35% Whipping Cream' (natrel.ca)"}
-        source: {kind: label, ref: "Lactantia '35% Whipping Cream' (lactantia.ca/food_product/lactantia-35-old-fashioned-whipping-cream)"}
+            basis: typical
+            source:
+              kind: table
+              ref: "Canadian Nutrient File 2026, food 138 (food source code 24, major nutrients calculated in the Canadian product)"
+              quote: "Cream, whipping, 35% M.F."
+        source:
+          kind: table
+          ref: "Canadian Nutrient File 2026, food 138 (food source code 24, major nutrients calculated in the Canadian product)"
+          quote: "Cream, whipping, 35% M.F."
         status: unconfirmed
   cay:light-cream:
     label: light cream
