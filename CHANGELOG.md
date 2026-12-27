@@ -26,6 +26,33 @@ Dish and Component are two tags a recipe can have both of, or neither. A new rec
 
 ---
 
+## [9.78.4] — 2026-12-27
+
+A scanned PDF is refused in words that say what to do, and a book with blank opening pages is no longer taken for one (#317).
+
+### 🐛 Fixed
+- **A PDF is judged a scan by all of its pages, not its first five** (`io/readers/pdf.py`). A scanned book with a text layer often opens with nearly blank pages, and a 1918 cookbook of 812 pages was refused for them. The reverse is caught too: a scan that opens with a typed page was read as that page alone. Reading stops at the page that settles the question.
+- **The CLI and the desktop app name the book in a refusal.** A reader's sentence is written to follow the file's name, as the API writes it, but here it stood alone: "ERROR: has little or no extractable text". This covers every unreadable EPUB and PDF, not only scans.
+
+### 🔧 Changed
+- **The refusal of a scan says to run it through an OCR program first and use the copy.** It said only that the file "may be a scan without OCR".
+
+**Deploy notes:** the API uses the same test, so it too now reads a book with blank opening pages, and transcribes or refuses a scan that opens with a typed page. Its own sentences do not change.
+
+---
+
+## [9.78.3] — 2026-12-27
+
+A conversion's log lines carry the date and the UTC offset (#312).
+
+### 🔧 Changed
+- **The CLI's log and the desktop app's log panel start each line with `2026-12-25 07:07:49 -0800`**, not `07:07:49`. A long cookbook converts over several days, and the time alone did not say on which. The zone is a number because Windows spells the name out. Both take the format from `logging_setup.py`.
+- **The message about a used-up daily quota names the day the wait ends**, not only the time.
+
+**Deploy notes:** the API's own log format does not change; only its quota message does. A script that reads the CLI's log by its first eight characters must allow for the longer start. In Docker the log is in UTC unless `TZ` is set.
+
+---
+
 ## [9.78.2] — 2026-12-27
 
 The Dish and Component judge reads a cookbook variation as the dish it names.

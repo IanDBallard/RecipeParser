@@ -28,7 +28,7 @@ from recipeparser.config import MAX_CONCURRENT_API_CALLS
 from recipeparser.core import quota_wait
 from recipeparser.core.fsm import PipelineController
 from recipeparser.core.pipeline import RecipePipeline
-from recipeparser.exceptions import UnsupportedUploadError
+from recipeparser.exceptions import UnreadableInputError, UnsupportedUploadError
 from recipeparser.io.category_sources.yaml_source import YamlCategorySource
 from recipeparser.io.formats import kinds_for
 from recipeparser.io.writers.paprika_zip import PaprikaWriter
@@ -161,7 +161,11 @@ def run_cli_pipeline(
     reader = kind.make_reader(None)
 
     log.info("Reading %s …", book.name)
-    chunks = reader.read(str(book))
+    try:
+        chunks = reader.read(str(book))
+    except UnreadableInputError as e:
+        # A reader's sentence is a predicate ("has no pages."); the book's name is its subject.
+        raise type(e)(f"{book.name} {e}") from e
 
     if not chunks:
         raise RuntimeError(

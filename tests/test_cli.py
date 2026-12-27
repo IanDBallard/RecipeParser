@@ -428,3 +428,20 @@ class TestFolderCommand:
         assert exc_info.value.code != 0
         # Both books were attempted
         assert call_count == 2
+
+    def test_folder_names_an_unreadable_book_once(self, tmp_path, capsys):
+        """Its error already opens with the book's name, and the list gives the name itself."""
+        import pymupdf
+
+        from recipeparser.__main__ import main
+
+        doc = pymupdf.open()
+        doc.new_page()
+        doc.save(str(tmp_path / "BAO.pdf"))
+        doc.close()
+        with patch.dict("os.environ", {"GOOGLE_API_KEY": "fake-key"}), \
+             patch("google.genai.Client"), \
+             patch("sys.argv", ["recipeparser", "--folder", str(tmp_path), "--output", str(tmp_path / "out")]), \
+             pytest.raises(SystemExit):
+            main()
+        assert "\n  BAO.pdf: has little or no extractable text" in capsys.readouterr().err

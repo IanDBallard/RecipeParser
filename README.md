@@ -195,6 +195,10 @@ waiting. If a run stops early — you press Ctrl-C, `docker stop` it, it gives u
 fails — the recipes finished so far are saved to `<book>-partial.paprikarecipes` beside
 the normal output.
 
+Each log line starts with the date, the time and the offset from UTC, such as
+`2026-12-25 07:07:49 -0800`. A Docker container's clock is usually UTC (`+0000`). To log in your
+own time, set `TZ`: `docker compose run -e TZ=America/Los_Angeles …`.
+
 **Examples:**
 
 ```bash
@@ -742,7 +746,7 @@ The `[HERO IMAGE:]` look-ahead mechanism specifically addresses books where the 
 
 ## Known Limitations
 
-- **Scanned PDFs** have no text to read, and the CLI and the Windows app refuse them. The API transcribes scans of up to 40 pages with AI.
+- **Scanned PDFs** without a text layer have no text to read, and the CLI and the Windows app refuse them. Run the file through an OCR program first ([OCRmyPDF](https://github.com/ocrmypdf/OCRmyPDF) is a free one) and use the copy it makes. The API transcribes scans of up to 40 pages with AI.
 - **Image-only EPUBs** cannot be processed.
 - **Very long PDFs**, over 2,000 pages, are refused.
 - **DRM-protected EPUBs** and **password-protected PDFs** cannot be opened. You must hold a legitimate copy in a DRM-free format (e.g. via your own Calibre library).

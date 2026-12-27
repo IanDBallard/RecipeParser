@@ -186,7 +186,7 @@ recipeparser/
 ├── models.py                      # Pydantic models for structured Gemini output and the API
 ├── config.py                      # Configuration constants, the model names among them
 ├── exceptions.py                  # The RecipeParserError hierarchy
-├── logging_setup.py               # One console handler for the package's loggers
+├── logging_setup.py               # One console handler for the package's loggers; the run log's format
 ├── paths.py                       # User-writable paths for persisted data
 ├── utils.py                       # Shared file and text helpers
 └── __main__.py                    # Entry point: python -m recipeparser
