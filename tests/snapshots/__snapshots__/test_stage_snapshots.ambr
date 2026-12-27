@@ -47,6 +47,7 @@
     'prep_note': None,
     'prep_time': None,
     'rating': None,
+    'roles': None,
     'servings_max': None,
     'servings_min': None,
     'servings_note': None,

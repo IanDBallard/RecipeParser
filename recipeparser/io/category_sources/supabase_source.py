@@ -38,9 +38,11 @@ from typing import Any, Dict, List, Optional, Set
 import httpx
 
 from recipeparser.core.ports import CategorySource
+from recipeparser.core.roles import ROLE_KEYS
 from recipeparser.core.taxonomy import (
     axes_from_rows,
     component_excluded_axes,
+    ids_by_key,
     parents_from_rows,
     subtree_ids,
     without_app_owned,
@@ -116,6 +118,14 @@ class SupabaseCategorySource(CategorySource):
         Meal or Course is still found.  Raises CategoryLoadError as ``load_axes`` does.
         """
         return component_excluded_axes(self._fetch_categories(user_id))
+
+    def load_role_ids(self, user_id: str = "") -> Dict[str, str]:
+        """
+        ``{key: id}`` for the two Role rows, found by key so a renamed row is still
+        linked.  Raises CategoryLoadError as ``load_axes`` does.
+        """
+        ids = ids_by_key(self._fetch_categories(user_id))
+        return {key: ids[key] for key in ROLE_KEYS.values() if key in ids}
 
     def load_category_ids(self, user_id: str = "") -> Dict[str, str]:
         """

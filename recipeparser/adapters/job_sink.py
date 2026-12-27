@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Set, Tuple
 
 from recipeparser.core.clock import utc_timestamp
 from recipeparser.core.db_text import UNSTORABLE, strip_text
 from recipeparser.core.models import Chunk
 from recipeparser.core.picture_loss import LostPicture
+from recipeparser.core.roles import ROLE_KEYS
 from recipeparser.core.stages.tag import TagFailure
 from recipeparser.io.writers.supabase import write_recipe_categories, write_recipe_to_supabase
 from recipeparser.models import IngestResponse
@@ -32,6 +33,8 @@ WriteFn = Callable[..., Any]
 EnsureListsFn = Callable[[List[Tuple[str, ...]]], Dict[Tuple[str, ...], str]]
 # The grid axis an import's list links are written under; the writer only reads the names.
 _LISTS_AXIS = "lists"
+# The same for the Role links, whose "names" are the rows' keys (role.dish), never what they are called.
+_ROLE_AXIS = "Role"
 # How many recipes in a list may try to make it before the job gives up on that list.
 _LIST_TRIES = 3
 # What a recipe's title or a file's name can carry that the job row must not. The characters the
@@ -62,10 +65,12 @@ class JobSink:
         on_cap: Callable[[], None] = lambda: None,
         ensure_lists: EnsureListsFn = lambda _p: {},
         reload_category_ids: Callable[[], Dict[str, str]] = dict,
+        role_ids: Optional[Mapping[str, str]] = None,
     ) -> None:
         self._job_id = job_id
         self._user_id = user_id
         self._category_ids = category_ids
+        self._role_ids = dict(role_ids or {})  # {key: id} for role.dish and role.component
         self._write = write
         self._write_links = write_links
         self._now = now
@@ -227,9 +232,12 @@ class JobSink:
                 refuse({"category_id": name, "reason": f"its list could not be linked: {exc}"})
 
     def on_tags(self, recipe: IngestResponse) -> None:
-        """Write the links TAG gave a recipe already written (F-246). Never raises."""
+        """Write the links TAG gave a recipe already written (F-246): its grid's, then its roles'.
+
+        Two writes, so one refusal does not cost the other. Never raises.
+        """
         rid = self._row_ids.get(id(recipe))
-        if rid is None or not recipe.grid_categories:
+        if rid is None:
             return
         title = recipe.title
 
@@ -242,16 +250,20 @@ class JobSink:
                 self._job_id, title, link.get("category_id"), link.get("reason"),
             )
 
-        try:
-            self._write_links(
-                rid, self._user_id, recipe.grid_categories, self._category_ids,
-                on_link_refused=_link_refused,
-            )
-        except Exception as exc:  # fail-loud.bare-except-ok: counted on the job as a refused link
-            # The recipe is written; only its tags are lost. One entry for the recipe, as
-            # on_tag_failed counts one per recipe an axis left untagged.
-            log.exception("Job %s: the tags for recipe %r could not be written.", self._job_id, title)
-            self._refuse(title, {"reason": f"its tags could not be written: {exc}"})
+        roles = [key for role, key in ROLE_KEYS.items() if role in (recipe.roles or [])]
+        for what, links, ids in (
+            ("tags", recipe.grid_categories, self._category_ids),
+            ("Used as", {_ROLE_AXIS: roles} if roles else {}, self._role_ids),
+        ):
+            if not links:
+                continue
+            try:
+                self._write_links(rid, self._user_id, links, ids, on_link_refused=_link_refused)
+            except Exception as exc:  # fail-loud.bare-except-ok: counted on the job as a refused link
+                # The recipe is written; only these links are lost. One entry for the recipe, as
+                # on_tag_failed counts one per recipe an axis left untagged.
+                log.exception("Job %s: the %s for recipe %r could not be written.", self._job_id, what, title)
+                self._refuse(title, {"reason": f"its {what} could not be written: {exc}"})
 
     def on_picture_lost(self, loss: LostPicture) -> None:
         """A recipe kept without its picture (ImageStoreError, or a restore's copy failed).

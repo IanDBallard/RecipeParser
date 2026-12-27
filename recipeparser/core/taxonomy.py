@@ -16,7 +16,7 @@ Supabase, no I/O, no logging.
 """
 from __future__ import annotations
 
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Set
+from typing import Any, Collection, Dict, Iterable, List, Mapping, Optional, Sequence, Set
 
 
 def _index(rows: Sequence[Mapping[str, Any]]) -> Dict[str, Mapping[str, Any]]:
@@ -104,6 +104,14 @@ def component_excluded_axes(rows: Sequence[Mapping[str, Any]]) -> Set[str]:
         for r in rows
         if not r.get("parent_id") and r.get("key") in ("meal", "course") and (r.get("name") or "").strip()
     }
+
+
+def component_only(roles: Optional[Collection[str]]) -> bool:
+    """
+    True when the recipe is a component and not also a dish: the one kind never filed
+    under a meal or a course.  Unjudged (None) is not one.
+    """
+    return roles is not None and "component" in roles and "dish" not in roles
 
 
 def is_component(used_as: object, used_as_detected: object, yield_spec: object) -> bool:

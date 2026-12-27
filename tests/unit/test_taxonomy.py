@@ -17,6 +17,7 @@ import pytest
 from recipeparser.core.taxonomy import (
     axes_from_rows,
     component_excluded_axes,
+    component_only,
     descendants_of,
     ids_by_key,
     is_component,
@@ -236,3 +237,10 @@ def test_is_component_is_total():
 def test_ids_by_key_leaves_out_rows_without_a_key():
     rows = [{"id": "a", "key": "role.dish"}, {"id": "b", "key": None}, {"id": "c"}, {"key": "role.component"}]
     assert ids_by_key(rows) == {"role.dish": "a"}
+
+
+@pytest.mark.parametrize("roles,expected", [
+    (None, False), ([], False), (["dish"], False), (["component"], True), (["dish", "component"], False),
+])
+def test_component_only_is_a_component_that_is_not_also_a_dish(roles, expected):
+    assert component_only(roles) is expected

@@ -28,7 +28,7 @@ recipeparser/
 │   │   ├── refine.py              # REFINE: Fat Tokens and the writer's second measure
 │   │   ├── embed.py               # EMBED: the 1536-dimension vector
 │   │   ├── assemble.py            # ASSEMBLE: the final IngestResponse; no API calls
-│   │   ├── tag.py                 # TAG: one axis per call, five recipes per call (F-246)
+│   │   ├── tag.py                 # TAG: Dish/Component judged, then one axis per call, five recipes per call (F-246)
 │   │   └── categorize.py          # The rules every tagging answer is held to, shared by TAG and recategorise
 │   ├── fsm.py                     # PipelineController: the state machine (pause, cancel, progress)
 │   ├── job_signal.py              # One running job's cancel flag and its last sign of life
@@ -194,7 +194,7 @@ recipeparser/
 
 ## 3. Core Engine
 
-The orchestrator is `RecipePipeline` (`core/pipeline.py`). An adapter builds one with a Gemini client, a `PipelineController` and a `CategorySource`, and optionally an `ImageStore`, a picture source and a food check, then calls `run(chunks, base_language=..., ...)`.
+The orchestrator is `RecipePipeline` (`core/pipeline.py`). An adapter builds one with a Gemini client, a `PipelineController` and a `CategorySource`, and optionally an `ImageStore`, a picture source, a food check and a Decisions client, then calls `run(chunks, base_language=..., ...)`.
 
 ### Stages
 
@@ -223,6 +223,8 @@ List[Chunk]
 ```
 
 TAG is not a per-chunk stage: it runs over recipes `on_result` has already received, so a tagging failure never costs a recipe.
+
+Before the axes, TAG has each recipe with ingredient lines judged Dish, Component or both (`core/roles.py`, `IngestResponse.roles`), for an account with no axes too, because a recipe that is a Component and not a Dish is not asked for Meal or Course. It judges only with a Decisions client (the API passes one when `GOOGLE_API_KEY` is set) and an account that has the Role rows; `on_tags` links them by key (`role.dish`, `role.component`), in a write of its own. A judge that fails twice, or once with a 429, leaves the roles unset and is reported as a failed "Used as"; the Decisions client raises its own `DecisionsAPIError` for a spent quota, so that neither waits in `QuotaWait` nor stops the run.
 
 ### What a failure costs
 
@@ -349,6 +351,7 @@ The adapter gives the pipeline a `CategorySource` (the port in `core/ports.py`),
 | `load_parents(user_id)` | `{tag: parent tag}` for a tag nested below another, so a tag is never kept beside its own parent |
 | `load_category_ids(user_id)` | `{tag: category UUID}`, for the links the Supabase writer makes |
 | `load_component_skip(user_id)` | The axes a component recipe is never filed under |
+| `load_role_ids(user_id)` | `{role.dish: UUID, role.component: UUID}`; empty where a source has no keyed rows, and then nothing is judged |
 
 ### Source Implementations
 

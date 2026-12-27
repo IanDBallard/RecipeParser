@@ -50,6 +50,25 @@ def test_load_component_skip_follows_a_renamed_meal_root(monkeypatch):
     assert source.load_component_skip("u1") == {"Meals", "Course"}
 
 
+def test_load_role_ids_are_found_by_key_and_only_those_two(monkeypatch):
+    rows = [
+        {"id": "R", "name": "Rolle", "parent_id": None, "key": "role"},
+        {"id": "D", "name": "Gericht", "parent_id": "R", "key": "role.dish"},
+        {"id": "C", "name": "Zutat", "parent_id": "R", "key": "role.component"},
+        {"id": "ML", "name": "Meals", "parent_id": None, "key": "meal"},
+        {"id": "mine", "name": "Dish", "parent_id": None},
+    ]
+    source = SupabaseCategorySource.__new__(SupabaseCategorySource)
+    monkeypatch.setattr(source, "_fetch_categories", lambda user_id: rows)
+    assert source.load_role_ids("u1") == {"role.dish": "D", "role.component": "C"}
+
+
+def test_a_source_with_no_keyed_rows_has_no_role_ids():
+    from recipeparser.io.category_sources.yaml_source import YamlCategorySource
+
+    assert YamlCategorySource(yaml_path=None).load_role_ids("u1") == {}
+
+
 def test_fetch_selects_the_key(monkeypatch):
     seen = {}
 

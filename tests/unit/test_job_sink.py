@@ -4,6 +4,8 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 from recipeparser.adapters.job_sink import SKIPPED_LIST_CAP, JobSink
 from recipeparser.core.models import Chunk, InputType
 from recipeparser.core.picture_loss import LostPicture
@@ -317,10 +319,14 @@ class _Tagged:
     def __init__(self, title: str, grid: Dict[str, List[str]]) -> None:
         self.title = title
         self.grid_categories = grid
+        self.roles: Optional[List[str]] = None
         self.source_key: Optional[str] = None
 
 
-def _tag_sink(write_links, row_id: Optional[str] = "row-1") -> JobSink:
+_ROLE_IDS = {"role.dish": "r-dish", "role.component": "r-comp"}
+
+
+def _tag_sink(write_links, row_id: Optional[str] = "row-1", **kwargs: Any) -> JobSink:
     def _write(
         recipe, user_id, recipe_id=None, category_ids=None, on_link_refused=None, ingestion_job_id=None, *,
         ai_processed,
@@ -331,7 +337,7 @@ def _tag_sink(write_links, row_id: Optional[str] = "row-1") -> JobSink:
 
     return JobSink(
         job_id="job-1", user_id="user-1", category_ids={"Italian": "cat-it"},
-        write=_write, now=lambda: "fixed-ts", write_links=write_links,
+        write=_write, now=lambda: "fixed-ts", write_links=write_links, **kwargs,
     )
 
 
@@ -343,6 +349,52 @@ def test_tags_are_written_to_the_row_the_recipe_was_written_as():
     recipe.grid_categories = {"Cuisine": ["Italian"]}
     sink.on_tags(recipe)
     assert calls == [("row-1", "user-1", {"Cuisine": ["Italian"]}, {"Italian": "cat-it"})]
+
+
+def test_on_tags_links_roles_by_key_beside_the_grid():
+    linked: List[tuple] = []
+
+    def _write_links(rid, uid, grid, ids, on_link_refused=None):
+        linked.extend((rid, ids.get(name)) for names in grid.values() for name in names)
+
+    # A category of the cook's own named "Dish" is not the Role row.
+    sink = _tag_sink(_write_links, role_ids=_ROLE_IDS)
+    sink._category_ids["Dish"] = "user-dish"
+    recipe = _Tagged("Hummus", {"Cuisine": ["Italian"]})
+    sink.on_result(recipe)
+    recipe.roles = ["dish", "component"]
+    sink.on_tags(recipe)
+    assert linked == [("row-1", "cat-it"), ("row-1", "r-dish"), ("row-1", "r-comp")]
+
+
+def test_roles_are_written_for_a_recipe_with_no_grid_tags():
+    calls: List[tuple] = []
+    sink = _tag_sink(lambda rid, uid, grid, ids, on_link_refused=None: calls.append((grid, ids)), role_ids=_ROLE_IDS)
+    recipe = _Tagged("Stock", {})
+    sink.on_result(recipe)
+    recipe.roles = ["component"]
+    sink.on_tags(recipe)
+    assert calls == [({"Role": ["role.component"]}, _ROLE_IDS)]
+
+
+@pytest.mark.parametrize("failing", ["grid", "roles"])
+def test_one_refused_link_write_does_not_cost_the_other(failing):
+    written: List[str] = []
+
+    def _write_links(rid, uid, grid, ids, on_link_refused=None):
+        kind = "roles" if "Role" in grid else "grid"
+        if kind == failing:
+            raise RuntimeError("network down")
+        written.append(kind)
+
+    sink = _tag_sink(_write_links, role_ids=_ROLE_IDS)
+    recipe = _Tagged("Hummus", {"Cuisine": ["Italian"]})
+    recipe.roles = ["dish"]
+    sink.on_result(recipe)
+    sink.on_tags(recipe)  # must not raise
+    assert written == [{"grid": "roles", "roles": "grid"}[failing]]
+    assert sink.refused_link_count == 1
+    assert "network down" in sink.refused_links[0]["reason"]
 
 
 def test_a_recipe_that_was_never_written_gets_no_tags():

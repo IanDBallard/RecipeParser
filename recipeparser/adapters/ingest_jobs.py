@@ -254,12 +254,15 @@ class IngestJobs:
         picture_source: Callable[[], Any],
         food_check_for: Callable[[Any], AskFood],
         model_client: Optional[Callable[[], Any]] = None,
+        decisions_client: Callable[[], Optional[Any]] = lambda: None,
     ) -> None:
         """``service_client`` returns the service-role client or None; ``ai_gate`` returns the AI gate;
         ``picture_source`` returns the bucket-picture source a restore copies pictures with, or None;
         ``food_check_for`` binds the food check to a job's model client; ``model_client`` returns
-        the Gemini client a queued job's read is handed (only ``build_read`` calls it)."""
+        the Gemini client a queued job's read is handed (only ``build_read`` calls it);
+        ``decisions_client`` returns the client the Role judge asks, or None to judge nothing."""
         self._model_client = model_client
+        self._decisions_client = decisions_client
         self._service_client = service_client
         self._ai_gate = ai_gate
         self._job_rows = job_rows
@@ -526,6 +529,7 @@ class IngestJobs:
                     # written, so a list is never left empty by a recipe the cap or a failure stopped.
                     ensure_lists=lambda paths: _ensure_lists(user_id, paths),
                     reload_category_ids=lambda: category_source.load_category_ids(user_id),
+                    role_ids=category_source.load_role_ids(user_id),
                 )
                 # The read's lost pictures wait for the finalize (hand_over_url_losses): they count
                 # only if a recipe is written (Cayenne F-1081, G4).
@@ -556,6 +560,7 @@ class IngestJobs:
                         c.input_type == InputType.PAPRIKA_CAYENNE for c in chunks
                     ) else None,
                     food_check=self._food_check_for(client),
+                    decisions_client=self._decisions_client(),
                 )
                 await asyncio.to_thread(self._job_rows.update_total_chunks, job_id, len(chunks), source_key_of(chunks))
                 await asyncio.to_thread(

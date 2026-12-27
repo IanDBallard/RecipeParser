@@ -390,6 +390,11 @@ def _get_decisions_client() -> Any:
     return DecisionsClient(api_key)
 
 
+def _role_judge_client() -> Optional[Any]:
+    """The Decisions client an import's Role judge asks, or None without GOOGLE_API_KEY (nothing is judged)."""
+    return _get_decisions_client() if os.environ.get("GOOGLE_API_KEY") else None
+
+
 # ---------------------------------------------------------------------------
 # Pure helpers
 # ---------------------------------------------------------------------------
@@ -513,6 +518,7 @@ _ingest = IngestJobs(
     picture_source=lambda: _picture_source(),
     food_check_for=lambda client: _food_check_for(client),
     model_client=lambda: _get_client(),
+    decisions_client=lambda: _role_judge_client(),
 )
 _active_jobs = _ingest.active_jobs
 _job_signals = _ingest.job_signals

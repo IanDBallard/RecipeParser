@@ -2,9 +2,16 @@
 failure costs only that axis. No model in sight; the categorise call is a fake."""
 from __future__ import annotations
 
-from typing import Dict, List
+from functools import partial
+from typing import Dict, List, Optional
 
-from recipeparser.core.stages.tag import TAG_BATCH_SIZE, TagFailure, tag_batch
+import pytest
+
+from recipeparser.core.roles import judge
+from recipeparser.core.stages.tag import TAG_BATCH_SIZE, TagFailure, judge_roles, tag_batch
+from recipeparser.decisions import DecisionsAPIError
+from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
+from tests.unit.role_fakes import RoleDecisions
 
 
 class _Recipe:
@@ -14,9 +21,7 @@ class _Recipe:
         self.direction_steps = [f"Cook the {title}."]
         self.grid_categories: Dict[str, List[str]] = {"Stale": ["Old"]}
         self.categories: List[str] = ["Old"]
-        self.yield_spec = None
-        self.used_as = None
-        self.used_as_detected = None
+        self.roles: Optional[List[str]] = None
 
 
 AXES = {"Cuisine": ["Italian", "Thai"], "Protein": ["Chicken", "Egg"]}
@@ -118,8 +123,8 @@ def test_a_used_up_daily_quota_stops_tagging_rather_than_failing_one_axis():
 
 def test_a_component_is_not_asked_for_an_axis_in_component_skip():
     component, dish = _Recipe("pie crust"), _Recipe("roast chicken")
-    component.yield_spec = {"kind": "component"}
-    dish.yield_spec = {"kind": "servings"}
+    component.roles = ["component"]
+    dish.roles = ["dish"]
     answers = _Answers({"Meal": {"recipe-2": ["Dinner"]}, "Cuisine": {"recipe-1": ["Italian"], "recipe-2": ["Thai"]}})
     axes = {"Meal": ["Dinner"], "Cuisine": ["Italian", "Thai"]}
     tag_batch([component, dish], axes, None, answers, component_skip={"Meal"})
@@ -129,13 +134,66 @@ def test_a_component_is_not_asked_for_an_axis_in_component_skip():
     assert component.grid_categories == {"Cuisine": ["Italian"]}
 
 
-def test_a_servings_recipe_used_as_a_component_is_not_asked_for_an_axis_in_component_skip():
-    stated, detected, dish = _Recipe("gravy"), _Recipe("sauce"), _Recipe("roast chicken")
-    for r in (stated, detected, dish):
-        r.yield_spec = {"kind": "servings"}
-        r.used_as = r.used_as_detected = None
-    stated.used_as = "component"
-    detected.used_as_detected = "component"
-    answers = _Answers({"Meal": {"recipe-3": ["Dinner"]}})
-    tag_batch([stated, detected, dish], {"Meal": ["Dinner"]}, None, answers, component_skip={"Meal"})
-    assert answers.calls == [("Meal", ["recipe-3"])]
+def test_a_recipe_that_is_both_or_unjudged_is_asked_for_an_axis_in_component_skip():
+    both, unjudged = _Recipe("hummus"), _Recipe("mystery")
+    both.roles = ["dish", "component"]
+    answers = _Answers({})
+    tag_batch([both, unjudged], {"Meal": ["Dinner"]}, None, answers, component_skip={"Meal"})
+    assert answers.calls == [("Meal", ["recipe-1", "recipe-2"])]
+
+
+# ── The Role judge (core.roles), asked before the axes ────────────────────────
+
+
+def _ask(client):
+    return partial(judge, client)
+
+
+def test_each_recipe_gets_the_roles_the_judge_gave_it():
+    stock, hummus, stew = _Recipe("stock"), _Recipe("hummus"), _Recipe("stew")
+    client = RoleDecisions({"stock": ["component"], "hummus": ["dish", "component"]})
+    assert judge_roles([stock, hummus, stew], _ask(client)) == []
+    assert [r.roles for r in (stock, hummus, stew)] == [["component"], ["dish", "component"], ["dish"]]
+    assert client.calls == 1
+
+
+def test_a_recipe_with_no_ingredients_is_not_judged():
+    empty, blank, stew = _Recipe("note"), _Recipe("blank"), _Recipe("stew")
+    empty.ingredient_lines, blank.ingredient_lines = [], ["  "]
+    client = RoleDecisions()
+    assert judge_roles([empty, blank, stew], _ask(client)) == []
+    assert client.asked == [["stew"]]
+    assert (empty.roles, blank.roles, stew.roles) == (None, None, ["dish"])
+    # Nothing to judge: nothing asked.
+    assert judge_roles([empty], _ask(client)) == [] and client.calls == 1
+
+
+def test_a_second_try_rescues_the_judge():
+    stew = _Recipe("stew")
+    client = RoleDecisions(errors=[DecisionsAPIError(503, "busy")])
+    assert judge_roles([stew], _ask(client)) == []
+    assert stew.roles == ["dish"] and client.calls == 2
+
+
+def test_a_judge_that_fails_twice_leaves_the_recipes_unjudged_and_says_so():
+    a, b, empty = _Recipe("a"), _Recipe("b"), _Recipe("empty")
+    empty.ingredient_lines = []
+    client = RoleDecisions(errors=[DecisionsAPIError(500, "down"), DecisionsAPIError(500, "still down")])
+    assert judge_roles([a, empty, b], _ask(client)) == [TagFailure("Used as", ["a", "b"], "still down")]
+    assert (a.roles, b.roles) == (None, None) and client.calls == 2
+
+
+def test_a_quota_429_from_the_decisions_api_is_not_tried_again():
+    # As the region step reads it: the Decisions client raises its own 429, never DailyQuotaExhaustedError.
+    stew = _Recipe("stew")
+    client = RoleDecisions(errors=[DecisionsAPIError(429, "quota spent")])
+    assert judge_roles([stew], _ask(client)) == [TagFailure("Used as", ["stew"], "quota spent")]
+    assert stew.roles is None and client.calls == 1
+
+
+@pytest.mark.parametrize("stop", [DailyQuotaExhaustedError(3600), JobCancelledError("cancelled")])
+def test_a_stop_in_the_judge_is_not_a_failure(stop):
+    client = RoleDecisions(errors=[stop])
+    with pytest.raises(type(stop)):
+        judge_roles([_Recipe("stew")], _ask(client))
+    assert client.calls == 1

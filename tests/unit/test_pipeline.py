@@ -20,6 +20,7 @@ from recipeparser.core.pipeline import ChunkResult, RecipePipeline
 from recipeparser.core.ports import CategorySource, ImageStore
 from recipeparser.core.rate_limiter import GlobalRateLimiter
 from recipeparser.core.stages.extract import Extraction
+from recipeparser.core.stages.tag import TagFailure
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
 from recipeparser.models import (
     CayenneRecipe,
@@ -29,6 +30,7 @@ from recipeparser.models import (
     StructuredIngredient,
     TokenizedDirection,
 )
+from tests.unit.role_fakes import RoleDecisions
 
 # ---------------------------------------------------------------------------
 # Shared fixtures
@@ -1916,22 +1918,101 @@ def test_a_recipe_keeper_chunk_is_extracted_in_plain_text_mode():
     assert seen["plain_text_mode"] is True
 
 
-def test_a_component_is_not_asked_for_the_axes_the_source_skips():
-    class _Skipping(_NestedCategorySource):
-        def load_component_skip(self, user_id: str = ""):
-            return {"Cuisine"}
+class _RoleSource(_NestedCategorySource):
+    """An account with a Meal axis, kept from components, and both Role rows."""
 
-    def refined(raw, **_):
-        r = _make_refinement(raw.name)
-        r.yield_checked = {"kind": "component"}
-        return r
+    def __init__(self, axes: Optional[Dict[str, List[str]]] = None, role_ids: bool = True) -> None:
+        super().__init__()
+        self.axes = {"Meal": ["Dinner"], "Cuisine": ["Thai"]} if axes is None else axes
+        self.role_ids = role_ids
 
+    def load_axes(self, user_id: str = "") -> Dict[str, List[str]]:
+        return dict(self.axes)
+
+    def load_component_skip(self, user_id: str = ""):
+        return {"Meal"}
+
+    def load_role_ids(self, user_id: str = "") -> Dict[str, str]:
+        return {"role.dish": "d", "role.component": "c"} if self.role_ids else {}
+
+
+def _role_run(client, *, source: Optional[_RoleSource] = None, log: Optional[List[str]] = None):
+    """One recipe, "Crust", through the pipeline with the Decisions client faked."""
     GlobalRateLimiter().reset()
-    tagger = _FakeTagger({"Cuisine": ["Thai"], "Protein": ["Chicken"]})
+    tagger = _FakeTagger({"Meal": ["Dinner"], "Cuisine": ["Thai"]})
+
+    def categorize(rows, axes, c, parents=None, limiter=None):
+        if log is not None:
+            log.append(next(iter(axes)))
+        return tagger(rows, axes, c, parents=parents, limiter=limiter)
+
     pipeline = RecipePipeline(client=MagicMock(), controller=PipelineController(),
-                              category_source=_Skipping(), rpm=9999, categorize_fn=tagger, concurrency=1)
+                              category_source=source or _RoleSource(), rpm=9999, categorize_fn=categorize,
+                              concurrency=1, decisions_client=client)
+    written: List[str] = []
+    tagged: List[IngestResponse] = []
+    failures: list = []
     with patch(_PATCH_EXTRACT, return_value=Extraction([_named("Crust", None)], [])), \
-         patch(_PATCH_REFINE, side_effect=refined), patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
-        results = pipeline.run([Chunk(text="Crust", input_type=InputType.URL)], base_language="en")
-    assert [next(iter(axes)) for _t, axes, _p in tagger.calls] == ["Protein"]
-    assert results[0].grid_categories == {"Protein": ["Chicken"]}
+         patch(_PATCH_REFINE, side_effect=lambda raw, **_: _make_refinement(raw.name)), \
+         patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
+        results = pipeline.run([Chunk(text="Crust", input_type=InputType.URL)], base_language="en",
+                               on_result=lambda r, _ai: written.append(r.title), on_tags=tagged.append,
+                               on_tag_failed=failures.append)
+    return results, written, tagged, failures
+
+
+def test_roles_are_judged_before_the_axes_and_a_component_is_not_asked_for_meal():
+    log: List[str] = []
+    results, _written, tagged, failures = _role_run(
+        RoleDecisions({"Crust": ["component"]}, log=log), log=log
+    )
+    assert log == ["judge", "Cuisine"]
+    assert results[0].roles == ["component"] and tagged == results and failures == []
+    assert results[0].grid_categories == {"Cuisine": ["Thai"]}
+
+
+def test_a_recipe_that_is_both_is_asked_for_meal():
+    results, *_ = _role_run(RoleDecisions({"Crust": ["dish", "component"]}))
+    assert results[0].roles == ["dish", "component"]
+    assert results[0].grid_categories == {"Meal": ["Dinner"], "Cuisine": ["Thai"]}
+
+
+def test_a_failed_judge_costs_only_the_roles():
+    client = RoleDecisions(errors=[RuntimeError("down"), RuntimeError("down")])
+    results, written, tagged, failures = _role_run(client)
+    assert written == ["Crust"] and tagged == results
+    assert results[0].roles is None
+    assert results[0].grid_categories == {"Meal": ["Dinner"], "Cuisine": ["Thai"]}
+    assert failures == [TagFailure("Used as", ["Crust"], "down")]
+
+
+def test_an_account_with_no_axes_still_gets_roles():
+    log: List[str] = []
+    results, _written, tagged, _failures = _role_run(
+        RoleDecisions(log=log), source=_RoleSource(axes={}), log=log
+    )
+    assert log == ["judge"]
+    assert tagged == results and results[0].roles == ["dish"]
+
+
+@pytest.mark.parametrize("client,source", [
+    (None, _RoleSource()), (RoleDecisions(), _RoleSource(role_ids=False)),
+], ids=["no client", "no role rows"])
+def test_without_a_client_or_the_role_rows_nothing_is_judged(client, source):
+    results, *_ = _role_run(client, source=source)
+    assert results[0].roles is None and results[0].grid_categories["Cuisine"] == ["Thai"]
+    assert client is None or client.calls == 0
+
+
+def test_the_judge_takes_a_rate_limiter_slot_like_any_call():
+    def slots(client) -> int:
+        with patch.object(GlobalRateLimiter, "wait_then_record_start") as slot:
+            _role_run(client)
+        return slot.call_count
+
+    assert slots(RoleDecisions()) == slots(None) + 1
+
+
+def test_a_quota_stop_in_the_judge_stops_the_run():
+    with pytest.raises(DailyQuotaExhaustedError):
+        _role_run(RoleDecisions(errors=[DailyQuotaExhaustedError(3600)]))

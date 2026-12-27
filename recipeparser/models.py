@@ -632,6 +632,8 @@ class CayenneRecipe(BaseModel):
     list_paths: List[List[str]] = Field(default_factory=list)
     source_uom_system: Optional[str] = None
     used_as: Optional[str] = None
+    # Which of dish and component the recipe is. None: not stated (unjudged); a list: exactly these.
+    roles: Optional[List[str]] = None
     image_source: Optional[str] = None
     stale: bool = False
 

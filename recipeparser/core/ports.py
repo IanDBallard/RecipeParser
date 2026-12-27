@@ -108,6 +108,14 @@ class CategorySource(ABC):
         """
         return set()
 
+    def load_role_ids(self, user_id: str = "") -> Dict[str, str]:
+        """
+        Load ``{key: id}`` for the two Role rows, ``role.dish`` and
+        ``role.component``.  A source with no keyed rows keeps this default, and
+        its recipes are not judged.
+        """
+        return {}
+
 
 class ImageStore(ABC):
     """Somewhere a recipe's hero image can be put, addressed by a public URL.
