@@ -131,7 +131,7 @@ class QuotaWait:
                 log.warning(
                     "Gemini's daily request quota is used up. Waiting until %s (%s), then trying again. "
                     "Press Ctrl-C to stop and save the recipes made so far.",
-                    wall.strftime("%H:%M"), _duration(delay),
+                    wall.strftime("%Y-%m-%d %H:%M %z"), _duration(delay),
                 )
                 if self._on_pause is not None:
                     try:

@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.78.3] — 2026-12-27
+
+A conversion's log lines carry the date and the UTC offset (#312).
+
+### 🔧 Changed
+- **The CLI's log and the desktop app's log panel start each line with `2026-12-25 07:07:49 -0800`**, not `07:07:49`. A long cookbook converts over several days, and the time alone did not say on which. The zone is a number because Windows spells the name out. Both take the format from `logging_setup.py`.
+- **The message about a used-up daily quota names the day the wait ends**, not only the time.
+
+**Deploy notes:** the API's own log format does not change; only its quota message does. A script that reads the CLI's log by its first eight characters must allow for the longer start. In Docker the log is in UTC unless `TZ` is set.
+
+---
+
 ## [9.78.2] — 2026-12-27
 
 The Dish and Component judge reads a cookbook variation as the dish it names.
