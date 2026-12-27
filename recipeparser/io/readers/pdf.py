@@ -15,7 +15,6 @@ from recipeparser.config import (
     PDF_PREFLIGHT_MAX_PAGES,
     PDF_PREFLIGHT_MIN_CHARS_PER_PAGE,
     PDF_PREFLIGHT_MIN_PAGES,
-    PDF_PREFLIGHT_SAMPLE_PAGES,
 )
 from recipeparser.core.citation import Citation, book_citation
 from recipeparser.core.models import Chunk, InputType
@@ -224,11 +223,21 @@ def _check_document(doc: "pymupdf.Document", path: str) -> None:
         )
 
 
-def _text_density(doc: "pymupdf.Document") -> Tuple[float, int]:
-    """Average extractable characters per page over the first sampled pages, and how many were sampled."""
-    sample_pages = min(PDF_PREFLIGHT_SAMPLE_PAGES, doc.page_count)
-    total_chars = sum(len(doc[i].get_text()) for i in range(sample_pages))
-    return (total_chars / sample_pages if sample_pages else 0.0), sample_pages
+def _has_text(doc: "pymupdf.Document") -> bool:
+    """True when the document averages enough extractable characters for each of its pages.
+
+    The whole document is asked, not its first pages: a scanned book's opening pages are
+    often nearly blank though the rest has a text layer, and a scan can open with a typed
+    page. Reading stops at the page that settles it, which in a book of text comes early.
+    """
+    wanted = PDF_PREFLIGHT_MIN_CHARS_PER_PAGE * doc.page_count
+    found = 0
+    for page in doc:
+        found += len(page.get_text())
+        if found >= wanted:
+            return True
+    log.info("Too little text to read: %d characters on %d page(s).", found, doc.page_count)
+    return False
 
 
 def _is_scan(doc: "pymupdf.Document", client: Any) -> bool:
@@ -238,13 +247,12 @@ def _is_scan(doc: "pymupdf.Document", client: Any) -> bool:
     PdfExtractionError when a scan cannot be transcribed: there is no client, or it
     has more pages than a transcription takes.
     """
-    avg_chars, sample_pages = _text_density(doc)
-    if avg_chars >= PDF_PREFLIGHT_MIN_CHARS_PER_PAGE:
+    if _has_text(doc):
         return False
     if client is None:
         raise PdfExtractionError(
-            f"has little or no extractable text (avg {avg_chars:.0f} chars/page "
-            f"over the first {sample_pages} pages); it may be a scan without OCR."
+            "has little or no extractable text: it looks like a scan, which holds only pictures of its pages. "
+            "Run it through an OCR program first (OCRmyPDF is a free one), then use the copy that makes."
         )
     if doc.page_count > PDF_OCR_MAX_PAGES:
         raise PdfExtractionError(
@@ -253,7 +261,7 @@ def _is_scan(doc: "pymupdf.Document", client: Any) -> bool:
             "than reading a PDF that has real text. "
             "Import just the pages you want, or a copy whose text you can select."
         )
-    log.info("Scanned PDF detected (avg %.0f chars/page) — transcribing through Gemini Vision.", avg_chars)
+    log.info("Scanned PDF detected — transcribing through Gemini Vision.")
     return True
 
 

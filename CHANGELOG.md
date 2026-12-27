@@ -5,6 +5,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.78.4] — 2026-12-27
+
+A scanned PDF is refused in words that say what to do, and a book with blank opening pages is no longer taken for one (#317).
+
+### 🐛 Fixed
+- **A PDF is judged a scan by all of its pages, not its first five** (`io/readers/pdf.py`). A scanned book with a text layer often opens with nearly blank pages, and a 1918 cookbook of 812 pages was refused for them. The reverse is caught too: a scan that opens with a typed page was read as that page alone. Reading stops at the page that settles the question.
+- **The CLI and the desktop app name the book in a refusal.** A reader's sentence is written to follow the file's name, as the API writes it, but here it stood alone: "ERROR: has little or no extractable text". This covers every unreadable EPUB and PDF, not only scans.
+
+### 🔧 Changed
+- **The refusal of a scan says to run it through an OCR program first and use the copy.** It said only that the file "may be a scan without OCR".
+
+**Deploy notes:** the API uses the same test, so it too now reads a book with blank opening pages, and transcribes or refuses a scan that opens with a typed page. Its own sentences do not change.
+
+---
+
 ## [9.78.3] — 2026-12-27
 
 A conversion's log lines carry the date and the UTC offset (#312).

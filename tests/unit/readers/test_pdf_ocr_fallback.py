@@ -176,6 +176,52 @@ def test_the_scan_refusal_names_no_path(tmp_path):
     assert str(excinfo.value).startswith("has little or no extractable text")
 
 
+def test_the_scan_refusal_says_what_to_do(tmp_path):
+    """#317: a reader told only that the file "may be a scan" did not know what to do next."""
+    with pytest.raises(PdfExtractionError) as excinfo:
+        load_pdf(_pdf(tmp_path, ""), str(tmp_path / "out"))
+    assert str(excinfo.value) == (
+        "has little or no extractable text: it looks like a scan, which holds only pictures of its pages. "
+        "Run it through an OCR program first (OCRmyPDF is a free one), then use the copy that makes."
+    )
+
+
+# The scan test reads the whole document, not its first pages: a scanned cookbook's
+# opening pages are often blank or nearly so, and a scan can open with a typed page.
+
+def _pages_pdf(tmp_path: Path, texts: list) -> str:
+    doc = pymupdf.open()
+    for text in texts:
+        page = doc.new_page()
+        if text:
+            page.insert_textbox(pymupdf.Rect(72, 72, 520, 770), text)
+    path = tmp_path / "book.pdf"
+    doc.save(str(path))
+    doc.close()
+    return str(path)
+
+
+PAGE_OF_TEXT = "Roast the chicken until it is done. " * 20
+
+
+def test_a_book_whose_first_pages_are_blank_is_read(tmp_path):
+    path = _pages_pdf(tmp_path, [""] * 8 + [PAGE_OF_TEXT] * 12)
+    _c, _d, _i, raw_chunks = load_pdf(path, str(tmp_path / "out"))
+    assert "Roast the chicken" in "".join(raw_chunks)
+
+
+def test_a_book_with_a_photo_facing_every_page_of_text_is_read(tmp_path):
+    path = _pages_pdf(tmp_path, ["", PAGE_OF_TEXT] * 20)
+    _c, _d, _i, raw_chunks = load_pdf(path, str(tmp_path / "out"))
+    assert "Roast the chicken" in "".join(raw_chunks)
+
+
+def test_a_scan_that_opens_with_typed_pages_is_still_a_scan(tmp_path):
+    path = _pages_pdf(tmp_path, [PAGE_OF_TEXT] + [""] * 39)
+    with pytest.raises(PdfExtractionError, match="looks like a scan"):
+        load_pdf(path, str(tmp_path / "out"))
+
+
 def test_a_file_that_is_not_a_pdf_is_refused_without_the_path(tmp_path):
     path = tmp_path / "not-a-document.pdf"
     path.write_bytes(b"hello")

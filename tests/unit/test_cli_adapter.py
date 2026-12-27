@@ -39,6 +39,20 @@ class TestRunCliPipelineValidation:
         with pytest.raises(UnsupportedUploadError, match="unsupported file type"):
             run_cli_pipeline(str(txt), str(tmp_path), client=MagicMock(), base_language="en")
 
+    def test_an_unreadable_book_is_refused_by_its_name(self, tmp_path):
+        """A reader's sentence is a predicate ("has no pages."): alone it names nothing (#317)."""
+        import pymupdf
+
+        from recipeparser.adapters.cli import run_cli_pipeline
+        from recipeparser.exceptions import PdfExtractionError
+        doc = pymupdf.open()
+        doc.new_page()
+        doc.save(str(tmp_path / "BAO.pdf"))
+        doc.close()
+        with pytest.raises(PdfExtractionError) as excinfo:
+            run_cli_pipeline(str(tmp_path / "BAO.pdf"), str(tmp_path), client=MagicMock(), base_language="en")
+        assert str(excinfo.value).startswith("BAO.pdf has little or no extractable text")
+
     def test_raises_when_reader_returns_no_chunks(self, tmp_path):
         from recipeparser.adapters.cli import run_cli_pipeline
         epub = tmp_path / "book.epub"
