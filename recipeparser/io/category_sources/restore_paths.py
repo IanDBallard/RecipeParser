@@ -13,8 +13,8 @@ Rules (the starter-category trigger in Cayenne works the same way):
   * Depth is capped at 4 (root = 1); a node that would be deeper is not created.
   * ``list_paths`` start BELOW the account's Lists root (the row whose ``key`` is ``lists``, found
     by that key, never by its name: the owner may have renamed it) and are created under it.
-  * A path through Role (the row keyed ``role`` or anything beneath it) is dropped: Role follows
-    each recipe's yield, so a restore never links it.
+  * A path through Role (the row keyed ``role`` or anything beneath it) is dropped: a recipe's Role
+    links come from the archive's ``roles``, by key (adapters/job_sink).
 """
 
 import logging

@@ -20,9 +20,6 @@ YIELD_KINDS = ("servings", "pieces", "component")
 # area, and check_yield stores it as component. A model "component" is not one of its words.
 MODEL_YIELD_KINDS = ("servings", "pieces", "area")
 _MODEL_TO_STORED = {"servings": "servings", "pieces": "pieces", "area": "component"}
-# Used as (the same design, U1): what a recipe is in a meal. Cayenne's recipes.used_as and used_as_detected
-# are checked to these two.
-USED_AS = ("dish", "component")
 PASTRY_TYPES = ("shortcrust", "sweet-shortcrust", "puff", "hot-water", "suet", "pizza-dough", "crumb", "filo")
 SIDES = ("full", "short", "none")
 TOPS = ("none", "full", "lattice", "crumble")
@@ -146,18 +143,6 @@ def yield_text(servings_min: object, servings_max: object, servings_note: Option
     if note:
         parts.append(note)
     return " ".join(parts) or None
-
-
-def check_used_as(answer: Optional[str]) -> Tuple[Optional[str], List[str]]:
-    """REFINE's Used as answer to store, or None, and the warnings. Pure; it never raises. "dish" or
-    "component", in any case and with spaces around it, is kept in lower case; anything else costs the
-    field, never the recipe."""
-    if answer is None:
-        return None, []
-    word = answer.strip().lower() if isinstance(answer, str) else None
-    if word in USED_AS:
-        return word, []
-    return None, [f"used_as {answer!r} is neither 'dish' nor 'component'; no used_as_detected"]
 
 
 def check_yield(

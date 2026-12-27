@@ -12,14 +12,13 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import Any, Dict, List, Literal, Mapping, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Sequence, Tuple
 
 from recipeparser.config import ROLE_MIN_CHANCE, ROLES_TIMEOUT_SECS
 from recipeparser.core.regen import raw_body_column
 from recipeparser.decisions import ask, choice_questions
+from recipeparser.models import ROLES, Role
 
-Role = Literal["dish", "component"]
-ROLES: Tuple[Role, ...] = ("dish", "component")
 ROLE_KEYS: Dict[Role, str] = {"dish": "role.dish", "component": "role.component"}
 #: The most recipes one request is asked about: the size the judge was measured at.
 ROLES_BATCH_SIZE = 10

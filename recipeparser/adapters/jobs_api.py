@@ -163,7 +163,7 @@ def build_router(
                 status_code=HTTP_422,
                 detail="Lists can't be tagged automatically.",
             )
-        # Role follows each recipe's yield: it is never an AI axis either.
+        # Role is judged by its own two questions (core/roles.py): it is never an AI axis either.
         if any(cid in subtree_ids("role", rows) for cid in requested):
             raise HTTPException(
                 status_code=HTTP_422,

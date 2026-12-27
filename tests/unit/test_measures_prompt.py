@@ -48,14 +48,14 @@ def _sha(text: str) -> str:
 @pytest.mark.parametrize(
     ("host", "measures", "sha"),
     [
-        (None, True, "8838fb20d997d42d6e5cfd8fdddc3faeae769657b0cda15f75447bb422294677"),
-        ("taste.com.au", True, "0ea0d52266f1173e2f951e0c863e5cdd3f2014c43d74a1ea7320e43922720203"),
-        (None, False, "0d9d455a645bb147ddf2a141c9c16dc38a8dae971d70efed68151264ae83ebc1"),
-        ("taste.com.au", False, "4cbba6a88a972ddfc6537dcb93aa55dd24c5205842f5a12b06b7bd3a35aa3552"),
+        (None, True, "1c95d59aefe8357c9a107939ed29a371d9f659d645d9b6bd0c520a97773aa0e3"),
+        ("taste.com.au", True, "d75c8e3984eb0f4281f6d98c4dd8f6c0a36ac3351bc3301e676f6e460560da99"),
+        (None, False, "1c94733ac199e5f36b5aa4ff80b35348ceec4ae3fde5d4dceee8b14868b26cc4"),
+        ("taste.com.au", False, "51a944beb146de668332a38b696a62960a49f84cce62ae7e08df6d9346d56d72"),
     ],
 )
 def test_the_prompts_are_byte_identical_to_the_ones_scored(host: Any, measures: bool, sha: str) -> None:
-    # Taken when the old pair left the prompt (measure facts step 5): the facts ask, and REFINE's own.
+    # Taken when the Used as question left the prompt (role tags): the facts ask, and REFINE's own.
     raw = RecipeExtraction(name="Pantry", ingredients=["1 cup flour", "2 onions"], directions=["Put everything away."])
     assert _sha(gemini.build_refine_prompt(raw, host, measures=measures)) == sha
 
@@ -66,16 +66,16 @@ def test_the_prompts_are_byte_identical_to_the_ones_scored(host: Any, measures: 
 
 
 def test_refines_schema_is_the_one_scored_plus_a_required_kind_on_each_direction() -> None:
-    # Measure facts step 5's, without the old pair, and with `kind` required on each tokenized direction
-    # (direction headings D1). The snapshot compares values, and the order of the keys is sent too.
+    # Measure facts step 5's, without the old pair and the Used as answer, and with `kind` required on each
+    # tokenized direction (direction headings D1). The snapshot compares values, and the order of the keys is sent too.
     assert _sha(json.dumps(gemini.refine_json_schema())) == (
-        "ef35ad5f94a498ece3950f79169e8e82e7db3ae5f39db5d4d3061c91c469cdcc"
+        "096d5a83c50596489133b6d8fab8b7bd1aa90f96c3167f3fc54ac530021c673a"
     )
 
 
 def test_the_facts_asks_schema_is_the_one_scored_plus_kind_on_each_direction() -> None:
     assert _sha(json.dumps(gemini.refine_measures_schema())) == (
-        "c5b2450c0f8248e313c4681cd30264be0bf0f499d84b318a50679f28220e5c99"
+        "5b7b2da85b82c7f4427f022635b47507a9ba858fd92710a3d94fb9d030dc0496"
     )
 
 

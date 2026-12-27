@@ -82,8 +82,9 @@ def without_app_owned(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """
     ``rows`` minus the ``lists`` and ``role`` subtrees.
 
-    Lists are the user's own bookkeeping and Role follows each recipe's yield
-    kind: neither is a taxonomy, and no AI path may offer, propose or apply them.
+    Lists are the user's own bookkeeping, and Role is judged by its own two
+    questions (core/roles.py): neither is a taxonomy, and no AI path may offer,
+    propose or apply them as one.
     """
     owned: Set[str] = set()
     for key in APP_OWNED_KEYS:
@@ -120,9 +121,7 @@ def is_component(used_as: object, used_as_detected: object, yield_spec: object) 
     statement), ``used_as_detected`` (the importer's answer) and the yield kind's
     default (``component`` is a component, anything else a dish) that is readable
     decides.  Total: a value outside ``dish``/``component`` counts as absent, and a
-    ``yield_spec`` that is not a mapping counts as a dish (spec 6).  Pinned by
-    ``tests/fixtures/role_cases.json``, the file Cayenne's ``roleOf`` (and SQL
-    ``role_key_for``) is pinned by.
+    ``yield_spec`` that is not a mapping counts as a dish (spec 6).
     """
     for value in (used_as, used_as_detected):
         if value in ("dish", "component"):

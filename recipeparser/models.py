@@ -1,7 +1,7 @@
 """Pydantic models for structured Gemini output."""
 import logging
 import math
-from typing import Any, Dict, List, Literal, NamedTuple, Optional, get_args
+from typing import Any, Dict, List, Literal, NamedTuple, Optional, Tuple, get_args
 
 from pydantic import (
     BaseModel,
@@ -474,15 +474,6 @@ class CayenneRefinement(BaseModel):
             "source host exactly as given."
         ),
     )
-    # A plain string, not a Literal (the source_uom_system_detected precedent): a word outside the two must not
-    # fail validation and cost the recipe. refine() keeps only dish or component (core.yields.check_used_as).
-    used_as_detected: Optional[str] = Field(
-        default=None,
-        description=(
-            'What the recipe is in a meal: "dish" when it is served as a dish, "component" when it is made to go '
-            "into or onto another dish (a sauce, a stock, a dough)."
-        ),
-    )
     pans: List[RecipePan] = Field(
         default_factory=list, description="The tins the recipe bakes in; [] when none."
     )
@@ -505,6 +496,10 @@ class CayenneRefinement(BaseModel):
             logging.getLogger(__name__).warning("yield_spec of the wrong shape dropped: %s", exc)
             return None
 
+
+# What a recipe can be (core.roles judges it); the words an export's `roles` states.
+Role = Literal["dish", "component"]
+ROLES: Tuple[Role, ...] = get_args(Role)
 
 # Where a recipe's base_servings came from (scale-sheet redesign D44).
 ServingsSource = Literal["stated", "counted", "tin", "estimated"]
@@ -618,8 +613,6 @@ class CayenneRecipe(BaseModel):
     # What REFINE detected (verbatim-ingestion D5), written at insert and by the regen worker.
     source_uom_system_detected: Optional[str] = None
     source_uom_system_evidence: Optional[str] = None
-    # The importer's answer to Used as (dish | component); the cook's own statement is used_as below.
-    used_as_detected: Optional[str] = None
     pans: List[RecipePan] = Field(default_factory=list)
     bake_type: Optional[str] = None
     bake_step: Optional[int] = None
@@ -631,7 +624,6 @@ class CayenneRecipe(BaseModel):
     # Each path starts BELOW the account's Lists root (Cayenne Lists); restored under that root.
     list_paths: List[List[str]] = Field(default_factory=list)
     source_uom_system: Optional[str] = None
-    used_as: Optional[str] = None
     # Which of dish and component the recipe is. None: not stated (unjudged); a list: exactly these.
     roles: Optional[List[str]] = None
     image_source: Optional[str] = None
@@ -650,6 +642,21 @@ class CayenneRecipe(BaseModel):
             logging.getLogger(__name__).warning("yield_spec %r is not an object; dropped", v)
             return None
         return v
+
+    @field_validator("roles", mode="before")
+    @classmethod
+    def _roles_are_known_words_once(cls, v: Any) -> Optional[List[str]]:
+        # An archive's roles never cost the recipe: not a list is not stated, and a word not known is left out.
+        if v is None:
+            return None
+        log = logging.getLogger(__name__)
+        if not isinstance(v, list):
+            log.warning("roles is a %s, not a list; dropped", type(v).__name__)
+            return None
+        unknown = [word for word in v if word not in ROLES]
+        if unknown:
+            log.warning("roles: unknown words dropped: %s", repr(unknown)[:200])
+        return list(dict.fromkeys(word for word in v if word in ROLES))
 
     @field_validator("language", "source_region", "source_region_from", mode="before")
     @classmethod

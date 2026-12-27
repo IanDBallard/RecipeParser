@@ -102,7 +102,7 @@
             "measure_food": null,
             "measure_form": null,
             "name": "eggs",
-            "state": "solid",
+            "state": null,
             "unit": null
           },
           {
@@ -168,9 +168,13 @@
             "text": "Cool, then stir in the {{ing_04|vanilla|all}}."
           }
         ],
-        "used_as": null,
-        "used_as_detected": "dish",
-        "yield_spec": null
+        "yield_spec": {
+          "area": null,
+          "container": null,
+          "edited": false,
+          "kind": "servings",
+          "pieces": null
+        }
       },
       "categories": [
         "British",

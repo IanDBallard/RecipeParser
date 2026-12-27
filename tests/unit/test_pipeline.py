@@ -1252,10 +1252,15 @@ def test_restore_keeps_title_and_uom():
     assert result.source_uom_system_evidence == "caster sugar"
 
 
-def test_restore_carries_both_used_as_values():
-    chunk = _restore_chunk(used_as="component", used_as_detected="dish")
-    result = _make_pipeline()._process_chunk(chunk, ["ASSEMBLE"], "en").results[0]
-    assert (result.used_as, result.used_as_detected) == ("component", "dish")
+@pytest.mark.parametrize("stages", [["ASSEMBLE"], ["EMBED", "ASSEMBLE"]], ids=["with embedding", "without"])
+@pytest.mark.parametrize("stated", [["dish", "component"], [], None])
+def test_restore_carries_the_archives_roles(stages, stated):
+    chunk = _restore_chunk(roles=stated)
+    if "EMBED" in stages:
+        chunk.pre_parsed_embedding = None
+    with patch("recipeparser.core.pipeline.embed", return_value=FAKE_EMBEDDING):
+        result = _make_pipeline()._process_chunk(chunk, stages, "en").results[0]
+    assert result.roles == stated
 
 
 def test_restore_keeps_title_on_the_embed_path_too():

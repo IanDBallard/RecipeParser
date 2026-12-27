@@ -1004,3 +1004,13 @@ def test_a_restored_original_is_written_back_into_the_archive(tmp_path: Path):
     assert _read_one_entry(out)["_cayenne_meta"]["original"] == original.model_dump()
     chunk = PaprikaReader().read(str(out))[0]
     assert chunk.pre_parsed is not None and chunk.pre_parsed.original == original
+
+
+def test_the_cayenne_writer_states_the_roles(tmp_path: Path):
+    recipe = _make_recipe()
+    recipe.roles = ["dish", "component"]
+    out = tmp_path / "out.paprikarecipes"
+    CayenneZipWriter(out).write([recipe])
+    meta = _read_one_entry(out)["_cayenne_meta"]
+    assert meta["roles"] == ["dish", "component"]
+    assert not {"used_as", "used_as_detected"} & set(meta)

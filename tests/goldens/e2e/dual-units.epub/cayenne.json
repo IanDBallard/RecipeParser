@@ -84,7 +84,7 @@
             "measure_food": null,
             "measure_form": null,
             "name": "butter",
-            "state": "liquid",
+            "state": "solid",
             "unit": "tablespoons"
           },
           {
@@ -162,8 +162,6 @@
             "text": "Cut while warm and cool in the tin."
           }
         ],
-        "used_as": null,
-        "used_as_detected": "dish",
         "yield_spec": {
           "area": null,
           "container": null,
@@ -221,7 +219,7 @@
         ],
         "embedding": {
           "len": 1536,
-          "sha256": "436513be35c0cd32122e5edb0c996395116fb808195b37fc9952ca33a18c7158"
+          "sha256": "ac61381200d0188ccf91517e15b49b20d82e98e676dd8e322e34cfd397fa1d0f"
         },
         "grid_categories": {
           "Cuisine": [
@@ -333,7 +331,7 @@
             "line_index": 3,
             "measure_food": null,
             "measure_form": null,
-            "name": "cold butter",
+            "name": "cold butter, cubed",
             "state": "solid",
             "unit": "tablespoons"
           },
@@ -365,7 +363,7 @@
           {
             "kind": "step",
             "step": 2,
-            "text": "Rub the {{ing_04|butter|all}} into the {{ing_01|plain flour|all}}, {{ing_02|baking powder|all}} and {{ing_03|salt|all}} until it looks like coarse crumbs."
+            "text": "Rub the {{ing_04|cold butter, cubed|all}} into the {{ing_01|plain flour|all}}, {{ing_02|baking powder|all}} and {{ing_03|fine salt|all}} until it looks like coarse crumbs."
           },
           {
             "kind": "step",
@@ -378,8 +376,6 @@
             "text": "Pat out to 1 inch thick, cut rounds, and bake for 12 to 14 minutes."
           }
         ],
-        "used_as": null,
-        "used_as_detected": "dish",
         "yield_spec": {
           "area": null,
           "container": null,
@@ -396,7 +392,7 @@
       "cook_time": "14 mins",
       "description": "",
       "difficulty": "",
-      "directions": "Heat the oven to 425F. Line a tray with parchment.\nRub the butter into the plain flour, baking powder and salt until it looks like coarse crumbs.\nStir in the buttermilk until a shaggy dough forms. Do not overwork it.\nPat out to 1 inch thick, cut rounds, and bake for 12 to 14 minutes.",
+      "directions": "Heat the oven to 425F. Line a tray with parchment.\nRub the cold butter, cubed into the plain flour, baking powder and fine salt until it looks like coarse crumbs.\nStir in the buttermilk until a shaggy dough forms. Do not overwork it.\nPat out to 1 inch thick, cut rounds, and bake for 12 to 14 minutes.",
       "hash": "<fixed>",
       "image_url": "",
       "ingredients": "2 cups/250g plain flour\n1 tablespoon/12g baking powder\n1/2 teaspoon/3g fine salt\n5 tablespoons/70g cold butter, cubed\n3/4 cup/180ml buttermilk",

@@ -137,7 +137,7 @@ class RestoreFields:
 
     is_favourite: bool = False
     source_uom_system: Optional[str] = None
-    used_as: Optional[str] = None
+    roles: Optional[Tuple[str, ...]] = None  # None: the archive states none
     image_source: Optional[str] = None
     stale: bool = False
     # An import's own lists (Recipe Keeper collections): one-level paths below the account's

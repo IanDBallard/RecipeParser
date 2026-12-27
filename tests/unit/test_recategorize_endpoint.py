@@ -181,7 +181,7 @@ def test_recategorize_refuses_a_lists_pill(client, fake):
 
 
 def test_recategorize_refuses_a_dish_target(client, fake):
-    # Role follows each recipe's yield: it is never an AI axis.
+    # Role is judged apart (core/roles.py): it is never an AI axis.
     for pill in ("DI", "RO"):
         response = _post(client, {"category_ids": [pill]})
         assert response.status_code == 422
