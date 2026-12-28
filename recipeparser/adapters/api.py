@@ -49,7 +49,7 @@ import recipeparser.gemini as _gemini_mod
 from recipeparser import config, usage
 from recipeparser.adapters import auth as _auth
 from recipeparser.adapters.ai_gate import AiGate
-from recipeparser.adapters.auth import TRUTHY, check_service_key_name, verify_supabase_jwt
+from recipeparser.adapters.auth import TRUTHY, SignInBeforeBody, check_service_key_name, verify_supabase_jwt
 from recipeparser.adapters.help_api import build_router as _build_help_router
 from recipeparser.adapters.help_corpus import HelpCorpus
 from recipeparser.adapters.household_api import build_router as _build_household_router
@@ -316,6 +316,8 @@ _cors_origins = [
     for origin in os.environ.get("CORS_ORIGINS", _DEFAULT_CORS_ORIGINS).split(",")
     if origin.strip()
 ]
+# Added before CORS, so inside it: a refusal carries the CORS headers the browser needs to show it.
+app.add_middleware(SignInBeforeBody)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins,

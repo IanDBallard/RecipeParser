@@ -7,7 +7,6 @@ import os
 import re
 import tempfile
 import unicodedata
-import zipfile
 from typing import List, Optional, Set, Tuple
 
 import ebooklib  # type: ignore[import-untyped]
@@ -21,7 +20,9 @@ from recipeparser.core.citation import Citation, book_citation
 from recipeparser.core.language import UNDETERMINED, detect_language, parse_language_tag
 from recipeparser.core.models import Chunk, InputType
 from recipeparser.core.recipe_words import KNOWN_LANGUAGES, reads_as_foreign_recipe
+from recipeparser.exceptions import ArchiveTooLargeError
 from recipeparser.io.readers import RecipeReader
+from recipeparser.io.readers._archive import check_expanded, open_zip
 from recipeparser.io.readers.photo_check import keep_as_photo
 
 log = logging.getLogger(__name__)
@@ -152,9 +153,24 @@ _ENCRYPTION_MANIFEST = "META-INF/encryption.xml"
 _MAX_UNREADABLE_RATIO = 0.05
 
 
+# ebooklib holds every member of the book in memory. An upload is 100 MB at most and pictures barely
+# compress, so a real book stays well under these; the chapters of a long one come to about 10 MB.
+_MAX_BOOK_BYTES = 500_000_000
+_MAX_MEMBER_BYTES = 50_000_000
+_MAX_CHAPTER_BYTES = 50_000_000
+
+
+def _check_size(epub_path: str) -> None:
+    """Refuse a book that unpacks to more than the server can hold, before ebooklib unpacks it."""
+    with open_zip(epub_path) as archive:
+        check_expanded(archive, _MAX_BOOK_BYTES)
+        if any(info.file_size > _MAX_MEMBER_BYTES for info in archive.filelist):
+            raise ArchiveTooLargeError(f"holds a file larger than {_MAX_MEMBER_BYTES // 1_000_000} MB.")
+
+
 def _drm_algorithms(epub_path: str) -> List[str]:
     """The encryption algorithms the manifest declares that are not font obfuscation."""
-    with zipfile.ZipFile(epub_path) as archive:
+    with open_zip(epub_path) as archive:
         if _ENCRYPTION_MANIFEST not in archive.namelist():
             return []
         manifest = archive.read(_ENCRYPTION_MANIFEST).decode("utf-8", "replace")
@@ -187,7 +203,10 @@ def _open_book(epub_path: str) -> epub.EpubBook:
     from recipeparser.exceptions import EpubExtractionError
 
     try:
+        _check_size(epub_path)
         algorithms = _drm_algorithms(epub_path)
+    except ArchiveTooLargeError:
+        raise
     except Exception as e:
         # The library's own text may carry the server path; it goes to the
         # log, and the user sees the predicate.
@@ -268,10 +287,15 @@ def extract_chapters_with_image_markers(
     decorative or process-diagram images that were filtered out of the archive.
     """
     chunks = []
+    size = 0
 
     for item in book.get_items():
         if item.get_type() == ebooklib.ITEM_DOCUMENT:
-            soup = BeautifulSoup(item.get_body_content(), "html.parser")
+            body = item.get_body_content()
+            size += len(body)
+            if size > _MAX_CHAPTER_BYTES:
+                raise ArchiveTooLargeError("holds too much text.")
+            soup = BeautifulSoup(body, "html.parser")
 
             for img in soup.find_all("img"):
                 src = img.get("src", "")

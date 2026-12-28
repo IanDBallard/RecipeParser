@@ -25,6 +25,7 @@ from recipeparser.core.citation import source_citation
 from recipeparser.core.models import Chunk, InputType, RestoreFields, SourceMeta
 from recipeparser.exceptions import CopyMeThatExtractionError
 from recipeparser.io.readers import RecipeReader
+from recipeparser.io.readers._archive import check_expanded, open_zip
 from recipeparser.io.readers._html_library import (
     CappedUtf8,
     classes,
@@ -178,10 +179,11 @@ class CopyMeThatReader(RecipeReader):
 
     def read(self, source: str) -> List[Chunk]:
         try:
-            zf = zipfile.ZipFile(source, "r")
+            zf = open_zip(source)
         except (zipfile.BadZipFile, OSError) as exc:
             raise CopyMeThatExtractionError(_NOT_AN_EXPORT) from exc
         with zf:
+            check_expanded(zf)
             names = zf.namelist()
             root = find_export_root(names)
             if root is None:

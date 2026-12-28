@@ -279,7 +279,9 @@ class IngestJobs:
 
     def register(self, job_id: str, user_id: str) -> PipelineController:
         """Put a new ingest job in both registries; ``run`` removes it from both."""
-        controller = PipelineController(on_stage_change=self._job_rows.stage_callback(job_id))
+        controller = PipelineController(
+            on_stage_change=self._job_rows.stage_callback(job_id), max_pause_seconds=config.MAX_PAUSE_SECONDS,
+        )
         self.job_signals[job_id] = job_signal.JobSignal()
         self.active_jobs[job_id] = (user_id, controller)
         return controller

@@ -311,6 +311,10 @@ PDF_PREFLIGHT_MAX_PAGES: Optional[int] = 2000  # Optional cap to avoid runaway c
 # A scan is transcribed one vision call per page; a photo or a few pages is the use case, not a scanned book.
 PDF_OCR_MAX_PAGES: int = 40
 
+# How long one import may stay paused in all before it resumes itself. The server runs one heavy job
+# at a time, so a paused import holds up everyone else's.
+MAX_PAUSE_SECONDS: float = 600.0
+
 # The largest upload POST /jobs/file takes, refused with a 413 and a sentence. The same number
 # sits in Cayenne's domain/ingestion.ts (MAX_UPLOAD_BYTES), where the intake refuses a file before
 # the upload with the same sentence; change one, change both. A hundred megabytes (was fifty,

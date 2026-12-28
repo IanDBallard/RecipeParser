@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Optional, Sequence
 
-from recipeparser.exceptions import UnknownReaderError, UnsupportedUploadError
+from recipeparser.exceptions import ArchiveTooLargeError, UnknownReaderError, UnsupportedUploadError
 from recipeparser.io.readers import (
     RecipeReader,
     copy_me_that,
@@ -26,6 +26,7 @@ from recipeparser.io.readers import (
     plan_to_eat,
     recipe_keeper,
 )
+from recipeparser.io.readers._archive import open_zip
 from recipeparser.io.readers._html_library import export_head
 from recipeparser.io.readers.copy_me_that import CopyMeThatReader
 from recipeparser.io.readers.crouton import CroutonReader
@@ -314,10 +315,12 @@ def identify_zip(path: str) -> ImportKind:
     """Which export a saved .zip upload is, or UnsupportedUploadError with the zip sentence."""
     sentence = refusal("zip_unknown").by_extension
     try:
-        with zipfile.ZipFile(path) as zf:
+        with open_zip(path) as zf:
             for kind in KINDS:
                 if kind.zip_marker is not None and kind.zip_marker(zf):
                     return kind
+    except ArchiveTooLargeError as exc:
+        raise UnsupportedUploadError(f"Cayenne can't read this .zip: it {exc}") from exc
     except (zipfile.BadZipFile, OSError, RuntimeError, EOFError) as exc:
         raise UnsupportedUploadError(sentence) from exc
     raise UnsupportedUploadError(sentence)

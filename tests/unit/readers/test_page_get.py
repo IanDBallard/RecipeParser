@@ -39,7 +39,9 @@ class _Response:
 @pytest.fixture(autouse=True)
 def _no_proxy_and_public_dns(monkeypatch: Any) -> Iterator[None]:
     monkeypatch.delenv("PAGE_FETCH_PROXY", raising=False)
-    with patch("recipeparser.io.readers.guarded_fetch._resolves_to_public", return_value=True):
+    # The servers these tests start are on 127.0.0.1; test_hostile_addresses.py tests both checks.
+    with patch("recipeparser.io.readers.guarded_fetch._resolves_to_public", return_value=True), \
+            patch("recipeparser.io.readers.guarded_fetch._check_peer"):
         yield
 
 
