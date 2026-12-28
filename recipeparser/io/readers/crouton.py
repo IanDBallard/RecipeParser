@@ -12,7 +12,7 @@ Written from that spec alone. No code from Tandoor, Mealie or RecipeSage (AGPL).
 """
 from __future__ import annotations
 
-import json
+import codecs
 import logging
 import math
 import zipfile
@@ -25,6 +25,7 @@ from recipeparser.core.citation import source_citation
 from recipeparser.core.models import Chunk, InputType, SourceMeta
 from recipeparser.exceptions import CroutonExtractionError
 from recipeparser.io.readers import RecipeReader
+from recipeparser.io.readers._archive import KeptText, check_expanded, load_entry, open_zip
 from recipeparser.io.readers._pictures import PictureBudget, decode_picture
 from recipeparser.io.readers._recipe_text import (
     UNTITLED,
@@ -193,13 +194,14 @@ class CroutonReader(RecipeReader):
 
         # Entries are parsed one at a time, each entry's JSON released once its chunk is built.
         budget = PictureBudget("CroutonReader")
+        kept = KeptText()
         for name, data in self._entries(path, single):
             entry = None
             if data is not None:
                 try:
-                    parsed = json.loads(data.decode("utf-8-sig"))
+                    parsed = load_entry(data.removeprefix(codecs.BOM_UTF8))
                     entry = parsed if isinstance(parsed, dict) else None
-                except (json.JSONDecodeError, UnicodeDecodeError):
+                except ValueError:  # not JSON, not UTF-8, or too many values
                     entry = None
             if entry is None:
                 reason = _TOO_LARGE if data is None else _UNREADABLE
@@ -210,6 +212,7 @@ class CroutonReader(RecipeReader):
                 chunks.append(_skipped(name, reason))
                 continue
             chunks.append(_entry_chunk(name, entry, budget))
+            kept.add(chunks[-1])
 
         if not any(chunk.skip_reason is None for chunk in chunks):
             raise CroutonExtractionError("contains no recipes.")
@@ -227,10 +230,11 @@ class CroutonReader(RecipeReader):
         if not zipfile.is_zipfile(path):
             raise CroutonExtractionError(f"is not a {LABEL}: not a ZIP archive.")
         try:
-            zf = zipfile.ZipFile(path, "r")
+            zf = open_zip(path)
         except zipfile.BadZipFile as exc:
             raise CroutonExtractionError(f"is not a {LABEL}: not a ZIP archive.") from exc
         with zf:
+            check_expanded(zf)
             for info in zf.infolist():
                 member = info.filename
                 if info.is_dir() or not is_crumb_member(member):

@@ -5,6 +5,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.79.1] — 2026-12-27
+
+Limits on what an upload, a fetched page or a paused import may cost the server.
+
+### 🔒 Security
+- **A request is refused before its body is read when it carries no valid token** (`SignInBeforeBody`, `adapters/auth.py`; Cayenne F-1096). The signing keys are kept between checks.
+- **An archive is checked before and while it is read** (`io/readers/_archive.py`): how many files it holds, what they unpack to, and how much text one read keeps. Paprika's photos now have the budget the other libraries' have. A book is checked before it is unpacked.
+- **A page's address is checked as `requests` reads it**, and a direct fetch checks the address it reached.
+- **A page's tags and Markdown links are read in one pass** (`io/readers/_markdown_links.py`).
+
+### 🔧 Changed
+- **An import on the server may stay paused for ten minutes in all** (`config.MAX_PAUSE_SECONDS`), then resumes itself. The desktop app has no limit.
+
+---
+
 ## [9.79.0] — 2026-12-27
 
 Dish and Component are two tags a recipe can have both of, or neither. A new recipe is judged when it is imported, and everything that needs to know reads the tags.

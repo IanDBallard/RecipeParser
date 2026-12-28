@@ -46,6 +46,7 @@ import logging
 import re
 import time
 from dataclasses import dataclass
+from html.parser import HTMLParser
 from typing import Any, Dict, Iterator, List, NamedTuple, Optional, Tuple
 from urllib.parse import parse_qs, unquote, urljoin, urlparse
 
@@ -384,24 +385,43 @@ def page_text_from_html(html: str) -> str:
     return str(root.get_text("\n", strip=True))
 
 
-_META_TAG_RE = re.compile(r"<meta\b[^>]*>", re.IGNORECASE)
-_ATTR_RE = re.compile(r"""([A-Za-z_:][-A-Za-z0-9_:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 _IMAGE_KEYS = ("og:image", "og:image:secure_url", "og:image:url", "twitter:image", "twitter:image:src")
 _DESCRIPTION_KEYS = ("description", "og:description", "twitter:description")
 
 
+class _HeadReader(HTMLParser):
+    """What a page's <meta> tags and its <html lang> say.
+
+    A parser, not patterns: over a page of unclosed tags a pattern's time grows with the square of the
+    page, and it holds the interpreter while it runs.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.metas: Dict[str, str] = {}
+        self.lang: Optional[str] = None
+
+    def handle_starttag(self, tag: str, attrs: List[Tuple[str, Optional[str]]]) -> None:
+        if tag == "html" and self.lang is None:
+            stated = dict(reversed(attrs))
+            self.lang = stated.get("lang") or stated.get("xml:lang")
+        elif tag == "meta":
+            stated = dict(reversed(attrs))
+            key = (stated.get("property") or stated.get("name") or "").lower()
+            content = (stated.get("content") or "").strip()
+            if key and content:
+                self.metas.setdefault(key, content)
+
+
+def _read_head(html: str) -> _HeadReader:
+    reader = _HeadReader()
+    reader.feed(html)  # never closed: a tag the text cuts short is left out
+    return reader
+
+
 def _meta_tags(html: str) -> Dict[str, str]:
     """property/name → content for every <meta> tag, first occurrence winning."""
-    found: Dict[str, str] = {}
-    for tag in _META_TAG_RE.findall(html):
-        attrs = {}
-        for m in _ATTR_RE.finditer(tag):
-            attrs[m.group(1).lower()] = m.group(2) if m.group(2) is not None else m.group(3)
-        key = (attrs.get("property") or attrs.get("name") or "").lower()
-        content = html_mod.unescape(attrs.get("content") or "").strip()
-        if key and content and key not in found:
-            found[key] = content
-    return found
+    return _read_head(html).metas
 
 
 def _has_space_or_control(text: str) -> bool:
@@ -451,9 +471,6 @@ def page_meta_from_html(html: str) -> PageMeta:
     )
 
 
-_HTML_LANG_RE = re.compile(r"<html\b[^>]*?\s(?:xml:)?lang\s*=\s*[\"']?([^\"'\s>]*)", re.IGNORECASE)
-
-
 def json_ld_language(recipe: Optional[Dict[str, Any]]) -> Tuple[Optional[str], Optional[str]]:
     """The language and region a schema.org node's ``inLanguage`` states: a BCP 47 tag, or a Language
     object's ``alternateName`` (its code); the first of a list. (None, None) when it states none."""
@@ -473,8 +490,7 @@ def stated_language_of_html(
     stated = json_ld_language(recipe)
     if stated[0] is not None:
         return stated
-    match = _HTML_LANG_RE.search(html)
-    return parse_language_tag(match.group(1)) if match else (None, None)
+    return parse_language_tag(_read_head(html).lang)
 
 
 def _srcset_largest(srcset: str) -> Optional[str]:

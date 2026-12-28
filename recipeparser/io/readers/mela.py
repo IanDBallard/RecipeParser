@@ -11,7 +11,7 @@ Written from that spec alone. No code from Tandoor, Mealie or RecipeSage (AGPL).
 """
 from __future__ import annotations
 
-import json
+import codecs
 import logging
 import re
 import zipfile
@@ -23,6 +23,8 @@ from recipeparser.core.citation import source_citation
 from recipeparser.core.models import Chunk, InputType, RestoreFields, SourceMeta
 from recipeparser.exceptions import MelaExtractionError
 from recipeparser.io.readers import RecipeReader
+from recipeparser.io.readers._archive import KeptText, check_expanded, load_entry, open_zip
+from recipeparser.io.readers._markdown_links import Link, replace_links
 from recipeparser.io.readers._pictures import PictureBudget, decode_picture
 from recipeparser.io.readers._recipe_text import UNTITLED, entry_directions, is_web_link, recipe_text
 
@@ -40,9 +42,9 @@ LABEL = "Mela export"
 ENTRY_LABEL = "Mela recipe"
 ENTRY_SUFFIX = ".melarecipe"
 
-_HEADING = re.compile(r"^[ \t]*#+[ \t]+(.+?)[ \t]*$", re.MULTILINE)
-# [label](url), where the url may hold one level of balanced parentheses.
-_LINK = re.compile(r"\[([^\]]*)\]\(((?:[^()]|\([^()]*\))*)\)")
+_HEADING = re.compile(r"^[ \t]*#+[ \t]+(\S.*)$", re.MULTILINE)
+# A link's url, which may hold one level of balanced parentheses.
+_LINK_URL = re.compile(r"((?:[^()]|\([^()]*\))*)\)")
 
 _TOO_LARGE = "larger than 50 MB"
 _UNREADABLE = "could not be read"
@@ -54,7 +56,7 @@ def clean_text(value: object) -> str:
     ``# Heading`` lines become the heading alone. ``[label](mela://…)`` becomes the
     label, and ``[label](url)`` becomes ``label (url)``. Nothing else changes.
     """
-    return _HEADING.sub(r"\1", _clean_links(value))
+    return _HEADING.sub(lambda m: m.group(1).rstrip(" \t"), _clean_links(value))
 
 
 def _clean_links(value: object) -> str:
@@ -62,15 +64,15 @@ def _clean_links(value: object) -> str:
     if not isinstance(value, str):
         return ""
 
-    def _link(match: "re.Match[str]") -> str:
-        label, url = match.group(1), match.group(2).strip()
+    def _link(link: Link) -> str:
+        label, url = link.label, link.target.strip()
         if url.lower().startswith("mela://"):
             return label
         if is_web_link(url):
             return f"{label} ({url})"
-        return match.group(0)
+        return value[link.start:link.end]
 
-    return _LINK.sub(_link, value)
+    return replace_links(value, _link, target=_LINK_URL)
 
 
 def _text(value: object) -> str:
@@ -140,13 +142,14 @@ class MelaReader(RecipeReader):
         # built. The chunks themselves are all kept, so pictures are bounded per picture
         # and per read (MAX_PICTURE_BYTES, MAX_KEPT_PICTURE_BYTES in _pictures).
         budget = PictureBudget("MelaReader")
+        kept = KeptText()
         for name, data in self._entries(path, single):
             entry = None
             if data is not None:
                 try:
-                    parsed = json.loads(data.decode("utf-8-sig"))
+                    parsed = load_entry(data.removeprefix(codecs.BOM_UTF8))
                     entry = parsed if isinstance(parsed, dict) else None
-                except (json.JSONDecodeError, UnicodeDecodeError):
+                except ValueError:  # not JSON, not UTF-8, or too many values
                     entry = None
             if entry is None:
                 reason = _TOO_LARGE if data is None else _UNREADABLE
@@ -158,6 +161,7 @@ class MelaReader(RecipeReader):
                 chunks.append(_skipped(name, reason))
                 continue
             chunks.append(_entry_chunk(name, entry, budget))
+            kept.add(chunks[-1])
 
         if not any(chunk.skip_reason is None for chunk in chunks):
             raise MelaExtractionError("contains no recipes.")
@@ -175,10 +179,11 @@ class MelaReader(RecipeReader):
         if not zipfile.is_zipfile(path):
             raise MelaExtractionError(f"is not a {LABEL}: not a ZIP archive.")
         try:
-            zf = zipfile.ZipFile(path, "r")
+            zf = open_zip(path)
         except zipfile.BadZipFile as exc:
             raise MelaExtractionError(f"is not a {LABEL}: not a ZIP archive.") from exc
         with zf:
+            check_expanded(zf)
             for info in zf.infolist():
                 member = info.filename
                 leaf = member.rsplit("/", 1)[-1]

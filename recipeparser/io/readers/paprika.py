@@ -26,7 +26,6 @@ Usage::
 from __future__ import annotations
 
 import base64
-import json
 import logging
 import math
 import zipfile
@@ -40,8 +39,10 @@ from recipeparser.core.durations import summed_duration_text
 from recipeparser.core.headings import read_archive_direction
 from recipeparser.core.measure_facts import drop_bad_facts, read_archive_line
 from recipeparser.core.models import Chunk, InputType, SourceMeta
-from recipeparser.exceptions import PaprikaExtractionError
+from recipeparser.exceptions import ArchiveTooLargeError, PaprikaExtractionError
 from recipeparser.io.readers import RecipeReader
+from recipeparser.io.readers._archive import MAX_EXPANDED_BYTES, KeptText, check_expanded, load_entry, open_zip
+from recipeparser.io.readers._pictures import PictureBudget
 from recipeparser.io.readers._recipe_text import UNTITLED, recipe_text
 
 log = logging.getLogger(__name__)
@@ -197,6 +198,8 @@ class PaprikaReader(RecipeReader):
             A list of Chunk objects, one per recipe entry.
         """
         chunks: List[Chunk] = []
+        budget = PictureBudget("PaprikaReader")
+        kept = KeptText()
         reread = 0  # second measures the archive held that its lines' words changed or opened
 
         # One entry at a time: each entry's JSON (and its base64 photo) is released once its
@@ -254,6 +257,8 @@ class PaprikaReader(RecipeReader):
 
             if pre_parsed is not None:
                 photo_bytes, photo_type = _decode_photo(entry)
+                if photo_bytes and not budget.admit(len(photo_bytes), str(entry.get("name"))):
+                    photo_bytes = None
                 chunks.append(
                     Chunk(
                         text="",
@@ -280,6 +285,8 @@ class PaprikaReader(RecipeReader):
                 text = recipe_text(name, ingredients, directions, facts=(("Servings", servings),))
 
                 photo_bytes, photo_type = _decode_photo(entry)
+                if photo_bytes and not budget.admit(len(photo_bytes), str(entry.get("name"))):
+                    photo_bytes = None
                 # Only when there is no embedded photo: the pipeline uploads bytes in
                 # preference, and the uploaded copy is the one the recipe should carry.
                 image_url = None
@@ -311,6 +318,7 @@ class PaprikaReader(RecipeReader):
                         ),
                     )
                 )
+            kept.add(chunks[-1])
 
         if reread:
             log.info("measure_facts: a restore re-read %d second measures from their words.", reread)  # never words
@@ -349,7 +357,9 @@ class PaprikaReader(RecipeReader):
         if not zipfile.is_zipfile(path):
             raise PaprikaExtractionError(f"is not a {LABEL}: not a ZIP archive.")
 
-        with zipfile.ZipFile(path, "r") as zf:
+        expanded = 0
+        with open_zip(path) as zf:
+            check_expanded(zf)
             for name in zf.namelist():
                 if not name.lower().endswith(".paprikarecipe"):
                     log.debug("Skipping non-recipe entry: %s", name)
@@ -369,9 +379,13 @@ class PaprikaReader(RecipeReader):
                     )
                     yield _UnreadableEntry(name, f"larger than {_MAX_ENTRY_BYTES // 1_000_000} MB decompressed")
                     continue
+                # The members' own sizes are bounded above; this bounds what their gzip layers add.
+                expanded += len(raw_json)
+                if expanded > MAX_EXPANDED_BYTES:
+                    raise ArchiveTooLargeError(f"unpacks to more than {MAX_EXPANDED_BYTES // 1_000_000} MB.")
                 try:
-                    entry = json.loads(raw_json)
-                except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+                    entry = load_entry(raw_json)
+                except ValueError as exc:  # not JSON, not Unicode, or too many values
                     log.warning("Skipping entry %r — JSON decode error: %s", name, exc)
                     yield _UnreadableEntry(name, _UNREADABLE)
                     continue
@@ -385,8 +399,8 @@ class PaprikaReader(RecipeReader):
                 meta = entry.get("_cayenne_meta")
                 if isinstance(meta, str):
                     try:
-                        entry["_cayenne_meta"] = json.loads(meta)
-                    except json.JSONDecodeError as exc:
+                        entry["_cayenne_meta"] = load_entry(meta.encode("utf-8", "surrogatepass"))
+                    except ValueError as exc:
                         log.warning(
                             "Entry %r has _cayenne_meta but it is not valid JSON: %s",
                             name,

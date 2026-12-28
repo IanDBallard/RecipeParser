@@ -76,6 +76,32 @@ def _is_private_address(addr: "ipaddress.IPv4Address | ipaddress.IPv6Address") -
     )
 
 
+def _requested(url: str) -> str:
+    """``url`` as requests will send it, which is the address to check.
+
+    ``urlparse`` and requests can read one text as two hosts: in ``http://10.0.0.1\\@public.example/``
+    the first sees public.example and the second asks 10.0.0.1. Raises ValueError for an address
+    requests refuses, or one the two still read differently.
+    """
+    requested = requests.Request("GET", url).prepare().url or ""
+    if urlparse(requested).hostname != (urllib3.util.parse_url(requested).host or "").strip("[]").lower():
+        raise ValueError(f"ambiguous address: {requested!r}")
+    return requested
+
+
+def _requested_host(url: str) -> str:
+    """The host requests will ask for ``url``; "" when there is none."""
+    return (urlparse(_requested(url)).hostname or "").rstrip(".")
+
+
+def _check_peer(address: str) -> None:
+    """Refuse a connection that reached an address which is not public."""
+    from recipeparser.exceptions import UrlFetchError
+
+    if _is_private_address(ipaddress.ip_address(address.split("%")[0])):
+        raise UrlFetchError("is not a public web address.")
+
+
 def is_unsafe_fetch_target(url: str) -> bool:
     """True when ``url`` must not be GET-ed server-side.
 
@@ -90,7 +116,12 @@ def is_unsafe_fetch_target(url: str) -> bool:
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https"):
         return True
-    host = (parsed.hostname or "").lower()
+    if not parsed.hostname:
+        return True
+    try:
+        host = _requested_host(url)
+    except (ValueError, requests.RequestException, urllib3.exceptions.HTTPError):
+        return True
     if not host:
         return True
     if host == "localhost" or host.endswith(".local") or host.endswith(".internal"):
@@ -105,10 +136,10 @@ def is_unsafe_fetch_target(url: str) -> bool:
 def _resolves_to_public(host: str) -> bool:
     """True when every address ``host`` resolves to is public; False if it does not resolve.
 
-    Checked before each hop of the direct fetch. requests resolves the name
-    again when it connects, so a rebinding DNS server can still win that race;
-    this stops the plain case of a public-looking name pointed at 10.x or
-    169.254.169.254.
+    Checked before each hop. requests resolves the name again when it connects,
+    so a rebinding DNS server can answer that lookup differently: ``_check_peer``
+    checks the address a direct connection reached, and the page proxy refuses
+    private addresses itself.
     """
     try:
         infos = socket.getaddrinfo(host, None)
@@ -142,7 +173,7 @@ def resolve_share_link(url: str, *, base_language: str, timeout: float = _SHARE_
                 break
             if not _is_google(target):
                 return target
-            if not _resolves_to_public(urlparse(target).hostname or ""):
+            if not _resolves_to_public(_requested_host(target)):
                 break
             response = requests.get(
                 target, headers=page_headers(base_language), timeout=timeout, allow_redirects=False
@@ -196,7 +227,7 @@ def page_get(
             # No cookie is kept or sent: a cookie one hop sets is not sent to the next, nor to the
             # direct fallback, as when every hop was its own requests.get.
             session.cookies.set_policy(http.cookiejar.DefaultCookiePolicy(allowed_domains=[]))
-            adapter = WatchedAdapter(watch)
+            adapter = WatchedAdapter(watch, _check_peer)
             session.mount("http://", adapter)
             session.mount("https://", adapter)
             proxy = page_fetch_proxy()
@@ -232,8 +263,8 @@ def _page_get(
         watch.check()
         try:
             # A hop's address that does not parse ("http://[bad/x") is not a public web address either.
-            public = not is_unsafe_fetch_target(url) and _resolves_to_public(urlparse(url).hostname or "")
-        except ValueError:
+            public = not is_unsafe_fetch_target(url) and _resolves_to_public(_requested_host(url))
+        except (ValueError, requests.RequestException, urllib3.exceptions.HTTPError):
             public = False
         if not public:
             raise UrlFetchError("is not a public web address.")

@@ -9,6 +9,7 @@ No I/O imports allowed in this module (core/ layer rule).
 """
 import logging
 import threading
+import time
 from enum import Enum
 from typing import Dict, Optional, Protocol, Tuple, runtime_checkable
 
@@ -112,7 +113,12 @@ class PipelineController:
         self,
         on_progress: Optional[ProgressCallback] = None,
         on_stage_change: Optional[StageChangeCallback] = None,
+        max_pause_seconds: Optional[float] = None,
     ) -> None:
+        """``max_pause_seconds`` is how long the run may stay paused in all; past it, it resumes itself.
+
+        None (the desktop app, where a paused run holds up nobody else) is no limit.
+        """
         self._lock = threading.Lock()
         self.status: PipelineStatus = PipelineStatus.IDLE
         # Set by request_cancel() and never cleared — including by the
@@ -126,6 +132,8 @@ class PipelineController:
         self._on_progress: Optional[ProgressCallback] = on_progress
         # Stage-change callback — fired by notify_stage_change() before each stage
         self._on_stage_change: Optional[StageChangeCallback] = on_stage_change
+        # What is left of the pause limit; None is no limit. Only the worker thread touches it.
+        self._pause_left = max_pause_seconds
         # Event used to block the worker thread while paused
         self._resume_event = threading.Event()
         self._resume_event.set()  # not paused initially
@@ -259,8 +267,13 @@ class PipelineController:
             # Confirm we are now fully paused
             self.transition("paused")
             log.info("PipelineController: pipeline paused — waiting for resume or cancel.")
-            # Block until resume_event is set
-            self._resume_event.wait()
+            # Block until resume_event is set, or the run's pause allowance is spent
+            began = time.monotonic()
+            if not self._resume_event.wait(self._pause_left):
+                log.warning("PipelineController: paused for its whole allowance — resuming.")
+                self.request_resume()  # refused if a cancel got there first, which is handled below
+            if self._pause_left is not None:
+                self._pause_left = max(0.0, self._pause_left - (time.monotonic() - began))
             # After unblocking, check whether we were cancelled or resumed
             with self._lock:
                 post_status = self.status

@@ -443,3 +443,45 @@ class TestCancelRequestedFlag:
         ctrl.transition("paused")
         ctrl.request_cancel()
         assert ctrl.cancel_requested is True
+
+
+class TestPauseLimit:
+    """An import may not hold the server's one heavy slot by staying paused."""
+
+    @staticmethod
+    def _pause(ctrl: PipelineController) -> float:
+        ctrl.request_pause()
+        began = time.monotonic()
+        assert ctrl.check_pause_point() is True
+        assert ctrl.status == PipelineStatus.RUNNING
+        return time.monotonic() - began
+
+    def test_a_paused_run_resumes_itself_at_the_limit(self):
+        ctrl = PipelineController(max_pause_seconds=0.2)
+        ctrl.transition("start")
+        assert 0.15 <= self._pause(ctrl) < 5
+
+    def test_the_limit_is_for_all_the_pauses_together(self):
+        ctrl = PipelineController(max_pause_seconds=0.2)
+        ctrl.transition("start")
+        self._pause(ctrl)
+        assert self._pause(ctrl) < 0.15
+
+    def test_a_cancel_still_ends_a_limited_pause(self):
+        ctrl = PipelineController(max_pause_seconds=30)
+        ctrl.transition("start")
+        ctrl.request_pause()
+        timer = threading.Timer(0.1, ctrl.request_cancel)
+        timer.start()
+        assert ctrl.check_pause_point() is False
+        timer.join()
+
+    def test_the_servers_imports_are_limited(self):
+        from recipeparser import config
+        from recipeparser.adapters import api
+        ctrl = api._ingest.register("pause-limit-job", "u1")
+        try:
+            assert ctrl._pause_left == config.MAX_PAUSE_SECONDS
+        finally:
+            api._ingest.active_jobs.pop("pause-limit-job")
+            api._ingest.job_signals.pop("pause-limit-job")
