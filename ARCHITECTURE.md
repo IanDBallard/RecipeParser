@@ -39,6 +39,7 @@ recipeparser/
 │   ├── engine.py                  # deduplicate_recipes only
 │   ├── regen.py                   # Pure helpers for regenerating derived recipe data
 │   ├── citation.py                # Where a recipe came from, as four citation columns
+│   ├── video.py                   # A recipe's one video: one form per video, its title, what may be stored
 │   ├── taxonomy.py                # The one walk from a category to its axis
 │   ├── roles.py                   # The one judge of whether a recipe is a Dish, a Component or both
 │   ├── clock.py                   # utc_timestamp: the one timestamp format written
@@ -85,6 +86,7 @@ recipeparser/
 │   │   ├── pdf_layout.py          # A PDF page's lines, measured as shares of its height
 │   │   ├── running_heads.py       # Leaves a PDF's running headers and page numbers out
 │   │   ├── url.py                 # UrlReader: via r.jina.ai, direct fetch on failure
+│   │   ├── page_video.py          # A page's video: the one its recipe data names, else its only player
 │   │   ├── image.py               # ImageReader: a photographed recipe, through vision OCR
 │   │   ├── paprika.py             # PaprikaReader: .paprikarecipes archives (Paprika and Cayenne)
 │   │   ├── mela.py                # MelaReader
