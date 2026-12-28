@@ -14,7 +14,7 @@ import asyncio
 import logging
 import re
 from dataclasses import dataclass
-from typing import List, Optional, Sequence, Tuple, Union
+from typing import Iterator, List, Optional, Sequence, Tuple, Union
 
 from recipeparser.core.models import SourceMeta
 from recipeparser.core.picture_check import (
@@ -27,6 +27,7 @@ from recipeparser.core.picture_check import (
 from recipeparser.core.picture_loss import PictureLossCode, code_for_status
 from recipeparser.exceptions import UrlFetchError
 from recipeparser.io.readers import _pictures
+from recipeparser.io.readers._markdown_links import links, replace_links
 from recipeparser.io.readers.guarded_fetch import page_get
 from recipeparser.io.readers.url import (
     MAX_PAGE_BYTES,
@@ -37,6 +38,16 @@ from recipeparser.io.readers.url import (
 from recipeparser.io.writers.image_store import SupabaseImageStore
 
 logger = logging.getLogger(__name__)
+
+
+_WEB_TARGET = re.compile(r"https?://\S+")
+
+
+def _markdown_images(md: str) -> Iterator[Tuple[str, str]]:
+    """The address and alt text of each Markdown image with a web address, in order."""
+    for link in links(md, "!["):
+        if _WEB_TARGET.fullmatch(link.target):
+            yield link.target, link.label
 
 
 def extract_image_url_from_markdown(md: str) -> Optional[str]:
@@ -62,8 +73,7 @@ def extract_image_url_from_markdown(md: str) -> Optional[str]:
         return url
 
     # 3 — first Markdown image tag that is a photograph
-    for md_match in re.finditer(r"!\[([^\]]*)\]\((https?://[^)\s]+)\)", md):
-        alt, url = md_match.group(1), md_match.group(2)
+    for url, alt in _markdown_images(md):
         if not looks_like_badge(url, alt):
             return url
 
@@ -84,9 +94,9 @@ def html_to_text(markdown: str) -> str:
     # Remove meta lines
     text = re.sub(r"(?:og|twitter):\S+:.*\n?", "", text)
     # Remove image tags entirely
-    text = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", text)
+    text = replace_links(text, lambda _: "", opener="![")
     # Convert links to their display text
-    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    text = replace_links(text, lambda link: link.label, min_label=1)
     # Remove heading markers
     text = re.sub(r"^#{1,6}\s+", "", text, flags=re.MULTILINE)
     # Remove bold/italic markers
@@ -277,8 +287,8 @@ def page_pictures(
     for url in page_meta.images:
         _add(url)
     _add(extract_image_url_from_markdown(markdown))
-    for md_match in re.finditer(r"!\[([^\]]*)\]\((https?://[^)\s]+)\)", markdown):
-        _add(md_match.group(2), md_match.group(1))
+    for url, alt in _markdown_images(markdown):
+        _add(url, alt)
     for url, alt in extra:
         _add(url, alt)
     return found[:limit]

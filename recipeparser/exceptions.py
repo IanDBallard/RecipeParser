@@ -51,6 +51,10 @@ class UnreadableInputError(RecipeParserError):
     """
 
 
+class ArchiveTooLargeError(UnreadableInputError):
+    """An archive holds more files, or unpacks to more, than the server will read (``io/readers/_archive.py``)."""
+
+
 class EpubExtractionError(UnreadableInputError):
     """Raised when the EPUB file cannot be opened or parsed."""
 

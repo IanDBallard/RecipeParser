@@ -5,13 +5,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [9.79.1] — 2026-12-27
+## [9.79.2] — 2026-12-28
 
-The food table (`recipeparser/data/foods.yaml`, version `2026-12-27.1`) gains the entries Canadian and US cooks' recipes need most. Every new cell is drafted unconfirmed, with its source; only the owner confirms one.
+The food table (`recipeparser/data/foods.yaml`, version `2026-12-27.1`) gains the entries Canadian and US cooks' recipes need most. Every new cell is drafted with its source, and the owner confirms the first of them.
 
 ### ✨ Added
 - **Canadian cells** for all-purpose flour, bread flour, cornstarch, superfine sugar ("berry sugar"), powdered sugar ("icing sugar"), vanilla extract, whipping cream (35 %) and kosher salt. Canadian law is read from the CFIA Canadian Food Compositional Standards, which the Food and Drug Regulations incorporate (the Regulations' own site refused the request).
-- **US cells** for bread flour, cake flour and pastry flour, from the makers' labels: no US law names them.
+- **US cells** for bread flour, cake flour and pastry flour; no US law names them.
 - **Cake and pastry flour**, Canada's single soft flour, as a food of its own (owner, 2026-12-27). A line naming it is no longer read as pastry flour.
 - **Whole wheat flour**: whole wheat flour in the US and Canada, wholemeal flour in Britain, each from its law.
 - **Canadian cells from Health Canada's Canadian Nutrient File**: cilantro (food 2067, which names it "Coriander (cilantro)"; USDA data, so no Canadian name is tagged), cake flour (food 4446, sampled in Canada) and self-rising flour (food 4444, the USDA's salted self-rising flour adjusted to Canadian rules). Self-rising, not self-raising: British self-raising flour still has no Canadian cell. Canada's bread flour (food 4445) and 35 % whipping cream (food 138) cite the same file in place of the makers' labels.
@@ -20,6 +20,21 @@ The food table (`recipeparser/data/foods.yaml`, version `2026-12-27.1`) gains th
 ### 🔧 Changed
 - **The first confirmed cells.** The owner confirmed batch 1 of the cell list (31 cells: all-purpose flour, cilantro, cornstarch, baking powder, scallion, superfine sugar, heavy and double cream, sour cream, powdered sugar, self-raising flour, ground beef and bell pepper, with the four wheat-flour figures), written in under the owner's name. The owner then confirmed the five Canadian Nutrient File cells (cilantro, bread flour, cake flour, self-rising flour, 35 % whipping cream) the same way, and the four US flour cells from US government sources (bread, cake, pastry and self-rising flour). The renames between them now run in the shadow step. A British self-raising flour line for a US cook still waits: the wheat-flour family itself, and the US salt cell, are not confirmed.
 - `test_confirmed_pairs` holds a pair back while the family it converts through is unconfirmed, as `convert_line` does.
+
+---
+
+## [9.79.1] — 2026-12-27
+
+Limits on what an upload, a fetched page or a paused import may cost the server.
+
+### 🔒 Security
+- **A request is refused before its body is read when it carries no valid token** (`SignInBeforeBody`, `adapters/auth.py`; Cayenne F-1096). The signing keys are kept between checks.
+- **An archive is checked before and while it is read** (`io/readers/_archive.py`): how many files it holds, what they unpack to, and how much text one read keeps. Paprika's photos now have the budget the other libraries' have. A book is checked before it is unpacked.
+- **A page's address is checked as `requests` reads it**, and a direct fetch checks the address it reached.
+- **A page's tags and Markdown links are read in one pass** (`io/readers/_markdown_links.py`).
+
+### 🔧 Changed
+- **An import on the server may stay paused for ten minutes in all** (`config.MAX_PAUSE_SECONDS`), then resumes itself. The desktop app has no limit.
 
 ---
 

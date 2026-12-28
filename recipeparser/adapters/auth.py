@@ -13,9 +13,13 @@ from __future__ import annotations
 import logging
 import os
 import uuid
-from typing import Any, Mapping, Optional
+from functools import lru_cache
+from typing import Any, Awaitable, Callable, Mapping, MutableMapping, Optional
 
 from fastapi import Depends, HTTPException, status
+from fastapi.concurrency import run_in_threadpool
+from fastapi.requests import Request
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 logger = logging.getLogger(__name__)
@@ -118,6 +122,12 @@ def blank_subject(sub: Any) -> bool:
     return not isinstance(sub, str) or not sub.strip()
 
 
+@lru_cache(maxsize=4)
+def _jwks_client(make: Callable[[str], Any], url: str) -> Any:
+    """The project's JWKS client, kept so its keys are fetched every few minutes and not per check."""
+    return make(url)
+
+
 def verify_supabase_jwt(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(_bearer),
 ) -> dict[str, Any]:
@@ -144,7 +154,7 @@ def verify_supabase_jwt(
         import jwt as pyjwt  # noqa: PLC0415
 
         jwks_url = f"{supabase_url}/auth/v1/.well-known/jwks.json"
-        jwks_client = pyjwt.PyJWKClient(jwks_url)
+        jwks_client = _jwks_client(pyjwt.PyJWKClient, jwks_url)
         signing_key = jwks_client.get_signing_key_from_jwt(token)
         # Supabase's current signing keys are ECC (ES256); older projects, and any
         # project that chooses RSA, sign with RS256. The JWKS client selects the key
@@ -174,3 +184,35 @@ def verify_supabase_jwt(
             detail="Token has no subject claim",
         )
     return payload
+
+
+_Scope = MutableMapping[str, Any]
+_Receive = Callable[[], Awaitable[MutableMapping[str, Any]]]
+_Send = Callable[[MutableMapping[str, Any]], Awaitable[None]]
+_ASGIApp = Callable[[_Scope, _Receive, _Send], Awaitable[None]]
+
+
+class SignInBeforeBody:
+    """ASGI middleware: a request that may carry a body is refused before the body is read (Cayenne F-1096).
+
+    FastAPI parses a route's form or JSON body, spooling an upload to disk, before it runs the route's
+    dependencies, ``verify_supabase_jwt`` among them. So without this anyone could fill the disk with no
+    token. The dependency still runs, and is what tells the route who is asking.
+    """
+
+    _METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+    def __init__(self, app: _ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: _Scope, receive: _Receive, send: _Send) -> None:
+        if scope["type"] == "http" and scope["method"] in self._METHODS:
+            try:
+                credentials = await _bearer(Request(scope))
+                await run_in_threadpool(verify_supabase_jwt, credentials)
+            except HTTPException as exc:
+                # The unread body is still arriving: closing the connection is what stops it.
+                headers = {**(exc.headers or {}), "Connection": "close"}
+                await JSONResponse({"detail": exc.detail}, exc.status_code, headers)(scope, receive, send)
+                return
+        await self.app(scope, receive, send)
