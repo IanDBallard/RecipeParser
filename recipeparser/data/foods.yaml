@@ -23,6 +23,8 @@
 # CONFIRMED on 2026-12-27: the owner confirmed batch 1 of the cell list (Cayenne
 # docs/reviews/regional-ingredients/2026-12-26-cells-to-confirm.md, rows 1 to 21, with the four wheat-flour figures
 # row 19 uses) and had them written in under the owner's name. The wheat-flour family's own status was not in it.
+# The same day the owner confirmed, under the owner's name, the five Canadian cells drawn from Health Canada's
+# Canadian Nutrient File: cilantro, bread flour, cake flour, self-rising flour and 35 % whipping cream.
 version: "2026-12-27.1"
 countries: [US, GB, CA, AU, IE, NZ, FR, DE, IT, ES, NL, AT, CH, BE]
 x-eu-nitrite: &eu_nitrite
@@ -231,7 +233,9 @@ concepts:
           kind: table
           ref: "Canadian Nutrient File 2026, food 2067 (USDA 11165; food source code 0, USDA data unchanged)"
           quote: "Coriander (cilantro), raw"
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
 
   # Starches and corn ------------------------------------------------------------------------------------------
   Q3393961:
@@ -773,7 +777,9 @@ concepts:
           kind: table
           ref: "Canadian Nutrient File 2026, food 4445 (food source code 37, CNF Sampling and Analysis Program: sampled in Canada)"
           quote: "Grains, wheat flour, white, bread flour"
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
   # The US sells cake flour and pastry flour apart; no law names either (21 CFR 137 has no standard for them), so
   # both are sourced from the makers' labels. Canada sells cake and pastry flour as one soft flour, below; Health
   # Canada also sampled a cake flour sold in Canada.
@@ -793,7 +799,9 @@ concepts:
           kind: table
           ref: "Canadian Nutrient File 2026, food 4446 (food source code 37, CNF Sampling and Analysis Program: sampled in Canada)"
           quote: "Grains, wheat flour, white, cake flour"
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
   cay:pastry-flour:
     label: pastry flour
     family: wheat-flour
@@ -918,7 +926,9 @@ concepts:
           kind: table
           ref: "Canadian Nutrient File 2026, food 4444 (USDA 20082; food source code 1, USDA data with some nutrients changed to meet Canadian regulations)"
           quote: "Grains, wheat flour, white, self-rising"
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
 
   # Creams -----------------------------------------------------------------------------------------------------
   cay:heavy-cream:
@@ -1005,7 +1015,9 @@ concepts:
           kind: table
           ref: "Canadian Nutrient File 2026, food 138 (food source code 24, major nutrients calculated in the Canadian product)"
           quote: "Cream, whipping, 35% M.F."
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
   cay:light-cream:
     label: light cream
     family: cream
