@@ -99,3 +99,29 @@ def test_characters_the_database_cannot_hold_are_taken_out():
 
 def test_no_video_stated_is_no_video():
     assert settled_video(None, PAGE) == (None, None)
+
+
+@pytest.mark.parametrize("url, want", [
+    ("https://vimeo.com/76979871?h=abc123def4", "https://vimeo.com/76979871/abc123def4"),
+    ("https://vimeo.com/76979871?h=abc123def4#t=30s", "https://vimeo.com/76979871/abc123def4#t=30s"),
+    ("https://vimeo.com/76979871?h=NOT-ONE", "https://vimeo.com/76979871"),
+])
+def test_an_unlisted_hash_in_the_query_of_vimeo_com(url, want):
+    assert canonical_video(url) == want
+
+
+@pytest.mark.parametrize("url, want", [
+    ("https://youtu.be/TZaWrYq2IAI?t=" + "9" * 3000, WATCH),
+    ("https://youtu.be/TZaWrYq2IAI?t=1234567890", WATCH),
+    ("https://youtu.be/TZaWrYq2IAI?t=123456789", WATCH + "&t=123456789"),
+    ("https://vimeo.com/76979871#t=" + "9" * 3000 + "s", "https://vimeo.com/76979871"),
+])
+def test_an_absurd_start_is_dropped_and_the_video_kept(url, want):
+    assert canonical_video(url) == want
+
+
+def test_an_address_that_cannot_be_parsed_is_logged_without_its_text(caplog):
+    with caplog.at_level(logging.INFO):
+        assert canonical_video("https://[bad/secret") is None
+    assert [r.levelno for r in caplog.records] == [logging.INFO]
+    assert "secret" not in caplog.text

@@ -18,11 +18,13 @@ log = logging.getLogger(__name__)
 _ADDRESS_FIELDS = ("contentUrl", "embedUrl", "url")
 _FRAME_ADDRESSES = ("src", "data-src", "data-lazy-src")
 _FRAME = re.compile(r"<iframe", re.IGNORECASE)
-_START = re.compile(r"(?:&|#)t=[0-9]+s?$")
+# The part of a video's one form that says which video it is: no start time, no hash.
+_WHICH_VIDEO = re.compile(r"https://vimeo\.com/[0-9]+|https://www\.youtube\.com/watch\?v=[A-Za-z0-9_-]{11}")
 # Titles a player gives itself, which name no video.
 _STOCK_TITLES = frozenset({"youtube video player", "youtube video", "vimeo video player", "vimeo-player"})
 
 _Entry = Tuple[Optional[str], Mapping[str, Any]]
+_Index = Dict[str, Dict[str, Any]]
 
 
 def _read(address: str) -> Optional[str]:
@@ -38,17 +40,17 @@ def named_video(recipe: Mapping[str, Any], nodes: Iterable[Mapping[str, Any]]) -
     first entry that is a YouTube or Vimeo video is taken, else its first object or address.
     """
     value = recipe.get("video")
-    document: Optional[List[Mapping[str, Any]]] = None
+    index: Optional[_Index] = None
 
-    def everywhere() -> List[Mapping[str, Any]]:
-        nonlocal document
-        if document is None:
-            document = list(nodes)
-        return document
+    def by_id() -> _Index:
+        nonlocal index
+        if index is None:
+            index = _index(nodes)
+        return index
 
     first: Optional[_Entry] = None
     for item in value if isinstance(value, list) else [value]:
-        entry = _entry(item, everywhere)
+        entry = _entry(item, by_id)
         if entry is None:
             continue
         first = first or entry
@@ -61,7 +63,26 @@ def named_video(recipe: Mapping[str, Any], nodes: Iterable[Mapping[str, Any]]) -
     return StatedVideo(address, video_title(fields.get("name")))
 
 
-def _entry(item: Any, everywhere: Callable[[], List[Mapping[str, Any]]]) -> Optional[_Entry]:
+def _index(nodes: Iterable[Mapping[str, Any]]) -> _Index:
+    """What the objects of each ``@id`` state, the first to state a field winning.
+
+    Built once and holding only the fields read, so a page of many entries and many objects costs their
+    sum, not their product.
+    """
+    index: _Index = {}
+    for node in nodes:
+        reference = node.get("@id")
+        if not isinstance(reference, str):
+            continue
+        fields = index.setdefault(reference, {})
+        for key in (*_ADDRESS_FIELDS, "name"):
+            value = node.get(key)
+            if value and key not in fields:
+                fields[key] = value
+    return index
+
+
+def _entry(item: Any, by_id: Callable[[], _Index]) -> Optional[_Entry]:
     """One entry of ``video`` as its YouTube or Vimeo address (None when it has none) and its fields."""
     if isinstance(item, str):
         if not item.strip():
@@ -73,11 +94,9 @@ def _entry(item: Any, everywhere: Callable[[], List[Mapping[str, Any]]]) -> Opti
     fields = dict(item)
     reference = item.get("@id")
     if isinstance(reference, str):
-        for node in everywhere():
-            if node.get("@id") == reference:
-                for key, value in node.items():
-                    if not fields.get(key):
-                        fields[key] = value
+        for key, value in by_id().get(reference, {}).items():
+            if not fields.get(key):
+                fields[key] = value
     for key in _ADDRESS_FIELDS:
         stated = fields.get(key)
         text = unescaped(stated) if isinstance(stated, str) else None
@@ -99,6 +118,10 @@ class _Frames(HTMLParser):
             self.frames.append(dict(reversed(attrs)))
 
 
+def _has_hash(address: str, which: str) -> bool:
+    return address.startswith(which + "/")
+
+
 def embedded_video(html: str) -> Optional[StatedVideo]:
     """The page's only YouTube or Vimeo player (R2); None when it has none or several different ones."""
     if not _FRAME.search(html):
@@ -118,6 +141,12 @@ def embedded_video(html: str) -> Optional[StatedVideo]:
             title = video_title(frame.get("title"))
             if title is not None and title.casefold() in _STOCK_TITLES:
                 title = None
-            # One video whatever its start time; the first form is kept.
-            videos.setdefault(_START.sub("", address), StatedVideo(address, title))
+            which = _WHICH_VIDEO.match(address)
+            key = which.group() if which else address
+            kept = videos.get(key)
+            if kept is None:
+                videos[key] = StatedVideo(address, title)
+            elif _has_hash(address, key) and not _has_hash(kept.address or "", key):
+                # An unlisted video's link does not open without its hash.
+                videos[key] = StatedVideo(address, kept.title or title)
     return next(iter(videos.values())) if len(videos) == 1 else None

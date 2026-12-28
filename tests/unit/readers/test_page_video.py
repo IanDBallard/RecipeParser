@@ -119,3 +119,48 @@ def test_the_tag_is_found_in_any_case():
 ])
 def test_the_title_is_the_players_unless_it_is_stock(title, want):
     assert embedded_video(_frame(f'src="{EMBED}" title="{title}"')) == StatedVideo(WATCH, want)
+
+
+@pytest.mark.parametrize("sources, want", [
+    (["", "/abc123def4"], VIMEO + "/abc123def4"),
+    (["/abc123def4", ""], VIMEO + "/abc123def4"),
+    (["#t=30s", "/abc123def4"], VIMEO + "/abc123def4"),
+    (["/abc123def4", "/fff000fff0"], VIMEO + "/abc123def4"),
+    (["#t=30s", ""], VIMEO + "#t=30s"),
+])
+def test_one_vimeo_id_is_one_video_with_or_without_its_hash(sources, want):
+    html = "".join(_frame(f'src="{VIMEO}{suffix}"') for suffix in sources)
+    assert embedded_video(html) == StatedVideo(want)
+
+
+def test_the_hashed_form_keeps_a_title_the_first_one_gave():
+    html = _frame(f'src="{VIMEO}" title="Stew"') + _frame(f'src="{VIMEO}/abc123def4"')
+    assert embedded_video(html) == StatedVideo(VIMEO + "/abc123def4", "Stew")
+
+
+def test_the_document_is_indexed_once_however_many_ids_point_into_it():
+    reads = 0
+
+    class Node(dict):
+        def get(self, key, default=None):
+            nonlocal reads
+            reads += 1
+            return super().get(key, default)
+
+        def items(self):
+            nonlocal reads
+            reads += len(self)
+            return super().items()
+
+    # Every node answers to the one id and adds a key of its own.
+    nodes = [Node({"@id": "#v", f"k{n}": n}) for n in range(200)]
+    nodes.append(Node({"@id": "#v", "url": FILE, "name": "Stew"}))
+    entries = [{"@id": "#v"} for _ in range(199)] + [{"@id": "#v", "name": "Ours"}]
+    assert named_video({"video": entries}, iter(nodes)) == StatedVideo(None, "Stew")
+    assert reads < 10 * len(nodes)
+
+
+def test_the_first_node_of_an_id_to_state_a_field_wins():
+    nodes = [{"@id": "#v", "url": "", "name": "First"}, {"@id": "#v", "url": EMBED, "name": "Second"},
+             {"@id": "#v", "url": VIMEO}]
+    assert _named({"@id": "#v"}, *nodes) == StatedVideo(WATCH, "First")

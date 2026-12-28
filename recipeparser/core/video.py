@@ -31,7 +31,8 @@ _NOT_AN_ID = frozenset({"videoseries", "live_stream"})
 _YOUTUBE_PATHS = frozenset({"embed", "shorts", "live"})
 _VIMEO_ID = re.compile(r"[0-9]+")
 _VIMEO_HASH = re.compile(r"[0-9a-f]+")
-_SECONDS = re.compile(r"([0-9]+)s?")
+# Nine digits at most: an absurd start would make the address too long, and lose the video with it.
+_SECONDS = re.compile(r"([0-9]{1,9})s?")
 # A tag only: "Stew < 30 minutes" is text.
 _TAG = re.compile(r"<[A-Za-z/!][^<>]*>")
 
@@ -62,6 +63,7 @@ def canonical_video(url: str) -> Optional[str]:
         parts = urlsplit(url.strip())
         host = _HOST_PREFIX.sub("", parts.hostname or "", count=1)
     except ValueError:
+        log.info("Video: an address that cannot be parsed")
         return None
     if parts.scheme not in ("http", "https") or host not in _HOSTS:
         return None
@@ -103,6 +105,9 @@ def _vimeo(host: str, path: list[str], query: dict[str, str], start: Optional[st
         video, secret = path[1], query.get("h", "")
     elif len(path) in (1, 2):
         video, secret = path[0], path[1] if len(path) == 2 else ""
+        stated = query.get("h", "")
+        if not secret and _VIMEO_HASH.fullmatch(stated):
+            secret = stated
     else:
         return None
     if not _VIMEO_ID.fullmatch(video) or (secret and not _VIMEO_HASH.fullmatch(secret)):
