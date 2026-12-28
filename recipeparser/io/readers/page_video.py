@@ -17,6 +17,8 @@ from recipeparser.exceptions import RecipeParserError
 log = logging.getLogger(__name__)
 
 _ADDRESS_FIELDS = ("contentUrl", "embedUrl", "url")
+# An object with a word in none of these names no video.
+_NAMING_FIELDS = (*_ADDRESS_FIELDS, "name", "@id")
 _FRAME_ADDRESSES = ("src", "data-src", "data-lazy-src")
 _FRAME = re.compile(r"<iframe", re.IGNORECASE)
 # The part of a video's one form that says which video it is: no start time, no hash.
@@ -78,6 +80,10 @@ def _address(stated: Any) -> Optional[str]:
     return _read(text) if text is not None else None
 
 
+def _is_stated(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
 def named_video(recipe: Mapping[str, Any], by_id: NodesById) -> Optional[StatedVideo]:
     """The video a schema.org Recipe names (R1), or None when it names none.
 
@@ -97,11 +103,12 @@ def named_video(recipe: Mapping[str, Any], by_id: NodesById) -> Optional[StatedV
 
 
 def _entry(item: Any, by_id: NodesById) -> Optional[StatedVideo]:
-    """One entry of ``video``, its address None when it has no YouTube or Vimeo one. What the entry
-    states wins; the objects of its ``@id`` give what it leaves out."""
+    """One entry of ``video``, its address None when it has no YouTube or Vimeo one; None for an entry
+    that names no video. What the entry states wins; the objects of its ``@id`` give what it leaves out."""
     if isinstance(item, str):
-        return StatedVideo(_address(item)) if item.strip() else None
-    if not isinstance(item, Mapping):
+        return StatedVideo(_address(item)) if _is_stated(item) else None
+    # An object of blank fields is a template's empty slot: counted, the page's own player is never read.
+    if not isinstance(item, Mapping) or not any(_is_stated(item.get(key)) for key in _NAMING_FIELDS):
         return None
     reference = item.get("@id")
     elsewhere = by_id.stated(reference) if isinstance(reference, str) else {}

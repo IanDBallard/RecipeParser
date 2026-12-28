@@ -328,5 +328,5 @@ def _get_page_meta_sync(url: str, base_language: str) -> PageMeta:
     ctype = resp.headers.get("content-type", "")
     if ctype and "html" not in ctype.lower():
         return PageMeta(None, None)
-    # The head is at the top; a megabyte is more than any head needs.
+    # A megabyte holds any head; a player in the body past it is missed (video links design §5).
     return page_meta_from_html(resp.text[:1_000_000])

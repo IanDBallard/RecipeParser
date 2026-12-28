@@ -455,7 +455,8 @@ def is_absolute_http(url: str) -> bool:
 
 def page_meta_from_html(html: str) -> PageMeta:
     """
-    The hero image and description a page declares in its own <meta> tags.
+    What a page states for itself: the picture and description of its <meta> tags, its JSON-LD Recipe's
+    pictures, times and name, its language and its video.
 
     The scraper's markdown carries neither reliably — on 2026-09-12 an NYT page
     came back with no og:image line and, as its only image, the Edamam
@@ -467,14 +468,14 @@ def page_meta_from_html(html: str) -> PageMeta:
     if image is not None and not is_absolute_http(image):
         image = None
     description = next((tags[k] for k in _DESCRIPTION_KEYS if k in tags), None)
-    recipe, document = _page_recipe(html)
+    recipe = _page_recipe(html)
     prep, cook, total = json_ld_times(recipe)
     language, region = stated_language_of_html(html, recipe)
     return PageMeta(
         image_url=image, description=description, images=_json_ld_images(recipe),
         prep_time=prep, cook_time=cook, total_time=total,
         stated_language=language, stated_region=region,
-        video=_page_video(html, recipe, document), recipe_name=_page_recipe_name(recipe),
+        video=_page_video(html, recipe), recipe_name=_page_recipe_name(recipe),
     )
 
 
@@ -577,26 +578,24 @@ def page_img_sources(html: str, base: str) -> List[Tuple[str, str]]:
     return found
 
 
-def _page_recipe(html: str) -> Tuple[Optional[Dict[str, Any]], Any]:
-    """The page's JSON-LD Recipe, read once for its pictures, times and video, and the document that holds
-    it, where the video's ``@id`` is followed; (None, None) without one or unparseable."""
+def _page_recipe(html: str) -> Optional[Dict[str, Any]]:
+    """The page's JSON-LD Recipe, read once for its pictures and its times; None without one or unparseable."""
     if "ld+json" not in html.lower():
-        return None, None
+        return None
     try:
-        for document in json_ld_script_documents(html):
-            recipe = next(json_ld_recipes(document), None)
-            if recipe is not None:
-                return recipe, document
+        return find_json_ld_recipe(html)
     except Exception:  # fail-loud.bare-except-ok: page markup never fails the job; logged  # noqa: BLE001
         log.warning("Could not read the page's JSON-LD for its pictures and times — offering none.", exc_info=True)
-    return None, None
+        return None
 
 
-def _page_video(html: str, recipe: Optional[Dict[str, Any]], document: Any) -> Optional[StatedVideo]:
+def _page_video(html: str, recipe: Optional[Dict[str, Any]]) -> Optional[StatedVideo]:
     """The video ``recipe`` names, else the page's only player (video links design R1, R2); guarded on its
     own, so a fault in it costs the page's pictures, description and times nothing (R5)."""
     try:
-        named = None if recipe is None else named_video(recipe, NodesById(iter_json_ld_nodes(document)))
+        # Every script's objects, since an ``@id`` may point into another; parsed only if one is followed.
+        nodes = (node for document in json_ld_script_documents(html) for node in iter_json_ld_nodes(document))
+        named = None if recipe is None else named_video(recipe, NodesById(nodes))
         return embedded_video(html) if named is None else named
     except Exception:  # fail-loud.bare-except-ok: a video never fails the job; logged  # noqa: BLE001  # fail-loud.quota-cancel-ok: reads markup, raises neither
         log.warning("Could not read the page's video — offering none.", exc_info=True)
@@ -845,7 +844,7 @@ class UrlReader(RecipeReader):
         text = page_text_from_html(html)
         if not text.strip():
             raise UrlFetchError("contains no readable text.")
-        return _Read(text, *stated_language_of_html(html, _page_recipe(html)[0]))
+        return _Read(text, *stated_language_of_html(html, _page_recipe(html)))
 
 
 def fetch_page_html(source: str, timeout: float, *, base_language: str, total: Optional[float] = None) -> str:

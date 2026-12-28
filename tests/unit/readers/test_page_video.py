@@ -32,8 +32,9 @@ def _named(video, *others):
     (["", FILE, {"name": "B"}], StatedVideo(None)),
     ({"contentUrl": FILE, "name": "Beef Stew"}, StatedVideo(None, "Beef Stew")),
     ({"@id": "#nothing"}, StatedVideo(None)),
-    ({}, StatedVideo(None)),
-    ({"contentUrl": ["x"], "name": {"a": 1}, "@id": ["#v"]}, StatedVideo(None)),
+    ({"name": "B"}, StatedVideo(None, "B")),
+    ({"contentUrl": " x "}, StatedVideo(None)),
+    ([{}, {"contentUrl": FILE, "name": "A"}], StatedVideo(None, "A")),
     ({"contentUrl": "https://[bad/", "url": "https://a.test:port/"}, StatedVideo(None)),
     ({"contentUrl": "&#" + "1" * 5000 + ";"}, StatedVideo(None)),
 ])
@@ -41,7 +42,14 @@ def test_a_named_video(video, want):
     assert _named(video) == want
 
 
-@pytest.mark.parametrize("video", [[], "", "  ", None, 5, True, [""], [[]], [5, None]])
+@pytest.mark.parametrize("video", [
+    [], "", "  ", None, 5, True, [""], [[]], [5, None],
+    {}, [{}, ""],
+    {"@type": "VideoObject", "name": "", "contentUrl": "", "embedUrl": ""},
+    {"name": "  ", "url": "\n", "@id": " "},
+    {"contentUrl": ["x"], "name": {"a": 1}, "@id": ["#v"]},
+    {"thumbnailUrl": "https://a.test/s.jpg"},
+])
 def test_nothing_named(video):
     assert _named(video) is None
 

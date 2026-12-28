@@ -8,7 +8,7 @@ import pytest
 
 from recipeparser.adapters.page_fetch import url_source_meta
 from recipeparser.core.video import StatedVideo
-from recipeparser.io.readers.url import PageMeta, page_meta_from_html
+from recipeparser.io.readers.url import PageMeta, json_ld_script_documents, page_meta_from_html
 
 WATCH = "https://www.youtube.com/watch?v=TZaWrYq2IAI"
 OTHER = "https://www.youtube.com/watch?v=aaaaaaaaaaa"
@@ -34,10 +34,33 @@ def test_a_named_video_beats_a_different_player():
     assert page_meta_from_html(_script(_recipe(video=STATED)) + player).video == StatedVideo(WATCH, "Beef Stew")
 
 
-def test_an_id_is_followed_within_the_script_that_holds_the_recipe():
-    graph = {"@graph": [_recipe(video={"@id": "#v"}), {"@id": "#v", **STATED}]}
-    html = _script({"@type": "WebSite"}) + _script(graph)
+@pytest.mark.parametrize("html", [
+    _script({"@type": "WebSite"}) + _script({"@graph": [_recipe(video={"@id": "#v"}), {"@id": "#v", **STATED}]}),
+    _script(_recipe(video={"@id": "#v"})) + _script({"@type": "VideoObject", "@id": "#v", **STATED}),
+], ids=["in the recipe's script", "in another script"])
+def test_an_id_is_followed_through_the_pages_scripts(html):
     assert page_meta_from_html(html).video == StatedVideo(WATCH, "Beef Stew")
+
+
+@pytest.mark.parametrize("video, want", [(STATED, 1), ({"@id": "#v"}, 2)], ids=["no id", "an id"])
+def test_the_scripts_are_read_again_only_to_follow_an_id(video, want):
+    reads = []
+
+    def documents(html):
+        reads.append(1)
+        yield from json_ld_script_documents(html)
+
+    with patch("recipeparser.io.readers.url.json_ld_script_documents", documents):
+        page_meta_from_html(_script(_recipe(video=video)))
+    assert len(reads) == want
+
+
+@pytest.mark.parametrize("video", [
+    {}, {"@type": "VideoObject", "name": "", "contentUrl": "", "embedUrl": ""},
+], ids=["empty", "blank fields"])
+def test_a_video_object_that_states_nothing_names_nothing(video):
+    assert page_meta_from_html(_script(_recipe(video=video)) + PLAYER).video == StatedVideo(WATCH)
+    assert page_meta_from_html(_script(_recipe(video=video))).video is None
 
 
 @pytest.mark.parametrize("data", [
