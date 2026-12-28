@@ -764,10 +764,14 @@ concepts:
       IE: *strong
       AU: *strong
       NZ: *strong
-      # No law in either country names bread flour: the makers' labels.
+      # No law in either country names bread flour. The USDA's food table lists it (King Arthur 'Bread Flour' is one
+      # sold, at 12.7 % protein).
       US:
         sold: true
-        source: {kind: label, ref: "King Arthur 'Bread Flour', 12.7 % protein (shop.kingarthurbaking.com/items/bread-flour)"}
+        source:
+          kind: table
+          ref: "USDA FDC 168896 (SR Legacy 20083), 12.0 g protein per 100 g"
+          quote: "Wheat flour, white, bread, enriched"
         status: unconfirmed
       # Health Canada sampled a bread flour sold in Canada (a maker's label: Robin Hood 'Best for Bread Homestyle
       # White Flour').
@@ -781,7 +785,8 @@ concepts:
         confirmed_by: Ian Ballard
         confirmed_on: 2026-12-27
   # The US sells cake flour and pastry flour apart; no law names either (21 CFR 137 has no standard for them), so
-  # both are sourced from the makers' labels. Canada sells cake and pastry flour as one soft flour, below; Health
+  # both are sourced from the USDA's food table (the makers' labels: King Arthur 'Unbleached Cake Flour', 10 %
+  # protein; Swans Down 'Cake Flour', 6-8 %; King Arthur 'Pastry Flour', 8 %). Canada sells cake and pastry flour as one soft flour, below; Health
   # Canada also sampled a cake flour sold in Canada.
   Q30650470:
     label: cake flour
@@ -791,7 +796,10 @@ concepts:
     countries:
       US:
         sold: true
-        source: {kind: label, ref: "King Arthur 'Unbleached Cake Flour', 10 % protein (shop.kingarthurbaking.com/items/unbleached-cake-flour); Swans Down 'Cake Flour', 6-8 % (swansdown.com/faq)"}
+        source:
+          kind: table
+          ref: "USDA FDC 169723 (SR Legacy 20084), 8.2 g protein per 100 g"
+          quote: "Wheat flour, white, cake, enriched"
         status: unconfirmed
       CA:
         sold: true
@@ -810,7 +818,10 @@ concepts:
     countries:
       US:
         sold: true
-        source: {kind: label, ref: "King Arthur 'Pastry Flour', 8 % protein (shop.kingarthurbaking.com/items/pastry-flour)"}
+        source:
+          kind: table
+          ref: "USDA FDC 1104913 (Foundation, sampled by the USDA), 8.75 g protein per 100 g"
+          quote: "Flour, pastry, unenriched, unbleached"
         status: unconfirmed
   # Canada's cake and pastry flour is its own food (owner, 2026-12-27): one soft flour sold where the US sells cake
   # flour and pastry flour apart. No law names it. Its maker gives 1 cup + 2 tbsp for each cup of its all-purpose
@@ -915,7 +926,10 @@ concepts:
               kind: law
               ref: "21 CFR 137.180(a) (as amended 2026-10-13), self-rising flour"
               quote: "not less than 0.5 percent of carbon dioxide is evolved"
-        source: {kind: vocabulary, ref: "Wiktionary 'self-rising flour': labelled US"}
+        source:
+          kind: law
+          ref: "21 CFR 137.180(a) (as amended 2026-10-13), self-rising flour"
+          quote: "Self-rising flour, self-rising white flour, self-rising wheat flour, is an intimate mixture of flour, sodium bicarbonate, and one or more of the acid-reacting substances"
         status: unconfirmed
       # Health Canada's entry is the USDA's self-rising flour (salted, as US law requires), with some nutrients
       # changed to meet Canadian rules: a Canadian cell here, none on self-raising flour. No source gives Canada's own
