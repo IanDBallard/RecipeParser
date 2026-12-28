@@ -25,6 +25,8 @@
 # row 19 uses) and had them written in under the owner's name. The wheat-flour family's own status was not in it.
 # The same day the owner confirmed, under the owner's name, the five Canadian cells drawn from Health Canada's
 # Canadian Nutrient File: cilantro, bread flour, cake flour, self-rising flour and 35 % whipping cream.
+# Then, also under the owner's name, four US cells drawn from US government sources: bread, cake and pastry flour
+# (USDA FoodData Central) and self-rising flour (21 CFR 137.180(a)).
 version: "2026-12-27.1"
 countries: [US, GB, CA, AU, IE, NZ, FR, DE, IT, ES, NL, AT, CH, BE]
 x-eu-nitrite: &eu_nitrite
@@ -772,7 +774,9 @@ concepts:
           kind: table
           ref: "USDA FDC 168896 (SR Legacy 20083), 12.0 g protein per 100 g"
           quote: "Wheat flour, white, bread, enriched"
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       # Health Canada sampled a bread flour sold in Canada (a maker's label: Robin Hood 'Best for Bread Homestyle
       # White Flour').
       CA:
@@ -800,7 +804,9 @@ concepts:
           kind: table
           ref: "USDA FDC 169723 (SR Legacy 20084), 8.2 g protein per 100 g"
           quote: "Wheat flour, white, cake, enriched"
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       CA:
         sold: true
         source:
@@ -822,7 +828,9 @@ concepts:
           kind: table
           ref: "USDA FDC 1104913 (Foundation, sampled by the USDA), 8.75 g protein per 100 g"
           quote: "Flour, pastry, unenriched, unbleached"
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
   # Canada's cake and pastry flour is its own food (owner, 2026-12-27): one soft flour sold where the US sells cake
   # flour and pastry flour apart. No law names it. Its maker gives 1 cup + 2 tbsp for each cup of its all-purpose
   # flour ("the character of your recipe will change"); no figure is drafted from that, and no other country's cell:
@@ -930,7 +938,9 @@ concepts:
           kind: law
           ref: "21 CFR 137.180(a) (as amended 2026-10-13), self-rising flour"
           quote: "Self-rising flour, self-rising white flour, self-rising wheat flour, is an intimate mixture of flour, sodium bicarbonate, and one or more of the acid-reacting substances"
-        status: unconfirmed
+        status: confirmed
+        confirmed_by: Ian Ballard
+        confirmed_on: 2026-12-27
       # Health Canada's entry is the USDA's self-rising flour (salted, as US law requires), with some nutrients
       # changed to meet Canadian rules: a Canadian cell here, none on self-raising flour. No source gives Canada's own
       # carbon dioxide or salt, so no figure.
