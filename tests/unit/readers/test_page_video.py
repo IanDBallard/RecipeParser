@@ -1,8 +1,11 @@
 """Finding a page's video: the one its recipe data names, else its only player (spec R1, R2, R4)."""
+from unittest.mock import patch
+
 import pytest
 
-from recipeparser.core.video import StatedVideo
-from recipeparser.io.readers.page_video import embedded_video, named_video
+from recipeparser.core.video import StatedVideo, canonical_video, video_title
+from recipeparser.exceptions import RecipeParserError
+from recipeparser.io.readers.page_video import NodesById, embedded_video, named_video
 
 WATCH = "https://www.youtube.com/watch?v=TZaWrYq2IAI"
 EMBED = "https://www.youtube.com/embed/TZaWrYq2IAI"
@@ -13,7 +16,7 @@ FILE = "https://cdn.test/stew.mp4"
 
 def _named(video, *others):
     recipe = {"@type": "Recipe", "video": video}
-    return named_video(recipe, [recipe, *others])
+    return named_video(recipe, NodesById([recipe, *others]))
 
 
 @pytest.mark.parametrize("video, want", [
@@ -44,7 +47,7 @@ def test_nothing_named(video):
 
 
 def test_no_video_key_is_nothing_named():
-    assert named_video({"@type": "Recipe"}, []) is None
+    assert named_video({"@type": "Recipe"}, NodesById([])) is None
 
 
 def test_an_id_is_followed_to_the_object_elsewhere():
@@ -65,9 +68,9 @@ def test_the_document_is_read_once_and_only_for_an_id():
         raise AssertionError("no @id, so the document is not needed")
         yield {}
 
-    assert named_video({"video": {"url": EMBED}}, untouched()) == StatedVideo(WATCH)
+    assert named_video({"video": {"url": EMBED}}, NodesById(untouched())) == StatedVideo(WATCH)
     nodes = (node for node in [{"@id": "#b", "url": EMBED}])
-    assert named_video({"video": [{"@id": "#a"}, {"@id": "#b"}]}, nodes) == StatedVideo(WATCH)
+    assert named_video({"video": [{"@id": "#a"}, {"@id": "#b"}]}, NodesById(nodes)) == StatedVideo(WATCH)
 
 
 def _frame(attributes):
@@ -156,7 +159,7 @@ def test_the_document_is_indexed_once_however_many_ids_point_into_it():
     nodes = [Node({"@id": "#v", f"k{n}": n}) for n in range(200)]
     nodes.append(Node({"@id": "#v", "url": FILE, "name": "Stew"}))
     entries = [{"@id": "#v"} for _ in range(199)] + [{"@id": "#v", "name": "Ours"}]
-    assert named_video({"video": entries}, iter(nodes)) == StatedVideo(None, "Stew")
+    assert named_video({"video": entries}, NodesById(iter(nodes))) == StatedVideo(None, "Stew")
     assert reads < 10 * len(nodes)
 
 
@@ -164,3 +167,58 @@ def test_the_first_node_of_an_id_to_state_a_field_wins():
     nodes = [{"@id": "#v", "url": "", "name": "First"}, {"@id": "#v", "url": EMBED, "name": "Second"},
              {"@id": "#v", "url": VIMEO}]
     assert _named({"@id": "#v"}, *nodes) == StatedVideo(WATCH, "First")
+
+
+def test_an_entrys_own_fields_win_and_the_nodes_fill_what_it_leaves_out():
+    node = {"@id": "#v", "url": EMBED, "name": "Theirs"}
+    assert _named({"@id": "#v", "url": VIMEO, "name": ""}, node) == StatedVideo(VIMEO, "Theirs")
+
+
+class _Nodes:
+    """An iterable of nodes that counts how often it is read."""
+
+    def __init__(self, *nodes):
+        self.nodes, self.reads = nodes, 0
+
+    def __iter__(self):
+        self.reads += 1
+        yield from self.nodes
+
+
+def test_the_nodes_are_read_once_for_several_recipes():
+    nodes = _Nodes({"@id": "#a", "url": EMBED}, {"@id": "#b", "url": VIMEO})
+    by_id = NodesById(nodes)
+    assert nodes.reads == 0
+    got = [named_video({"video": {"@id": key}}, by_id) for key in ("#a", "#b", "#a")]
+    assert got == [StatedVideo(WATCH), StatedVideo(VIMEO), StatedVideo(WATCH)]
+    assert nodes.reads == 1
+
+
+def test_an_index_that_fails_to_build_is_not_built_again():
+    class Deep(_Nodes):
+        def __iter__(self):
+            yield from super().__iter__()
+            raise RecursionError("too deep")
+
+    nodes = Deep({"@id": "#a", "url": EMBED})
+    by_id = NodesById(nodes)
+    with pytest.raises(RecursionError):
+        named_video({"video": {"@id": "#a"}}, by_id)
+    # Not the half-built index, which would say the next recipe's page plays its video.
+    with pytest.raises(RecipeParserError):
+        named_video({"video": {"@id": "#a"}}, by_id)
+    assert nodes.reads == 1
+    assert named_video({"video": {"url": EMBED}}, by_id) == StatedVideo(WATCH)
+
+
+def test_a_nodes_text_is_read_once_however_many_entries_name_it():
+    long_name, long_address = "Stew " * 1000, "https://a.test/" + "x" * 5000
+    by_id = NodesById([{"@id": "#v", "url": long_address, "name": long_name}] * 50)
+    module = "recipeparser.io.readers.page_video."
+    with patch(module + "video_title", wraps=video_title) as titled, \
+         patch(module + "canonical_video", wraps=canonical_video) as read:
+        for _recipe in range(20):
+            got = named_video({"video": [{"@id": "#v"}] * 20}, by_id)
+    assert got == StatedVideo(None, ("Stew " * 40).rstrip())
+    assert [c.args[0] for c in titled.call_args_list] == [long_name]
+    assert [c.args[0] for c in read.call_args_list] == [long_address]

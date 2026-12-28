@@ -24,7 +24,7 @@ from recipeparser.core.models import Chunk, InputType, SourceMeta
 from recipeparser.core.video import StatedVideo
 from recipeparser.exceptions import JsonLdExtractionError
 from recipeparser.io.readers import RecipeReader
-from recipeparser.io.readers.page_video import named_video
+from recipeparser.io.readers.page_video import NodesById, named_video
 from recipeparser.io.readers.url import (
     has_recipe_text,
     iter_json_ld_nodes,
@@ -49,17 +49,17 @@ def _skipped(label: str) -> Chunk:
     return Chunk(text="", input_type=InputType.JSON_LD, skip_reason=f"{label}: has no recipe text", label=label)
 
 
-def _node_video(node: Dict[str, Any], document: Any) -> Optional[StatedVideo]:
+def _node_video(node: Dict[str, Any], by_id: NodesById) -> Optional[StatedVideo]:
     """The video ``node`` names (video links design R6); guarded on its own, so it never costs the recipe."""
     try:
-        return named_video(node, iter_json_ld_nodes(document))
+        return named_video(node, by_id)
     except Exception:  # fail-loud.bare-except-ok: a video never fails the file; logged  # noqa: BLE001  # fail-loud.quota-cancel-ok: reads parsed JSON, raises neither
         log.warning("Could not read a recipe's video — offering none.", exc_info=True)
         return None
 
 
-def _node_chunk(node: Dict[str, Any], document: Any) -> Chunk:
-    """One schema.org Recipe node of ``document`` as a full-pipeline chunk."""
+def _node_chunk(node: Dict[str, Any], by_id: NodesById) -> Chunk:
+    """One schema.org Recipe node as a full-pipeline chunk; ``by_id`` holds its file's objects."""
     name = recipe_name(node)
     label = name or "Untitled recipe"
     if not has_recipe_text(node):
@@ -77,7 +77,7 @@ def _node_chunk(node: Dict[str, Any], document: Any) -> Chunk:
         label=label,
         meta=SourceMeta(
             prep_time=prep, cook_time=cook, total_time=total,
-            video=_node_video(node, document), recipe_name=name or None,
+            video=_node_video(node, by_id), recipe_name=name or None,
         ),
         stated_language=language,
         stated_region=region,
@@ -114,8 +114,9 @@ class JsonLdReader(RecipeReader):
         except (json.JSONDecodeError, UnicodeDecodeError, RecursionError) as exc:
             raise JsonLdExtractionError("is not readable JSON.") from exc
 
+        by_id = NodesById(iter_json_ld_nodes(document))  # one for the file, so it is indexed once
         try:
-            chunks = [_node_chunk(node, document) for node in json_ld_recipes(document)]
+            chunks = [_node_chunk(node, by_id) for node in json_ld_recipes(document)]
         except RecursionError as exc:  # a file nested past the interpreter's depth parses but cannot be walked
             raise JsonLdExtractionError("is not readable JSON.") from exc
         if not chunks:

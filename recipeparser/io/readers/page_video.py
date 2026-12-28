@@ -9,9 +9,10 @@ from __future__ import annotations
 import logging
 import re
 from html.parser import HTMLParser
-from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
 from recipeparser.core.video import StatedVideo, canonical_video, unescaped, video_title
+from recipeparser.exceptions import RecipeParserError
 
 log = logging.getLogger(__name__)
 
@@ -23,8 +24,7 @@ _WHICH_VIDEO = re.compile(r"https://vimeo\.com/[0-9]+|https://www\.youtube\.com/
 # Titles a player gives itself, which name no video.
 _STOCK_TITLES = frozenset({"youtube video player", "youtube video", "vimeo video player", "vimeo-player"})
 
-_Entry = Tuple[Optional[str], Mapping[str, Any]]
-_Index = Dict[str, Dict[str, Any]]
+_Index = Dict[str, Dict[str, Optional[str]]]
 
 
 def _read(address: str) -> Optional[str]:
@@ -33,42 +33,32 @@ def _read(address: str) -> Optional[str]:
     return canonical_video("https:" + address if address.startswith("//") else address)
 
 
-def named_video(recipe: Mapping[str, Any], nodes: Iterable[Mapping[str, Any]]) -> Optional[StatedVideo]:
-    """The video a schema.org Recipe names (R1), or None when it names none.
+class NodesById:
+    """What the objects of each ``@id`` of a document state, the first to state a field winning.
 
-    ``nodes`` are every object of the Recipe's document, read only to follow an ``@id``. Of a list, the
-    first entry that is a YouTube or Vimeo video is taken, else its first object or address.
+    Read and indexed once, on the first lookup, so a file of many recipes reads its nodes once and a
+    document that names no ``@id`` is never read. Only the four fields a video needs are held, each as it
+    is used, so a long one that many entries name is worked through once: a crafted file costs the sum
+    of its parts, never their product.
     """
-    value = recipe.get("video")
-    index: Optional[_Index] = None
 
-    def by_id() -> _Index:
-        nonlocal index
-        if index is None:
-            index = _index(nodes)
-        return index
+    def __init__(self, nodes: Iterable[Mapping[str, Any]]) -> None:
+        self._nodes = nodes
+        self._read = False
+        self._index: Optional[_Index] = None
 
-    first: Optional[_Entry] = None
-    for item in value if isinstance(value, list) else [value]:
-        entry = _entry(item, by_id)
-        if entry is None:
-            continue
-        first = first or entry
-        if entry[0] is not None:
-            first = entry
-            break
-    if first is None:
-        return None
-    address, fields = first
-    return StatedVideo(address, video_title(fields.get("name")))
+    def stated(self, reference: str) -> Mapping[str, Optional[str]]:
+        """Each field ``reference`` states: an address field as the video it names, ``name`` as a title;
+        None for one that is neither."""
+        if self._index is None:
+            if self._read:  # it failed: building again would cost as much, over nodes already used up
+                raise RecipeParserError("The document's objects could not be indexed by @id.")
+            self._read = True
+            self._index = _index(self._nodes)
+        return self._index.get(reference, {})
 
 
 def _index(nodes: Iterable[Mapping[str, Any]]) -> _Index:
-    """What the objects of each ``@id`` state, the first to state a field winning.
-
-    Built once and holding only the fields read, so a page of many entries and many objects costs their
-    sum, not their product.
-    """
     index: _Index = {}
     for node in nodes:
         reference = node.get("@id")
@@ -78,32 +68,51 @@ def _index(nodes: Iterable[Mapping[str, Any]]) -> _Index:
         for key in (*_ADDRESS_FIELDS, "name"):
             value = node.get(key)
             if value and key not in fields:
-                fields[key] = value
+                fields[key] = video_title(value) if key == "name" else _address(value)
     return index
 
 
-def _entry(item: Any, by_id: Callable[[], _Index]) -> Optional[_Entry]:
-    """One entry of ``video`` as its YouTube or Vimeo address (None when it has none) and its fields."""
+def _address(stated: Any) -> Optional[str]:
+    """The YouTube or Vimeo video an address field names, or None."""
+    text = unescaped(stated) if isinstance(stated, str) else None
+    return _read(text) if text is not None else None
+
+
+def named_video(recipe: Mapping[str, Any], by_id: NodesById) -> Optional[StatedVideo]:
+    """The video a schema.org Recipe names (R1), or None when it names none.
+
+    ``by_id`` holds the objects of the Recipe's document, read only to follow an ``@id``. Of a list, the
+    first entry that is a YouTube or Vimeo video is taken, else its first object or address.
+    """
+    value = recipe.get("video")
+    first: Optional[StatedVideo] = None
+    for item in value if isinstance(value, list) else [value]:
+        video = _entry(item, by_id)
+        if video is None:
+            continue
+        if video.address is not None:
+            return video
+        first = first or video
+    return first
+
+
+def _entry(item: Any, by_id: NodesById) -> Optional[StatedVideo]:
+    """One entry of ``video``, its address None when it has no YouTube or Vimeo one. What the entry
+    states wins; the objects of its ``@id`` give what it leaves out."""
     if isinstance(item, str):
-        if not item.strip():
-            return None
-        text = unescaped(item)
-        return (_read(text) if text is not None else None), {}
+        return StatedVideo(_address(item)) if item.strip() else None
     if not isinstance(item, Mapping):
         return None
-    fields = dict(item)
     reference = item.get("@id")
-    if isinstance(reference, str):
-        for key, value in by_id().get(reference, {}).items():
-            if not fields.get(key):
-                fields[key] = value
+    elsewhere = by_id.stated(reference) if isinstance(reference, str) else {}
+    address = None
     for key in _ADDRESS_FIELDS:
-        stated = fields.get(key)
-        text = unescaped(stated) if isinstance(stated, str) else None
-        address = _read(text) if text is not None else None
+        own = item.get(key)
+        address = _address(own) if own else elsewhere.get(key)
         if address is not None:
-            return address, fields
-    return None, fields
+            break
+    name = item.get("name")
+    return StatedVideo(address, video_title(name) if name else elsewhere.get("name"))
 
 
 class _Frames(HTMLParser):

@@ -60,7 +60,7 @@ from recipeparser.core.video import StatedVideo
 from recipeparser.io.readers import RecipeReader
 from recipeparser.io.readers._recipe_text import iso_duration_words
 from recipeparser.io.readers.guarded_fetch import page_get
-from recipeparser.io.readers.page_video import embedded_video, named_video
+from recipeparser.io.readers.page_video import NodesById, embedded_video, named_video
 
 log = logging.getLogger(__name__)
 
@@ -596,7 +596,7 @@ def _page_video(html: str, recipe: Optional[Dict[str, Any]], document: Any) -> O
     """The video ``recipe`` names, else the page's only player (video links design R1, R2); guarded on its
     own, so a fault in it costs the page's pictures, description and times nothing (R5)."""
     try:
-        named = None if recipe is None else named_video(recipe, iter_json_ld_nodes(document))
+        named = None if recipe is None else named_video(recipe, NodesById(iter_json_ld_nodes(document)))
         return embedded_video(html) if named is None else named
     except Exception:  # fail-loud.bare-except-ok: a video never fails the job; logged  # noqa: BLE001  # fail-loud.quota-cancel-ok: reads markup, raises neither
         log.warning("Could not read the page's video — offering none.", exc_info=True)
