@@ -141,7 +141,7 @@ git config core.hooksPath .githooks
 The pre-push hook runs two checks. A pushed release tag (`v*`) must match the version in `pyproject.toml` and `installer.iss`. A pushed branch must pass the architecture-compliance gate (`acf-check-diff`, the mandates in `config/architecture/mandates.yml`). The gate comes from the arch-compliance package. Install the version CI pins in `.github/workflows/arch-compliance.yml` into the same Python that has this project's dependencies:
 
 ```bash
-pip install "git+https://github.com/IanDBallard/arch-compliance-for-superpowers@v0.7.2"
+pip install "git+https://github.com/IanDBallard/arch-compliance-for-superpowers@v0.8.0"
 ```
 
 Pull requests run the same gate in CI (`.github/workflows/arch-compliance.yml`), with ruff on the whole repository and the dependency checks described under [Dependency Management](#dependency-management).
