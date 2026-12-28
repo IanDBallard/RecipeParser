@@ -582,8 +582,8 @@ class CayenneRecipe(BaseModel):
     servings_source: Optional[str] = None
     source_url: Optional[str] = None
     image_url: Optional[str] = None  # Supabase Storage public URL; None when no photo available
-    # The recipe's one video, a link only, and its title (video links design): set by assemble() alone,
-    # through core.video.settled_video, which holds them to the database's checks.
+    # The recipe's one video, a link only, and its title (video links design). assemble() writes them
+    # through core.video.settled_video, which holds them to the database's checks, a restore's too.
     video_url: Optional[str] = None
     video_title: Optional[str] = None
     # Read-only, for old archives (Cayenne F-1109): an archive made before the four citation columns carries
@@ -662,7 +662,7 @@ class CayenneRecipe(BaseModel):
             log.warning("roles: %d unknown words dropped", unknown)
         return list(dict.fromkeys(word for word in v if word in ROLES))
 
-    @field_validator("language", "source_region", "source_region_from", mode="before")
+    @field_validator("language", "source_region", "source_region_from", "video_url", "video_title", mode="before")
     @classmethod
     def _a_word_not_a_string_is_none(cls, v: Any, info: ValidationInfo) -> Any:
         if v is not None and not isinstance(v, str):

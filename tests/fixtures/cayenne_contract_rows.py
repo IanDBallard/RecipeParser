@@ -41,9 +41,12 @@ _NO_SPANS = {
 # The four citation facts; no row carries the free-text `source` (Cayenne F-1109).
 _NO_CITATION = {"source_kind": None, "source_key": None, "source_title": None, "source_author": None}
 
+# A recipe's video: one link and its title.
+_NO_VIDEO = {"video_url": None, "video_title": None}
+
 # What every row below states the same way.
 _PLAIN: Dict[str, Any] = {
-    **_NO_SPANS, **_NO_CITATION,
+    **_NO_SPANS, **_NO_CITATION, **_NO_VIDEO,
     "base_servings": 8,
     "rating": None, "is_favourite": False,
     "source_uom_system": None, "source_uom_system_detected": None,
@@ -56,6 +59,7 @@ _PLAIN: Dict[str, Any] = {
 LEMON = {
     **_NO_SPANS, **_NO_CITATION,
     "title": "Lemon Drizzle Cake",
+    "video_url": "https://www.youtube.com/watch?v=TZaWrYq2IAI", "video_title": "Beef Stew",
     "base_servings": 8,
     "cook_min_minutes": 45, "cook_max_minutes": 45,
     "rating": None, "is_favourite": False,
@@ -93,7 +97,7 @@ LEMON = {
 }
 
 XMAS = {
-    **_NO_SPANS, **_NO_CITATION,
+    **_NO_SPANS, **_NO_CITATION, **_NO_VIDEO,
     "title": "Christmas Cake",
     "base_servings": 8,
     "servings_min": 10, "servings_max": 12, "servings_note": "as a starter",
@@ -121,7 +125,7 @@ XMAS = {
 # The stale row: Cayenne has no raw lines for it (null), so a restore derives them from
 # the structured data. body_rev 1 / derived_rev 0 is what makes the regen worker re-derive it.
 SCONES = {
-    **_NO_SPANS, **_NO_CITATION,
+    **_NO_SPANS, **_NO_CITATION, **_NO_VIDEO,
     "title": "grandma's best scones",
     "base_servings": 6,
     "rating": None, "is_favourite": False,
@@ -141,7 +145,7 @@ SCONES = {
 
 # The measure facts: a heading with none, an AI fact on a cup line, a writer's second measure on a count line.
 CHICKENS = {
-    **_NO_SPANS, **_NO_CITATION,
+    **_NO_SPANS, **_NO_CITATION, **_NO_VIDEO,
     "title": "Floured Roast Chickens",
     "base_servings": 8,
     "rating": None, "is_favourite": False,

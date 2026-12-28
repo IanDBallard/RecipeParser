@@ -51,6 +51,7 @@ from recipeparser.core.stages.embed import embed
 from recipeparser.core.stages.extract import extract
 from recipeparser.core.stages.refine import refine
 from recipeparser.core.stages.tag import TAG_BATCH_SIZE, JudgeRun, RolesFn, TagFailure, judge_roles, tag_batch
+from recipeparser.core.video import StatedVideo
 from recipeparser.core.yields import YIELD_KINDS
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
 from recipeparser.gemini import categorize_batch
@@ -887,6 +888,8 @@ def _source_meta_from(pr: CayenneRecipe) -> SourceMeta:
         nutritional_info=pr.nutritional_info,
         description=pr.description,
         difficulty=pr.difficulty,
+        # No address is no video: a StatedVideo without one means the recipe's own page.
+        video=StatedVideo(pr.video_url, pr.video_title) if (pr.video_url or "").strip() else None,
     )
 
 
