@@ -10,6 +10,8 @@ from here.
 """
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
 import os
 import uuid
@@ -19,7 +21,6 @@ from typing import Any, Awaitable, Callable, Mapping, MutableMapping, Optional
 from fastapi import Depends, HTTPException, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.requests import Request
-from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 logger = logging.getLogger(__name__)
@@ -192,6 +193,35 @@ _Send = Callable[[MutableMapping[str, Any]], Awaitable[None]]
 _ASGIApp = Callable[[_Scope, _Receive, _Send], Awaitable[None]]
 
 
+# How long a refused request's body is discarded for. Caddy hangs up once it has the refusal.
+_DISCARD_SECONDS = 10.0
+
+
+async def _refuse(exc: HTTPException, receive: _Receive, send: _Send) -> None:
+    """Send the refusal at once, then discard what is still arriving before the connection closes.
+
+    Closing on a client that is still sending resets the connection, which can lose the refusal: Caddy
+    then answers 502, and the cook is not told to sign in.
+    """
+    body = json.dumps({"detail": exc.detail}).encode()
+    headers = {
+        **(exc.headers or {}), "content-type": "application/json", "content-length": str(len(body)),
+        "connection": "close",
+    }
+    await send({
+        "type": "http.response.start", "status": exc.status_code,
+        "headers": [(name.lower().encode(), value.encode()) for name, value in headers.items()],
+    })
+    await send({"type": "http.response.body", "body": body, "more_body": True})
+    try:
+        async with asyncio.timeout(_DISCARD_SECONDS):
+            while (await receive()).get("more_body"):
+                pass
+    except TimeoutError:
+        logger.info("A refused request was still sending its body after %.0f s.", _DISCARD_SECONDS)
+    await send({"type": "http.response.body", "body": b""})
+
+
 class SignInBeforeBody:
     """ASGI middleware: a request that may carry a body is refused before the body is read (Cayenne F-1096).
 
@@ -211,8 +241,6 @@ class SignInBeforeBody:
                 credentials = await _bearer(Request(scope))
                 await run_in_threadpool(verify_supabase_jwt, credentials)
             except HTTPException as exc:
-                # The unread body is still arriving: closing the connection is what stops it.
-                headers = {**(exc.headers or {}), "Connection": "close"}
-                await JSONResponse({"detail": exc.detail}, exc.status_code, headers)(scope, receive, send)
+                await _refuse(exc, receive, send)
                 return
         await self.app(scope, receive, send)

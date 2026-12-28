@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.79.3] — 2026-12-28
+
+A refused upload always gets its answer.
+
+### 🐛 Fixed
+- **A request refused for its token is told so while it is still sending** (`adapters/auth.py`). The connection closed on it, so a large upload with an expired sign-in could get Caddy's 502 in place of the 401. The answer now goes first and the rest of the body is discarded unstored, for ten seconds at most.
+
+---
+
 ## [9.79.2] — 2026-12-28
 
 The food table (`recipeparser/data/foods.yaml`, version `2026-12-27.1`) gains the entries Canadian and US cooks' recipes need most. Every new cell is drafted with its source, and the owner confirms the first of them.
