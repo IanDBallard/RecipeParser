@@ -15,7 +15,7 @@ An import keeps the link to a recipe's video.
 - **A Cayenne restore brings the video back.** An archive made before this restores with none.
 - A video never fails an import. An address the database would refuse is left off and the recipe is saved.
 
-**Deploy notes:** apply Cayenne's `20261230120000_recipe_video.sql` first: `write_recipe` refuses a row naming a column it lacks, so without it every import fails. Then deploy the API, and release the desktop app.
+**Deploy notes:** apply Cayenne's `20261230120000_recipe_video.sql` first: `write_recipe` refuses a row naming a column it lacks, and every INSERT writes `video_url` and `video_title`, so without it every import and restore fails. Then deploy the API, and release the desktop app.
 
 ---
 
