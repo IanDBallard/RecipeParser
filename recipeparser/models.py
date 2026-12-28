@@ -582,6 +582,10 @@ class CayenneRecipe(BaseModel):
     servings_source: Optional[str] = None
     source_url: Optional[str] = None
     image_url: Optional[str] = None  # Supabase Storage public URL; None when no photo available
+    # The recipe's one video, a link only, and its title (video links design): set by assemble() alone,
+    # through core.video.settled_video, which holds them to the database's checks.
+    video_url: Optional[str] = None
+    video_title: Optional[str] = None
     # Read-only, for old archives (Cayenne F-1109): an archive made before the four citation columns carries
     # only this string in `_cayenne_meta`, and a restore reads it into the four facts (core.pipeline
     # `_citation_from`). Nothing writes it: assemble() leaves it None, and no writer sends it.

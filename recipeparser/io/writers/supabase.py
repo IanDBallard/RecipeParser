@@ -266,6 +266,9 @@ def _recipe_row(recipe: IngestResponse, user_id: str, rid: str, ingestion_job_id
         "servings_source": recipe.servings_source,
         "source_url": recipe.source_url,
         "image_url": recipe.image_url,
+        # Both nullable and check-constrained (Cayenne video links): assemble() settles them.
+        "video_url": recipe.video_url,
+        "video_title": recipe.video_title,
         # Plain text and smallint - not jsonb, so the array rule below does not
         # apply. rating is null when unrated; the column's check rejects 0.
         # No `source`: the four citation columns below are the citation (Cayenne F-1109).

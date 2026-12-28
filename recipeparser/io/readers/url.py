@@ -56,9 +56,11 @@ from bs4 import BeautifulSoup  # type: ignore[import-untyped]
 from recipeparser.core.citation import host_of, web_citation
 from recipeparser.core.language import parse_language_tag
 from recipeparser.core.models import Chunk, InputType
+from recipeparser.core.video import StatedVideo
 from recipeparser.io.readers import RecipeReader
 from recipeparser.io.readers._recipe_text import iso_duration_words
 from recipeparser.io.readers.guarded_fetch import page_get
+from recipeparser.io.readers.page_video import embedded_video, named_video
 
 log = logging.getLogger(__name__)
 
@@ -119,6 +121,10 @@ class PageMeta:
     # The language and region the page states for itself (stated_language_of_html); None for none.
     stated_language: Optional[str] = None
     stated_region: Optional[str] = None
+    # The page's one video (video links design R1, R2), and the name of the Recipe the facts above are
+    # from, which says whose video it is on a page of several recipes (R7).
+    video: Optional[StatedVideo] = None
+    recipe_name: Optional[str] = None
 
 
 class _Read(NamedTuple):
@@ -197,16 +203,16 @@ def looks_like_html_challenge(html: str) -> bool:
     )
 
 
-def _iter_json_ld_nodes(value: Any) -> Iterator[Dict[str, Any]]:
+def iter_json_ld_nodes(value: Any) -> Iterator[Dict[str, Any]]:
     """Every dict in a JSON-LD document: top-level lists, ``@graph`` and nesting alike."""
     if isinstance(value, dict):
         yield value
         for child in value.values():
             if isinstance(child, (dict, list)):
-                yield from _iter_json_ld_nodes(child)
+                yield from iter_json_ld_nodes(child)
     elif isinstance(value, list):
         for item in value:
-            yield from _iter_json_ld_nodes(item)
+            yield from iter_json_ld_nodes(item)
 
 
 def _is_recipe_node(node: Dict[str, Any]) -> bool:
@@ -221,7 +227,7 @@ def json_ld_recipes(data: Any) -> Iterator[Dict[str, Any]]:
     A node reachable twice (a WebPage's ``mainEntity`` that is also in ``@graph``) is yielded once.
     """
     seen: set[int] = set()
-    for node in _iter_json_ld_nodes(data):
+    for node in iter_json_ld_nodes(data):
         if id(node) not in seen and _is_recipe_node(node):
             seen.add(id(node))
             yield node
@@ -461,13 +467,14 @@ def page_meta_from_html(html: str) -> PageMeta:
     if image is not None and not is_absolute_http(image):
         image = None
     description = next((tags[k] for k in _DESCRIPTION_KEYS if k in tags), None)
-    recipe = _page_recipe(html)
+    recipe, document = _page_recipe(html)
     prep, cook, total = json_ld_times(recipe)
     language, region = stated_language_of_html(html, recipe)
     return PageMeta(
         image_url=image, description=description, images=_json_ld_images(recipe),
         prep_time=prep, cook_time=cook, total_time=total,
         stated_language=language, stated_region=region,
+        video=_page_video(html, recipe, document), recipe_name=_page_recipe_name(recipe),
     )
 
 
@@ -570,14 +577,40 @@ def page_img_sources(html: str, base: str) -> List[Tuple[str, str]]:
     return found
 
 
-def _page_recipe(html: str) -> Optional[Dict[str, Any]]:
-    """The page's JSON-LD Recipe, read once for its pictures and its times; None without one or unparseable."""
+def _page_recipe(html: str) -> Tuple[Optional[Dict[str, Any]], Any]:
+    """The page's JSON-LD Recipe, read once for its pictures, times and video, and the document that holds
+    it, where the video's ``@id`` is followed; (None, None) without one or unparseable."""
     if "ld+json" not in html.lower():
-        return None
+        return None, None
     try:
-        return find_json_ld_recipe(html)
+        for document in json_ld_script_documents(html):
+            recipe = next(json_ld_recipes(document), None)
+            if recipe is not None:
+                return recipe, document
     except Exception:  # fail-loud.bare-except-ok: page markup never fails the job; logged  # noqa: BLE001
         log.warning("Could not read the page's JSON-LD for its pictures and times — offering none.", exc_info=True)
+    return None, None
+
+
+def _page_video(html: str, recipe: Optional[Dict[str, Any]], document: Any) -> Optional[StatedVideo]:
+    """The video ``recipe`` names, else the page's only player (video links design R1, R2); guarded on its
+    own, so a fault in it costs the page's pictures, description and times nothing (R5)."""
+    try:
+        named = None if recipe is None else named_video(recipe, iter_json_ld_nodes(document))
+        return embedded_video(html) if named is None else named
+    except Exception:  # fail-loud.bare-except-ok: a video never fails the job; logged  # noqa: BLE001  # fail-loud.quota-cancel-ok: reads markup, raises neither
+        log.warning("Could not read the page's video — offering none.", exc_info=True)
+        return None
+
+
+def _page_recipe_name(recipe: Optional[Dict[str, Any]]) -> Optional[str]:
+    """The Recipe's cleaned name; None without one, or for one holding an entity that cannot be decoded."""
+    if recipe is None:
+        return None
+    try:
+        return recipe_name(recipe) or None
+    except ValueError:
+        log.info("Could not read the name of the page's Recipe.")
         return None
 
 
@@ -812,7 +845,7 @@ class UrlReader(RecipeReader):
         text = page_text_from_html(html)
         if not text.strip():
             raise UrlFetchError("contains no readable text.")
-        return _Read(text, *stated_language_of_html(html, _page_recipe(html)))
+        return _Read(text, *stated_language_of_html(html, _page_recipe(html)[0]))
 
 
 def fetch_page_html(source: str, timeout: float, *, base_language: str, total: Optional[float] = None) -> str:

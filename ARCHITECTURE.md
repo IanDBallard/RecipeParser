@@ -293,7 +293,7 @@ class RecipeReader(ABC):
     def read(self, source: str) -> List[Chunk]: ...
 ```
 
-`Chunk` (`core/models.py`) carries the text and its `InputType`, with whatever the source states for itself: its citation, its language, its photographs, its own times, notes and rating (`SourceMeta`), or, for a Cayenne archive, the finished recipe. What the source states beats what the model reads.
+`Chunk` (`core/models.py`) carries the text and its `InputType`, with whatever the source states for itself: its citation, its language, its photographs, its own times, notes, rating and video (`SourceMeta`), or, for a Cayenne archive, the finished recipe. What the source states beats what the model reads.
 
 ### Reader Implementations
 
@@ -301,12 +301,12 @@ class RecipeReader(ABC):
 |--------|-------|-------|-------|
 | `epub.py` | `EpubReader` | File path | Extracts text + images from EPUB spine |
 | `pdf.py` | `PdfReader` | File path | Extracts text + embedded images from PDF; leaves out running headers and page numbers (`running_heads.py`) and joins the pages into chunks of up to `MAX_CHUNK_CHARS` (`pdf_chunks.py`), cut at headings (`pdf_headings.py`) |
-| `url.py` | `UrlReader` | URL string | Fetches via `https://r.jina.ai/{url}`; when Jina fails, fetches the page directly, asking for it in the job owner's base language (`profiles.base_language`), and reads its schema.org Recipe JSON-LD, else its article text. The page's pictures and stated details are fetched beside it (`adapters/page_fetch.py`) |
+| `url.py` | `UrlReader` | URL string | Fetches via `https://r.jina.ai/{url}`; when Jina fails, fetches the page directly, asking for it in the job owner's base language (`profiles.base_language`), and reads its schema.org Recipe JSON-LD, else its article text. The page's pictures, video and stated details are fetched beside it (`adapters/page_fetch.py`) |
 | `image.py` | `ImageReader` | File path | A JPEG or PNG photograph of a recipe, transcribed by vision OCR |
 | `paprika.py` | `PaprikaReader` | File path | Handles both Paprika and Cayenne `.paprikarecipes` formats |
 | `mela.py` | `MelaReader` | File path | Reads a Mela `.melarecipes` library (ZIP) or one `.melarecipe` (JSON); the API routes both by extension; the library is exempt from the upload ceiling, the single recipe keeps it |
 | `recipe_keeper.py` | `RecipeKeeperReader` | File path | Reads a Recipe Keeper export (.zip holding recipes.html and images/) one recipe at a time; collections become list_paths, made and linked as lists when each recipe is written (`JobSink`); exempt from the upload ceiling |
-| `json_ld.py` | `JsonLdReader` | File path | Reads a schema.org Recipe JSON-LD file (`.json`, `.jsonld`: one object, an array or a `@graph`) into one chunk per Recipe node, through the page reader's own JSON-LD walk and text layout (`url.json_ld_recipes`, `recipe_json_ld_to_text`); pictures named by address are not fetched; keeps the upload ceiling |
+| `json_ld.py` | `JsonLdReader` | File path | Reads a schema.org Recipe JSON-LD file (`.json`, `.jsonld`: one object, an array or a `@graph`) into one chunk per Recipe node, through the page reader's own JSON-LD walk and text layout (`url.json_ld_recipes`, `recipe_json_ld_to_text`); a Recipe's named video is kept as a link; pictures named by address are not fetched; keeps the upload ceiling |
 | `copy_me_that.py` | `CopyMeThatReader` | File path | Reads a Copy Me That export (.zip holding recipes.html and images/) one recipe at a time through the full pipeline; categories become list_paths, made and linked as lists when each recipe is written (`JobSink`); starred, rating, photo, notes and description are kept; exempt from the upload ceiling |
 | `crouton.py` | `CroutonReader` | File path | Reads a Crouton export (.zip holding one `.crumb` JSON file per recipe, at any depth) or one shared `.crumb`; the API routes the `.crumb` by extension and the `.zip` by its members; each recipe goes through the full pipeline with its picture, servings, times, nutrition, notes and web link kept; the zip is exempt from the upload ceiling, the single recipe keeps it |
 | `plan_to_eat.py` | `PlanToEatReader` | File path | Reads a Plan to Eat export (`.csv`), one chunk per row, through the full pipeline |

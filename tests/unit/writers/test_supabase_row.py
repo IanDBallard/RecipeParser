@@ -448,3 +448,10 @@ def test_text_the_database_can_hold_is_written_as_it_was(monkeypatch):
     row = _posted_row(monkeypatch, recipe)
     assert row["title"] == "Cr\u00e8me \U0001f44d"
     assert row["notes"] == "One\tTwo\r\nThree\x0cFour\x0bFive"
+
+
+def test_row_has_both_video_columns_null_or_not():
+    row = _row()
+    assert (row["video_url"], row["video_title"]) == (None, None)
+    row = _row(video_url="https://vimeo.com/76979871", video_title="Stew")
+    assert (row["video_url"], row["video_title"]) == ("https://vimeo.com/76979871", "Stew")

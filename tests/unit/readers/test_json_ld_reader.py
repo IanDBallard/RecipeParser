@@ -15,6 +15,7 @@ from unittest.mock import patch
 import pytest
 
 from recipeparser.core.models import InputType
+from recipeparser.core.video import StatedVideo
 from recipeparser.exceptions import JsonLdExtractionError, UnreadableInputError
 from recipeparser.io.readers.json_ld import JsonLdReader
 
@@ -235,3 +236,30 @@ def test_input_type_is_plain_text() -> None:
 
 def test_error_is_unreadable_input() -> None:
     assert issubclass(JsonLdExtractionError, UnreadableInputError)
+
+
+def test_a_bare_file_video_is_the_recipes_own_page(tmp_path: Path) -> None:
+    video = {"contentUrl": "https://cdn.test/stew.mp4", "name": "Stew &amp; dumplings"}
+    path = _write(tmp_path, _recipe("Beef &amp; Stew", url="https://a.test/stew", video=video))
+    (chunk,) = JsonLdReader().read(path)
+    assert chunk.meta is not None
+    assert chunk.meta.video == StatedVideo(None, "Stew & dumplings")
+    assert chunk.meta.recipe_name == "Beef & Stew"
+
+
+def test_a_videos_id_is_followed_into_the_graph(tmp_path: Path) -> None:
+    video = {"@type": "VideoObject", "@id": "#v", "embedUrl": "https://www.youtube.com/embed/TZaWrYq2IAI"}
+    path = _write(tmp_path, {"@graph": [_recipe(video={"@id": "#v"}), video]})
+    (chunk,) = JsonLdReader().read(path)
+    assert chunk.meta is not None
+    assert chunk.meta.video == StatedVideo("https://www.youtube.com/watch?v=TZaWrYq2IAI")
+
+
+@pytest.mark.parametrize("fault", [RuntimeError("boom"), RecursionError("too deep")], ids=["any", "too deep"])
+def test_a_video_that_cannot_be_read_costs_only_the_video(tmp_path: Path, fault: Exception) -> None:
+    path = _write(tmp_path, _recipe("Stew", prepTime="PT5M", video="https://youtu.be/TZaWrYq2IAI"))
+    with patch("recipeparser.io.readers.json_ld.named_video", side_effect=fault):
+        (chunk,) = JsonLdReader().read(path)
+    assert chunk.skip_reason is None
+    assert chunk.meta is not None
+    assert (chunk.meta.video, chunk.meta.prep_time) == (None, "5 min")

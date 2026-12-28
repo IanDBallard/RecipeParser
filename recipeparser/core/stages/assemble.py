@@ -17,6 +17,7 @@ from recipeparser.core.language import settled_system, source_region
 from recipeparser.core.models import RestoreFields, SourceMeta
 from recipeparser.core.regen import raw_lines_from_derived
 from recipeparser.core.servings import Servings, servings_for_recipe
+from recipeparser.core.video import settled_video
 from recipeparser.models import CayenneRefinement, IngestResponse, RecipeOriginal
 
 log = logging.getLogger(__name__)
@@ -183,6 +184,12 @@ def assemble(
         lines, steps = list(text["ingredient_lines"]), list(text["direction_steps"])
         cols = {**cols, **{c: text[c] for c in ("prep_note", "cook_note", "servings_note")}}
 
+    # Every import's link passes the one cleaning rule here (Cayenne F-1109): this is the only
+    # IngestResponse built, so the main path and an archive restore are both cleaned. A video the page
+    # itself plays takes this very address (video links design R1).
+    page = clean_source_url(source_url)
+    video_url, video_title = settled_video(meta.video if meta else None, page)
+
     result = IngestResponse(
         title=title,
         language=language,
@@ -195,9 +202,9 @@ def assemble(
         # yield's servings_min, which for "1 cake" is the cake.
         base_servings=sv.base,
         servings_source=sv.source,
-        # Every import's link passes the one cleaning rule here (Cayenne F-1109): this is the only
-        # IngestResponse built, so the main path and an archive restore are both cleaned.
-        source_url=clean_source_url(source_url),
+        source_url=page,
+        video_url=video_url,
+        video_title=video_title,
         image_url=image_url,
         categories=flat_categories,
         grid_categories=grid_categories,

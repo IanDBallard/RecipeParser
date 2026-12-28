@@ -30,7 +30,9 @@
         "nutritional_info": null,
         "prep_time": "15 min",
         "rating": 4,
-        "total_time": null
+        "recipe_name": null,
+        "total_time": null,
+        "video": null
       },
       "pre_parsed_embedding_len": null,
       "pre_parsed_title": null,
@@ -61,7 +63,9 @@
         "nutritional_info": null,
         "prep_time": null,
         "rating": null,
-        "total_time": null
+        "recipe_name": null,
+        "total_time": null,
+        "video": null
       },
       "pre_parsed_embedding_len": null,
       "pre_parsed_title": null,
@@ -92,7 +96,9 @@
         "nutritional_info": null,
         "prep_time": null,
         "rating": null,
-        "total_time": null
+        "recipe_name": null,
+        "total_time": null,
+        "video": null
       },
       "pre_parsed_embedding_len": null,
       "pre_parsed_title": null,
@@ -123,7 +129,9 @@
         "nutritional_info": null,
         "prep_time": null,
         "rating": null,
-        "total_time": null
+        "recipe_name": null,
+        "total_time": null,
+        "video": null
       },
       "pre_parsed_embedding_len": null,
       "pre_parsed_title": null,
@@ -171,7 +179,9 @@
         "nutritional_info": null,
         "prep_time": null,
         "rating": null,
-        "total_time": null
+        "recipe_name": null,
+        "total_time": null,
+        "video": null
       },
       "pre_parsed_embedding_len": null,
       "pre_parsed_title": null,
@@ -202,7 +212,9 @@
         "nutritional_info": null,
         "prep_time": null,
         "rating": null,
-        "total_time": null
+        "recipe_name": null,
+        "total_time": null,
+        "video": null
       },
       "pre_parsed_embedding_len": null,
       "pre_parsed_title": null,
@@ -233,7 +245,9 @@
         "nutritional_info": null,
         "prep_time": null,
         "rating": null,
-        "total_time": null
+        "recipe_name": null,
+        "total_time": null,
+        "video": null
       },
       "pre_parsed_embedding_len": null,
       "pre_parsed_title": null,

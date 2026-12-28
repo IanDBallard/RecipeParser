@@ -37,6 +37,7 @@ from recipeparser.core.language import (
     recipe_language,
     restored_region,
 )
+from recipeparser.core.measure_facts import normalised_text
 from recipeparser.core.models import Chunk, InputType, RestoreFields, SourceMeta
 from recipeparser.core.picture_check import AskFood
 from recipeparser.core.picture_loss import LostPicture
@@ -671,6 +672,7 @@ class RecipePipeline:
         skipped = [f"ingredient lines did not match the source: {title}" for title in extraction.rewritten]
         skipped += [f"it was translated instead of copied: {title}" for title in extraction.translated]
         recipes = extraction.recipes
+        found = len(extraction.recipes) + len(extraction.rewritten) + len(extraction.translated)
         # Another app's entry is the cook's own record, kept however little it holds; anywhere else a
         # title alone (a shared link's, say) is not a recipe (Cayenne F-951).
         if not plain_text:
@@ -724,7 +726,7 @@ class RecipePipeline:
                 grid_categories={},
                 prep_time=raw.prep_time,
                 cook_time=raw.cook_time,
-                meta=chunk.meta,
+                meta=_meta_for(chunk.meta, raw.name, found),
                 ingredient_lines=list(raw.ingredients),
                 direction_steps=list(raw.directions),
                 servings_text=raw.servings,
@@ -793,6 +795,15 @@ class RecipePipeline:
 def _has_content(recipe: RecipeExtraction) -> bool:
     """Whether an extracted recipe has any ingredient or step that is not blank."""
     return any(line.strip() for line in [*recipe.ingredients, *recipe.directions])
+
+
+def _meta_for(meta: Optional[SourceMeta], title: str, found: int) -> Optional[SourceMeta]:
+    """``meta`` for one of the ``found`` recipes: of several, only the one the page names has its video (R7)."""
+    if meta is None or meta.video is None or found == 1:
+        return meta
+    if meta.recipe_name and normalised_text(meta.recipe_name) == normalised_text(title):
+        return meta
+    return dataclasses.replace(meta, video=None)
 
 
 def _cause(exc: Exception) -> Exception:
