@@ -15,9 +15,10 @@ found. ``apply`` writes exactly that file and asks nothing. All read SUPABASE_UR
 SUPABASE_SERVICE_ROLE_KEY; ``plan`` also GOOGLE_API_KEY, and it does not replace a file that is already
 there. The exit code is 1 when anything failed.
 
-``plan`` asks also while AI is paused. The finder after an import does not, but ``ai_settings.paused`` holds
-back what the app starts by itself or for a cook, and an operator starts this. Do not run it during a pause
-that is meant to stop all spending.
+Like the finder, ``plan`` asks nothing about an account for which AI is off: while AI is paused only exempt
+accounts are asked about. The switch is read again before each account. The accounts left out are counted, and
+are not failures; run ``plan`` again once AI is back on. ``apply`` and ``undo`` ask no model and do not look at
+the switch.
 
 It can be run again at any time, with a new plan. A recipe judged not a variation leaves no row and is
 asked about again next time, and so is a variation whose original was not found.
@@ -56,6 +57,7 @@ from postgrest.exceptions import APIError
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from recipeparser.adapters import error_log  # noqa: E402
+from recipeparser.adapters.ai_gate import AiGate  # noqa: E402
 from recipeparser.adapters.variation_finder import insert_suggestion, is_usable, to_ask  # noqa: E402
 from recipeparser.config import VARIATIONS_TIMEOUT_SECS, VARIATIONS_WORKERS  # noqa: E402
 from recipeparser.core.stages.categorize import chunked  # noqa: E402
@@ -215,9 +217,16 @@ def _plan(args: argparse.Namespace) -> int:
     if not key:
         raise SystemExit("GOOGLE_API_KEY must be set to plan: it asks the model.")
     client, sb = DecisionsClient(key), supabase_client()
+    gate = AiGate(lambda: sb, paused_ttl=0)  # nothing kept: a pause stops the very next account
     lines: List[PlanLine] = []
     total: Counter[str] = Counter()
     for uid in _accounts(sb, args.user_id):
+        if not gate.ai_allowed(uid):
+            if args.user_id:
+                raise RefusedError(f"AI is off for account {uid}, so nothing is asked about it.")
+            log.info("account %s: AI is off, nothing asked", uid)
+            total["AI is off"] += 1
+            continue
         try:
             recipes, answered = _library(sb, uid)
         except DATABASE_ERRORS as exc:
@@ -233,8 +242,9 @@ def _plan(args: argparse.Namespace) -> int:
         log.info("account %s: %s", uid, _counts(tally))
         total += tally
     write_csv(args.out, PLAN_COLUMNS, (line.row() for line in lines))
-    log.info("PLAN %s: %d lines; %s; %d accounts FAILED. Nothing was written to the database.",
-             args.out, len(lines), _counts(total), total["accounts"])
+    log.info("PLAN %s: %d lines; %s; %d accounts left out, AI is off; %d accounts FAILED. "
+             "Nothing was written to the database.",
+             args.out, len(lines), _counts(total), total["AI is off"], total["accounts"])
     return 1 if total["failed"] or total["accounts"] else 0
 
 
@@ -362,7 +372,7 @@ def _undo(args: argparse.Namespace) -> int:
 _PLAN_HELP = (
     "Find the variations and write them into a plan. Writes no data. A recipe judged not a variation leaves no "
     "row and is asked about again next time, and so is a variation whose original was not found. It "
-    "asks also while AI is paused: the pause does not hold back a run an operator starts."
+    "asks nothing about an account for which AI is off, and counts it."
 )
 
 

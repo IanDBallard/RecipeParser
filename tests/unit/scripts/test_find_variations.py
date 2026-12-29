@@ -50,7 +50,7 @@ class World:
 
     def __init__(self, tmp_path, monkeypatch) -> None:
         self.tmp, self.db, self.model = tmp_path, FakeSupabase([], []), VariationDecisions()
-        self.db.tables["recipe_variations"] = []
+        self.db.tables.update(recipe_variations=[], ai_settings=[{"id": True, "paused": False}], ai_allowance=[])
         self.pauses: List[float] = []
         self._patch = monkeypatch
         monkeypatch.setattr(find_variations, "sleep", self.pauses.append)
@@ -64,6 +64,13 @@ class World:
 
     def add(self, *recipes: Dict[str, Any]) -> None:
         self.db.tables["recipes"].extend(recipes)
+
+    def pause(self, *exempt: str) -> None:
+        """Pause AI for every account but the ``exempt``. The double sorts by an id, which the real table lacks."""
+        self.db.tables["ai_settings"][0]["paused"] = True
+        self.db.tables["ai_allowance"] = [
+            {"id": user, "user_id": user, "recipe_cap": 2000, "exempt": user in exempt, "allowance_left": None}
+            for user in ("u1", "u2", "u3")]
 
     def answers(self) -> Dict[str, Tuple[str, str]]:
         return {r["recipe_id"]: (r["original_id"], r["state"]) for r in self.db.tables["recipe_variations"]}
@@ -259,6 +266,66 @@ class TestPlan:
         with pytest.raises(Killed):
             w.plan()
         assert w.pairs() == [("b", "a")]
+
+
+class TestAiIsOff:
+    def _accounts(self, w) -> List[str]:
+        """Three accounts with a variation each; returns the accounts whose recipes are read, as they are."""
+        w.add(*(_recipe(rid, title, user) for user in ("u1", "u2", "u3")
+                for rid, title in ((f"a{user}", "Lamb Stew"), (f"b{user}", "Stew with Prunes"))))
+        w.model.originals = {"Stew with Prunes": "Lamb Stew"}
+        read: List[str] = []
+
+        def note(table, filters):
+            if table in ("recipes", "recipe_variations") and "user_id" in filters:
+                read.append(filters["user_id"])
+
+        w.db.about_to_read = note
+        return read
+
+    def test_only_an_exempt_account_is_read_and_asked_about_while_ai_is_paused(self, w, caplog):
+        caplog.set_level(logging.INFO)
+        read = self._accounts(w)
+        w.pause("u2")
+        assert w.plan() == 0
+        assert w.pairs() == [("bu2", "au2")] and set(read) == {"u2"} and len(w.model.calls) == 2
+        assert "account u1: AI is off" in caplog.text and "account u3: AI is off" in caplog.text
+        closing = caplog.records[-1].getMessage()
+        assert "1 lines; 2 asked" in closing and "0 failed" in closing
+        assert "2 accounts left out, AI is off; 0 accounts FAILED" in closing
+
+    def test_a_pause_that_begins_during_an_account_stops_the_next(self, w, caplog):
+        caplog.set_level(logging.INFO)
+        read = self._accounts(w)
+        answer = w.model.create
+
+        def pause_and_answer(**kw):
+            w.pause()
+            return answer(**kw)
+
+        w.model.create = pause_and_answer
+        assert w.plan() == 0
+        assert w.pairs() == [("bu1", "au1")] and set(read) == {"u1"}
+        assert "2 accounts left out, AI is off" in caplog.records[-1].getMessage()
+
+    def test_user_id_of_an_account_with_ai_off_is_refused(self, w):
+        read = self._accounts(w)
+        w.pause("u2")
+        with pytest.raises(SystemExit, match="AI is off for account u1"):
+            w.plan(who=("--user-id", "u1"))
+        assert read == [] and w.model.calls == [] and not (w.tmp / "plan.csv").exists()
+        assert w.plan(who=("--user-id", "u2")) == 0 and w.pairs() == [("bu2", "au2")]
+
+    def test_apply_and_undo_do_not_look_at_the_switch(self, w):
+        w.ready("b")
+        w.pause()
+
+        def no_switch(table, filters):
+            assert table not in ("ai_settings", "ai_allowance")
+
+        w.db.about_to_read = no_switch
+        assert w.apply() == 0 and w.answers() == {"b": ("a", "suggested")}
+        assert w.undo() == 0 and w.answers() == {}
 
 
 class TestTheModelFails:
@@ -627,13 +694,14 @@ class TestTheFiles:
             w.apply() if missing == "plan.csv" else w.undo()
 
 
-def test_the_plans_help_says_what_is_asked_again_and_that_a_pause_does_not_apply(capsys):
+def test_the_plans_help_says_what_is_asked_again_and_that_ai_must_be_on(capsys):
     with pytest.raises(SystemExit) as stopped:
         find_variations.main(["--all-users", "plan", "--help"])
     assert stopped.value.code == 0
     text = " ".join(capsys.readouterr().out.split())
     assert "judged not a variation leaves no row and is asked about again next time" in text
-    assert "asks also while AI is paused" in text
+    assert "asks nothing about an account for which AI is off" in text
+    assert "asks also while AI is paused" not in text
 
 
 def test_planning_needs_the_models_key(w, monkeypatch: pytest.MonkeyPatch):

@@ -35,6 +35,8 @@ USAGE_COLUMNS = {
     "user_id", "action", "step", "job_id", "recipe_id", "model", "calls",
     "prompt_tokens", "output_tokens", "thought_tokens",
 }
+ALLOWANCE_COLUMNS = {"user_id", "recipe_cap", "exempt", "allowance_left"}
+AI_SETTINGS_COLUMNS = {"id", "paused"}
 
 
 class _Result:
@@ -198,7 +200,8 @@ class FakeSupabase:
     def check_columns(self, table: str, cols: List[str]) -> None:
         known = {"recipe_originals": ORIGINAL_COLUMNS, "profiles": PROFILE_COLUMNS,
                  "recipe_categories": LINK_COLUMNS, "categories": CATEGORY_COLUMNS,
-                 "recipe_variations": VARIATION_COLUMNS, "ai_usage": USAGE_COLUMNS}.get(table, RECIPE_COLUMNS)
+                 "recipe_variations": VARIATION_COLUMNS, "ai_usage": USAGE_COLUMNS,
+                 "ai_allowance": ALLOWANCE_COLUMNS, "ai_settings": AI_SETTINGS_COLUMNS}.get(table, RECIPE_COLUMNS)
         unknown = sorted(set(cols) - known)
         if unknown:
             raise APIError({"message": f"column {table}.{unknown[0]} does not exist", "code": "42703"})
