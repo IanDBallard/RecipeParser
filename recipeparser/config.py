@@ -182,6 +182,12 @@ MAX_RETRIES: int = 5
 MAX_PARSE_RETRIES: int = 2
 PARSE_RETRY_DELAY_SECS: float = 1.0
 
+# The longest reply an extraction may write, in tokens. The model can fall into repeating itself: on
+# 2026-12-29 one recipe of 685 tokens ran to the model's own limit of 65,520, and the cook waited two
+# minutes for a reply that could not be parsed. The longest good reply of 4,851 was 9,119 tokens. The
+# last try is sent without this limit, so a chunk that needs a longer reply gets one try at it.
+EXTRACTION_MAX_OUTPUT_TOKENS: int = 16_384
+
 # Initial exponential back-off delay (seconds); doubles after each retry,
 # capped at BACKOFF_MAX_SECS.
 BACKOFF_BASE_SECS: float = 2.0
