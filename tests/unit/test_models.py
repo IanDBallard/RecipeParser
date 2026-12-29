@@ -114,6 +114,15 @@ def test_both_extract_prompts_name_the_three_fields():
         assert "total_time:" in prompt and "description:" in prompt and "nutritional_info:" in prompt
 
 
+def test_book_extract_prompt_skips_a_recipe_the_text_only_names():
+    """Issue 328: "Coconut Finadene", named in another recipe, came back as a recipe saying it was not in the text."""
+    from recipeparser import gemini
+
+    prompt = gemini.build_extract_prompt("x")
+    assert "A recipe the text only names" in prompt
+    assert "Never write a placeholder" in prompt
+
+
 def test_book_extract_prompt_lists_a_prose_recipes_foods_and_skips_tips():
     """gutenberg-multi.epub on flash-lite: "Beets" came back with its whole method as one
     ingredient line, and "TO PREVENT BIRDS FROM SPOILING" (a keeping tip) was kept as a recipe."""

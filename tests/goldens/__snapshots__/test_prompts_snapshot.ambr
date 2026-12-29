@@ -190,6 +190,9 @@
     words, with any amount the method gives for it. Never put a method sentence in the ingredients.
   - Extract only recipes: a dish, drink or preparation made from foods. A tip or note that makes
     nothing (how to keep, choose or clean a food) is not a recipe, even when it has a heading like one.
+  - A recipe the text only names, with neither its ingredients nor its method (a cross-reference such as
+    "serve with Tomato Relish (page 212)", a menu, a contents list, an index), is not in the text:
+    leave it out. Never write a placeholder for it, such as "This recipe is not provided".
   - If a recipe uses multiple phases, stages, or days (e.g. "PHASE 1 / PHASE 2",
     "Day 1 / Day 2", "Soaker / Final Dough"), preserve ALL phases in full.
     Insert the phase label as a bold heading entry using Markdown bold syntax, e.g.:

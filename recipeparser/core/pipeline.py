@@ -42,6 +42,7 @@ from recipeparser.core.models import Chunk, InputType, RestoreFields, SourceMeta
 from recipeparser.core.picture_check import AskFood
 from recipeparser.core.picture_loss import LostPicture
 from recipeparser.core.ports import CategorySource, ImageStore
+from recipeparser.core.present_recipes import present_recipes
 from recipeparser.core.rate_limiter import GlobalRateLimiter
 from recipeparser.core.recipe_pictures import RecipePictures, chunk_photo
 from recipeparser.core.roles import ROLE_KEYS, RoleAnswer, judge
@@ -675,11 +676,10 @@ class RecipePipeline:
         recipes = extraction.recipes
         found = len(extraction.recipes) + len(extraction.rewritten) + len(extraction.translated)
         # Another app's entry is the cook's own record, kept however little it holds; anywhere else a
-        # title alone (a shared link's, say) is not a recipe (Cayenne F-951).
+        # title alone (a shared link's, a cross-reference's) is not a recipe (Cayenne F-951, #328).
         if not plain_text:
-            recipes = [r for r in recipes if _has_content(r)]
-            empty = [r.name for r in extraction.recipes if not _has_content(r)]
-            skipped += [f"no ingredients or steps were found: {title}" for title in empty]
+            recipes, missed = present_recipes(recipes, chunk.text)
+            skipped += missed
         if not recipes:
             log.info("_process_chunk: no recipes kept from chunk — skipping.")
             return ChunkResult([], skipped)
@@ -792,11 +792,6 @@ class RecipePipeline:
 # ──────────────────────────────────────────────────────────────────────────────
 # Private helpers
 # ──────────────────────────────────────────────────────────────────────────────
-
-def _has_content(recipe: RecipeExtraction) -> bool:
-    """Whether an extracted recipe has any ingredient or step that is not blank."""
-    return any(line.strip() for line in [*recipe.ingredients, *recipe.directions])
-
 
 def _meta_for(meta: Optional[SourceMeta], title: str, found: int) -> Optional[SourceMeta]:
     """``meta`` for one of the ``found`` recipes: of several, only the one the page names has its video (R7)."""

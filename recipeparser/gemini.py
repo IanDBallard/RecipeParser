@@ -62,7 +62,7 @@ from recipeparser.models import (
     measure_number,
     measure_text,
 )
-from recipeparser.prompt_rules import KEEP_LANGUAGE, VISION_PROMPT
+from recipeparser.prompt_rules import KEEP_LANGUAGE, ONLY_RECIPES, VISION_PROMPT
 from recipeparser.yield_rules import YIELD_FILL
 from recipeparser.yield_rules import YIELD_REFINE_NOTE as _YIELD_REFINE_NOTE
 from recipeparser.yield_rules import YIELD_RULES as _YIELD_RULES
@@ -691,8 +691,7 @@ Rules:
 - A recipe printed without an ingredient list, its foods named only in its method (common in
   old books): list each food the method names as its own ingredient line, in the method's own
   words, with any amount the method gives for it. Never put a method sentence in the ingredients.
-- Extract only recipes: a dish, drink or preparation made from foods. A tip or note that makes
-  nothing (how to keep, choose or clean a food) is not a recipe, even when it has a heading like one.
+{ONLY_RECIPES}
 - If a recipe uses multiple phases, stages, or days (e.g. "PHASE 1 / PHASE 2",
   "Day 1 / Day 2", "Soaker / Final Dough"), preserve ALL phases in full.
   Insert the phase label as a bold heading entry using Markdown bold syntax, e.g.:

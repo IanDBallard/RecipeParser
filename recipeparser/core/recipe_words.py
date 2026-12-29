@@ -98,6 +98,14 @@ def words_of(text: str) -> FrozenSet[str]:
     return frozenset(_WORD.findall(fold(text)))
 
 
+def word_runs(text: str, length: int) -> FrozenSet[str]:
+    """Every run of ``length`` words in ``text``, folded; all of its words as one run where it has fewer."""
+    words = _WORD.findall(fold(text))
+    if not words:
+        return frozenset()
+    return frozenset(" ".join(words[i:i + length]) for i in range(max(1, len(words) - length + 1)))
+
+
 def reads_as_foreign_recipe(text: str) -> bool:
     """Whether ``text`` writes, in one of the languages but English, a recipe's heading or verb and two amounts."""
     folded = fold(text)

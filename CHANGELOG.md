@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.81.1] — 2026-12-29
+
+A recipe a book only names is no longer written as an empty one (issue 328).
+
+### 🐛 Fixed
+- **A cross-reference is not a recipe.** From BBQ USA, "Coconut Finadene" was in the archive twice: once in full, and once with "coconut" and "finadene" as its ingredients and "This recipe is not provided in the text." as its only step. The extraction prompt now tells the model to leave out a recipe the text only names, and never to write a placeholder for it.
+- **A placeholder the model writes all the same is dropped and named** under what was missed ("the text only names it: …"), in `core/present_recipes.py`. It is one whose ingredients are only words of its title, with no amount, and none of whose steps is in the text. A recipe with either is kept, and so is every entry from another app's export.
+
+---
+
 ## [9.81.0] — 2026-12-29
 
 A recipe printed as changes to another can be written out in full, and the variations in a library can be found.
