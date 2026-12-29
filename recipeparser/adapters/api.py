@@ -12,6 +12,7 @@ Endpoints (canonical — Phase 6):
   DELETE /recipes/{recipe_id}/image — clear it (200 + { image_url: null })
   GET  /recipes/{recipe_id}/image/page — the recipe page's pictures as signed previews (200 + { pictures, missed })
   POST /recipes/{recipe_id}/image/page — the picked page picture in JPEG (200 + bytes, stores nothing)
+  POST /recipes/{recipe_id}/full-recipe — a variation written out in full, a draft as an NDJSON stream (stores nothing)
   POST /embed             — generate a 1536-dim embedding (returns 200 + {embedding})
   POST /shopping/classify — label a Generate's ingredients (200 + {items})
   POST /shopping/aisles   — sort typed shopping foods into aisles (200 + {items})
@@ -50,6 +51,7 @@ from recipeparser import config, usage
 from recipeparser.adapters import auth as _auth
 from recipeparser.adapters.ai_gate import AiGate
 from recipeparser.adapters.auth import TRUTHY, SignInBeforeBody, check_service_key_name, verify_supabase_jwt
+from recipeparser.adapters.full_recipe_api import build_router as _build_full_recipe_router
 from recipeparser.adapters.help_api import build_router as _build_help_router
 from recipeparser.adapters.help_corpus import HelpCorpus
 from recipeparser.adapters.household_api import build_router as _build_household_router
@@ -745,4 +747,17 @@ app.include_router(_build_household_router(
 # _get_supabase_service_client, and the gate is the AI gate above.
 app.include_router(_build_translate_router(
     verify_supabase_jwt, _ai_gate, lambda: _get_supabase_service_client(),
+))
+
+# ---------------------------------------------------------------------------
+# The full recipe of a variation — POST /recipes/{id}/full-recipe (Cayenne's recipe variations design, section 8)
+# ---------------------------------------------------------------------------
+# The endpoint lives in full_recipe_api.py. It needs the Anthropic key alone, as Help does, so it takes Help's client.
+app.include_router(_build_full_recipe_router(
+    verify_supabase_jwt,
+    _ai_gate,
+    lambda: _help_anthropic(),
+    lambda: _get_supabase_service_client(),
+    model=config.FULL_RECIPE_MODEL,
+    timeout=config.FULL_RECIPE_TIMEOUT_SECS,
 ))
