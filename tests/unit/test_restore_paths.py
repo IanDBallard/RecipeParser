@@ -462,7 +462,7 @@ def test_an_original_keeps_a_record_that_fits(live: None, tmp_path) -> None:
     ({**RECORD, "country": "gb"}, "country", "string_pattern_mismatch"),
     ({**RECORD, "source_country": "USA"}, "source_country", "string_pattern_mismatch"),
     ({k: v for k, v in RECORD.items() if k != "lines"}, "lines", "missing"),
-    ({**RECORD, "extra": "zafferanone"}, "extra", "extra_forbidden"),
+    ({**RECORD, "zafferanone\nERROR forged": "zafferanone"}, "region_adjustment.<extra>", "extra_forbidden"),
     ({**RECORD, "lines": ["zafferanone"]}, "lines.0", "dict_type"),
     ("zafferanone", "region_adjustment", "model_type"),
 ])

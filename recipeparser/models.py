@@ -573,12 +573,18 @@ class RecipeOriginal(BaseModel):
     @field_validator("region_adjustment", mode="wrap")
     @classmethod
     def _a_record_that_does_not_fit_is_dropped(cls, value: Any, handler: ValidatorFunctionWrapHandler) -> Any:
-        # The record only, and the rest of the original is kept. The field and the kind of each fault, never a value.
+        # The record only, and the rest of the original is kept. The field and the kind of each fault, never a value
+        # or a key of the archive's: an unknown key is any text, newlines included, and could forge a log line.
         try:
             return handler(value)
         except ValidationError as exc:
+            ours = RegionAdjustmentRecord.model_fields
             faults = "; ".join(
-                f"{'.'.join(str(part) for part in ('region_adjustment', *e['loc']))}: {e['type']}"
+                ".".join(
+                    ["region_adjustment"]
+                    + [str(part) if isinstance(part, int) or part in ours else "<extra>" for part in e["loc"]]
+                )
+                + f": {e['type']}"
                 for e in exc.errors()
             )
             logging.getLogger(__name__).warning("original's region_adjustment dropped, it does not fit (%s)", faults)
