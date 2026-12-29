@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.80.1] — 2026-12-28
+
+Two findings from the region step's first two days in shadow (521 runs).
+
+### 🐛 Fixed
+- **No note that rests on nothing** (`core/region/convert.py`). A guarded food whose line does not change (baking powder from a US recipe for a Canadian cook) was always given its family's note, "Baking powders differ in strength from country to country", though no cell says how strong either country's product is. It is now left alone unless its cell has a note of its own or either cell has a figure. Twenty of the 47 lines the shadow flagged were this note. Powdered gelatine (a leaf-weight note) and self-raising flour between Britain and Australia are left alone for the same reason; curing salt, which has its nitrite figures, keeps its note.
+- **No Decisions call for a recipe from the cook's own country** (`core/region/step.py`). Where the recipe's region is the cook's country, or its text alone points there, the model's answer cannot change a line: it can only agree, or leave the source unknown. The step now settles it without the call. In shadow, 182 runs paid for a call on a US recipe for a US cook.
+
+---
+
 ## [9.80.0] — 2026-12-28
 
 An import keeps the link to a recipe's video.

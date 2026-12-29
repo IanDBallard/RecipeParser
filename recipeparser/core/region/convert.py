@@ -406,7 +406,10 @@ def _sold(case: _Case, target_entry: CountryEntry) -> Adjustment | None:
     # A guarded concept is always shown with a note: its entry's, else its family's.
     note = target_entry.note or (case.family().note if case.concept.guard else None)
     if name is None or case.says(name):
-        return case.adjustment("rename_note", note) if case.concept.guard else None
+        # Unchanged, it is shown only with a note something backs: its entry's own, or its family's where a cell
+        # has a figure. With no figure on either side the family's note ("they differ") would rest on nothing.
+        backed = target_entry.note is not None or bool(case.source_entry.figures or target_entry.figures)
+        return case.adjustment("rename_note", note) if case.concept.guard and backed else None
     if case.written is None:
         return case.not_found(name)
     new_line = renamed(case.line, case.written, name, case.line_language)
