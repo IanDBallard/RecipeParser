@@ -224,6 +224,14 @@ def test_a_same_line_gives_a_step_its_amount_by_the_originals_convention_alone()
     assert _steps_doubted(original, variation, [_same("OI1")], right, wrong) == [wrong]
 
 
+def test_a_step_may_repeat_a_same_line_beside_an_amount_of_the_variation():
+    """No one convention reads both figures, so the step holds only because the line kept as it was is listed."""
+    original, variation = _recipe(["1,500 g flour"]), _recipe(steps=["Mix in 1,250 kg potatoes."], conv=_DE)
+    right = "Mix the 1,500 g flour with the 1,250 kg potatoes."
+    wrong = "Mix the 1,750 g flour with the 1,250 kg potatoes."
+    assert _steps_doubted(original, variation, [_same("OI1")], right, wrong) == [wrong]
+
+
 def test_a_listed_line_that_holds_under_both_conventions_gives_both_its_readings():
     original, variation = _recipe(["1,500 g flour"]), _recipe(["1,500 kg potatoes"], conv=_DE)
     both = [_line("3,000 g flour, or as many kg potatoes", ["OI1", "VI1"], factor="2")]
