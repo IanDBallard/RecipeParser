@@ -93,6 +93,9 @@ class JobSink:
         # The row id each written recipe got, keyed by the object, so TAG's links
         # (which arrive after the recipe, Fix Roadmap F-246) reach the right row.
         self._row_ids: Dict[int, str] = {}
+        # The row ids of the recipes this job imported, in the order written: not those it restored
+        # from a backup. The variation finder is asked about them once the job's row is finished.
+        self.imported_ids: List[str] = []
         self.recipe_count = 0
         self.skipped_count = 0
         self.skipped: List[Dict[str, Any]] = []
@@ -182,6 +185,7 @@ class JobSink:
         if key:
             self._source_keys.add(key)
         if ai_processed and isinstance(rid, str):
+            self.imported_ids.append(rid)
             # A restore's lists are already in its grid and were linked by the write.
             self._link_lists(recipe, rid, _link_refused)
         if isinstance(rid, str):

@@ -896,3 +896,28 @@ def test_a_refused_role_link_of_a_restored_recipe_is_counted(tmp_path):
     recipe = _restored_from_archive(tmp_path, ["dish"])
     sink.on_result(recipe, ai_processed=False)
     assert sink.refused_links == [{"label": recipe.title, "category_id": "r-dish", "reason": "409 foreign key"}]
+
+
+# ── the recipes the variation finder is asked about ──────────────────────────
+
+
+def test_the_imported_ids_leave_out_restores_and_failed_writes():
+    def _write(recipe, user_id, *, ai_processed, **_kw):
+        if recipe.title == "Refused":
+            raise RuntimeError("insert rejected")
+        return f"id-{recipe.title}"
+
+    sink = JobSink(job_id="j", user_id="u", category_ids={}, write=_write, now=lambda: "t")
+    sink.on_result(_Recipe("A"))
+    sink.on_result(_Recipe("Restored"), ai_processed=False)
+    sink.on_result(_Recipe("Refused"))
+    sink.on_result(_Recipe("B"))
+    assert sink.imported_ids == ["id-A", "id-B"]
+
+
+def test_a_recipe_refused_at_the_cap_is_not_an_imported_id():
+    sink = JobSink(
+        job_id="j", user_id="u", category_ids={}, write=lambda *_a, **_k: "id", consume=lambda _u: False,
+    )
+    sink.on_result(_Recipe("A"))
+    assert sink.imported_ids == []

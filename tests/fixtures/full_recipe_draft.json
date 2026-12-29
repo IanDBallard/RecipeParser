@@ -1,0 +1,6 @@
+{"ingredients":[{"text":"2 cups minced onions","mark":"changed","was":"1 cup; doubled, 2 cups of sauce are needed and this makes 1"},{"text":"1/4 cup white bread crumbs","mark":"added","was":""},{"text":"1 teaspoon salt","mark":"same","was":""}],
+ "steps":[{"text":"Cook the onions gently for 20 minutes.","mark":"same","was":""},{"text":"Stir in the crumbs and bake for 15 minutes.","mark":"changed","was":"Bake for 10 minutes."}],
+ "left_out":[{"recipe":"original","part":"ingredient","text":"1 cup grated cheese","reason":"The variation uses bread crumbs instead."}],
+ "gaps":["Neither recipe gives the oven temperature."],
+ "checks":[{"kind":"not_used","text":"6 egg yolks"},{"kind":"amount","text":"3 tablespoons butter"}],
+ "servings":"","prep_time":"","cook_time":"35 minutes"}

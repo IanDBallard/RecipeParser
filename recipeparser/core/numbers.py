@@ -164,6 +164,11 @@ _SPACED_SLASH = re.compile(r"(\d)\s*/\s*(\d)")
 _RUN_TOGETHER = re.compile(r"^(\d+)(\d)/(\d+)$")
 
 
+def close_fractions(text: str) -> str:
+    """``text`` normalised, with the spaces round a slash between digits closed up: "1 1 / 2" is "1 1/2"."""
+    return _SPACED_SLASH.sub(r"\1/\2", _normalise(text))
+
+
 def _source_values(text: str, conv: Convention, seen: bool) -> List[float]:
     """
     Every number the source writes, by value: the plain reading of written_values, unioned with a
@@ -171,7 +176,7 @@ def _source_values(text: str, conv: Convention, seen: bool) -> List[float]:
     union, so "Serves 4 / 6" still states 4 and 6.
     """
     normalised = _normalise(text)
-    collapsed = _SPACED_SLASH.sub(r"\1/\2", normalised)
+    collapsed = close_fractions(text)
     values = _values(normalised, conv, seen)
     if collapsed != normalised:
         values += _values(collapsed, conv, seen)

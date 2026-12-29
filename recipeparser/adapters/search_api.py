@@ -19,9 +19,7 @@ This module never imports ``api.py``: every collaborator arrives through ``build
 
 from __future__ import annotations
 
-import asyncio
 import concurrent.futures
-import json
 import logging
 import threading
 import time
@@ -36,7 +34,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, TypeAdapter, field_validator, model_validator
 
 from recipeparser import usage
-from recipeparser.adapters import refusing_hosts
+from recipeparser.adapters import ndjson, refusing_hosts
 from recipeparser.adapters.ai_gate import AiGate
 from recipeparser.adapters.ai_search.agent import AgentCancelled, AgentTimeout, run_agent
 from recipeparser.adapters.ai_search.ai_db import AiReaderDb, cook_categories, cook_sites, own_source_urls
@@ -95,7 +93,6 @@ logger = logging.getLogger(__name__)
 NOT_CONFIGURED_DETAIL = "Searching more deeply isn't available right now."
 TIMEOUT_DETAIL = "That took too long to answer. Try again."
 FAILED_DETAIL = "Couldn't answer that just now. Try again."
-MEDIA_TYPE = "application/x-ndjson"
 WORKER_NAME = "search-ask"
 LOOK_WORKER_NAME = "search-look"
 NO_SITES_DETAIL = "None of your recipes come from a website."
@@ -140,14 +137,6 @@ class AskRequest(BaseModel):
         self.history = [Turn(question=self.previous.question, answer=self.previous.answer, chosen=0)]
         self.previous = None
         return self
-
-
-def _line(payload: dict[str, Any]) -> bytes:
-    return (json.dumps(payload, ensure_ascii=False) + "\n").encode("utf-8")
-
-
-def _error(code: str, detail: str) -> dict[str, Any]:
-    return {"type": "error", "code": code, "detail": detail}
 
 
 def _work(
@@ -209,10 +198,10 @@ def _work(
                 kind = "cancelled"  # the cook has gone; nobody is left to tell
             except AgentTimeout:
                 kind = "timeout"
-                emit(_error("timeout", TIMEOUT_DETAIL))
+                emit(ndjson.error("timeout", TIMEOUT_DETAIL))
             except Exception:  # noqa: BLE001  # fail-loud.bare-except-ok: after the stream began, every failure is one error line
                 logger.error("search ask failed for user %s", sub, exc_info=True)
-                emit(_error("failed", FAILED_DETAIL))
+                emit(ndjson.error("failed", FAILED_DETAIL))
             finally:
                 records = ctx.snapshot()
                 rounds = sum(1 for r in records if r["step"] == "agent")
@@ -241,7 +230,7 @@ async def ask_stream(
     cancel: threading.Event | None = None,
 ) -> AsyncIterator[bytes]:
     """The NDJSON lines of one request. Leaving early (the cook went away) sets ``cancel``."""
-    async for line in _stream(
+    async for line in ndjson.stream(
         _work,
         WORKER_NAME,
         cancel,
@@ -254,32 +243,6 @@ async def ask_stream(
         model=model,
     ):
         yield line
-
-
-async def _stream(
-    target: Callable[..., None], name: str, cancel: threading.Event | None, **kwargs: Any
-) -> AsyncIterator[bytes]:
-    """Run ``target(**kwargs, cancel=, emit=)`` in a worker thread and yield what it emits as NDJSON.
-
-    The worker ends with ``emit(None)``. Leaving early (the cook went away) sets ``cancel``.
-    """
-    cancel = cancel if cancel is not None else threading.Event()
-    loop = asyncio.get_running_loop()
-    lines: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
-
-    def emit(item: dict[str, Any] | None) -> None:
-        try:
-            loop.call_soon_threadsafe(lines.put_nowait, item)
-        except RuntimeError:  # the loop has closed: the response is long gone
-            pass
-
-    worker = threading.Thread(target=target, name=name, daemon=True, kwargs={**kwargs, "cancel": cancel, "emit": emit})
-    worker.start()
-    try:
-        while (item := await lines.get()) is not None:
-            yield _line(item)
-    finally:
-        cancel.set()
 
 
 # -- POST /search/look ----------------------------------------------------------------------------
@@ -561,7 +524,7 @@ def _look_work(
                     hosts = None if isinstance(outcome, str) else set(outcome[0])
                 if isinstance(outcome, str) and lane.future is None:
                     kind = "no_sites"  # neither the agent nor the links lane has a site
-                    emit(_error("no_sites", outcome))
+                    emit(ndjson.error("no_sites", outcome))
                 else:
                     sites: dict[str, str] = {}
                     checked: list[RawCandidate] = []
@@ -596,10 +559,10 @@ def _look_work(
                 kind = "cancelled"  # the cook has gone; nobody is left to tell
             except AgentTimeout:
                 kind = "timeout"
-                emit(_error("timeout", TIMEOUT_DETAIL))
+                emit(ndjson.error("timeout", TIMEOUT_DETAIL))
             except Exception:  # noqa: BLE001  # fail-loud.bare-except-ok: after the stream began, every failure is one error line
                 logger.error("search look failed for user %s", sub, exc_info=True)
-                emit(_error("failed", FAILED_DETAIL))
+                emit(ndjson.error("failed", FAILED_DETAIL))
             finally:
                 _close_links(lane)  # never waits; records the request on this thread
                 records = ctx.snapshot()
@@ -635,7 +598,7 @@ async def look_stream(
     """The NDJSON lines of one look. Leaving early (the cook went away) sets ``cancel``. Without
     ``brave`` the look shows no plain links. ``fetch_page`` reads each candidate page for the
     recipe check (a fake in tests)."""
-    async for line in _stream(
+    async for line in ndjson.stream(
         _look_work,
         LOOK_WORKER_NAME,
         cancel,
@@ -821,7 +784,7 @@ def build_router(
                 get_service_client=get_service_client,
                 model=model,
             ),
-            media_type=MEDIA_TYPE,
+            media_type=ndjson.MEDIA_TYPE,
         )
 
     @router.post("/search/look", response_class=StreamingResponse)
@@ -842,7 +805,7 @@ def build_router(
                 brave=get_brave(),  # None (no key) only turns the plain links off; never a 503
                 fetch_page=fetch_page,
             ),
-            media_type=MEDIA_TYPE,
+            media_type=ndjson.MEDIA_TYPE,
         )
 
     # JSON, not a stream: no model runs, both Brave requests end within FIND_TIMEOUT_S, and the page

@@ -7,7 +7,8 @@ API calls :func:`configure_logging` once when its module loads.
 
 The setup is deliberately deferential: a root logger that already has a handler
 (pytest's capture, a host application's own configuration, a second call) is
-left exactly as found, level included.
+left exactly as found, level included. The one thing set whatever is found is
+httpx's level.
 """
 from __future__ import annotations
 
@@ -25,7 +26,15 @@ RUN_LOG_DATE_FORMAT = "%Y-%m-%d %H:%M:%S %z"
 
 
 def configure_logging(logger: Optional[logging.Logger] = None) -> None:
-    """Install one stderr handler on a bare logger (the root by default), at ``LOG_LEVEL`` (default INFO)."""
+    """Install one stderr handler on a bare logger (the root by default), at ``LOG_LEVEL`` (default INFO).
+
+    httpx and hpack are held to WARNING first, so neither ``LOG_LEVEL=DEBUG`` nor a root someone else configured
+    shows their lines.
+    """
+    # httpx's INFO line for each request, and the HTTP/2 header encoder's at DEBUG, hold the whole address, and so
+    # user ids and the names of sources.
+    for name in ("httpx", "hpack"):
+        logging.getLogger(name).setLevel(logging.WARNING)
     root = logger if logger is not None else logging.getLogger()
     if root.handlers:
         return

@@ -39,6 +39,18 @@ def error_name(exc: Exception) -> str:
     return type(exc).__name__ + (f" {exc.code}" if isinstance(exc, DecisionsAPIError) else "")
 
 
+def is_refusal(exc: Exception) -> bool:
+    """Whether the request itself is at fault, so one of its questions may be."""
+    return isinstance(exc, UnofferedAnswerError) or (isinstance(exc, DecisionsAPIError) and exc.code == 400)
+
+
+def may_pass(exc: Exception) -> bool:
+    """Whether the error may pass by itself, so it is worth a pause before the next try."""
+    if isinstance(exc, DecisionsAPIError):
+        return exc.code == 429 or exc.code >= 500
+    return isinstance(exc, httpx.TransportError)
+
+
 class DecisionsClient:
     """A minimal client for ``POST /v1beta/decisions`` over httpx.
 

@@ -5,6 +5,7 @@ from typing import Optional
 
 import pytest
 
+from scripts.results_file import fold, mark_undone, write_csv
 from scripts.role_plan import (
     PLAN_COLUMNS,
     Live,
@@ -14,14 +15,11 @@ from scripts.role_plan import (
     cooks_answer,
     decide,
     decide_undo,
-    fold,
-    mark_undone,
     on_the_way,
     read_plan,
     read_repaired,
     read_results,
     undone_by,
-    write_csv,
 )
 from tests.unit.scripts.role_plan_samples import BOTH, REPAIR_COLUMNS, C, D, json_line, plan_line, to_csv
 

@@ -1,6 +1,6 @@
 # RecipeParser: context for coding agents
 
-RecipeParser extracts recipes from EPUB and PDF cookbooks into `.paprikarecipes` archives (the CLI and the Windows app), and is the ingestion API behind Cayenne (FastAPI): it imports recipes from many kinds of source, creates their embeddings, and answers Cayenne's search, help, sharing and shopping calls.
+RecipeParser extracts recipes from EPUB and PDF cookbooks into `.paprikarecipes` archives (the CLI and the Windows app), and is the ingestion API behind Cayenne (FastAPI): it imports recipes from many kinds of source, creates their embeddings, answers Cayenne's search, help, sharing and shopping calls, and writes a recipe variation out in full.
 
 Where to read more:
 
@@ -11,7 +11,7 @@ Where to read more:
 
 ## Project overview
 
-- **Core tech:** Python 3.14 or later, Gemini through `google-genai`, Claude through `anthropic` (search and help only), Pydantic, EbookLib and BeautifulSoup (EPUB), PyMuPDF (PDF), CustomTkinter (GUI), FastAPI and uvicorn (API), Supabase (the API's database and picture storage).
+- **Core tech:** Python 3.14 or later, Gemini through `google-genai`, Claude through `anthropic` (search, help and full recipes only), Pydantic, EbookLib and BeautifulSoup (EPUB), PyMuPDF (PDF), CustomTkinter (GUI), FastAPI and uvicorn (API), Supabase (the API's database and picture storage).
 - **Online and offline.** RecipeParser runs only where there is a connection. The Cayenne app works offline for what it already holds (browsing, cooking, scaling, search on synced recipes); it calls RecipeParser to import, embed and ask. The app must never break because RecipeParser cannot be reached.
 - **Fat Tokens.** A direction names its ingredient as `{{ing_01|words}}`, so the app can scale the amount. `core/fat_tokens.py` holds the grammar.
 
@@ -46,7 +46,11 @@ Put `GOOGLE_API_KEY=...` in a `.env` file in the project root, or in `%APPDATA%\
 
 A reader turns the source into chunks. `RecipePipeline` runs each chunk through EXTRACT, REFINE, EMBED and ASSEMBLE, in parallel and under one rate limiter, and TAG files the finished recipes in batches of five. A Cayenne archive skips the stages it already has answers for.
 
-The API never answers with a recipe. `POST /jobs` stores a pending `ingestion_jobs` row and answers `202 { job_id }`; a dispatcher claims the row, runs the pipeline, writes each recipe to Supabase as it finishes, and ends the row `done`, `error` or `cancelled`. The app follows the row and receives the recipes by sync.
+The API never answers with a stored recipe. `POST /jobs` stores a pending `ingestion_jobs` row and answers `202 { job_id }`; a dispatcher claims the row, runs the pipeline, writes each recipe to Supabase as it finishes, and ends the row `done`, `error` or `cancelled`. The app follows the row and receives the recipes by sync.
+
+The one exception is `POST /recipes/{id}/full-recipe`: it answers with a draft, a variation and its original written as one recipe, and stores nothing. The app stores it once the cook saves it.
+
+Once an import's row is finished, the variation finder (`adapters/variation_finder.py`, off unless `VARIATION_FINDER_ENABLED` is set) may suggest which of its recipes are variations of another.
 
 ## Development Conventions
 

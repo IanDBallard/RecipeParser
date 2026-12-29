@@ -9,6 +9,7 @@ import copy
 import csv
 import json
 import logging
+import os
 import threading
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -18,7 +19,8 @@ from postgrest.exceptions import APIError
 
 from recipeparser.decisions import DecisionsAPIError, UnofferedAnswerError
 from scripts import judge_roles
-from scripts.role_plan import PLAN_COLUMNS, PlanLine, fold, read_plan, read_results, write_csv
+from scripts.results_file import fold, write_csv
+from scripts.role_plan import PLAN_COLUMNS, PlanLine, read_plan, read_results
 from tests.unit.scripts.fake_supabase import FakeSupabase
 from tests.unit.scripts.role_plan_samples import BOTH, REPAIR_COLUMNS, C, D, json_line, plan_line, to_csv
 
@@ -162,6 +164,21 @@ class TestPlan:
         w.plan()
         line = w.lines()["r1"]
         assert (line.roles_now, line.used_as_detected, line.kind) == ((), "component", "area")
+
+    def test_a_plan_open_in_another_program_does_not_end_the_run(self, w, monkeypatch):
+        w.add(_recipe("a"), _recipe("b", "u2"))
+        moves: List[str] = []
+        replace = os.replace
+
+        def in_use_once(source, target):
+            moves.append(target)
+            if len(moves) == 1:
+                raise PermissionError(13, "in use")
+            replace(source, target)
+
+        monkeypatch.setattr(os, "replace", in_use_once)
+        assert w.plan() == 0
+        assert len(moves) == 3 and set(w.lines()) == {"a", "b"}
 
     def test_plan_leaves_out_recipes_with_no_ingredients(self, w, caplog):
         caplog.set_level(logging.INFO)

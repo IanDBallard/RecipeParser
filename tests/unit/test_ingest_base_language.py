@@ -13,6 +13,7 @@ from recipeparser.adapters import ingest_jobs
 from recipeparser.adapters.ingest_jobs import IngestJobs
 from recipeparser.adapters.page_fetch import NotDownloaded
 from recipeparser.core.models import Chunk, InputType
+from recipeparser.exceptions import JobCancelledError
 from recipeparser.io.readers.url import PageMeta
 
 PAGE = "https://example.de/brot"
@@ -92,6 +93,7 @@ def test_an_import_hands_the_pipeline_the_judge_client_and_the_sink_the_role_row
     sink = create_autospec(ingest_jobs.JobSink)
     for count in ("recipe_count", "skipped_count", "refused_link_count", "pictures_lost_count"):
         setattr(sink.return_value, count, 0)
+    sink.return_value.imported_ids = []
     sink.return_value.finalize_payload.return_value = {}
     monkeypatch.setattr(ingest_jobs, "JobSink", sink)
     jobs = _jobs(_Profiles([{"base_language": "en"}]), _Rows())
@@ -152,3 +154,35 @@ def test_an_import_whose_owners_language_cannot_be_read_fails_and_leaves_no_uplo
     pipeline.return_value.run.assert_not_called()
     assert not upload.exists()
     assert jobs.active_jobs == {} and jobs.job_signals == {}
+
+
+@pytest.mark.parametrize("ending,status", [
+    (None, "done"), (JobCancelledError("stop"), "cancelled"), (RuntimeError("boom"), "error"),
+], ids=["done", "cancelled", "error"])
+def test_the_variation_finder_is_given_what_was_written_once_the_row_is_finished(
+    monkeypatch: pytest.MonkeyPatch, pipeline: MagicMock, ending: Any, status: str,
+) -> None:
+    monkeypatch.setattr(ingest_jobs, "write_recipe_to_supabase", lambda recipe, *_a, **_k: f"id-{recipe.title}")
+
+    def _write_two_then_end(_chunks: Any, *, on_result: Any, **_kw: Any) -> None:
+        for title in ("a", "b"):
+            on_result(MagicMock(title=title, source_key=None, roles=None, list_paths=None))
+        if ending is not None:
+            raise ending
+
+    pipeline.return_value.run.side_effect = _write_two_then_end
+    rows, asked = _Rows(), []
+    finder = MagicMock()
+    finder.run.side_effect = lambda *args: asked.append((args, [p["status"] for p in rows.finalized]))
+    jobs = _jobs(_Profiles([{"base_language": "en"}]), rows)
+    jobs._variation_finder = lambda: finder
+    _run(jobs, {"text": "Flour. " * 200})
+    assert asked == [(("cook-1", "job-1", ["id-a", "id-b"]), [status])]
+
+
+def test_an_import_that_fails_before_its_first_recipe_asks_no_finder(pipeline: MagicMock) -> None:
+    finder = MagicMock()
+    jobs = _jobs(_Profiles(httpx.ConnectError("down")), _Rows())
+    jobs._variation_finder = lambda: finder
+    _run(jobs, {"text": "Flour. " * 200})
+    finder.run.assert_not_called()

@@ -347,3 +347,62 @@ def test_region_state_logged(monkeypatch, caplog, step, workers, level, says):
 
 def test_the_session_does_not_inherit_a_developer_region_step():
     assert api._region_step(os.environ) == "off"
+
+
+# ---------------------------------------------------------------------------
+# VARIATION_FINDER_ENABLED: the finder after an import
+# ---------------------------------------------------------------------------
+
+
+def test_variation_finder_enabled_parsing():
+    for on in ("1", "true", "yes", " TRUE "):
+        assert api._variation_finder_enabled({"VARIATION_FINDER_ENABLED": on})
+    for off in ("0", "", "false", "no"):
+        assert not api._variation_finder_enabled({"VARIATION_FINDER_ENABLED": off})
+    assert not api._variation_finder_enabled({"REGEN_WORKER_ENABLED": "1"})
+
+
+@pytest.mark.parametrize(
+    "value,level,says",
+    [
+        (None, logging.WARNING, "is not set"),
+        ("0", logging.WARNING, "is not set"),
+        ("1", logging.INFO, "is set"),
+    ],
+    ids=["unset", "off", "on"],
+)
+def test_the_variation_finder_s_state_is_logged_once_at_start_up(monkeypatch, caplog, value, level, says):
+    if value is None:
+        monkeypatch.delenv("VARIATION_FINDER_ENABLED", raising=False)
+    else:
+        monkeypatch.setenv("VARIATION_FINDER_ENABLED", value)
+    with caplog.at_level(logging.INFO, logger=api.logger.name):
+        with TestClient(api.app):
+            pass
+    (line,) = [r for r in caplog.records if "VARIATION_FINDER_ENABLED" in r.getMessage()]
+    assert says in line.getMessage() and line.levelno == level
+
+
+def test_the_session_does_not_inherit_a_developer_variation_flag():
+    assert not api._variation_finder_enabled(os.environ)
+
+
+def test_the_import_jobs_get_a_finder_only_when_the_flag_is_on(monkeypatch):
+    from recipeparser.adapters.variation_finder import VariationFinder
+    from recipeparser.config import VARIATIONS_DB_TIMEOUT_SECS
+
+    assert api._ingest._variation_finder() is None
+    monkeypatch.setenv("VARIATION_FINDER_ENABLED", "1")
+    finder = api._ingest._variation_finder()
+    assert isinstance(finder, VariationFinder)
+    # A hanging database may hold the next import only briefly: a short timeout, and no second try.
+    made = []
+    monkeypatch.setattr("supabase.create_client", lambda _url, _key, options=None: made.append(options))
+    monkeypatch.setattr(api, "_live_writes_blocked", lambda: False)
+    monkeypatch.setenv("SUPABASE_URL", "http://127.0.0.1:1")
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "test")
+    finder._service_client()
+    assert made[0].postgrest_client_timeout == VARIATIONS_DB_TIMEOUT_SECS
+    assert made[0].postgrest_client_retry is False
+    # The process's own gate: a finder that asked nobody would spend on an account whose AI is paused.
+    assert finder._ai_allowed == api._ai_gate.ai_allowed

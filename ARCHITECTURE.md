@@ -42,6 +42,9 @@ recipeparser/
 │   ├── video.py                   # A recipe's one video: one form per video, its title, what may be stored
 │   ├── taxonomy.py                # The one walk from a category to its axis
 │   ├── roles.py                   # The one judge of whether a recipe is a Dish, a Component or both
+│   ├── variations.py              # Whether a recipe is a variation of another, and of which: the two questions
+│   ├── full_recipe.py             # The checks a full recipe passes before the cook sees it
+│   ├── derived_id.py              # The id a row gets from its owner and what it is about; twin of Cayenne's
 │   ├── clock.py                   # utc_timestamp: the one timestamp format written
 │   ├── db_text.py                 # Text taken down to what the database can hold
 │   │
@@ -125,6 +128,8 @@ recipeparser/
 │   ├── ai_gate.py                 # The AI gate: kill switch, recipe cap, rate limits
 │   ├── rate_limits.py             # The in-process rate windows behind the gate
 │   ├── profiles.py                # A cook's base language, from their profile
+│   ├── owned_recipe.py            # A recipe read as its owner's, or refused in the caller's words
+│   ├── ndjson.py                  # An answer streamed as NDJSON from a worker thread
 │   ├── error_log.py               # An error as a log may hold it: type, code and frames, never the message
 │   │
 │   ├── ingest_api.py              # POST /jobs and POST /jobs/file
@@ -136,6 +141,7 @@ recipeparser/
 │   ├── job_sink.py                # Per-job bookkeeping: what was written, skipped, refused or lost
 │   ├── ingest_liveness.py         # Keeps live ingest rows fresh; ends those whose process died
 │   ├── heavy_slot.py              # One heavy Gemini job at a time in this process
+│   ├── variation_finder.py        # After an import, suggests which of its recipes are variations (§17)
 │   ├── page_fetch.py              # What a URL import fetches beside the page's text
 │   ├── refusing_hosts.py          # The record of websites that refuse automated imports
 │   │
@@ -144,6 +150,7 @@ recipeparser/
 │   ├── shares_api.py              # The recipe-sharing endpoints
 │   ├── household_api.py           # The household endpoints
 │   ├── translate_api.py           # POST /recipes/{id}/translate; the translation-count model
+│   ├── full_recipe_api.py         # POST /recipes/{id}/full-recipe: a variation written out in full (§17)
 │   ├── shopping_api.py            # The shopping classify and aisles endpoints
 │   ├── search_api.py              # POST /search/ask, /search/look and /search/find
 │   ├── brave.py                   # The Brave Web Search client
@@ -171,7 +178,8 @@ recipeparser/
 │       ├── find.py                # The rules of /search/find: its queries, and what becomes a row
 │       ├── recipe_pages.py        # Whether a page declares a recipe
 │       ├── roundups.py            # A numbered round-up, told from its title
-│       └── help.py                # The Help request, call and reply kind
+│       ├── help.py                # The Help request, call and reply kind
+│       └── full_recipe.py         # The one call that writes a full recipe
 │
 ├── gemini.py                      # The Gemini calls, with timeout, back-off and retry
 ├── prompt_rules.py                # Prompt texts more than one path of gemini.py sends
@@ -257,7 +265,7 @@ The status says whether a run is moving; the stage says how far it has got. The 
 
 ## 5. Model Calls
 
-There is no provider abstraction. The Gemini calls are functions in `recipeparser/gemini.py`, each taking the `google.genai.Client` its caller holds. Claude is called only from `adapters/ai_search/` (§15, §16). Which modules may import a model SDK is a rule: *Model SDK owners* in `config/architecture/ARCHITECTURE.md`. The models, and the variables that change them, are in the README's [AI models](README.md#ai-models) table.
+There is no provider abstraction. The Gemini calls are functions in `recipeparser/gemini.py`, each taking the `google.genai.Client` its caller holds. Claude is called only from `adapters/ai_search/` (§15, §16, §17). Which modules may import a model SDK is a rule: *Model SDK owners* in `config/architecture/ARCHITECTURE.md`. The models, and the variables that change them, are in the README's [AI models](README.md#ai-models) table.
 
 ### Retry & back-off
 
@@ -436,6 +444,7 @@ IngestJobs.serve (the dispatcher, started by the lifespan)
    3. reads the source into chunks and writes total_chunks
    4. runs RecipePipeline; JobSink writes each recipe as it finishes, then its tags
    5. writes the row's end: done, error or cancelled, with its counts
+   6. with VARIATION_FINDER_ENABLED, asks which of the imported recipes are variations (§17)
 
 GET /jobs/{job_id}  →  { job_id, status }
 ```
@@ -572,3 +581,31 @@ A cook's question about the Cayenne app is answered by Claude Haiku 5.5 (`HELP_M
 **Privacy.** The question, history and answer are never logged or recorded. Each question writes `ai_usage` rows with action `help` and step `<answer|not_covered|failed>:<screen>`, and logs one line: result, screen, tokens, milliseconds. `usage.flush` never raises, so a refused write (for instance before Cayenne's migration allows the action `help`) is logged and that question's rows are lost.
 
 **The answer test.** `scripts/help_answers.py` runs the 62 questions in `scripts/help_answers.yaml` against a guide file (`--corpus`) and reports per effort level. It runs by hand, or weekly from the owner's PC: `scripts/help_answers_weekly.ps1` runs it from a worktree at `origin/master` against the live guide at medium effort and exits 0 only when the report says PASSES (1 for another verdict, 2 when a step fails); it never runs in CI; the question box does not ship until it passes.
+
+## 17. Recipe variations
+
+Spec: Cayenne's recipe variations design (`docs/superpowers/specs/2026-12-28-recipe-variations-design.md`, §6 to §8 and §10). A cookbook prints many recipes as changes to another one. RecipeParser suggests which recipes are such variations, and writes one out in full when its cook asks. Both need Cayenne's `20261231120000_recipe_variations.sql`: the table `recipe_variations`, the column `recipes.short_version`, and the usage actions `variation` and `full_recipe`.
+
+### The full recipe (`POST /recipes/{id}/full-recipe`)
+
+The body is `{original_id, ingredients, directions}`, the lines being the variation's as the device has them. The answer is a draft; nothing is stored.
+
+**The gate.** `full_recipe_api.build_router` refuses in this order, each an ordinary JSON error: 401; 422 (the body, or a recipe named as its own original); 503 when `ANTHROPIC_API_KEY` or the service client is missing; 404 when either recipe is not the caller's (`owned_recipe.py`); 409 when the original is a variation itself (its `recipe_variations` row is `linked` or `suggested`, and it has no `short_version`); 409 when the stored lines are not those sent; then `AiGate.check(sub, imports=True, limit="full_recipe")`: 503 paused, 429 with no recipes left or past 10 an hour or 30 a day. A database that cannot be read is a 503, and so is a recipe in no known language whose cook's base language cannot be read either: its figures could not be checked.
+
+**The call.** `ai_search/full_recipe.py` asks `FULL_RECIPE_MODEL` once, with no tools, effort `medium` and at most `FULL_RECIPE_TIMEOUT_SECS` (120 s). Both recipes are shown with numbered lines, and every line of the answer names the lines it was made from. The usage is recorded under the action `full_recipe`, step `write`.
+
+**The checks.** `core/full_recipe.py`'s `check_draft` holds the answer to the two recipes. A source line neither used nor listed as left out, a figure that neither recipe has and no stated sum explains (a step may also repeat an amount of the draft's own ingredient list, where that line holds), an ingredient that names no source, and a line marked `same` that says it was multiplied become `checks` in the draft for the cook to look at. A line whose sources cannot be followed, or an answer with no ingredients or no steps where a recipe has some, raises `FullRecipeUnusable`, and no draft is sent. A line marked `same` gets the original's own words, put there by the code. A multiplied line that does not say what it was gets the words of every line it names, the variation's too.
+
+**The stream.** `application/x-ndjson` (`ndjson.py`, which `/search/ask` and `/search/look` use too): one `progress` line, a `waiting` line for each two silent seconds, so that a closed connection is noticed, then one `{"type":"draft","draft":…}` (its shape is `tests/fixtures/full_recipe_draft.json`) or one `error` with the code `timeout`, `failed` or `no_allowance`. A recipe of the cook's allowance is spent after the checks and immediately before the draft is sent, unless the cook has left. A failure spends none, and a refused spend sends no draft.
+
+### The finder
+
+`core/variations.py` asks the Decisions API two questions: is this recipe written as changes to another (`judge`, ten to a request), and for a yes, of which one (`pick`), from at most 60 recipes of the same cook and source: the 30 whose titles best match its wording and the 30 imported nearest to it. The wording is that of a trial; changing it needs a new one.
+
+**After an import.** With `VARIATION_FINDER_ENABLED` set, `IngestJobs` hands the ids of the recipes a job imported to `VariationFinder.run` once the job's row is finished, however it ended. Recipes restored from a backup are not among them. It still holds `heavy_slot`, so the next import waits, and the run ends after `VARIATIONS_TIME_SECS` (60 s), or up to about 20 s later when the database hangs. A source whose recipes cannot be read is not tried again in that run. It asks nothing while AI is not allowed for the account, and nothing about a recipe with no source or no ingredients, or one received from another cook. It inserts a `recipe_variations` row in state `suggested`, only where the recipe has none, so a suggestion never replaces an answer. A failure is logged and not tried again.
+
+**Over existing libraries.** `scripts/find_variations.py` asks the same questions about every recipe with no row that the finder would ask about, in the accounts for which AI is allowed. `plan` writes a CSV, `apply` inserts what it holds, and `undo` takes back the suggestions nobody has answered. Its results file (`scripts/results_file.py`, shared with `judge_roles.py`) lets a stopped run go on; its first line names the command, so an apply refuses an undo's file and an undo an apply's as its own. A plan that another program has open does not end the run: `PLAN.csv.part` beside it holds the whole.
+
+### The paid checks
+
+`scripts/full_recipe_goldens.py` writes the 11 known pairs of `scripts/variation_goldens.yaml` twice through the endpoint's own reading, call and checks, and `scripts/find_goldens.py` asks the finder's questions about all 20 of its recipes. Both run by hand, cost money, and must pass before a release that changes a wording. A pass says that a gap was reported and a sum done where one is expected; whether it is the right one is for a person to read, at the lines the report marks `READ`. A factor the code cannot read ("2x") is reported, and fails where a sum is expected. The report is written after every draft. Git holds only the recipes' ids; the texts and the reports stay outside it.

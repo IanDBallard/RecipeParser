@@ -59,8 +59,9 @@ from recipeparser.core.regen import raw_body_column  # noqa: E402
 from recipeparser.core.roles import ROLE_KEYS, ROLES, ROLES_BATCH_SIZE, Role, RoleAnswer, judge  # noqa: E402
 from recipeparser.core.stages.categorize import chunked  # noqa: E402
 from recipeparser.core.taxonomy import ids_by_key  # noqa: E402
-from recipeparser.decisions import DecisionsAPIError, DecisionsClient, UnofferedAnswerError, error_name  # noqa: E402
+from recipeparser.decisions import DecisionsClient, error_name, is_refusal, may_pass  # noqa: E402
 from scripts.category_links import add_link, drop_link, paged, supabase_client  # noqa: E402
+from scripts.results_file import fold, mark_undone, unless_in_use, write_csv  # noqa: E402
 from scripts.role_plan import (  # noqa: E402
     PLAN_COLUMNS,
     STATES,
@@ -73,8 +74,6 @@ from scripts.role_plan import (  # noqa: E402
     cooks_answer,
     decide,
     decide_undo,
-    fold,
-    mark_undone,
     on_the_way,
     read_plan,
     read_repaired,
@@ -83,7 +82,6 @@ from scripts.role_plan import (  # noqa: E402
     steps,
     summarise,
     undone_by,
-    write_csv,
 )
 
 log = logging.getLogger("judge-roles")
@@ -223,17 +221,6 @@ def triage(account: Account, repaired: Collection[str], wanted: Callable[[str], 
     return out
 
 
-def _refused(exc: Exception) -> bool:
-    """Whether the request itself is at fault, so one recipe in it may be."""
-    return isinstance(exc, UnofferedAnswerError) or (isinstance(exc, DecisionsAPIError) and exc.code == 400)
-
-
-def _may_pass(exc: Exception) -> bool:
-    if isinstance(exc, DecisionsAPIError):
-        return exc.code == 429 or exc.code >= 500
-    return isinstance(exc, httpx.TransportError)
-
-
 def _try_judge(client: Any, batch: Sequence[Dict[str, Any]]) -> Tuple[Dict[str, RoleAnswer], Optional[Exception]]:
     """One request: the answers by recipe id, or none and the error."""
     try:
@@ -251,19 +238,19 @@ def _judge_batch(client: Any, batch: Sequence[Dict[str, Any]]) -> Dict[str, Role
     answers, first = _try_judge(client, batch)
     if first is None:
         return answers
-    if _may_pass(first):
+    if may_pass(first):
         sleep(RETRY_PAUSE_SECS)
     answers, second = _try_judge(client, batch)
     if second is None:
         return answers
-    if len(batch) == 1 or not (_refused(first) and _refused(second)):
+    if len(batch) == 1 or not (is_refusal(first) and is_refusal(second)):
         _list_failed(batch, second)
         return {}
     # Refused twice: one at a time, so the recipe at fault does not cost the others theirs.
     for n, recipe in enumerate(batch):
         answer, exc = _try_judge(client, [recipe])
         answers.update(answer)
-        if exc is not None and not _refused(exc):
+        if exc is not None and not is_refusal(exc):
             _list_failed(batch[n:], exc)  # an outage now: asking for the rest would only add calls
             break
         if exc is not None:
@@ -321,7 +308,7 @@ def _plan(args: argparse.Namespace, repaired: Set[str]) -> int:
         no_ingredients += sorted_out.no_ingredients
         lines.extend(found[r["id"]] for r in account.recipes if r["id"] in found)
         # After every account, so a run that dies loses at most one; --update judges the rest.
-        write_csv(args.out, PLAN_COLUMNS, (line.row() for line in lines))
+        unless_in_use(lambda: write_csv(args.out, PLAN_COLUMNS, (line.row() for line in lines)))
         log.info("account %s: %d lines", account.user_id, len(found))
     write_csv(args.out, PLAN_COLUMNS, (line.row() for line in lines))
     for part in summarise(lines):

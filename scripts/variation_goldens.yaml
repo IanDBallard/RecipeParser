@@ -1,0 +1,77 @@
+# The 20 recipes the paid checks of recipe variations run on: full_recipe_goldens.py writes the 11 with an
+# original, and find_goldens.py asks about all 20. Ids and flags only, since the recipes are a cookbook's:
+# no title and no line of one belongs here, and the loader refuses any other key.
+#
+# original_id  the recipe a variation starts from; null for a recipe that is none
+# expect_gap   the full recipe must report a gap (an ending cut off; an oven temperature neither recipe gives)
+# expect_sum   the full recipe must do a sum (half a stuffing; a sauce made twice)
+
+# Variations
+- id: variation-01
+  recipe_id: 2b6bea84-2000-40b4-894c-141d6b334050
+  original_id: 4b51eaae-fe27-40b0-96b5-b46e137902b2
+- id: variation-02
+  recipe_id: 55b9d319-1686-486f-aafb-78dd3e534a65
+  original_id: c459df90-6649-4811-adc1-9b0c7b6fc942
+- id: variation-03
+  recipe_id: 5b83cdfd-e045-4fd1-a76c-74464d8f5d49
+  original_id: f386e46d-2495-4d48-947c-c0535cf285a2
+- id: variation-04
+  recipe_id: 66176f27-be05-4f38-8f54-89a9ed227f03
+  original_id: 77b687f8-46dc-4592-b434-1130bdcd6431
+- id: variation-05
+  recipe_id: 93383f4a-c9d6-4b0b-9fa8-58312450c969
+  original_id: d92fcedc-d9e3-47c4-b865-e0d8a05bc108
+- id: variation-06
+  recipe_id: 64dfb7a7-bdce-4c21-ba0b-523906142e42
+  original_id: 305b4f79-4745-4053-8814-aea32af850c8
+- id: variation-07
+  recipe_id: b6b7cce8-26d7-40ce-9ccb-78462a87a59f
+  original_id: 734c49d7-5b63-4e48-99fc-3c65596286ca
+- id: variation-08
+  recipe_id: da952b71-bf1f-4c41-bfab-aae4b40ada71
+  original_id: 514a04a6-2ed1-4de7-ad79-61036e17abb1
+- id: variation-09
+  recipe_id: 22d57d44-6372-41a5-8fc0-42370e03ec35
+  original_id: 407a94dc-0f60-4d37-b667-6eed776938bb
+- id: variation-10
+  recipe_id: d04b8ff8-6ee1-42ed-8a70-ca645d77f25f
+  original_id: fc8274a3-20b5-4065-86bd-829da44768db
+  expect_gap: true
+  expect_sum: true
+- id: variation-11
+  recipe_id: 79b881af-e085-4b13-a05d-4a90c4a2ea8b
+  original_id: 23ce12eb-6875-455a-9a34-ca734a7135f2
+  expect_gap: true
+  expect_sum: true
+
+# Recipes that use another one. The trial of 2026-12-28 judged 13, 14 and 15 variations.
+- id: uses-12
+  recipe_id: 29ead777-e59e-4f73-8f92-be0b802315fa
+  original_id: null
+- id: uses-13
+  recipe_id: 17002809-bda0-4a7f-ae41-b2ee048a1c40
+  original_id: null
+- id: uses-14
+  recipe_id: 824e4f5d-0b3d-4b38-8de3-4d5f7acad5ec
+  original_id: null
+- id: uses-15
+  recipe_id: d7045c93-681b-4bd3-9823-c6fff46c76c4
+  original_id: null
+- id: uses-16
+  recipe_id: a5bdce81-abb5-4003-ae8c-ba160f0df650
+  original_id: null
+- id: uses-17
+  recipe_id: 1d26290a-2dbf-4cae-a928-f38bb44b4484
+  original_id: null
+- id: uses-18
+  recipe_id: ad0aaf31-6f26-487c-b27b-b1d623340b93
+  original_id: null
+
+# Neither
+- id: neither-19
+  recipe_id: fcf4a3c7-b45f-4b3e-9f45-c0961abdcb24
+  original_id: null
+- id: neither-20
+  recipe_id: 56bd0599-6a14-486c-bb8f-ac5b43b20fef
+  original_id: null

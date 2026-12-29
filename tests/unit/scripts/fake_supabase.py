@@ -25,10 +25,18 @@ RECIPE_COLUMNS = {
     "prep_note", "cook_note", "servings_note",
     "body_rev", "copied_from_recipe_id", "ingredient_lines", "direction_steps",
     "source_url", "source_title", "yield_spec", "used_as", "used_as_detected",
+    "source_key", "created_at", "short_version",
 }
 PROFILE_COLUMNS = {"id", "base_language"}
 LINK_COLUMNS = {"id", "user_id", "recipe_id", "category_id"}
 CATEGORY_COLUMNS = {"id", "user_id", "parent_id", "name", "key"}
+VARIATION_COLUMNS = {"id", "user_id", "recipe_id", "original_id", "state", "created_at", "updated_at"}
+USAGE_COLUMNS = {
+    "user_id", "action", "step", "job_id", "recipe_id", "model", "calls",
+    "prompt_tokens", "output_tokens", "thought_tokens",
+}
+ALLOWANCE_COLUMNS = {"user_id", "recipe_cap", "exempt", "allowance_left"}
+AI_SETTINGS_COLUMNS = {"id", "paused"}
 
 
 class _Result:
@@ -50,8 +58,11 @@ class _Query:
         self._cols: Optional[List[str]] = None
         self._filters: List[tuple] = []
         self._range = (0, 10**9)
+        self._order: Optional[str] = None
+        self._paged = False
         self._patch: Optional[Dict[str, Any]] = None
         self._upsert: Optional[tuple] = None
+        self._insert: Optional[List[Dict[str, Any]]] = None
         self._delete = False
 
     def select(self, cols: str) -> "_Query":
@@ -60,10 +71,12 @@ class _Query:
         return self
 
     def order(self, col: str) -> "_Query":
+        self._order = col
         return self
 
     def range(self, lo: int, hi: int) -> "_Query":
         self._range = (lo, hi)
+        self._paged = True
         return self
 
     def eq(self, col: str, value: Any) -> "_Query":
@@ -99,6 +112,13 @@ class _Query:
         self._upsert = (rows, on_conflict.split(","), ignore_duplicates)
         return self
 
+    def insert(self, rows: List[Dict[str, Any]]) -> "_Query":
+        """Adds the rows; no unique key is modelled for the one table written this way (``ai_usage``)."""
+        for row in rows:
+            self._db.check_columns(self._table, list(row))
+        self._insert = [dict(row) for row in rows]
+        return self
+
     def delete(self) -> "_Query":
         self._delete = True
         return self
@@ -113,25 +133,32 @@ class _Query:
         return rows
 
     def execute(self) -> _Result:
+        if self._insert is not None:
+            self._db.tables[self._table].extend(self._insert)
+            return _Result(self._insert)
         if self._upsert is not None:
             rows, unique, ignore = self._upsert
-            stored = self._db.tables[self._table]
             added = []
+
+            def clashes(row: Dict[str, Any]) -> bool:
+                return any(all(old.get(c) == row.get(c) for c in unique) for old in self._db.tables[self._table])
+
             for row in rows:
-                if any(all(old.get(c) == row.get(c) for c in unique) for old in stored):
+                if not clashes(row):
+                    self._db.about_to_write("add", row)  # which may put a row there first
+                if clashes(row):
                     if not ignore:
                         raise APIError({"message": "duplicate key value", "code": "23505"})
                     continue
-                self._db.about_to_write("add", row)
-                stored.append(dict(row))
+                self._db.tables[self._table].append(dict(row))
                 added.append(dict(row))
             return _Result(added)
         if self._delete:
             if not self._filters:
                 raise APIError({"message": "DELETE requires a WHERE clause"})
-            gone = self._matching()
-            for row in gone:
+            for row in self._matching():
                 self._db.about_to_write("drop", row)
+            gone = self._matching()  # a row changed meanwhile is weighed as it is now, as Postgres does
             self._db.tables[self._table] = [r for r in self._db.tables[self._table] if r not in gone]
             return _Result(gone)
         if self._patch is not None:
@@ -144,6 +171,8 @@ class _Query:
                 row.update(self._patch)
                 self._db.writes.append((self._table, row["id"], dict(self._patch)))
             return _Result([dict(row) for row in matched])  # PostgREST returns the rows it changed
+        # The rows here always come sorted, so a page read that forgot its order would pass unseen.
+        assert not self._paged or self._order == "id", "pages not read in the order of id may skip or repeat rows"
         self._db.about_to_read(self._table, {col: value for _kind, col, value in self._filters})
         lo, hi = self._range
         # PostgREST stops at max-rows (1,000) however wide the range asked for.
@@ -170,7 +199,9 @@ class FakeSupabase:
 
     def check_columns(self, table: str, cols: List[str]) -> None:
         known = {"recipe_originals": ORIGINAL_COLUMNS, "profiles": PROFILE_COLUMNS,
-                 "recipe_categories": LINK_COLUMNS, "categories": CATEGORY_COLUMNS}.get(table, RECIPE_COLUMNS)
+                 "recipe_categories": LINK_COLUMNS, "categories": CATEGORY_COLUMNS,
+                 "recipe_variations": VARIATION_COLUMNS, "ai_usage": USAGE_COLUMNS,
+                 "ai_allowance": ALLOWANCE_COLUMNS, "ai_settings": AI_SETTINGS_COLUMNS}.get(table, RECIPE_COLUMNS)
         unknown = sorted(set(cols) - known)
         if unknown:
             raise APIError({"message": f"column {table}.{unknown[0]} does not exist", "code": "42703"})

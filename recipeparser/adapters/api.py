@@ -12,6 +12,7 @@ Endpoints (canonical — Phase 6):
   DELETE /recipes/{recipe_id}/image — clear it (200 + { image_url: null })
   GET  /recipes/{recipe_id}/image/page — the recipe page's pictures as signed previews (200 + { pictures, missed })
   POST /recipes/{recipe_id}/image/page — the picked page picture in JPEG (200 + bytes, stores nothing)
+  POST /recipes/{recipe_id}/full-recipe — a variation written out in full, a draft as an NDJSON stream (stores nothing)
   POST /embed             — generate a 1536-dim embedding (returns 200 + {embedding})
   POST /shopping/classify — label a Generate's ingredients (200 + {items})
   POST /shopping/aisles   — sort typed shopping foods into aisles (200 + {items})
@@ -50,6 +51,7 @@ from recipeparser import config, usage
 from recipeparser.adapters import auth as _auth
 from recipeparser.adapters.ai_gate import AiGate
 from recipeparser.adapters.auth import TRUTHY, SignInBeforeBody, check_service_key_name, verify_supabase_jwt
+from recipeparser.adapters.full_recipe_api import build_router as _build_full_recipe_router
 from recipeparser.adapters.help_api import build_router as _build_help_router
 from recipeparser.adapters.help_corpus import HelpCorpus
 from recipeparser.adapters.household_api import build_router as _build_household_router
@@ -64,10 +66,12 @@ from recipeparser.adapters.shares_api import RecipientCheckLimiter
 from recipeparser.adapters.shares_api import build_router as _build_share_router
 from recipeparser.adapters.shopping_api import build_router as _build_shopping_router
 from recipeparser.adapters.translate_api import build_router as _build_translate_router
+from recipeparser.adapters.variation_finder import VariationFinder
 from recipeparser.config import (
     AI_SEARCH_MODEL,
     HELP_EFFORT,
     HELP_MODEL,
+    VARIATIONS_DB_TIMEOUT_SECS,
     ai_search_secrets,
     anthropic_secret,
     brave_secret,
@@ -139,6 +143,22 @@ def _log_region_state(env: Mapping[str, str], workers_run: bool) -> None:
         logger.warning("REGION_STEP is shadow, but without REGEN_WORKER_ENABLED the region step runs on no recipe.")
     else:
         logger.info("REGION_STEP is shadow: the region step runs on new recipes and changes none.")
+
+
+def _variation_finder_enabled(env: Mapping[str, str]) -> bool:
+    """
+    VARIATION_FINDER_ENABLED gates the finder that runs after an import and suggests which of its recipes are
+    variations of another. Off until Cayenne shows a suggestion. It needs no REGEN_WORKER_ENABLED: imports do not.
+    """
+    return env.get("VARIATION_FINDER_ENABLED", "").strip().lower() in TRUTHY
+
+
+def _log_variation_state(env: Mapping[str, str]) -> None:
+    """Says once, at start-up, whether an import is followed by the variation finder."""
+    if _variation_finder_enabled(env):
+        logger.info("VARIATION_FINDER_ENABLED is set: variations are suggested after an import.")
+    else:
+        logger.warning("VARIATION_FINDER_ENABLED is not set: no variation is suggested after an import.")
 
 
 # What the lifespan actually did, published by /health. "disabled" until a
@@ -264,6 +284,7 @@ async def _lifespan(_app: FastAPI):
         )
     _log_delivery_state(os.environ, workers_run=task is not None)
     _log_region_state(os.environ, workers_run=task is not None)
+    _log_variation_state(os.environ)
     # Ingest liveness runs whatever the regen flag says: a dead import blocks every device and
     # every api deploy either way (Cayenne F-001). It needs only the service client.
     liveness: Optional[asyncio.Task] = None
@@ -393,7 +414,7 @@ def _get_decisions_client() -> Any:
 
 
 def _role_judge_client() -> Optional[Any]:
-    """The Decisions client an import's Role judge asks, or None without GOOGLE_API_KEY (nothing is judged)."""
+    """The Decisions client an import's Role judge and variation finder ask, or None without GOOGLE_API_KEY."""
     return _get_decisions_client() if os.environ.get("GOOGLE_API_KEY") else None
 
 
@@ -480,8 +501,11 @@ def embed_text(
 # Phase 6 — Canonical fire-and-forget endpoints
 # ===========================================================================
 
-def _get_supabase_service_client() -> Any:
+def _get_supabase_service_client(*, once_within: Optional[float] = None) -> Any:
     """Return a synchronous supabase-py client using the service role key.
+
+    With ``once_within`` each database call is tried once and waits at most that many seconds; without it the
+    library's own timeout and retries hold.
 
     Returns None if credentials are not configured (test/offline mode), or if this
     is a test run that must not reach a real project (see _live_writes_blocked).
@@ -493,8 +517,11 @@ def _get_supabase_service_client() -> Any:
     supabase_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
     if not supabase_url or not supabase_key:
         return None
-    from supabase import create_client  # type: ignore[import-not-found]
-    return create_client(supabase_url, supabase_key)
+    from supabase import ClientOptions, create_client  # type: ignore[import-not-found]
+    if once_within is None:
+        return create_client(supabase_url, supabase_key)
+    options = ClientOptions(postgrest_client_timeout=once_within, postgrest_client_retry=False)
+    return create_client(supabase_url, supabase_key, options)
 
 
 def _picture_source() -> Any:
@@ -504,6 +531,17 @@ def _picture_source() -> Any:
         return None
     from recipeparser.io.writers.picture_copy import BucketPictures
     return BucketPictures(os.environ.get("SUPABASE_URL", ""), client)
+
+
+def _variation_finder() -> Optional[VariationFinder]:
+    """The finder an import is followed by, or None where VARIATION_FINDER_ENABLED is off."""
+    if not _variation_finder_enabled(os.environ):
+        return None
+    return VariationFinder(
+        service_client=lambda: _get_supabase_service_client(once_within=VARIATIONS_DB_TIMEOUT_SECS),
+        decisions_client=lambda: _role_judge_client(),
+        ai_allowed=_ai_gate.ai_allowed,
+    )
 
 
 # The writes to this process's ingest job rows; the lambdas are looked up per call, so a test
@@ -521,6 +559,7 @@ _ingest = IngestJobs(
     food_check_for=lambda client: _food_check_for(client),
     model_client=lambda: _get_client(),
     decisions_client=lambda: _role_judge_client(),
+    variation_finder=lambda: _variation_finder(),
 )
 _active_jobs = _ingest.active_jobs
 _job_signals = _ingest.job_signals
@@ -745,4 +784,17 @@ app.include_router(_build_household_router(
 # _get_supabase_service_client, and the gate is the AI gate above.
 app.include_router(_build_translate_router(
     verify_supabase_jwt, _ai_gate, lambda: _get_supabase_service_client(),
+))
+
+# ---------------------------------------------------------------------------
+# The full recipe of a variation — POST /recipes/{id}/full-recipe (Cayenne's recipe variations design, section 8)
+# ---------------------------------------------------------------------------
+# The endpoint lives in full_recipe_api.py. It needs the Anthropic key alone, as Help does, so it takes Help's client.
+app.include_router(_build_full_recipe_router(
+    verify_supabase_jwt,
+    _ai_gate,
+    lambda: _help_anthropic(),
+    lambda: _get_supabase_service_client(),
+    model=config.FULL_RECIPE_MODEL,
+    timeout=config.FULL_RECIPE_TIMEOUT_SECS,
 ))

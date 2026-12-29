@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from recipeparser.core.durations import Span, duration_columns, parse_duration, parse_servings
+from recipeparser.core.durations import Span, duration_columns, duration_text, parse_duration, parse_servings
 
 _CASES = json.loads((Path(__file__).parent.parent / "fixtures" / "duration_cases.json").read_text("utf-8"))
 
@@ -74,3 +74,18 @@ def test_unparseable_servings_note_collapses_runs_of_whitespace():
     span = parse_servings("serves\n\n\n\n  a\t\tcrowd  ")
     assert span.min is None and span.max is None
     assert span.note == "serves a crowd"
+
+
+@pytest.mark.parametrize(
+    "span, text",
+    [
+        (Span(35, 35, None), "35 minutes"),
+        (Span(30, 90, None), "30 minutes to 1 hour 30 minutes"),
+        (Span(120, 120, "plus chilling"), "2 hours (plus chilling)"),
+        (Span(None, None, "overnight"), "overnight"),
+        (Span(None, None, None), ""),
+    ],
+)
+def test_a_span_as_text_reads_back_as_the_same_span(span, text):
+    assert duration_text(span) == text
+    assert parse_duration(text) == span

@@ -32,6 +32,7 @@ FIND_RATE_DETAIL = "You can search again in {when}."
 HELP_RATE_DETAIL = "You can ask Help again in {when}."
 PAGE_PICTURES_RATE_DETAIL = "You can look at the page's pictures again in {when}."
 TRANSLATE_RATE_DETAIL = "You can translate again in {when}."
+FULL_RECIPE_RATE_DETAIL = "You can write a full recipe again in {when}."
 
 LIMIT_DETAIL: dict[LimitKind, str] = {
     "search": SEARCH_RATE_DETAIL,
@@ -40,6 +41,7 @@ LIMIT_DETAIL: dict[LimitKind, str] = {
     "page_pictures": PAGE_PICTURES_RATE_DETAIL,
     "page_picture": PAGE_PICTURES_RATE_DETAIL,
     "translate": TRANSLATE_RATE_DETAIL,
+    "full_recipe": FULL_RECIPE_RATE_DETAIL,
 }
 
 _HOUR = 3600.0
@@ -59,6 +61,10 @@ class Allowance:
     recipe_cap: int
     exempt: bool
     left: Optional[int]  #: recipes left, never below 0; None when exempt (Cayenne's allowance_left, the one rule)
+
+
+class NoAllowanceError(RuntimeError):
+    """An account has no ai_allowance row, so whether AI may work for it is not known."""
 
 
 class AiGate:
@@ -86,6 +92,14 @@ class AiGate:
             log.warning("ai_gate: no database configured — the AI gate allows everything.")
         return sb
 
+    def _read_paused(self) -> bool:
+        """ai_settings.paused as it is now. Raises what the read raises."""
+        sb = self._client()
+        if sb is None:
+            return False
+        rows = sb.table("ai_settings").select("paused").eq("id", True).limit(1).execute().data or []
+        return bool(rows[0]["paused"]) if rows else False
+
     def paused(self) -> bool:
         """ai_settings.paused, cached for paused_ttl seconds; a read error counts as paused."""
         now = self._clock()
@@ -93,12 +107,7 @@ class AiGate:
             if self._paused_at is not None and now - self._paused_at < self._paused_ttl:
                 return self._paused_value
         try:
-            sb = self._client()
-            if sb is None:
-                value = False
-            else:
-                rows = sb.table("ai_settings").select("paused").eq("id", True).limit(1).execute().data or []
-                value = bool(rows[0]["paused"]) if rows else False
+            value = self._read_paused()
         except Exception:  # noqa: BLE001
             log.exception("ai_gate: could not read ai_settings; treating AI as paused.")
             value = True
@@ -137,6 +146,16 @@ class AiGate:
             return False
         return row is not None and row.exempt
 
+    def read_ai_allowed(self, user_id: str) -> bool:
+        """``ai_allowed`` for a script that lists its failures: read now, not from the cache, and a state that
+        cannot be read is raised, not answered as no. Raises NoAllowanceError where the row is needed and missing."""
+        if not self._read_paused():
+            return True
+        row = self.allowance(user_id)
+        if row is None:
+            raise NoAllowanceError(f"no ai_allowance row for {user_id}")
+        return row.exempt
+
     def check(
         self,
         user_id: str,
@@ -144,7 +163,10 @@ class AiGate:
         imports: bool = False,
         embed: bool = False,
         limit: LimitKind | None = None,
+        cap_detail: str = CAP_DETAIL,
     ) -> None:
+        """Refuse with a worded 503 or 429, or return. ``cap_detail`` is what the recipe cap's refusal says;
+        ``{cap}`` in it is replaced by the cap."""
         try:
             row = self.allowance(user_id)
         except Exception:  # noqa: BLE001
@@ -155,7 +177,7 @@ class AiGate:
         if not row.exempt and self.paused():
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=PAUSED_DETAIL)
         if imports and row.left == 0:
-            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail=CAP_DETAIL.format(cap=row.recipe_cap))
+            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail=cap_detail.format(cap=row.recipe_cap))
         if embed and not self.limits.embed_slot(user_id):
             raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail=EMBED_RATE_DETAIL)
         if limit is not None and not row.exempt:
