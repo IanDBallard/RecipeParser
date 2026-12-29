@@ -248,6 +248,24 @@ def anthropic_secret() -> Optional[str]:
     return os.environ.get(ANTHROPIC_API_KEY, "").strip() or None
 
 
+# ---------------------------------------------------------------------------
+# Recipe variations (Cayenne recipe variations and the full recipe)
+# ---------------------------------------------------------------------------
+
+# The model behind POST /recipes/{id}/full-recipe. Override with FULL_RECIPE_MODEL to try another.
+FULL_RECIPE_MODEL: str = os.environ.get("FULL_RECIPE_MODEL", "claude-opus-5-5")
+# The bound on its one call, in seconds. Cayenne's client waits a little longer than this.
+FULL_RECIPE_TIMEOUT_SECS: int = 120
+
+# The finder that asks, after an import, whether each recipe is a variation of another. One request's
+# HTTP timeout in seconds. Override with VARIATIONS_TIMEOUT_SECS.
+VARIATIONS_TIMEOUT_SECS: float = float(os.environ.get("VARIATIONS_TIMEOUT_SECS", "30"))
+# The bound on the finder's whole run after one import, in seconds: the next import waits for it.
+VARIATIONS_TIME_SECS: float = 60.0
+# How many recipes it asks about at once.
+VARIATIONS_WORKERS: int = 8
+
+
 # The Brave Search key behind a look's plain links (Cayenne AI search §11), read when first used.
 # Without it a look shows no plain links and otherwise runs as before; it never 503s. Never logged.
 BRAVE_SEARCH_API_KEY: str = "BRAVE_SEARCH_API_KEY"

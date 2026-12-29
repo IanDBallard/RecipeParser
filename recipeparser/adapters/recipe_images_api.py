@@ -24,6 +24,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from recipeparser import usage
+from recipeparser.adapters.owned_recipe import OwnedRecipeWords, owned_recipe
 from recipeparser.adapters.page_fetch import PictureFetchError, fetch_picture, page_pictures
 from recipeparser.adapters.page_picture_token import TokenError, sign, token_key, verify
 from recipeparser.adapters.profiles import read_base_language
@@ -118,33 +119,12 @@ def _versioned(url: str, stamp: int) -> str:
     return f"{url}{'&' if '?' in url else '?'}v={stamp}"
 
 
-async def _owned_recipe_client(
-    get_service_client: Callable[[], Any], recipe_id: str, user_id: str, columns: str = "id",
-) -> Tuple[Any, Dict[str, Any]]:
-    """The service client and the recipe's row (``columns`` of it), having confirmed the caller owns ``recipe_id``.
-
-    404, never 403, for a recipe the caller does not own — `_owned_controller`'s
-    reasoning: a row someone else owns must not be distinguishable from one that
-    does not exist, or the table becomes enumerable by id.
-    """
-    sb = get_service_client()
-    if sb is None:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Recipe AI is not configured to store pictures.",
-        )
-    try:
-        query = sb.table("recipes").select(columns).eq("id", recipe_id).eq("user_id", user_id).limit(1)
-        rows = await asyncio.to_thread(lambda: query.execute().data or [])
-    except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: logged and answered as a 503, never swallowed  # fail-loud.quota-cancel-ok: a database read raises neither
-        logger.exception("Could not read recipe %s while changing its picture.", recipe_id)
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Could not reach the recipe.",
-        ) from exc
-    if not rows:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Recipe '{recipe_id}' not found.")
-    return sb, rows[0]
+_WORDS = OwnedRecipeWords(
+    not_configured="Recipe AI is not configured to store pictures.",
+    unreachable="Could not reach the recipe.",
+    not_found="Recipe '{recipe_id}' not found.",
+    doing="changing its picture",
+)
 
 
 async def _write_image_url(
@@ -395,7 +375,7 @@ def build_router(
             raise HTTPException(status_code=HTTP_422, detail="That picture is empty.")
 
         user_id: str = user.get("sub", "")
-        sb = (await _owned_recipe_client(get_service_client, recipe_id, user_id))[0]
+        sb = (await asyncio.to_thread(owned_recipe, get_service_client, recipe_id, user_id, words=_WORDS))[0]
 
         store = SupabaseImageStore()
         try:
@@ -433,7 +413,7 @@ def build_router(
         caller asked for is the state it is in.
         """
         user_id: str = user.get("sub", "")
-        sb = (await _owned_recipe_client(get_service_client, recipe_id, user_id))[0]
+        sb = (await asyncio.to_thread(owned_recipe, get_service_client, recipe_id, user_id, words=_WORDS))[0]
         await _write_image_url(sb, recipe_id, user_id, None)
         # After the column, not before: a cook whose objects were deleted and whose
         # row still cited them would see a broken image on every device.
@@ -468,7 +448,7 @@ def build_router(
                 detail="A picture needs the recipe's title.",
             )
         user_id: str = user.get("sub", "")
-        await _owned_recipe_client(get_service_client, recipe_id, user_id)
+        await asyncio.to_thread(owned_recipe, get_service_client, recipe_id, user_id, words=_WORDS)
         prompt = build_picture_prompt(body.title, body.description, body.ingredients)
         try:
             client = get_client()
@@ -519,7 +499,9 @@ def build_router(
         """
         key = _page_picture_key()
         user_id: str = user.get("sub", "")
-        sb, row = await _owned_recipe_client(get_service_client, recipe_id, user_id, columns="id, source_url")
+        sb, row = await asyncio.to_thread(
+            owned_recipe, get_service_client, recipe_id, user_id, "id, source_url", words=_WORDS
+        )
         source_url = row.get("source_url")
         if not isinstance(source_url, str) or not is_absolute_http(source_url):
             raise HTTPException(status_code=HTTP_422, detail=_NO_WEB_PAGE)
@@ -579,7 +561,7 @@ def build_router(
         """
         key = _page_picture_key()
         user_id: str = user.get("sub", "")
-        sb = (await _owned_recipe_client(get_service_client, recipe_id, user_id))[0]
+        sb = (await asyncio.to_thread(owned_recipe, get_service_client, recipe_id, user_id, words=_WORDS))[0]
         base_language = await _cook_base_language(sb, user_id)
         spend("page_picture", user_id)
         try:

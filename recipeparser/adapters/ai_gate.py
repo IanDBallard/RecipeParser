@@ -32,6 +32,7 @@ FIND_RATE_DETAIL = "You can search again in {when}."
 HELP_RATE_DETAIL = "You can ask Help again in {when}."
 PAGE_PICTURES_RATE_DETAIL = "You can look at the page's pictures again in {when}."
 TRANSLATE_RATE_DETAIL = "You can translate again in {when}."
+FULL_RECIPE_RATE_DETAIL = "You can write a full recipe again in {when}."
 
 LIMIT_DETAIL: dict[LimitKind, str] = {
     "search": SEARCH_RATE_DETAIL,
@@ -40,6 +41,7 @@ LIMIT_DETAIL: dict[LimitKind, str] = {
     "page_pictures": PAGE_PICTURES_RATE_DETAIL,
     "page_picture": PAGE_PICTURES_RATE_DETAIL,
     "translate": TRANSLATE_RATE_DETAIL,
+    "full_recipe": FULL_RECIPE_RATE_DETAIL,
 }
 
 _HOUR = 3600.0
@@ -144,7 +146,10 @@ class AiGate:
         imports: bool = False,
         embed: bool = False,
         limit: LimitKind | None = None,
+        cap_detail: str = CAP_DETAIL,
     ) -> None:
+        """Refuse with a worded 503 or 429, or return. ``cap_detail`` is what the recipe cap's refusal says;
+        ``{cap}`` in it is replaced by the cap."""
         try:
             row = self.allowance(user_id)
         except Exception:  # noqa: BLE001
@@ -155,7 +160,7 @@ class AiGate:
         if not row.exempt and self.paused():
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=PAUSED_DETAIL)
         if imports and row.left == 0:
-            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail=CAP_DETAIL.format(cap=row.recipe_cap))
+            raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail=cap_detail.format(cap=row.recipe_cap))
         if embed and not self.limits.embed_slot(user_id):
             raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, detail=EMBED_RATE_DETAIL)
         if limit is not None and not row.exempt:

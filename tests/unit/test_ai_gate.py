@@ -409,3 +409,21 @@ def test_translate_has_its_own_windows_and_sentence() -> None:
         gate.check("u1", limit="translate")
     assert (e.value.status_code, e.value.detail) == (429, "You can translate again in 60 minutes.")
     gate.check("u1", limit="search")
+
+
+def test_full_recipe_has_its_own_windows_and_sentence() -> None:
+    gate = _search_gate(_Clock())
+    for _ in range(10):
+        gate.check("u1", limit="full_recipe")
+    with pytest.raises(HTTPException) as e:
+        gate.check("u1", limit="full_recipe")
+    assert (e.value.status_code, e.value.detail) == (429, "You can write a full recipe again in 60 minutes.")
+    gate.check("u1", limit="translate")
+
+
+def test_the_cap_refuses_in_the_callers_words_when_it_gives_them() -> None:
+    gate = AiGate(lambda: _sb(row={**ROW, "allowance_left": 0}))
+    with pytest.raises(HTTPException) as e:
+        gate.check("u1", imports=True, limit="full_recipe", cap_detail="You have no beta recipes left.")
+    assert (e.value.status_code, e.value.detail) == (429, "You have no beta recipes left.")
+    assert not gate.limits._hour["full_recipe"]["u1"]  # refused at the cap, before the window

@@ -293,6 +293,21 @@ def test_streams_progress_then_answer() -> None:
     assert [line["type"] for line in lines].count("answer") == 1
 
 
+def test_the_stream_sends_no_idle_line(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Search's own lines only: its client is promised progress, then one answer."""
+    asked: list[Any] = []
+    real = search_api.ndjson.stream
+
+    def spy(*args: Any, **kwargs: Any) -> Any:
+        asked.append(kwargs.get("idle"))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(search_api.ndjson, "stream", spy)
+    tc, _ = _app()
+    assert {line["type"] for line in _lines(tc.post("/search/ask", json=BODY, headers=AUTH))} == {"progress", "answer"}
+    assert asked == [None]
+
+
 def test_the_cooks_categories_are_in_the_request_text() -> None:
     client = FakeAnthropic([_tool_round(), _final(_recipes(OWNED))])
     db = FakeDb()
