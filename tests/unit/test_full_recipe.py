@@ -68,6 +68,15 @@ def test_an_ingredient_only_a_step_names_is_a_not_used_check():
     ]
 
 
+def test_a_section_header_is_held_to_the_rule_of_an_ingredient():
+    original = _recipe(["For the sauce", "1 cup milk"], ["Warm the milk for the sauce."])
+    step = _line("Warm the milk.", ["OS1", "OI1"])
+    dropped = check_draft(_raw([_same("OI2")], [step]), original, _recipe())
+    assert dropped["checks"] == [{"kind": "not_used", "text": "For the sauce"}]
+    kept = check_draft(_raw([_same("OI1"), _same("OI2")], [step]), original, _recipe())
+    assert kept["checks"] == []
+
+
 def test_an_ingredient_a_step_and_an_ingredient_line_name_is_used():
     original, variation = _recipe(["salt"], ["Beat."]), _recipe(["pepper"])
     raw = _raw([_line("salt and pepper", ["OI1", "VI1"])], [_line("Beat and season.", ["OS1", "OI1", "VI1"])])

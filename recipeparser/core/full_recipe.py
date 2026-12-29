@@ -9,7 +9,8 @@ become checks for the cook; an answer whose sources cannot be followed (C3, C4),
 no steps where a recipe has some, raises ``FullRecipeUnusable``.
 
 C1 is stricter than its words in the design: an ingredient that only a step names is a check too, because the
-cook would not find it in the list.
+cook would not find it in the list. A section header ("For the sauce") stands among the ingredients and is held to
+the same rule: a guess from its words could take a lost ingredient for a header and hide it.
 
 Pure: no I/O, no imports from recipeparser.io or recipeparser.adapters. An error says where the fault is and
 never quotes the answer, because its text may be a recipe's.
