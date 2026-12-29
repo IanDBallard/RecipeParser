@@ -212,6 +212,19 @@ def _minutes_text(minutes: int) -> str:
     return text + (f" {rest} minutes" if rest else "")
 
 
+def duration_text(span: Span) -> str:
+    """
+    ``span`` in words that parse_duration reads back as the same span: "35 minutes", "30 minutes to 1 hour",
+    "2 hours (plus chilling)". A span with no figures is its note, and an empty one "".
+    """
+    if span.min is None or span.max is None:
+        return span.note or ""
+    text = _minutes_text(span.min)
+    if span.max != span.min:
+        text += f" to {_minutes_text(span.max)}"
+    return text + (f" ({span.note})" if span.note else "")
+
+
 def summed_duration_text(text: Optional[str]) -> Optional[str]:
     """
     A time written as two or more steps, rewritten as "<total> (<as written>)": "1 hour (simmer
@@ -241,5 +254,4 @@ def summed_duration_text(text: Optional[str]) -> Optional[str]:
         if minutes is None:
             return None
         lo, hi = lo + minutes[0], hi + minutes[1]
-    total = _minutes_text(lo) if lo == hi else f"{_minutes_text(lo)} to {_minutes_text(hi)}"
-    return f"{total} ({original})"
+    return duration_text(Span(lo, hi, original))

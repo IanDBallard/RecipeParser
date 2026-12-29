@@ -1,0 +1,218 @@
+"""
+recipeparser/core/full_recipe.py — the rules a full recipe must pass before a cook sees it (recipe
+variations design, section 6, C1 to C4).
+
+A variation is a recipe written as changes to another one, its original. The model combines the two and
+names, for every line it returns, the lines it was made from. ``check_draft`` holds that answer to the two
+recipes and gives the draft the app reads. A line nothing used (C1) and a figure neither recipe gives (C2)
+become checks for the cook; an answer whose sources cannot be followed (C3, C4) raises ``FullRecipeUnusable``.
+
+Pure: no I/O, no imports from recipeparser.io or recipeparser.adapters. An error says where the fault is and
+never quotes the answer, because its text may be a recipe's.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from fractions import Fraction
+from typing import Any, Literal, Sequence
+
+from pydantic import BaseModel, Field
+
+from recipeparser.core.convention import Convention
+from recipeparser.core.numbers import exact_figures, unmatched_numbers, writes_decimal_comma
+from recipeparser.exceptions import RecipeParserError
+
+_MAX_GAPS = 5
+# Between two texts of a recipe: with white space alone, the "4" of the servings and a next line's "250 g"
+# would be read as one figure where a space groups digits (4 250, under French).
+_BETWEEN_TEXTS = "\n|\n"
+
+Part = Literal["ingredient", "step"]
+
+
+class FullRecipeUnusable(RecipeParserError):
+    """The model's full recipe cannot be read, or its lines cannot be followed to the two recipes."""
+
+
+@dataclass(frozen=True)
+class SourceRecipe:
+    """One of the two recipes, as the model is shown it. ``conv`` names a language: its figures are read exactly."""
+
+    title: str
+    ingredients: list[str]
+    steps: list[str]
+    notes: str
+    servings: str
+    prep_time: str
+    cook_time: str
+    conv: Convention
+
+
+class RawLine(BaseModel):
+    """A line of the model's answer: the ids it was made from, and what its amounts were multiplied by."""
+
+    text: str
+    from_: list[str] = Field(alias="from")
+    mark: Literal["same", "added", "changed"]
+    factor: str
+    was: str
+
+
+class RawLeftOut(BaseModel):
+    """A line, by its id, that the full recipe does not use."""
+
+    id: str
+    reason: str
+
+
+class RawDraft(BaseModel):
+    """The model's answer as it came."""
+
+    ingredients: list[RawLine]
+    steps: list[RawLine]
+    left_out: list[RawLeftOut]
+    gaps: list[str]
+    servings: str
+    prep_time: str
+    cook_time: str
+
+
+def numbered(recipe: SourceRecipe, letter: Literal["O", "V"]) -> dict[str, str]:
+    """The lines of ``recipe`` by id, ingredients first: "OI1", "OS1". A blank line gets no id."""
+    return {
+        f"{letter}{kind}{i}": text
+        for kind, texts in (("I", recipe.ingredients), ("S", recipe.steps))
+        for i, text in enumerate(texts, start=1)
+        if text.strip()
+    }
+
+
+@dataclass(frozen=True)
+class _Source:
+    """A line of one of the two recipes, and where it stands."""
+
+    recipe: Literal["original", "variation"]
+    part: Part
+    text: str
+
+
+def _sources(recipe: SourceRecipe, name: Literal["original", "variation"]) -> dict[str, _Source]:
+    letter: Literal["O", "V"] = "O" if name == "original" else "V"
+    return {
+        id_: _Source(name, "ingredient" if id_[1] == "I" else "step", text)
+        for id_, text in numbered(recipe, letter).items()
+    }
+
+
+@dataclass(frozen=True)
+class _Reading:
+    """Everything one recipe writes, read under its own convention."""
+
+    text: str
+    conv: Convention
+
+    def writes(self, token: str, value: float) -> bool:
+        """
+        Whether the recipe writes ``value``, which another convention read in ``token``. It is asked for as a
+        fraction, the one form that every convention reads alike.
+        """
+        asked = token if "/" in token else "{}/{}".format(*Fraction(str(value)).as_integer_ratio())
+        return not unmatched_numbers(self.text, [asked], self.conv)
+
+    def figures(self, text: str, near: str = "") -> list[float]:
+        """The figures of ``text``, a mixed number as its whole alone. ``near`` is any text read together with it."""
+        comma_seen = writes_decimal_comma(f"{self.text}{_BETWEEN_TEXTS}{near}")
+        return [value for _, _, values in exact_figures(text, self.conv, comma_seen)[1] for value in values]
+
+
+def _reading(recipe: SourceRecipe) -> _Reading:
+    texts = [
+        recipe.title, recipe.servings, recipe.prep_time, recipe.cook_time,
+        *recipe.ingredients, *recipe.steps, recipe.notes,
+    ]
+    return _Reading(_BETWEEN_TEXTS.join(texts), recipe.conv)
+
+
+def _factor(written: str) -> float:
+    """The factor of a line's sum, 1 where it cannot be read."""
+    try:
+        return float(Fraction(written))
+    except (ValueError, ZeroDivisionError, OverflowError):
+        return 1.0
+
+
+def _figures_hold(text: str, sums: Sequence[float], original: _Reading, variation: _Reading) -> bool:
+    """
+    C2: whether, read under one of the two conventions, every figure of ``text`` is written by either recipe or is
+    one of ``sums``. The conventions are asked one after the other and never mixed: where they split a figure
+    differently, what one finds missing says nothing about the other's figures.
+    """
+    return any(
+        all(
+            other.writes(token, value) or any(math.isclose(value, s) for s in sums)
+            for token in unmatched_numbers(own.text, [text], own.conv)
+            for value in own.figures(token, near=text)
+        )
+        for own, other in ((original, variation), (variation, original))
+    )
+
+
+def check_draft(raw: RawDraft, original: SourceRecipe, variation: SourceRecipe) -> dict[str, Any]:
+    """
+    The draft the app reads, from the model's answer and the two recipes it was made from
+    (``tests/fixtures/full_recipe_draft.json``). Raises ``FullRecipeUnusable`` where C3 or C4 fails.
+    """
+    sources = {**_sources(original, "original"), **_sources(variation, "variation")}
+    readings = {"original": _reading(original), "variation": _reading(variation)}
+    used: set[str] = set()
+    amounts: list[str] = []
+
+    def check_amount(text: str, sums: Sequence[float] = ()) -> None:
+        if not _figures_hold(text, sums, readings["original"], readings["variation"]):
+            amounts.append(text)
+
+    def source(id_: str, where: str) -> _Source:
+        if id_ not in sources:
+            raise FullRecipeUnusable(f"{where} names a source line that does not exist")
+        used.add(id_)
+        return sources[id_]
+
+    def checked_line(line: RawLine, part: Part, number: int) -> dict[str, str]:
+        where = f"{part} {number}"
+        named = [source(id_, where) for id_ in dict.fromkeys(line.from_)]
+        originals = [s for s in named if s.recipe == "original"]
+        if line.mark == "same":
+            if len(originals) != 1 or originals[0].part != part:
+                raise FullRecipeUnusable(f"{where} is marked same and does not name one {part} of the original")
+            return {"text": originals[0].text, "mark": "same", "was": ""}
+        if not line.text.strip():
+            raise FullRecipeUnusable(f"{where} is marked {line.mark} and has no text")
+        factor = _factor(line.factor)
+        check_amount(line.text, [v * factor for s in named for v in readings[s.recipe].figures(s.text)])
+        if line.mark == "added":
+            return {"text": line.text, "mark": "added", "was": ""}
+        was = line.was if line.was.strip() else ("; " if part == "ingredient" else " ").join(s.text for s in originals)
+        return {"text": line.text, "mark": "changed" if was else "added", "was": was}
+
+    ingredients = [checked_line(line, "ingredient", n) for n, line in enumerate(raw.ingredients, start=1)]
+    steps = [checked_line(line, "step", n) for n, line in enumerate(raw.steps, start=1)]
+    left_out = []
+    for n, item in enumerate(raw.left_out, start=1):
+        line = source(item.id, f"left out {n}")
+        left_out.append({"recipe": line.recipe, "part": line.part, "text": line.text, "reason": item.reason})
+    for text in (raw.servings, raw.prep_time, raw.cook_time):
+        check_amount(text)
+    return {
+        "ingredients": ingredients,
+        "steps": steps,
+        "left_out": left_out,
+        "gaps": raw.gaps[:_MAX_GAPS],
+        "checks": [
+            *({"kind": "not_used", "text": s.text} for id_, s in sources.items() if id_ not in used),
+            *({"kind": "amount", "text": text} for text in amounts),
+        ],
+        "servings": raw.servings,
+        "prep_time": raw.prep_time,
+        "cook_time": raw.cook_time,
+    }

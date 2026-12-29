@@ -1,0 +1,270 @@
+"""The rules a full recipe must pass before a cook sees it (recipe variations design, section 6, C1 to C4)."""
+import json
+from pathlib import Path
+
+import pytest
+
+from recipeparser.core.convention import Convention
+from recipeparser.core.full_recipe import FullRecipeUnusable, RawDraft, SourceRecipe, check_draft, numbered
+
+_FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "full_recipe_draft.json"
+_US = Convention("en", "US")
+_FR = Convention("fr", "FR")
+_DE = Convention("de", "DE")
+
+
+def _recipe(ingredients=(), steps=(), *, conv=_US, notes="", servings="", prep_time="", cook_time=""):
+    return SourceRecipe("A dish", list(ingredients), list(steps), notes, servings, prep_time, cook_time, conv)
+
+
+def _line(text="", from_=(), mark="changed", factor="1", was="before"):
+    return {"text": text, "from": list(from_), "mark": mark, "factor": factor, "was": was}
+
+
+def _same(*from_):
+    return _line("", from_, "same", was="")
+
+
+def _raw(ingredients=(), steps=(), left_out=(), gaps=(), servings="", prep_time="", cook_time=""):
+    return RawDraft.model_validate({
+        "ingredients": list(ingredients), "steps": list(steps),
+        "left_out": [{"id": i, "reason": r} for i, r in left_out], "gaps": list(gaps),
+        "servings": servings, "prep_time": prep_time, "cook_time": cook_time,
+    })
+
+
+def _amount_checks(original, variation, **raw):
+    checks = check_draft(_raw(**raw), original, variation)["checks"]
+    return [c["text"] for c in checks if c["kind"] == "amount"]
+
+
+def test_lines_are_numbered_by_recipe_and_kind_and_a_blank_line_gets_no_id():
+    recipe = _recipe(["1 egg", "  ", "salt"], ["Beat.", ""])
+    assert numbered(recipe, "O") == {"OI1": "1 egg", "OI3": "salt", "OS1": "Beat."}
+    assert list(numbered(recipe, "V")) == ["VI1", "VI3", "VS1"]
+
+
+# C1
+
+
+def test_a_line_neither_used_nor_left_out_is_a_not_used_check():
+    original = _recipe(["1 egg", "6 egg yolks"], ["Beat.", "Rest."])
+    variation = _recipe(["salt", "pepper"], ["Season."])
+    raw = _raw([_same("OI1"), _line("salt", ["VI1"], "added")], [_same("OS1")], [("VS1", "Not needed.")])
+    assert check_draft(raw, original, variation)["checks"] == [
+        {"kind": "not_used", "text": "6 egg yolks"},
+        {"kind": "not_used", "text": "Rest."},
+        {"kind": "not_used", "text": "pepper"},
+    ]
+
+
+def test_a_left_out_line_is_shown_with_its_recipe_part_text_and_reason():
+    raw = _raw(left_out=[("OI1", "Replaced."), ("VS1", "A pointer.")])
+    draft = check_draft(raw, _recipe(["1 egg"]), _recipe(steps=["As before."]))
+    assert draft["checks"] == []
+    assert draft["left_out"] == [
+        {"recipe": "original", "part": "ingredient", "text": "1 egg", "reason": "Replaced."},
+        {"recipe": "variation", "part": "step", "text": "As before.", "reason": "A pointer."},
+    ]
+
+
+# C2
+
+
+@pytest.mark.parametrize(
+    "source, text, factor, passes",
+    [
+        ("3 cups milk", "7 cups milk", "1", False),
+        ("1 cup milk", "2 cups milk", "2", True),
+        ("1 cup milk", "2 cups milk", "1", False),
+        ("1/2 teaspoon salt", "1/2 teaspoon salt, heaped", "1", True),
+        ("1/2 teaspoon salt", "1/4 teaspoon salt", "1/2", True),
+        ("1/3 cup oil", "1 cup oil", "3", True),
+        ("1 1/2 cups milk", "3 cups milk", "2", True),
+        ("1 1/2 cups milk", "2 cups milk", "2", False),
+        ("1 cup milk", "2 cups milk", "double", False),
+        ("1 cup milk", "2 cups milk", "2/0", False),
+        ("1 cup milk", "1 cup milk, warm", "double", True),
+        ("two eggs", "2 eggs, beaten", "1", True),
+        ("1 cup milk or 1/2 cup cream", "1 1/2 cups milk and cream", "1", True),
+    ],
+)
+def test_a_figure_is_in_a_recipe_or_is_a_sum_on_its_source_line(source, text, factor, passes):
+    checks = _amount_checks(_recipe([source]), _recipe(), ingredients=[_line(text, ["OI1"], factor=factor)])
+    assert checks == ([] if passes else [text])
+
+
+def test_a_sum_reads_only_the_lines_it_names():
+    original = _recipe(["3 eggs", "1 cup milk"])
+    text = "6 cups milk"
+    assert _amount_checks(original, _recipe(), ingredients=[_line(text, ["OI2"], factor="2")]) == [text]
+    assert _amount_checks(original, _recipe(), ingredients=[_line(text, ["OI1"], factor="2")]) == []
+
+
+def test_every_figure_of_a_line_must_hold():
+    text = "Bake at 190 degrees for 20 minutes."
+    original = _recipe(steps=["Bake for 20 minutes."])
+    assert _amount_checks(original, _recipe(), steps=[_line(text, ["OS1"])]) == [text]
+
+
+def test_a_figure_from_the_notes_of_either_recipe_is_found():
+    variation = _recipe(notes="Bake for 40 minutes.")
+    assert _amount_checks(_recipe(), variation, steps=[_line("Bake for 40 minutes.", mark="added")]) == []
+
+
+def test_servings_and_times_are_checked_against_both_recipes():
+    original, variation = _recipe(servings="4", cook_time="35 minutes"), _recipe(prep_time="10 minutes")
+    good = {"servings": "4", "prep_time": "10 minutes", "cook_time": "35 minutes"}
+    assert _amount_checks(original, variation, **good) == []
+    bad = {"servings": "7", "prep_time": "11 minutes", "cook_time": "36 minutes"}
+    assert _amount_checks(original, variation, **bad) == ["7", "11 minutes", "36 minutes"]
+
+
+def test_each_recipe_is_read_by_its_own_region():
+    original, variation = _recipe(["1,500 g flour"]), _recipe(["1,500 kg potatoes"], conv=_DE)
+    both = "1500 g flour with 1.5 kg potatoes"
+    assert _amount_checks(original, variation, ingredients=[_line(both, ["OI1", "VI1"])]) == []
+    # The same words in two recipes of one region give one of the two figures only.
+    same_region = _recipe(["1,500 kg potatoes"])
+    assert _amount_checks(original, same_region, ingredients=[_line(both, ["OI1", "VI1"])]) == [both]
+
+
+def test_a_sum_reads_a_source_line_by_its_own_recipes_region():
+    original, variation = _recipe(["1,500 g flour"]), _recipe(["1,500 kg potatoes"], conv=_DE)
+    for text, source in (("3000 g flour", "OI1"), ("3 kg potatoes", "VI1")):
+        assert _amount_checks(original, variation, ingredients=[_line(text, [source], factor="2")]) == []
+    assert _amount_checks(original, variation, ingredients=[_line("3 g flour", ["OI1"], factor="2")]) == ["3 g flour"]
+
+
+def test_a_decimal_comma_in_the_line_itself_settles_its_other_figures():
+    """As ``unmatched_numbers`` decides it: with no region, "1,500" beside "1,5" is one and a half."""
+    text = "1,500 l water and 1,5 l milk"
+    original = _recipe(["3 l water and milk"], conv=Convention("en", None))
+    assert _amount_checks(original, _recipe(), ingredients=[_line(text, ["OI1"], factor="1/2")]) == []
+
+
+@pytest.mark.parametrize("swapped", [False, True])
+@pytest.mark.parametrize(
+    "english, french, passes",
+    [
+        ("1 egg", "2 oeufs", False),  # one reading misses "500", the other "1 500": no figure in common
+        ("1 egg", "1 500 g de farine", True),
+        ("1,500 g flour", "2 oeufs", True),
+    ],
+)
+def test_a_figure_two_conventions_split_differently(english, french, passes, swapped):
+    pair = [_recipe([english]), _recipe([french], conv=_FR)]
+    if swapped:
+        pair.reverse()
+    text = "1 500 g flour"
+    assert _amount_checks(*pair, ingredients=[_line(text, mark="added")]) == ([] if passes else [text])
+
+
+def test_a_figure_that_ends_one_line_does_not_group_with_the_next():
+    original = _recipe(["250 g de farine"], conv=_FR, servings="4")
+    text = "250 g de farine de blé"
+    assert _amount_checks(original, _recipe(conv=_FR), ingredients=[_line(text, ["OI1"])], servings="4") == []
+
+
+# C3
+
+
+def test_a_same_line_is_the_named_lines_own_text():
+    original = _recipe(["1 cup  milk"], ["Stir."])
+    variation = _recipe(["milk, as before"])
+    raw = _raw([_line("2 cups cream", ["VI1", "OI1"], "same", was="x")], [_same("OS1")])
+    draft = check_draft(raw, original, variation)
+    assert draft["ingredients"] == [{"text": "1 cup  milk", "mark": "same", "was": ""}]
+    assert draft["steps"] == [{"text": "Stir.", "mark": "same", "was": ""}]
+    assert draft["checks"] == []
+
+
+def test_a_same_line_that_names_its_line_twice_names_one_line():
+    draft = check_draft(_raw([_same("OI1", "OI1")]), _recipe(["1 egg"]), _recipe())
+    assert draft["ingredients"] == [{"text": "1 egg", "mark": "same", "was": ""}]
+
+
+@pytest.mark.parametrize("from_", [[], ["VI1"], ["OI1", "OI2"], ["OS1"], ["OI1", "OS1"]])
+def test_a_same_ingredient_that_does_not_name_one_ingredient_of_the_original_is_unusable(from_):
+    with pytest.raises(FullRecipeUnusable):
+        check_draft(_raw([_same(*from_)]), _recipe(["1 egg", "salt"], ["Beat."]), _recipe(["salt"]))
+
+
+def test_a_same_step_that_names_an_ingredient_is_unusable():
+    with pytest.raises(FullRecipeUnusable):
+        check_draft(_raw(steps=[_same("OI1")]), _recipe(["1 egg"]), _recipe())
+
+
+@pytest.mark.parametrize("mark", ["added", "changed"])
+@pytest.mark.parametrize("part", ["ingredients", "steps"])
+def test_an_added_or_changed_line_with_no_text_is_unusable(mark, part):
+    with pytest.raises(FullRecipeUnusable):
+        check_draft(_raw(**{part: [_line(" ", ["OI1"], mark)]}), _recipe(["1 egg"]), _recipe())
+
+
+def test_a_changed_line_that_does_not_say_what_it_was_gets_the_originals_text():
+    original = _recipe(["1 egg", "salt"], ["Beat.", "Rest."])
+    variation = _recipe(["pepper"])
+    raw = _raw(
+        [_line("egg, salt and pepper", ["OI1", "VI1", "OI2"], was=" "), _line("pepper", ["VI1"], was="")],
+        [_line("Beat and rest.", ["OS1", "OS2"], was="")],
+    )
+    draft = check_draft(raw, original, variation)
+    assert draft["ingredients"] == [
+        {"text": "egg, salt and pepper", "mark": "changed", "was": "1 egg; salt"},
+        {"text": "pepper", "mark": "added", "was": ""},
+    ]
+    assert draft["steps"] == [{"text": "Beat and rest.", "mark": "changed", "was": "Beat. Rest."}]
+
+
+# C4
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        {"ingredients": [_line("1 egg", ["OI1", "OI9"])]},
+        {"steps": [_line("Beat.", ["the beaten egg"], "added")]},
+        {"ingredients": [_same("OI1", "VI9")]},
+        {"left_out": [("OI2", "Blank.")]},
+    ],
+)
+def test_a_source_that_does_not_exist_is_unusable_and_the_error_holds_no_recipe_text(raw):
+    with pytest.raises(FullRecipeUnusable) as raised:
+        check_draft(_raw(**raw), _recipe(["1 egg", ""]), _recipe())
+    assert "egg" not in str(raised.value)
+
+
+# The wire draft
+
+
+def test_only_five_gaps_are_sent():
+    gaps = [f"Gap {letter}." for letter in "abcdef"]
+    assert check_draft(_raw(gaps=gaps), _recipe(), _recipe())["gaps"] == gaps[:5]
+
+
+def test_the_fixture_has_the_shape_of_a_checked_draft():
+    """The fixture is one that Cayenne's tests read too, so it must be what ``check_draft`` really gives."""
+    original = _recipe(
+        ["1 cup minced onions", "1 teaspoon salt", "1 cup grated cheese", "6 egg yolks"],
+        ["Cook the onions gently for 20 minutes.", "Bake for 10 minutes."],
+    )
+    crumbs = "1/4 cup white bread crumbs"
+    variation = _recipe([crumbs], ["Bake for 15 minutes with the crumbs."], cook_time="35 minutes")
+    raw = _raw(
+        [
+            _line("2 cups minced onions", ["OI1"], factor="2",
+                  was="1 cup; doubled, 2 cups of sauce are needed and this makes 1"),
+            _line(crumbs, ["VI1"], "added", was=""),
+            _same("OI2"),
+            _line("3 tablespoons butter", mark="added"),
+        ],
+        [_same("OS1"), _line("Stir in the crumbs and bake for 15 minutes.", ["OS2", "VS1"], was="")],
+        [("OI3", "The variation uses bread crumbs instead.")],
+        ["Neither recipe gives the oven temperature."],
+        cook_time="35 minutes",
+    )
+    draft = check_draft(raw, original, variation)
+    # The fixture's butter is a check alone; a real one is also a line of the draft.
+    assert draft["ingredients"].pop() == {"text": "3 tablespoons butter", "mark": "added", "was": ""}
+    assert draft == json.loads(_FIXTURE.read_text(encoding="utf-8"))
