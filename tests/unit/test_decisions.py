@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import pathlib
 
+import httpx
 import pytest
 
 from recipeparser import usage
@@ -13,6 +14,8 @@ from recipeparser.decisions import (
     UnofferedAnswerError,
     ask,
     choice_questions,
+    is_refusal,
+    may_pass,
     read_choices,
 )
 
@@ -114,3 +117,18 @@ def test_the_client_class_is_defined_once_and_still_importable_from_shopping_ais
     root = pathlib.Path(__file__).resolve().parents[2] / "recipeparser"
     definers = [p.name for p in root.rglob("*.py") if "class DecisionsClient" in p.read_text(encoding="utf-8")]
     assert definers == ["decisions.py"]
+
+
+@pytest.mark.parametrize(("error", "refusal", "passes"), [
+    (DecisionsAPIError(400, ""), True, False),
+    (UnofferedAnswerError(""), True, False),
+    (DecisionsAPIError(429, ""), False, True),
+    (DecisionsAPIError(500, ""), False, True),
+    (DecisionsAPIError(503, ""), False, True),
+    (httpx.ReadTimeout(""), False, True),
+    (DecisionsAPIError(0, ""), False, False),
+    (DecisionsAPIError(403, ""), False, False),
+    (ValueError("not JSON"), False, False),
+])
+def test_which_errors_are_the_requests_own_and_which_may_pass(error, refusal, passes):
+    assert (is_refusal(error), may_pass(error)) == (refusal, passes)

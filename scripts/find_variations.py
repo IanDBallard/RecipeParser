@@ -15,6 +15,10 @@ found. ``apply`` writes exactly that file and asks nothing. All read SUPABASE_UR
 SUPABASE_SERVICE_ROLE_KEY; ``plan`` also GOOGLE_API_KEY, and it does not replace a file that is already
 there. The exit code is 1 when anything failed.
 
+``plan`` asks also while AI is paused. The finder after an import does not, but ``ai_settings.paused`` holds
+back what the app starts by itself or for a cook, and an operator starts this. Do not run it during a pause
+that is meant to stop all spending.
+
 It can be run again at any time, with a new plan. A recipe judged not a variation leaves no row and is
 asked about again next time, and so is a variation whose original was not found.
 
@@ -56,9 +60,9 @@ from recipeparser.adapters.variation_finder import insert_suggestion, is_usable,
 from recipeparser.config import VARIATIONS_TIMEOUT_SECS, VARIATIONS_WORKERS  # noqa: E402
 from recipeparser.core.stages.categorize import chunked  # noqa: E402
 from recipeparser.core.variations import VARIATIONS_BATCH_SIZE, candidates, judge, pick  # noqa: E402
-from recipeparser.decisions import DecisionsAPIError, DecisionsClient, UnofferedAnswerError, error_name  # noqa: E402
+from recipeparser.decisions import DecisionsClient, error_name, is_refusal, may_pass  # noqa: E402
 from scripts.category_links import paged, supabase_client  # noqa: E402
-from scripts.results_file import fold, mark_undone, write_csv  # noqa: E402
+from scripts.results_file import RefusedError, fold, mark_undone, write_csv  # noqa: E402
 from scripts.variation_plan import (  # noqa: E402
     PLAN_COLUMNS,
     STATES,
@@ -110,23 +114,12 @@ def _library(sb: Any, user_id: str) -> Tuple[List[Dict[str, Any]], Set[str]]:
     return recipes, {row["recipe_id"] for row in rows}
 
 
-def _refused(exc: Exception) -> bool:
-    """Whether the request itself is at fault, so one recipe in it may be."""
-    return isinstance(exc, UnofferedAnswerError) or (isinstance(exc, DecisionsAPIError) and exc.code == 400)
-
-
-def _may_pass(exc: Exception) -> bool:
-    if isinstance(exc, DecisionsAPIError):
-        return exc.code == 429 or exc.code >= 500
-    return isinstance(exc, httpx.TransportError)
-
-
 def _in_two_tries(request: Callable[[], T]) -> T:
     """The answer of one request, tried twice. Raises the second try's error."""
     try:
         return request()
     except MODEL_ERRORS as exc:
-        if _may_pass(exc):
+        if may_pass(exc):
             sleep(RETRY_PAUSE_SECS)
     return request()
 
@@ -143,7 +136,7 @@ def _judge_ten(client: Any, ten: Sequence[Recipe]) -> Dict[str, Tuple[bool, floa
     try:
         return _in_two_tries(lambda: ask(ten))
     except MODEL_ERRORS as exc:
-        if len(ten) == 1 or not _refused(exc):
+        if len(ten) == 1 or not is_refusal(exc):
             _list_failed(ten, f"not judged ({error_name(exc)})")
             return {}
     # Refused: one at a time, so the recipe at fault does not cost the others theirs, now and in every plan.
@@ -152,7 +145,7 @@ def _judge_ten(client: Any, ten: Sequence[Recipe]) -> Dict[str, Tuple[bool, floa
         try:
             answers.update(ask([recipe]))
         except MODEL_ERRORS as exc:
-            if not _refused(exc):
+            if not is_refusal(exc):
                 # An outage now: asking for the rest would only add calls.
                 _list_failed(ten[n:], f"not judged ({error_name(exc)})")
                 break
@@ -232,7 +225,7 @@ def _plan(args: argparse.Namespace) -> int:
             total["accounts"] += 1
             continue
         if args.user_id and not recipes:
-            raise ValueError(f"Account {uid} has no recipes.")
+            raise RefusedError(f"Account {uid} has no recipes.")
         tally: Counter[str] = Counter()
         lines += _plan_account(client, recipes, answered, tally)
         # After every account, so a run that dies loses at most one.
@@ -322,7 +315,7 @@ def _settle(sb: Any, work: Sequence[Suggestion], results: Results, decision: Cal
 def _of_account(work: Sequence[Suggestion], user_id: Optional[str], path: str) -> List[Suggestion]:
     chosen = [wanted for wanted in work if user_id in (None, wanted.user_id)]
     if user_id is not None and not chosen:
-        raise ValueError(f"{path} holds nothing for account {user_id}.")
+        raise RefusedError(f"{path} holds nothing for account {user_id}.")
     return chosen
 
 
@@ -331,8 +324,8 @@ def _open_results(path: str, new: bool, known: Collection[Suggestion], source: s
     strangers = [r.recipe_id for r in results.last.values()
                  if Suggestion(r.user_id, r.recipe_id, r.original_id) not in known]
     if strangers:
-        raise ValueError(f"{path} belongs to another run: {source} does not hold {len(strangers)} of its suggestions, "
-                         f"recipe {strangers[0]}'s among them.")
+        raise RefusedError(f"{path} belongs to another run: {source} does not hold {len(strangers)} of its "
+                           f"suggestions, recipe {strangers[0]}'s among them.")
     return results
 
 
@@ -351,7 +344,7 @@ def _undo(args: argparse.Namespace) -> int:
     work = _of_account(applied, args.user_id, args.results)
     own, earlier = Path(args.out).resolve(), undone_by(args.results)
     if earlier is not None and Path(earlier) != own:
-        raise ValueError(f"{args.results} is already being undone with {earlier}; go on with that file.")
+        raise RefusedError(f"{args.results} is already being undone with {earlier}; go on with that file.")
     results = _open_results(args.out, args.new, set(applied), args.results)
     sb = supabase_client()
     with results:
@@ -368,7 +361,8 @@ def _undo(args: argparse.Namespace) -> int:
 
 _PLAN_HELP = (
     "Find the variations and write them into a plan. Writes no data. A recipe judged not a variation leaves no "
-    "row and is asked about again next time, and so is a variation whose original was not found."
+    "row and is asked about again next time, and so is a variation whose original was not found. It "
+    "asks also while AI is paused: the pause does not hold back a run an operator starts."
 )
 
 
@@ -409,7 +403,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     logging.getLogger("httpx").setLevel(logging.WARNING)  # a line per request would bury what is listed
     try:
         return {"plan": _plan, "apply": _apply, "undo": _undo}[args.command](args)
-    except (ValueError, FileNotFoundError) as exc:
+    except (RefusedError, FileNotFoundError) as exc:
         raise SystemExit(str(exc)) from None
 
 

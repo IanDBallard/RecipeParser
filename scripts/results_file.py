@@ -34,6 +34,11 @@ RECORD_START = b'{"recipe_id": "'
 UNDONE_START = b'{"state": "undone", "undo": "'
 
 
+class RefusedError(ValueError):
+    """What the operator named cannot be worked with: a file, or an account. The message is for the operator,
+    and holds no text of a recipe. A script shows it without a traceback, and any other error with one."""
+
+
 class HasRecipe(Protocol):
     @property
     def recipe_id(self) -> str: ...
@@ -49,12 +54,12 @@ def read_csv(path: str, columns: Sequence[str], *, exact: bool = True) -> List[D
         with open(path, newline="", encoding="utf-8-sig") as f:
             header, *rows = [*csv.reader(f, strict=True)] or [[]]
     except (csv.Error, UnicodeDecodeError) as exc:
-        raise ValueError(f"{path} cannot be read as a CSV file: {exc}.") from None
+        raise RefusedError(f"{path} cannot be read as a CSV file: {exc}.") from None
     if header != list(columns) if exact else not set(columns) <= set(header):
-        raise ValueError(f"{path} does not have the columns {', '.join(columns)}.")
+        raise RefusedError(f"{path} does not have the columns {', '.join(columns)}.")
     for n, cells in enumerate(rows, start=1):
         if len(cells) != len(header):
-            raise ValueError(f"Line {n} after the header of {path} has {len(cells)} cells, not {len(header)}.")
+            raise RefusedError(f"Line {n} after the header of {path} has {len(cells)} cells, not {len(header)}.")
     return [dict(zip(header, cells)) for cells in rows]
 
 
@@ -83,9 +88,9 @@ def _read(path: str, parse: Parse[R]) -> Tuple[List[R], Optional[str]]:
             else:
                 records.append(parse(json.loads(raw)))
         except (ValueError, KeyError, TypeError) as exc:
-            raise ValueError(f"Line {n} of {path} cannot be read ({type(exc).__name__}).") from None
+            raise RefusedError(f"Line {n} of {path} cannot be read ({type(exc).__name__}).") from None
     if not any(rest[:len(start)] == start[:len(rest)] for start in (RECORD_START, UNDONE_START)):
-        raise ValueError(f"The end of {path} is not a line of a results file. It is left as it is.")
+        raise RefusedError(f"The end of {path} is not a line of a results file. It is left as it is.")
     return records, undone
 
 
@@ -133,13 +138,13 @@ class Results(Generic[R]):
 
     def __init__(self, path: str, *, new: bool, parse: Parse[R], dump: Callable[[R], Mapping[str, Any]]) -> None:
         if new and os.path.exists(path):
-            raise ValueError(f"{path} is there already; leave --new out to go on with it.")
+            raise RefusedError(f"{path} is there already; leave --new out to go on with it.")
         if not new and not os.path.exists(path):
-            raise ValueError(f"{path} is not there. Check the name, or give --new to start it.")
+            raise RefusedError(f"{path} is not there. Check the name, or give --new to start it.")
         records, undone = ([], None) if new else _read(path, parse)
         if undone is not None:
-            raise ValueError(f"What {path} records has been undone, with {undone}, and does not resume. "
-                             "Make a new plan and a new results file.")
+            raise RefusedError(f"What {path} records has been undone, with {undone}, and does not resume. "
+                               "Make a new plan and a new results file.")
         self.last = fold(records)
         self._path = path
         self._dump = dump

@@ -324,6 +324,17 @@ class TestTheModelFails:
         with pytest.raises(KeyError):
             w.plan()
 
+    def test_a_fault_of_ours_is_raised_where_it_happened_even_as_a_value_error(self, w, monkeypatch):
+        """Only the script's own refusals are cut down to their message."""
+        self._library(w, 1)
+
+        def fault(*_args):
+            raise ValueError("bug")
+
+        monkeypatch.setattr(find_variations, "candidates", fault)
+        with pytest.raises(ValueError, match="bug"):
+            w.plan()
+
 
 class TestApply:
     def test_apply_suggests_what_the_plan_says(self, w):
@@ -616,12 +627,13 @@ class TestTheFiles:
             w.apply() if missing == "plan.csv" else w.undo()
 
 
-def test_the_plans_help_says_that_a_no_is_asked_again(capsys):
+def test_the_plans_help_says_what_is_asked_again_and_that_a_pause_does_not_apply(capsys):
     with pytest.raises(SystemExit) as stopped:
         find_variations.main(["--all-users", "plan", "--help"])
     assert stopped.value.code == 0
     text = " ".join(capsys.readouterr().out.split())
     assert "judged not a variation leaves no row and is asked about again next time" in text
+    assert "asks also while AI is paused" in text
 
 
 def test_planning_needs_the_models_key(w, monkeypatch: pytest.MonkeyPatch):

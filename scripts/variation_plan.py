@@ -8,7 +8,7 @@ from dataclasses import astuple, dataclass
 from typing import Any, Dict, List, Literal, Mapping, NamedTuple, Optional
 
 from scripts import results_file
-from scripts.results_file import read_csv
+from scripts.results_file import RefusedError, read_csv
 
 PLAN_COLUMNS = ["user_id", "recipe_id", "title", "original_id", "original_title", "p_variation", "p_original"]
 #: ``begun`` comes before a write, and the next run settles it; the others are settled.
@@ -87,11 +87,11 @@ def read_plan(path: str) -> List[PlanLine]:
     for n, row in enumerate(read_csv(path, PLAN_COLUMNS), start=1):
         line = PlanLine(**row)
         if not (line.user_id and line.recipe_id and line.original_id):
-            raise ValueError(f"Plan line {n} of {path} lacks an account, a recipe or an original.")
+            raise RefusedError(f"Plan line {n} of {path} lacks an account, a recipe or an original.")
         if line.original_id == line.recipe_id:
-            raise ValueError(f"Plan line {n} of {path} names recipe {line.recipe_id} as its own original.")
+            raise RefusedError(f"Plan line {n} of {path} names recipe {line.recipe_id} as its own original.")
         if line.recipe_id in lines:
-            raise ValueError(f"Plan line {n} of {path} is a second one for recipe {line.recipe_id}.")
+            raise RefusedError(f"Plan line {n} of {path} is a second one for recipe {line.recipe_id}.")
         lines[line.recipe_id] = line
     return list(lines.values())
 
