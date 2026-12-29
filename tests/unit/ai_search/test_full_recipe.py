@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 from types import SimpleNamespace
@@ -26,6 +27,7 @@ from recipeparser.core.full_recipe import (
 from tests.unit.test_search_endpoint import FakeAnthropic
 
 MODEL = "claude-opus-5-5"
+INSTRUCTIONS_SHA256 = "2ce1d7bd6928b273619a49e17a5b0f2186c080b8dbb0227d01cc7537b5fdbc1e"
 ORIGINAL = SourceRecipe(
     title="Plain lentil bake",
     ingredients=["For the bake", "", "2 cups lentils"],
@@ -150,6 +152,10 @@ def test_an_unchanged_line_is_asked_for_without_its_words() -> None:
         'A line you do not change is marked "same" with an empty "text", and "from" names exactly one line of '
         "ORIGINAL; the program copies that line's words. It may also name the VARIATION lines it answers."
     ) in INSTRUCTIONS
+    assert (
+        'mark: "same" (the original\'s line unchanged: "text" is empty and "from" names exactly that one line of '
+        "ORIGINAL, and may also name the VARIATION lines it answers)"
+    ) in INSTRUCTIONS
     assert "Keep the wording of a line" not in INSTRUCTIONS
 
 
@@ -158,6 +164,12 @@ def test_words_the_cook_reads_name_each_recipe_by_its_title() -> None:
         'In "was", "reason" and gaps, call each recipe by its title. Never write "the original", "the variation" '
         "or a line id."
     ) in INSTRUCTIONS
+
+
+def test_the_wording_does_not_change_unnoticed() -> None:
+    assert hashlib.sha256(INSTRUCTIONS.encode()).hexdigest() == INSTRUCTIONS_SHA256, (
+        "INSTRUCTIONS changed: run the paid check again (scripts/full_recipe_goldens.py), then set the new hash"
+    )
 
 
 # --- the answer --------------------------------------------------------------------------------------------
