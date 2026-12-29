@@ -13,6 +13,7 @@ never quotes the answer, because its text may be a recipe's.
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 from fractions import Fraction
 from typing import Any, Literal, Sequence
@@ -20,13 +21,15 @@ from typing import Any, Literal, Sequence
 from pydantic import BaseModel, Field
 
 from recipeparser.core.convention import Convention
-from recipeparser.core.numbers import exact_figures, unmatched_numbers, writes_decimal_comma
+from recipeparser.core.numbers import close_fractions, exact_figures, unmatched_numbers, writes_decimal_comma
 from recipeparser.exceptions import RecipeParserError
 
 _MAX_GAPS = 5
 # Between two texts of a recipe: with white space alone, the "4" of the servings and a next line's "250 g"
 # would be read as one figure where a space groups digits (4 250, under French).
 _BETWEEN_TEXTS = "\n|\n"
+# A factor that is worked out: "2", "1.5", ".5", "1/3". Not a power: "1e999999999" would never end.
+_FACTOR = re.compile(r"\d{1,9}(?:/\d{1,9}|\.\d{0,20})?|\.\d{1,20}")
 
 Part = Literal["ingredient", "step"]
 
@@ -37,7 +40,10 @@ class FullRecipeUnusable(RecipeParserError):
 
 @dataclass(frozen=True)
 class SourceRecipe:
-    """One of the two recipes, as the model is shown it. ``conv`` names a language: its figures are read exactly."""
+    """
+    One of the two recipes, as the model is shown it. Its figures are read exactly, so a ``conv`` that names no
+    language raises ValueError.
+    """
 
     title: str
     ingredients: list[str]
@@ -47,6 +53,10 @@ class SourceRecipe:
     prep_time: str
     cook_time: str
     conv: Convention
+
+    def __post_init__(self) -> None:
+        if self.conv.language is None:
+            raise ValueError("a recipe to combine needs a language to read its figures under")
 
 
 class RawLine(BaseModel):
@@ -115,15 +125,21 @@ class _Reading:
     def writes(self, token: str, value: float) -> bool:
         """
         Whether the recipe writes ``value``, which another convention read in ``token``. It is asked for as a
-        fraction, the one form that every convention reads alike.
+        fraction, the one form that every convention reads alike. A figure too long to be a number is not written.
         """
+        if not math.isfinite(value):
+            return False
         asked = token if "/" in token else "{}/{}".format(*Fraction(str(value)).as_integer_ratio())
         return not unmatched_numbers(self.text, [asked], self.conv)
 
     def figures(self, text: str, near: str = "") -> list[float]:
-        """The figures of ``text``, a mixed number as its whole alone. ``near`` is any text read together with it."""
+        """
+        The figures of ``text``, a mixed number as its whole alone and a fraction typeset "1 / 2" as a half.
+        ``near`` is any text read together with it.
+        """
         comma_seen = writes_decimal_comma(f"{self.text}{_BETWEEN_TEXTS}{near}")
-        return [value for _, _, values in exact_figures(text, self.conv, comma_seen)[1] for value in values]
+        found = exact_figures(close_fractions(text), self.conv, comma_seen)[1]
+        return [value for _, _, values in found for value in values]
 
 
 def _reading(recipe: SourceRecipe) -> _Reading:
@@ -136,9 +152,12 @@ def _reading(recipe: SourceRecipe) -> _Reading:
 
 def _factor(written: str) -> float:
     """The factor of a line's sum, 1 where it cannot be read."""
+    written = written.strip()
+    if not _FACTOR.fullmatch(written):
+        return 1.0
     try:
         return float(Fraction(written))
-    except (ValueError, ZeroDivisionError, OverflowError):
+    except ZeroDivisionError:
         return 1.0
 
 
@@ -190,7 +209,9 @@ def check_draft(raw: RawDraft, original: SourceRecipe, variation: SourceRecipe) 
             raise FullRecipeUnusable(f"{where} is marked {line.mark} and has no text")
         factor = _factor(line.factor)
         check_amount(line.text, [v * factor for s in named for v in readings[s.recipe].figures(s.text)])
-        if line.mark == "added":
+        # "Added" is from the variation alone. One that names a line of the original replaces it, and C1 counts that
+        # line as used, so it is shown as changed: the cook sees what went.
+        if line.mark == "added" and not originals:
             return {"text": line.text, "mark": "added", "was": ""}
         was = line.was if line.was.strip() else ("; " if part == "ingredient" else " ").join(s.text for s in originals)
         return {"text": line.text, "mark": "changed" if was else "added", "was": was}

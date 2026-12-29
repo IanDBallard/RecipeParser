@@ -84,6 +84,10 @@ def test_a_left_out_line_is_shown_with_its_recipe_part_text_and_reason():
         ("1 1/2 cups milk", "2 cups milk", "2", False),
         ("1 cup milk", "2 cups milk", "double", False),
         ("1 cup milk", "2 cups milk", "2/0", False),
+        ("1 cup milk", "2 cups milk", " 2.0 ", True),
+        ("1 cup milk", "1000 cups milk", "1e3", False),  # a power could be too large to work out
+        ("1 / 2 cup milk", "8 cups milk", "4", False),  # a typeset fraction, its slash spaced
+        ("1 1 ⁄ 2 cups milk", "3 cups milk", "2", True),
         ("1 cup milk", "1 cup milk, warm", "double", True),
         ("two eggs", "2 eggs, beaten", "1", True),
         ("1 cup milk or 1/2 cup cream", "1 1/2 cups milk and cream", "1", True),
@@ -92,6 +96,21 @@ def test_a_left_out_line_is_shown_with_its_recipe_part_text_and_reason():
 def test_a_figure_is_in_a_recipe_or_is_a_sum_on_its_source_line(source, text, factor, passes):
     checks = _amount_checks(_recipe([source]), _recipe(), ingredients=[_line(text, ["OI1"], factor=factor)])
     assert checks == ([] if passes else [text])
+
+
+def test_a_factor_too_large_to_work_out_counts_as_1():
+    raw = [_line("2 cups milk", ["OI1"], factor="1e999999999")]
+    assert _amount_checks(_recipe(["1 cup milk"]), _recipe(), ingredients=raw) == ["2 cups milk"]
+
+
+def test_a_figure_too_long_to_be_a_number_is_a_check():
+    text = "9" * 400 + " cups milk"
+    assert _amount_checks(_recipe(["1 cup milk"]), _recipe(), ingredients=[_line(text, ["OI1"])]) == [text]
+
+
+def test_a_recipe_whose_language_is_not_known_is_refused_whatever_it_writes():
+    with pytest.raises(ValueError, match="language"):
+        _recipe(["salt"], conv=Convention(None, None))
 
 
 def test_a_sum_reads_only_the_lines_it_names():
@@ -215,6 +234,26 @@ def test_a_changed_line_that_does_not_say_what_it_was_gets_the_originals_text():
         {"text": "pepper", "mark": "added", "was": ""},
     ]
     assert draft["steps"] == [{"text": "Beat and rest.", "mark": "changed", "was": "Beat. Rest."}]
+
+
+@pytest.mark.parametrize(
+    "from_, was, shown",
+    [
+        (["OI1"], "grated cheese", "grated cheese"),
+        (["OI1", "VI1"], " ", "1 cup grated cheese"),
+    ],
+)
+def test_an_added_line_that_names_a_line_of_the_original_is_a_changed_one(from_, was, shown):
+    raw = _raw([_line("bread crumbs", from_, "added", was=was)], left_out=[("VI1", "Used above.")])
+    draft = check_draft(raw, _recipe(["1 cup grated cheese"]), _recipe(["bread crumbs"]))
+    assert draft["ingredients"] == [{"text": "bread crumbs", "mark": "changed", "was": shown}]
+    assert draft["checks"] == []
+
+
+def test_an_added_line_from_the_variation_alone_was_nothing():
+    raw = _raw([_line("bread crumbs", ["VI1"], "added", was="grated cheese")])
+    draft = check_draft(raw, _recipe(), _recipe(["bread crumbs"]))
+    assert draft["ingredients"] == [{"text": "bread crumbs", "mark": "added", "was": ""}]
 
 
 # C4

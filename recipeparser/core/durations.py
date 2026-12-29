@@ -214,8 +214,9 @@ def _minutes_text(minutes: int) -> str:
 
 def duration_text(span: Span) -> str:
     """
-    ``span`` in words that parse_duration reads back as the same span: "35 minutes", "30 minutes to 1 hour",
-    "2 hours (plus chilling)". A span with no figures is its note, and an empty one "".
+    ``span`` in words whose figures parse_duration reads back: "35 minutes", "30 minutes to 1 hour",
+    "2 hours (plus chilling)". The note beside them comes back in small letters and without any bracket that
+    closes it. A span with no figures is its note, and an empty one "".
     """
     if span.min is None or span.max is None:
         return span.note or ""
