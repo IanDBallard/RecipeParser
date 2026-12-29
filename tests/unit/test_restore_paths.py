@@ -19,6 +19,8 @@ from recipeparser.core.ports import CategorySource
 from recipeparser.core.rate_limiter import GlobalRateLimiter
 from recipeparser.io.category_sources import restore_paths as rp
 from recipeparser.io.readers.paprika import PaprikaReader
+from recipeparser.io.writers.supabase import write_recipe_to_supabase
+from recipeparser.models import IngestResponse
 
 U = "user-1"
 
@@ -228,8 +230,10 @@ ROW: Dict[str, Any] = {
     "delivered_hash": "9f86d081884c7d65", "delivery": "pending", "delivery_error": None,
     "claimed_at": "2026-12-20T10:00:00+00:00", "delivery_attempts": 2, "delivery_free": True,
     "master_unchanged": True, "created_at": "2026-12-01T00:00:00+00:00", "updated_at": "2026-12-01T00:00:00+00:00",
+    "region_adjustment": None,
 }
-KEPT = ("language", "kind", *SOURCE, *ARRIVAL, "delivered_hash", "delivery", "delivery_error")
+KEPT = ("language", "kind", *SOURCE, *ARRIVAL, "delivered_hash", "delivery", "delivery_error",
+        "region_adjustment")
 
 
 class _NoAiClient:
@@ -297,6 +301,21 @@ def test_an_archive_with_an_original_reaches_write_recipe_as_p_archive(live: Non
     assert not {"id", "user_id", "delivery_free", "claimed_at", "delivery_attempts", "master_unchanged"} & set(
         body["p_archive"])
     assert body["p_ai_processed"] is False
+
+
+def test_a_restore_reaches_write_recipe_with_p_restore_true(live: None, tmp_path) -> None:
+    assert _restore(tmp_path)["p_restore"] is True
+    # A restore is one whether or not its archive carries an original: nothing else could tell the database.
+    assert _restore(tmp_path, original=_ABSENT)["p_restore"] is True
+
+
+def test_an_import_sends_p_restore_false(live: None) -> None:
+    recipe = IngestResponse(title="Cake", structured_ingredients=[], tokenized_directions=[], embedding=VECTOR,
+                            language="en", source_region=None, source_region_from=None)
+    with patch("recipeparser.io.writers.supabase.httpx.post", return_value=httpx.Response(200, json="r1")) as post:
+        write_recipe_to_supabase(recipe, "u1", ai_processed=True)
+    assert post.call_args.kwargs["json"]["p_restore"] is False
+    assert "is_restore" not in recipe.model_dump()
 
 
 @pytest.mark.parametrize("delivery, error", [
@@ -423,3 +442,50 @@ def test_an_original_that_does_not_fit_is_dropped_with_a_warning_naming_no_value
     dropped = [r.getMessage() for r in caplog.records if "original" in r.getMessage()]
     assert any(field in m and kind in m for m in dropped), dropped
     assert secret not in caplog.text and "lost" not in caplog.text and "borrowed" not in caplog.text
+
+
+# ── the region step's record on an original (slice 3b) ──────────────────────
+
+RECORD: Dict[str, Any] = {
+    "country": "GB", "source_country": "US", "table_version": "2026-12-27.1",
+    "lines": [{"line_index": 0, "concept_id": "cooking_salt", "kind": "keep_note", "new_line": None,
+               "note": "Kosher salt is sold as cooking salt in the UK."}],
+}
+
+
+def test_an_original_keeps_a_record_that_fits(live: None, tmp_path) -> None:
+    body = _restore(tmp_path, original={**ROW, "region_adjustment": RECORD})
+    assert body["p_archive"]["region_adjustment"] == RECORD
+
+
+@pytest.mark.parametrize("record, field, kind", [
+    ({**RECORD, "country": "gb"}, "country", "string_pattern_mismatch"),
+    ({**RECORD, "source_country": "USA"}, "source_country", "string_pattern_mismatch"),
+    ({k: v for k, v in RECORD.items() if k != "lines"}, "lines", "missing"),
+    ({**RECORD, "extra": "zafferanone"}, "extra", "extra_forbidden"),
+    ({**RECORD, "lines": ["zafferanone"]}, "lines.0", "dict_type"),
+    ("zafferanone", "region_adjustment", "model_type"),
+])
+def test_a_record_that_does_not_fit_is_dropped_and_the_original_kept(
+    live: None, tmp_path, caplog: pytest.LogCaptureFixture, record: Any, field: str, kind: str,
+) -> None:
+    secret = "zafferanone"
+    if isinstance(record, dict):
+        record = {**record, "table_version": secret}
+    with caplog.at_level(logging.WARNING):
+        body = _restore(tmp_path, original={**ROW, "region_adjustment": record})
+    assert body["p_archive"] == {k: ROW[k] for k in KEPT}
+    assert body["p_archive"]["region_adjustment"] is None
+    dropped = [r.getMessage() for r in caplog.records if "region_adjustment dropped" in r.getMessage()]
+    assert any(field in m and kind in m for m in dropped), dropped
+    assert secret not in caplog.text
+
+
+def test_an_original_without_the_key_has_no_record(
+    live: None, tmp_path, caplog: pytest.LogCaptureFixture,
+) -> None:
+    original = {k: v for k, v in ROW.items() if k != "region_adjustment"}
+    with caplog.at_level(logging.WARNING):
+        body = _restore(tmp_path, original=original)
+    assert body["p_archive"]["region_adjustment"] is None
+    assert "region_adjustment" not in caplog.text

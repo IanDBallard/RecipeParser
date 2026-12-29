@@ -5,6 +5,7 @@ from typing import Any, Dict, List, Literal, NamedTuple, Optional, Tuple, get_ar
 
 from pydantic import (
     BaseModel,
+    ConfigDict,
     Field,
     PrivateAttr,
     ValidationError,
@@ -524,6 +525,20 @@ SOURCE_TEXT_COLUMNS = (
 ARRIVAL_TEXT_COLUMNS = ("prep_time", "cook_time")
 
 
+class RegionAdjustmentRecord(BaseModel):
+    """What the region step wrote into a recipe (slice 3b), as its original keeps it: the two countries, the food
+    table's version and one entry a line, in line order. Cayenne's ``write_recipe`` stores it as it comes, so this
+    model is the guard against a malformed record. The entries are ``core.region.convert.Adjustment`` dumped:
+    dicts here, because that module imports this one."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    country: str = Field(pattern=r"^[A-Z]{2}$")
+    source_country: str = Field(pattern=r"^[A-Z]{2}$")
+    table_version: str
+    lines: List[Dict[str, Any]]
+
+
 class RecipeOriginal(BaseModel):
     """A recipe's ``recipe_originals`` row as an export carries it (foreign-language recipes D12), held to the
     table's own checks. Restored through ``write_recipe``'s ``p_archive``.
@@ -552,6 +567,22 @@ class RecipeOriginal(BaseModel):
     delivered_hash: str
     delivery: Literal["pending", "done", "stopped"]
     delivery_error: Optional[str] = Field(default=None, validate_default=True)  # checked even when absent
+    # The region step's record (slice 3b): None when the step wrote nothing, or the archive predates it.
+    region_adjustment: Optional[RegionAdjustmentRecord] = None
+
+    @field_validator("region_adjustment", mode="wrap")
+    @classmethod
+    def _a_record_that_does_not_fit_is_dropped(cls, value: Any, handler: ValidatorFunctionWrapHandler) -> Any:
+        # The record only, and the rest of the original is kept. The field and the kind of each fault, never a value.
+        try:
+            return handler(value)
+        except ValidationError as exc:
+            faults = "; ".join(
+                f"{'.'.join(str(part) for part in ('region_adjustment', *e['loc']))}: {e['type']}"
+                for e in exc.errors()
+            )
+            logging.getLogger(__name__).warning("original's region_adjustment dropped, it does not fit (%s)", faults)
+            return None
 
     @field_validator("delivery_error")
     @classmethod
@@ -748,6 +779,9 @@ class IngestResponse(CayenneRecipe):
     language: str
     source_region: Optional[str]
     source_region_from: Optional[Literal["stated", "measures"]]
+    # True only for a Cayenne restore (slice 3b): the writer passes it as write_recipe's p_restore, so the database
+    # records the recipe as restored and the region step leaves it as filed. Never part of an API response.
+    is_restore: bool = Field(default=False, exclude=True)
     # The photo's bytes, for a writer that embeds them (a Paprika archive).
     # Private so they never reach an API response, a model_dump or a
     # _cayenne_meta: the durable reference is image_url.

@@ -76,6 +76,7 @@ def test_the_call_carries_the_language_the_region_where_it_came_from_and_ai_proc
     body = rpc.call_args.kwargs["json"]
     assert {k: v for k, v in body.items() if k != "p_row"} == {
         "p_language": "it", "p_source_region": "IT", "p_source_region_from": "stated", "p_ai_processed": True,
+        "p_restore": False,
     }
 
 

@@ -373,6 +373,9 @@ def write_recipe_to_supabase(
     delivery and delivery_error, and nothing else (the database takes the id and the owner from the new recipe,
     and never trusts an archive's delivery_free).
 
+    ``recipe.is_restore`` goes as ``p_restore``: the database records the recipe as restored, so the region step
+    leaves it as filed (slice 3b).
+
     Returns:
         The UUID string of the inserted recipe row.
 
@@ -408,6 +411,7 @@ def write_recipe_to_supabase(
         "p_source_region": recipe.source_region,
         "p_source_region_from": recipe.source_region_from,
         "p_ai_processed": ai_processed,
+        "p_restore": recipe.is_restore,
     }
     # A restore's original (D12): write_recipe writes it as the recipe's own, the delivery state with it, and
     # compares its delivered_hash with the master just written. Absent, not null, for every other recipe.
