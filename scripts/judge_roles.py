@@ -61,6 +61,7 @@ from recipeparser.core.stages.categorize import chunked  # noqa: E402
 from recipeparser.core.taxonomy import ids_by_key  # noqa: E402
 from recipeparser.decisions import DecisionsAPIError, DecisionsClient, UnofferedAnswerError, error_name  # noqa: E402
 from scripts.category_links import add_link, drop_link, paged, supabase_client  # noqa: E402
+from scripts.results_file import fold, mark_undone, write_csv  # noqa: E402
 from scripts.role_plan import (  # noqa: E402
     PLAN_COLUMNS,
     STATES,
@@ -73,8 +74,6 @@ from scripts.role_plan import (  # noqa: E402
     cooks_answer,
     decide,
     decide_undo,
-    fold,
-    mark_undone,
     on_the_way,
     read_plan,
     read_repaired,
@@ -83,7 +82,6 @@ from scripts.role_plan import (  # noqa: E402
     steps,
     summarise,
     undone_by,
-    write_csv,
 )
 
 log = logging.getLogger("judge-roles")

@@ -91,18 +91,18 @@ class _Settled(NamedTuple):
 _Answers = queue.SimpleQueue[Union[_Settled, "Future[None]"]]
 
 
-def _is_usable(row: _Row, *columns: str) -> bool:
+def is_usable(row: _Row, *columns: str) -> bool:
     """Whether ``candidates`` can read the row: the body columns hold lists (a double-encoded one arrives as a
     string), and it says when it was imported (the column has a default, but may be null)."""
     return row["created_at"] is not None and all(isinstance(row.get(column), list) for column in columns)
 
 
-def _to_ask(row: _Row) -> bool:
+def to_ask(row: _Row) -> bool:
     """Whether a recipe is asked about: it has a source and ingredients, and was not received from another cook."""
     return (
         bool(row["source_key"])
         and row["copied_from_recipe_id"] is None
-        and _is_usable(row, "ingredient_lines", "direction_steps")
+        and is_usable(row, "ingredient_lines", "direction_steps")
         and has_ingredients(row)
     )
 
@@ -126,7 +126,7 @@ class _SameSource:
             lock = self._locks.setdefault(source_key, threading.Lock())
         with lock:
             if source_key not in self._rows:
-                self._rows[source_key] = [r for r in self._read(source_key) if _is_usable(r, "ingredient_lines")]
+                self._rows[source_key] = [r for r in self._read(source_key) if is_usable(r, "ingredient_lines")]
             return self._rows[source_key]
 
     def _read(self, source_key: str) -> List[_Row]:
@@ -193,7 +193,7 @@ class VariationFinder:
             return
 
         tally: Counter[str] = Counter()
-        recipes = [row for row in self._imported(sb, user_id, job_id, recipe_ids, left, tally) if _to_ask(row)]
+        recipes = [row for row in self._imported(sb, user_id, job_id, recipe_ids, left, tally) if to_ask(row)]
         with usage.attributed(user_id, "variation", job_id, get_client=self._service_client):
             self._ask_and_write(sb, model, user_id, job_id, recipes, left, tally)
         log.info(

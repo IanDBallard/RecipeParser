@@ -18,7 +18,8 @@ from postgrest.exceptions import APIError
 
 from recipeparser.decisions import DecisionsAPIError, UnofferedAnswerError
 from scripts import judge_roles
-from scripts.role_plan import PLAN_COLUMNS, PlanLine, fold, read_plan, read_results, write_csv
+from scripts.results_file import fold, write_csv
+from scripts.role_plan import PLAN_COLUMNS, PlanLine, read_plan, read_results
 from tests.unit.scripts.fake_supabase import FakeSupabase
 from tests.unit.scripts.role_plan_samples import BOTH, REPAIR_COLUMNS, C, D, json_line, plan_line, to_csv
 

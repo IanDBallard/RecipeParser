@@ -136,23 +136,27 @@ class _Query:
             return _Result(self._insert)
         if self._upsert is not None:
             rows, unique, ignore = self._upsert
-            stored = self._db.tables[self._table]
             added = []
+
+            def clashes(row: Dict[str, Any]) -> bool:
+                return any(all(old.get(c) == row.get(c) for c in unique) for old in self._db.tables[self._table])
+
             for row in rows:
-                if any(all(old.get(c) == row.get(c) for c in unique) for old in stored):
+                if not clashes(row):
+                    self._db.about_to_write("add", row)  # which may put a row there first
+                if clashes(row):
                     if not ignore:
                         raise APIError({"message": "duplicate key value", "code": "23505"})
                     continue
-                self._db.about_to_write("add", row)
-                stored.append(dict(row))
+                self._db.tables[self._table].append(dict(row))
                 added.append(dict(row))
             return _Result(added)
         if self._delete:
             if not self._filters:
                 raise APIError({"message": "DELETE requires a WHERE clause"})
-            gone = self._matching()
-            for row in gone:
+            for row in self._matching():
                 self._db.about_to_write("drop", row)
+            gone = self._matching()  # a row changed meanwhile is weighed as it is now, as Postgres does
             self._db.tables[self._table] = [r for r in self._db.tables[self._table] if r not in gone]
             return _Result(gone)
         if self._patch is not None:
