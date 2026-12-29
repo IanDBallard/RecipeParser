@@ -93,6 +93,11 @@ def fold(text: str) -> str:
     return bare.replace("ß", "ss").replace("œ", "oe")
 
 
+def word_count(text: str) -> int:
+    """How many words ``text`` has."""
+    return len(_WORD.findall(fold(text)))
+
+
 def words_of(text: str) -> FrozenSet[str]:
     """The distinct words of ``text``, folded."""
     return frozenset(_WORD.findall(fold(text)))

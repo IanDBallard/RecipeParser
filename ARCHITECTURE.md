@@ -89,6 +89,7 @@ recipeparser/
 │   │   ├── pdf_layout.py          # A PDF page's lines, measured as shares of its height
 │   │   ├── running_heads.py       # Leaves a PDF's running headers and page numbers out
 │   │   ├── url.py                 # UrlReader: via r.jina.ai, direct fetch on failure
+│   │   ├── tiktok.py              # A TikTok post's own caption, from the page TikTok serves
 │   │   ├── page_video.py          # A page's video: the one its recipe data names, else its only player
 │   │   ├── image.py               # ImageReader: a photographed recipe, through vision OCR
 │   │   ├── paprika.py             # PaprikaReader: .paprikarecipes archives (Paprika and Cayenne)
@@ -309,7 +310,7 @@ class RecipeReader(ABC):
 |--------|-------|-------|-------|
 | `epub.py` | `EpubReader` | File path | Extracts text + images from EPUB spine |
 | `pdf.py` | `PdfReader` | File path | Extracts text + embedded images from PDF; leaves out running headers and page numbers (`running_heads.py`) and joins the pages into chunks of up to `MAX_CHUNK_CHARS` (`pdf_chunks.py`), cut at headings (`pdf_headings.py`) |
-| `url.py` | `UrlReader` | URL string | Fetches via `https://r.jina.ai/{url}`; when Jina fails, fetches the page directly, asking for it in the job owner's base language (`profiles.base_language`), and reads its schema.org Recipe JSON-LD, else its article text. The page's pictures, video and stated details are fetched beside it (`adapters/page_fetch.py`) |
+| `url.py` | `UrlReader` | URL string | Fetches via `https://r.jina.ai/{url}`; when Jina fails, fetches the page directly, asking for it in the job owner's base language (`profiles.base_language`), and reads its schema.org Recipe JSON-LD, else its article text. A TikTok post is only read directly, for its own caption (`tiktok.py`). The page's pictures, video and stated details are fetched beside it (`adapters/page_fetch.py`) |
 | `image.py` | `ImageReader` | File path | A JPEG or PNG photograph of a recipe, transcribed by vision OCR |
 | `paprika.py` | `PaprikaReader` | File path | Handles both Paprika and Cayenne `.paprikarecipes` formats |
 | `mela.py` | `MelaReader` | File path | Reads a Mela `.melarecipes` library (ZIP) or one `.melarecipe` (JSON); the API routes both by extension; the library is exempt from the upload ceiling, the single recipe keeps it |

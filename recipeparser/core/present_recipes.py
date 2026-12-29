@@ -2,14 +2,18 @@
 recipeparser/core/present_recipes.py — which of a chunk's extracted recipes the text really holds.
 
 The model sometimes answers with a recipe the text gives only the name of: a shared link's title (Cayenne F-951), or
-a cross-reference to another page of a book (#328). Pure: no I/O.
+a cross-reference to another page of a book (#328). It also writes a step of its own where the text gives none
+("The text provided does not contain ... instructions.", 2026-12-29). Pure: no I/O.
 """
 from __future__ import annotations
 
+import logging
 from typing import List, Sequence, Tuple
 
-from recipeparser.core.recipe_words import word_runs, words_of
+from recipeparser.core.recipe_words import word_count, word_runs, words_of
 from recipeparser.models import RecipeExtraction
+
+log = logging.getLogger(__name__)
 
 #: Long enough that a sentence of the model's own shares few runs with a book, short enough that a copied step
 #: with a word or two tidied shares most of them.
@@ -19,13 +23,17 @@ _RUN_WORDS = 3
 def present_recipes(
     recipes: Sequence[RecipeExtraction], source_text: str
 ) -> Tuple[List[RecipeExtraction], List[str]]:
-    """The recipes ``source_text`` holds, and a reason naming each one left out."""
+    """The recipes ``source_text`` holds, without steps it does not give, and a reason naming each one left out."""
     kept: List[RecipeExtraction] = []
     missed: List[str] = []
     for recipe in recipes:
+        named_only = _is_named_only(recipe, source_text)
+        if _steps_are_made_up(recipe, source_text):
+            log.info("present_recipes: the text gives no steps for %r; dropped %d.", recipe.name, len(recipe.directions))
+            recipe = recipe.model_copy(update={"directions": []})
         if not _has_content(recipe):
             missed.append(f"no ingredients or steps were found: {recipe.name}")
-        elif _is_named_only(recipe, source_text):
+        elif named_only:
             missed.append(f"the text only names it: {recipe.name}")
         else:
             kept.append(recipe)
@@ -35,6 +43,21 @@ def present_recipes(
 def _has_content(recipe: RecipeExtraction) -> bool:
     """Whether an extracted recipe has any ingredient or step that is not blank."""
     return any(line.strip() for line in [*recipe.ingredients, *recipe.directions])
+
+
+def _steps_are_made_up(recipe: RecipeExtraction, source_text: str) -> bool:
+    """
+    Whether not one step shares a three-word run with ``source_text`` (a shorter step, all its words). One that does
+    keeps them all: a real recipe's step may be tidied, and losing it costs the cook more than a line of the model's.
+    """
+    steps = [step for step in recipe.directions if words_of(step)]
+    return bool(steps) and not any(_shares_a_run(step, source_text) for step in steps)
+
+
+def _shares_a_run(step: str, source_text: str) -> bool:
+    """Whether ``source_text`` holds any run of ``step``'s words, three long or as long as the step."""
+    length = min(_RUN_WORDS, word_count(step))
+    return bool(word_runs(step, length) & word_runs(source_text, length))
 
 
 def _is_named_only(recipe: RecipeExtraction, source_text: str) -> bool:
