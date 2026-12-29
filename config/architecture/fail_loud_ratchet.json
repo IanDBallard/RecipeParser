@@ -64,6 +64,7 @@
     "scripts/backfill_yields.py": 5,
     "scripts/clear_book_non_photos.py": 2,
     "scripts/extract_unmatched_paprika.py": 1,
+    "scripts/full_recipe_goldens.py": 1,
     "scripts/look_goldens.py": 1,
     "scripts/measure_tuned.py": 1,
     "scripts/probe_yield_kinds.py": 1,

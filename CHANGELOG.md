@@ -5,6 +5,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.81.0] — 2026-12-29
+
+A recipe printed as changes to another can be written out in full, and the variations in a library can be found.
+
+### ✨ Added
+- **`POST /recipes/{id}/full-recipe`** (`adapters/full_recipe_api.py`). It writes a variation and its original as one full recipe with Claude (`FULL_RECIPE_MODEL`, `claude-opus-5-5`) and streams it back as a draft. Nothing is stored. It refuses an original that is a variation itself, and a variation whose text changed on another device.
+- **The draft is checked in code before it is sent** (`core/full_recipe.py`). Every ingredient and step of both recipes is used or listed as left out, and every figure is in one of them or is a stated sum. What does not hold is given to the cook as a check. An answer whose lines cannot be traced to the two recipes is not sent.
+- **It spends one of the cook's recipes when the draft is sent**, and none on a failure, a timeout or a cancel noticed before that. It is limited to 10 an hour and 30 a day.
+- **The variation finder** (`adapters/variation_finder.py`), off unless `VARIATION_FINDER_ENABLED` is set. After an import it asks the Decisions API which of the new recipes are variations, and of which recipe of the same source, and stores each as a suggestion. It never replaces a cook's answer and cannot change the import's result. The next import waits for it, for about a minute at most.
+- **`scripts/find_variations.py`** makes the same suggestions for the libraries as they are: `plan`, `apply` and `undo`.
+- **Two paid checks, run by hand:** `scripts/full_recipe_goldens.py` (11 known variations, each written twice) and `scripts/find_goldens.py` (20 known recipes).
+
+### 🔧 Changed
+- `/search/ask`, `/search/look` and the new request share one NDJSON stream (`adapters/ndjson.py`), and the picture requests and the new one share the check that a recipe is the caller's (`adapters/owned_recipe.py`). `judge_roles.py` and `find_variations.py` share their results file (`scripts/results_file.py`). None of them behaves differently.
+
+**Deploy notes:** Cayenne's `20261231120000_recipe_variations.sql` (Cayenne#928) must be live first, and has been since 2026-12-29. Without it the new request answers 503 and the finder can store nothing; imports are not affected. Leave `VARIATION_FINDER_ENABLED` unset until Cayenne shows a suggestion. Neither paid check has been run on this code yet: run both, and have them pass, before Cayenne shows the button or a suggestion.
+
+---
+
 ## [9.80.1] — 2026-12-28
 
 Two findings from the region step's first two days in shadow (521 runs).

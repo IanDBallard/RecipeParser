@@ -78,7 +78,7 @@ _WORDS = OwnedRecipeWords(
 # Servings and times are the span columns: base_servings can be an estimate, and prep_time and cook_time are the
 # import's words, which an edit leaves behind. Two foreign keys join recipes and recipe_originals, so PostgREST
 # must be told which.
-_COLUMNS = (
+RECIPE_COLUMNS = (
     "id,title,ingredient_lines,direction_steps,notes,servings_min,servings_max,servings_note,"
     "prep_min_minutes,prep_max_minutes,prep_note,cook_min_minutes,cook_max_minutes,cook_note,"
     "language,source_region,recipe_originals!recipe_originals_id_fkey(language),short_version"
@@ -142,8 +142,8 @@ def _convention(row: dict[str, Any], sb: Any, user_id: str) -> Convention:
     return Convention(language, region)
 
 
-def _source(row: dict[str, Any], sb: Any, user_id: str) -> SourceRecipe:
-    """A stored recipe as the model is shown it."""
+def source_recipe(row: dict[str, Any], sb: Any, user_id: str) -> SourceRecipe:
+    """A stored recipe, ``RECIPE_COLUMNS`` of it, as the model is shown it. The paid check reads it here too."""
     return SourceRecipe(
         title=row["title"],
         ingredients=_lines(row, "ingredient_lines"),
@@ -267,12 +267,12 @@ def build_router(
         if client is None or sb is None:
             raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail=NOT_CONFIGURED_DETAIL)
         sub = str(claims.get("sub", ""))
-        _, own = owned_recipe(lambda: sb, str(recipe_id), sub, _COLUMNS, words=_WORDS)
-        _, other = owned_recipe(lambda: sb, str(body.original_id), sub, _COLUMNS, words=_WORDS)
+        _, own = owned_recipe(lambda: sb, str(recipe_id), sub, RECIPE_COLUMNS, words=_WORDS)
+        _, other = owned_recipe(lambda: sb, str(body.original_id), sub, RECIPE_COLUMNS, words=_WORDS)
         _refuse_incomplete(sb, other, sub)
         if (body.ingredients, body.directions) != (_lines(own, "ingredient_lines"), _lines(own, "direction_steps")):
             raise HTTPException(status.HTTP_409_CONFLICT, detail=CHANGED_DETAIL)
-        original, variation = _source(other, sb, sub), _source(own, sb, sub)
+        original, variation = source_recipe(other, sb, sub), source_recipe(own, sb, sub)
         gate.check(sub, imports=True, limit="full_recipe", cap_detail=CAP_DETAIL)  # the slot is spent here
         return StreamingResponse(
             full_recipe_stream(

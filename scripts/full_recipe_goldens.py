@@ -1,0 +1,231 @@
+"""
+On demand: write the full recipe of the 11 known variations, twice each, and check the drafts (Cayenne's recipe
+variations design, sections 6 and 10).
+
+It reads each pair as POST /recipes/{id}/full-recipe does (recipeparser/adapters/full_recipe_api.py) and calls
+the same ``write_full_recipe`` and ``check_draft``. It is NOT a test: it calls Anthropic, about 8 cents a draft
+and 2 dollars in all, and takes about ten minutes. Run it on the owner's yes, before a release and whenever the
+wording sent to the model changes.
+
+    python scripts/full_recipe_goldens.py --user <uuid> --recipes FROZEN.json --out REPORT.md --yes
+    python scripts/full_recipe_goldens.py --user <uuid> --recipes FROZEN.json --out ONE.md --only variation-01 --yes
+
+The exit code is 0 when every draft passes: it was written, every source line is used or listed as left out, and
+where variation_goldens.yaml says so it reports a gap, and does a sum whose amounts hold. 1 when one does not.
+Without --yes it says what it would do and exits 2. Three things are for you to read in the report:
+whether the gap is the one meant, whether the sum is the right one, and each "was", reason or gap that says
+"the original" or "the variation" where the wording asks for a title. The last is listed and fails nothing.
+
+--recipes is a JSON file of frozen texts, used over the live recipes by id. A variation is one no more once its
+full recipe is saved, and the run then stops and asks for its text. What the file does not hold is read live.
+It and the report hold a cookbook's text, so both must stand outside every git checkout. What is logged is ids
+and counts.
+
+Requires SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (it only reads) and ANTHROPIC_API_KEY. WARNING: importing
+recipeparser loads the repository's .env file, so they may be satisfied without you having set them.
+"""
+from __future__ import annotations
+
+import logging
+import re
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+from fastapi import HTTPException
+
+# Running this file directly puts scripts/ on sys.path rather than the repository
+# root, so `recipeparser` would not import. Make the root importable either way.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from recipeparser import usage as usage_module  # noqa: E402
+from recipeparser.adapters.ai_search.agent import AgentFailed, AgentTimeout  # noqa: E402
+from recipeparser.adapters.ai_search.full_recipe import write_full_recipe  # noqa: E402
+from recipeparser.adapters.error_log import error_name, error_name_and_frames  # noqa: E402
+from recipeparser.adapters.full_recipe_api import RECIPE_COLUMNS, source_recipe  # noqa: E402
+from recipeparser.config import FULL_RECIPE_MODEL, FULL_RECIPE_TIMEOUT_SECS  # noqa: E402
+from recipeparser.core.full_recipe import FullRecipeUnusable, RawLine, SourceRecipe, check_draft  # noqa: E402
+from scripts.ask_goldens import Usage, estimate_cost  # noqa: E402
+from scripts.category_links import supabase_client  # noqa: E402
+from scripts.variation_goldens import Golden, arguments, chosen, load_goldens, read_frozen, read_recipes  # noqa: E402
+
+log = logging.getLogger("full-recipe-goldens")
+
+#: Twice running: one run does not show how much the answers vary.
+RUNS = 2
+_NAMES_NO_RECIPE = re.compile(r"\bthe (?:original|variation)\b", re.IGNORECASE)
+
+
+@dataclass
+class Draft:
+    """One full recipe that was asked for, and what came of it."""
+
+    golden: Golden
+    run: int
+    checked: Optional[Dict[str, Any]] = None  # what check_draft gave: the draft the app would read
+    sums: List[RawLine] = field(default_factory=list)  # the answer's lines whose amounts were multiplied
+    models: List[str] = field(default_factory=list)
+    usage: Usage = field(default_factory=Usage)
+    seconds: float = 0.0
+    error: Optional[str] = None
+
+    def checks(self, kind: str) -> List[str]:
+        return [c["text"] for c in self.checked["checks"] if c["kind"] == kind] if self.checked else []
+
+    def failures(self) -> List[str]:
+        """Why the draft does not pass, in words that quote no recipe."""
+        if self.checked is None:
+            return [f"no draft: {self.error}"]
+        found = []
+        if lost := self.checks("not_used"):
+            found.append(f"{len(lost)} source line(s) not accounted for")
+        if self.golden.expect_gap and not self.checked["gaps"]:
+            found.append("no gap reported")
+        if self.golden.expect_sum and not self.sums:
+            found.append("no sum done")
+        if self.golden.expect_sum and any(line.text in self.checks("amount") for line in self.sums):
+            found.append("a sum's amount does not hold")
+        return found
+
+    def unnamed(self) -> List[Tuple[str, str]]:
+        """Where and how the model says "the original" or "the variation" to the cook."""
+        if self.checked is None:
+            return []
+        said = [
+            *(("was", line["was"]) for part in ("ingredients", "steps") for line in self.checked[part]),
+            *(("reason", line["reason"]) for line in self.checked["left_out"]),
+            *(("gap", gap) for gap in self.checked["gaps"]),
+        ]
+        return [(where, text) for where, text in said if _NAMES_NO_RECIPE.search(text)]
+
+
+def write_draft(client: Any, golden: Golden, run: int, original: SourceRecipe, variation: SourceRecipe) -> Draft:
+    """Write one full recipe and check it, timed and with its usage tallied. A failure is the draft's result."""
+    draft = Draft(golden, run)
+    record = usage_module.record_claude
+
+    def capture(step: str, model: str, used: object | None) -> None:
+        draft.models.append(model)
+        draft.usage.add(used)
+
+    usage_module.record_claude = capture  # type: ignore[assignment]
+    started = time.monotonic()
+    try:
+        raw = write_full_recipe(client, original, variation, model=FULL_RECIPE_MODEL, timeout=FULL_RECIPE_TIMEOUT_SECS)
+        draft.sums = [line for line in raw.ingredients + raw.steps if line.factor.strip() not in ("", "1")]
+        draft.checked = check_draft(raw, original, variation)
+    except (AgentTimeout, AgentFailed, FullRecipeUnusable) as exc:
+        draft.error = f"{type(exc).__name__}: {exc}"  # each says what was wrong, never in the answer's words
+    except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: one failed draft must not lose the paid rest; it fails the check
+        draft.error = error_name(exc)
+        log.error("%s, run %d: %s", golden.id, run, error_name_and_frames(exc))
+    finally:
+        usage_module.record_claude = record
+        draft.seconds = time.monotonic() - started
+    return draft
+
+
+# ---------------------------------------------------------------------------
+# The report
+# ---------------------------------------------------------------------------
+
+def _lines(title: str, lines: Sequence[Dict[str, str]]) -> List[str]:
+    marks = {"same": "", "added": " [added]"}
+    return ["", f"{title}:", *(f"- {ln['text']}{marks.get(ln['mark'], f' [was: {ln['was']}]')}" for ln in lines)]
+
+
+def _section(draft: Draft) -> List[str]:
+    failures = draft.failures()
+    out = [
+        "", f"## {draft.golden.id}, run {draft.run}: {'FAILED' if failures else 'passed'}", "",
+        f"{draft.seconds:.0f} s, {draft.usage.input_tokens} tokens in, {draft.usage.output_tokens} out, "
+        f"${estimate_cost(draft.usage):.3f}, {', '.join(draft.models) or 'no answer'}", "",
+        *(f"- FAILED: {failure}" for failure in failures),
+    ]
+    if draft.checked is None:
+        return out
+    out += [
+        *(f"- gap: {gap}" for gap in draft.checked["gaps"]),
+        *(f"- Not used: {text}" for text in draft.checks("not_used")),
+        *(f"- Check this amount: {text}" for text in draft.checks("amount")),
+        *(f"- sum, x {ln.factor}: {ln.text} (was {ln.was})" for ln in draft.sums),
+        *(f'- a {where} says "the original" or "the variation": {text}' for where, text in draft.unnamed()),
+        *_lines("Ingredients", draft.checked["ingredients"]),
+        *_lines("Steps", draft.checked["steps"]),
+        "", "Left out:",
+        *(f"- {ln['text']} ({ln['recipe']}): {ln['reason']}" for ln in draft.checked["left_out"]),
+        "", f"Servings: {draft.checked['servings']}; prep: {draft.checked['prep_time']}; "
+            f"cook: {draft.checked['cook_time']}",
+    ]
+    return out
+
+
+def _summary(drafts: Sequence[Draft], wanted: int) -> str:
+    stopped = f"STOPPED after {len(drafts)} of {wanted} drafts; " if len(drafts) < wanted else ""
+    return (f"{stopped}{sum(bool(d.failures()) for d in drafts)} of {len(drafts)} drafts failed, "
+            f"{sum(len(d.unnamed()) for d in drafts)} texts name no recipe, "
+            f"about ${sum(estimate_cost(d.usage) for d in drafts):.2f}")
+
+
+def render_report(drafts: Sequence[Draft], wanted: int) -> str:
+    out = ["# Full recipe goldens", "", _summary(drafts, wanted)]
+    for draft in drafts:
+        out += _section(draft)
+    return "\n".join(out) + "\n"
+
+
+# ---------------------------------------------------------------------------
+# The run
+# ---------------------------------------------------------------------------
+
+def model_client() -> Any:
+    import anthropic  # noqa: PLC0415
+
+    from recipeparser.config import anthropic_secret  # noqa: PLC0415
+    key = anthropic_secret()
+    if key is None:
+        raise SystemExit("ANTHROPIC_API_KEY must be set.")
+    return anthropic.Anthropic(api_key=key)
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    args = arguments(__doc__, argv)
+    goldens = chosen([g for g in load_goldens() if g.original_id is not None], args.only)
+    frozen = read_frozen(args.recipes)
+    if not args.yes:
+        print(f"Would write {len(goldens)} full recipes {RUNS} times with {FULL_RECIPE_MODEL}, from the recipes of "
+              f"{args.user} and {len(frozen)} frozen texts, into {args.out}. Nothing was read or asked. "
+              "Pass --yes to go ahead: it costs about 8 cents a draft.", file=sys.stderr)
+        return 2
+
+    sb, client = supabase_client(), model_client()
+    ids = {id_ for g in goldens for id_ in (g.recipe_id, g.original_id) if id_ is not None}
+    rows = read_recipes(sb, args.user, goldens, ids, RECIPE_COLUMNS, frozen)
+    # All of them before the first is paid for.
+    sources: Dict[str, SourceRecipe] = {}
+    for id_, row in rows.items():
+        try:
+            sources[id_] = source_recipe(row, sb, args.user)
+        except HTTPException:  # the reader has logged why
+            raise SystemExit(f"Recipe {id_} cannot be read as the endpoint reads it.") from None
+
+    drafts: List[Draft] = []
+    try:
+        for run in range(1, RUNS + 1):
+            for golden in goldens:
+                assert golden.original_id is not None
+                draft = write_draft(client, golden, run, sources[golden.original_id], sources[golden.recipe_id])
+                drafts.append(draft)
+                log.info("%s, run %d: %s; %.0f s", golden.id, run, "; ".join(draft.failures()) or "passed",
+                         draft.seconds)
+    finally:
+        # Also when the run is stopped: what is there was paid for.
+        args.out.write_text(render_report(drafts, RUNS * len(goldens)), encoding="utf-8")
+        log.info("Wrote %s: %s", args.out, _summary(drafts, RUNS * len(goldens)))
+    return 1 if any(draft.failures() for draft in drafts) else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

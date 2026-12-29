@@ -24,6 +24,8 @@ Every default is in `recipeparser/config.py`, and each can be changed with the e
 | A typed shopping item's aisle (`POST /shopping/aisles`, Google's Decisions API) | Google | `gemini-decision-1` | `GEMINI_DECISION_MODEL` |
 | Answers about the cook's recipes (`POST /search/ask`) | Anthropic | `claude-opus-5-5` | `AI_SEARCH_MODEL` |
 | Answers from Cayenne's help guide (`POST /assist/ask`) | Anthropic | `claude-haiku-5-5` | `HELP_MODEL` |
+| A variation written out in full (`POST /recipes/{id}/full-recipe`) | Anthropic | `claude-opus-5-5` | `FULL_RECIPE_MODEL` |
+| Which imported recipes are variations of another, and of which (Google's Decisions API; off by default) | Google | `gemini-decision-1` | `GEMINI_DECISION_MODEL` |
 
 The Google calls use `GOOGLE_API_KEY` and the Anthropic calls `ANTHROPIC_API_KEY`. Keep extraction off `gemini-3.5-flash-lite`: it returned no usable refinement in 42 of 42 runs.
 
@@ -285,6 +287,9 @@ stops advancing is a stuck worker. Cayenne's deploy requires `"auth_mode":"verif
 > - `20261230120000_recipe_video.sql`: every INSERT writes `video_url` and `video_title`, so
 >   without it every import and restore fails.
 >
+> `20261231120000_recipe_variations.sql` stops no import, but without it `POST /recipes/{id}/full-recipe`
+> answers 503 and the variation finder can suggest nothing.
+>
 > [ARCHITECTURE.md](ARCHITECTURE.md) §13 has the detail.
 
 **Required environment variables:**
@@ -299,17 +304,20 @@ stops advancing is a stuck worker. Cayenne's deploy requires `"auth_mode":"verif
 
 | Variable | Default | Description |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | unset | The Anthropic key behind `POST /search/ask`. Without it (or without `AI_READER_DATABASE_URL`) the endpoint answers 503. |
+| `ANTHROPIC_API_KEY` | unset | The Anthropic key behind `POST /search/ask`, `POST /search/look`, `POST /assist/ask` and `POST /recipes/{id}/full-recipe`, which answer 503 without it. The two searches also need `AI_READER_DATABASE_URL`. |
 | `AI_READER_DATABASE_URL` | unset | A Supavisor pooler DSN that logs in as Cayenne's `ai_reader` role, with its password: where the search agent's SQL runs. |
 | `AI_SEARCH_MODEL` | `claude-opus-5-5` | The model behind `POST /search/ask`. |
 | `GEMINI_MODEL`, `GEMINI_EMBEDDING_MODEL`, `GEMINI_IMAGE_MODEL`, `GEMINI_FOOD_CHECK_MODEL`, `GEMINI_DECISION_MODEL` | see [AI models](#ai-models) | The Gemini models, one for each kind of call. |
 | `HELP_CORPUS_URL` | unset | Where Cayenne publishes its help guide as JSON. Without it, or until it serves a usable guide, `POST /assist/ask` answers 503. Also needs `ANTHROPIC_API_KEY`. |
 | `HELP_MODEL` | `claude-haiku-5-5` | The model behind `POST /assist/ask`. |
 | `HELP_EFFORT` | `medium` | The effort sent with every Help question (the lowest that passes the answer test). |
+| `FULL_RECIPE_MODEL` | `claude-opus-5-5` | The model behind `POST /recipes/{id}/full-recipe`. |
 | `BRAVE_SEARCH_API_KEY` | unset | Brave Search key for a look's plain links and for Add Recipe's search (`POST /search/find`). Without it a look shows no plain links and `POST /search/find` answers 503. |
 | `REGEN_WORKER_ENABLED` | `0` | Set to `1` to run the background workers inside the API process: regen, bulk recategorise, sharing, embedding, the delivery worker (only with `DELIVERY_WORKER_ENABLED` too), which translates a recipe found or received in another language, and the facts worker, which asks for the measure facts (what relates a line's weight, volume and count) of every recipe's lines, new, regenerated, restored or a shared copy still due. With it off no recipe gets them, and each stays queued. Requires `SUPABASE_SERVICE_ROLE_KEY` and Cayenne migration 014 (`regen_rpcs`) on top of the mandatory 013 above — without 014 the `claim_stale_recipes` / `regen_failed` RPCs do not exist and every poll raises. The facts worker's `claim_due_facts` / `facts_failed` RPCs come with `20261201010000_measure_facts_queue.sql`, and the delivery worker's with `20261221120000_recipe_originals.sql`. This flag gates only the workers; migration 013 is required regardless of its value. |
 | `DELIVERY_WORKER_ENABLED` | `0` | Set to `1`, beside `REGEN_WORKER_ENABLED`, to run the delivery worker, which translates a recipe found or received in another language into its cook's. Off by default; the start-up log says which it is. Set it only once Cayenne shows a translated recipe: every delivery left pending since 9.70.0 is then translated, and charged a slot where it is not free. |
 | `REGION_STEP` | `off` | `off` or `shadow`; any other value stops start-up. `shadow` runs the region step on each new recipe (one created in the last 7 days, once its lines are settled in its cook's language) and records what it would change in Cayenne's `region_step_runs`; it changes no recipe and costs the cook nothing. It needs `REGEN_WORKER_ENABLED` and Cayenne migration `20261224120000_region_step_runs.sql`. The owner's AI pause stops it, and the start-up log says which state it is in. |
+| `VARIATION_FINDER_ENABLED` | `0` | Set to `1` to have each finished import followed by the variation finder, which suggests which of its recipes are variations of another. Off by default; the start-up log says which it is. Set it only once Cayenne shows a suggestion. It needs `GOOGLE_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and Cayenne migration `20261231120000_recipe_variations.sql`, not `REGEN_WORKER_ENABLED`. It asks nothing about an account for which AI is paused. |
+| `VARIATIONS_TIMEOUT_SECS` | `30` | The longest the finder waits for one answer. Its whole run after an import is held to about 60 seconds, which is not a setting. |
 | `PAGE_FETCH_PROXY` | unset | HTTP proxy for recipe-page fetches only (`UrlReader`'s direct fetch and the page-meta GET), e.g. `http://proxy.example:8888`. Jina, Gemini and Supabase never use it; an unreachable proxy is skipped. See CHANGELOG 9.35.0. |
 | `CORS_ORIGINS` | the local dev servers (`http://localhost:5173`, `:4173`, `:4174`) | Comma-separated browser origins allowed to call the API. A deployment whose app is served from another origin must set it. Never a wildcard. |
 | `LOG_LEVEL` | `INFO` | The level of the package's own loggers. uvicorn's `--log-level` sets only uvicorn's. |
@@ -369,6 +377,7 @@ which is the source of truth; `recipeparser/adapters/api.py` implements it. Ever
 | `POST /recipes/{recipe_id}/image/generate` | Ask Gemini for a picture of the recipe as drafted. |
 | `DELETE /recipes/{recipe_id}/image` | Remove the recipe's picture. |
 | `POST /recipes/{recipe_id}/translate` | Translate again: queue the delivery of the caller's recipe into their language once more, when it stopped or the master changed after one landed. Answers `{ result }`: `queued`, `changed` (the master is no longer the text delivered), `no_allowance` or `refused` (the delivery is waiting or landed); 404 for a recipe that is not the caller's. Rate-limited to 10 an hour and 30 a day per user; 503 while AI is paused. |
+| `POST /recipes/{recipe_id}/full-recipe` | A variation and its original written as one full recipe: `{ original_id, ingredients, directions }` (the variation's lines as the device has them) → an NDJSON stream of one `progress` line, a `waiting` line for each two silent seconds, then one `draft` or `error` line. Stores nothing. Spends one of the cook's recipes when the draft is sent, and none on a failure; rate-limited to 10 an hour and 30 a day per user. 404 for a recipe that is not the caller's; 409 when the original is a variation itself, or the stored lines are not those sent; 503 without `ANTHROPIC_API_KEY`, or while AI is paused. See ARCHITECTURE.md §17. |
 | `POST /embed` | `{ text }` → `{ embedding }`, a 1536-float vector from `gemini-embedding-001`, for Cayenne's search. |
 | `POST /search/ask` | A deeper Library search: `{ text, today, measuring, history }` (`history`: 0–5 earlier turns of the conversation, oldest first, each `{ question, answer, chosen }`; `previous` and `filters` are still accepted for now and a later release removes them) → an NDJSON stream of `progress` lines, then one `answer` or `error` line. Rate-limited to 10 an hour and 30 a day per user; 503 until `ANTHROPIC_API_KEY` and `AI_READER_DATABASE_URL` are both set. See ARCHITECTURE.md §15. |
 | `POST /search/look` | A look for an answer's gaps: `{ question, answer, chosen, measuring, exclude, scope }` (`scope` `"sites"`, the cook's own sites, the default, or `"web"`) → an NDJSON stream of `progress` lines, then one `candidates` line (the agent's checked finds, with up to 3 plain links (empty note) after the finds; a numbered round-up is dropped by its title, and every other page is fetched first, about 4 s at most, and dropped when it declares no schema.org Recipe with ingredients and steps in JSON-LD, while a page that cannot be fetched is kept) or one `error` line. Spends one search slot; 503 as `POST /search/ask`. |
@@ -383,7 +392,8 @@ which is the source of truth; `recipeparser/adapters/api.py` implements it. Ever
 | `GET /health` | Liveness and boot state (above). |
 
 Ingestion is never synchronous: there is no `POST /ingest` (removed; recipes are written by the job
-and synced to the app, never returned in a response).
+and synced to the app, never returned in a response). The one recipe a response holds is the unsaved
+draft of `POST /recipes/{recipe_id}/full-recipe`.
 
 ---
 
@@ -486,7 +496,7 @@ recipeparser/
 ├── models.py          Pydantic models
 └── paths.py           User-writable paths (app data, categories, output)
 
-scripts/               Operator scripts, run by hand; each one's docstring says how. judge_roles.py judges which recipes are a Dish, a Component or both
+scripts/               Operator scripts, run by hand; each one's docstring says how. judge_roles.py judges which recipes are a Dish, a Component or both; find_variations.py suggests which are variations of another
 tests/                 pytest suite, golden files and post-build smoke tests
 recipeparser.spec      PyInstaller build spec
 installer.iss          Inno Setup installer script

@@ -25,7 +25,7 @@ RECIPE_COLUMNS = {
     "prep_note", "cook_note", "servings_note",
     "body_rev", "copied_from_recipe_id", "ingredient_lines", "direction_steps",
     "source_url", "source_title", "yield_spec", "used_as", "used_as_detected",
-    "source_key", "created_at",
+    "source_key", "created_at", "short_version",
 }
 PROFILE_COLUMNS = {"id", "base_language"}
 LINK_COLUMNS = {"id", "user_id", "recipe_id", "category_id"}
