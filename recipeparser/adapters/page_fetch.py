@@ -217,14 +217,17 @@ async def upload_image_to_storage(
 
 
 def url_source_meta(page_meta: PageMeta) -> Optional[SourceMeta]:
-    """What a page states for itself: its meta description and its JSON-LD times (Cayenne F-877); None when nothing."""
+    """What a page states for itself: its meta description, its JSON-LD times (Cayenne F-877) and its video;
+    None when nothing."""
     meta = SourceMeta(
         description=page_meta.description,
         prep_time=page_meta.prep_time,
         cook_time=page_meta.cook_time,
         total_time=page_meta.total_time,
+        video=page_meta.video,
+        recipe_name=page_meta.recipe_name,
     )
-    if not any((meta.description, meta.prep_time, meta.cook_time, meta.total_time)):
+    if not any((meta.description, meta.prep_time, meta.cook_time, meta.total_time, meta.video)):
         return None
     return meta
 
@@ -325,5 +328,5 @@ def _get_page_meta_sync(url: str, base_language: str) -> PageMeta:
     ctype = resp.headers.get("content-type", "")
     if ctype and "html" not in ctype.lower():
         return PageMeta(None, None)
-    # The head is at the top; a megabyte is more than any head needs.
+    # A megabyte holds any head; a player in the body past it is missed (video links design §5).
     return page_meta_from_html(resp.text[:1_000_000])

@@ -5,6 +5,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.80.0] — 2026-12-28
+
+An import keeps the link to a recipe's video.
+
+### ✨ Added
+- **The page's video, as a link.** A recipe holds one video and its title; nothing is downloaded, and no page is fetched again for it. It is the video the page's own recipe data names; when the page names none, the page's only YouTube or Vimeo player. Several different players and none named give no video. A named video that the site plays itself is kept as the recipe page's address. When one page gives several recipes, only the one the page's recipe data names gets it.
+- **A JSON-LD file's video**, where its recipe names one.
+- **A Cayenne restore brings the video back.** An archive made before this restores with none.
+- A video never fails an import. An address the database would refuse is left off and the recipe is saved.
+
+**Deploy notes:** apply Cayenne's `20261230120000_recipe_video.sql` first: `write_recipe` refuses a row naming a column it lacks, and every INSERT writes `video_url` and `video_title`, so without it every import and restore fails. Then deploy the API, and release the desktop app.
+
+---
+
 ## [9.79.3] — 2026-12-28
 
 A refused upload always gets its answer.
