@@ -27,7 +27,7 @@ from recipeparser.core.full_recipe import (
 from tests.unit.test_search_endpoint import FakeAnthropic
 
 MODEL = "claude-opus-5-5"
-INSTRUCTIONS_SHA256 = "2ce1d7bd6928b273619a49e17a5b0f2186c080b8dbb0227d01cc7537b5fdbc1e"
+INSTRUCTIONS_SHA256 = "91d922f6bf1816edbe962a810d63e008ada12588960a71c25e8810e70265caa5"
 ORIGINAL = SourceRecipe(
     title="Plain lentil bake",
     ingredients=["For the bake", "", "2 cups lentils"],
@@ -157,6 +157,14 @@ def test_an_unchanged_line_is_asked_for_without_its_words() -> None:
         "ORIGINAL, and may also name the VARIATION lines it answers)"
     ) in INSTRUCTIONS
     assert "Keep the wording of a line" not in INSTRUCTIONS
+
+
+def test_every_other_line_is_asked_for_in_full_with_its_sum_done() -> None:
+    """Two of the 11 known variations came back with "" for a multiplied line before this was said."""
+    assert (
+        '- text: for "added" and "changed", the whole line as the cook will read it, with its amount already '
+        'multiplied when "factor" is not "1"; never "". The program fills in the words of "same" lines only.'
+    ) in INSTRUCTIONS
 
 
 def test_words_the_cook_reads_name_each_recipe_by_its_title() -> None:

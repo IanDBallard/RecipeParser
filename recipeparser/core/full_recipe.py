@@ -10,8 +10,10 @@ no steps where a recipe has some, raises ``FullRecipeUnusable``.
 
 C1 is stricter than its words in the design: an ingredient that only a step names is a check too, because the
 cook would not find it in the list. C2 is stricter too: an ingredient that names no source is a check whatever its
-figures, because nothing says where it came from. A section header ("For the sauce") stands among the ingredients
-and is held to the same rules: a guess from its words could take a lost ingredient for a header and hide it.
+figures, because nothing says where it came from. A step may also give an amount of the full recipe's own
+ingredient list, unless that line is a check itself: "melt the 3/4 Tb butter" names only steps.
+A section header ("For the sauce") stands among the ingredients and is held to the same rules: a guess from its words
+could take a lost ingredient for a header and hide it.
 
 Pure: no I/O, no imports from recipeparser.io or recipeparser.adapters. An error says where the fault is and
 never quotes the answer, because its text may be a recipe's.
@@ -199,6 +201,7 @@ def check_draft(raw: RawDraft, original: SourceRecipe, variation: SourceRecipe) 
             raise FullRecipeUnusable(f"the answer has no {part} and a recipe has one")
     used: set[str] = set()
     amounts: list[str] = []
+    listed: list[float] = []  # what the draft's own ingredient lines give, once they are read: a step may repeat it
 
     def check_amount(text: str, sums: Sequence[float] = ()) -> None:
         if not _figures_hold(text, sums, readings["original"], readings["variation"]):
@@ -228,7 +231,8 @@ def check_draft(raw: RawDraft, original: SourceRecipe, variation: SourceRecipe) 
         if part == "ingredient" and not named:
             amounts.append(line.text)
         else:
-            check_amount(line.text, [v * factor for s in named.values() for v in readings[s.recipe].figures(s.text)])
+            sums = [v * factor for s in named.values() for v in readings[s.recipe].figures(s.text)]
+            check_amount(line.text, sums + listed)
         # Added and changed are told apart by what the line was, not by the model's mark: one that replaces a line of
         # the original is changed, so the cook sees what went. A new step that names an ingredient replaces nothing.
         # A multiplied line was all that it multiplies, the variation's lines too: the cook sees the sum's start.
@@ -237,6 +241,8 @@ def check_draft(raw: RawDraft, original: SourceRecipe, variation: SourceRecipe) 
         return {"text": line.text, "mark": "changed" if was else "added", "was": was}
 
     ingredients = [checked_line(line, "ingredient", n) for n, line in enumerate(raw.ingredients, start=1)]
+    held = [line["text"] for line in ingredients if line["text"] not in amounts]
+    listed.extend(v for text in held for reading in readings.values() for v in reading.figures(text))
     steps = [checked_line(line, "step", n) for n, line in enumerate(raw.steps, start=1)]
     left_out = []
     for n, item in enumerate(raw.left_out, start=1):

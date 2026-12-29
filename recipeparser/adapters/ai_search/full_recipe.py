@@ -57,6 +57,8 @@ variation).
 - mark: "same" (the original's line unchanged: "text" is empty and "from" names exactly that one line of ORIGINAL, \
 and may also name the VARIATION lines it answers), "added" (only from the variation), "changed" (the original's line \
 altered by the variation). For "changed", "was" says briefly what the original had; otherwise "was" is "".
+- text: for "added" and "changed", the whole line as the cook will read it, with its amount already multiplied when \
+"factor" is not "1"; never "". The program fills in the words of "same" lines only.
 - factor: "1", unless the amounts of the line are a sum on the source amounts; then the number they were multiplied \
 by, such as "2" or "1/2".
 - left_out lists every ingredient and every step of either recipe (OI.., OS.., VI.., VS..) that the combined recipe \

@@ -165,6 +165,31 @@ def test_a_figure_from_the_notes_of_either_recipe_is_found():
     assert _amount_checks(_recipe(), variation, steps=[_line("Bake for 40 minutes.", mark="added")]) == []
 
 
+def test_a_step_may_give_an_amount_of_the_full_recipes_own_ingredient_list():
+    """The step's sources are steps, so its own sum cannot explain the halved butter it names."""
+    original = _recipe(["1 1/2 Tb butter"], ["Melt the butter."])
+    butter = _line("3/4 Tb butter", ["OI1"], factor="1/2")
+    step = "Melt the 3/4 Tb butter."
+    assert _amount_checks(original, _recipe(), ingredients=[butter], steps=[_line(step, ["OS1"])]) == []
+    wrong = "Melt the 5/8 Tb butter."
+    assert _amount_checks(original, _recipe(), ingredients=[butter], steps=[_line(wrong, ["OS1"])]) == [wrong]
+
+
+def test_an_ingredient_line_that_is_a_check_explains_no_step():
+    original = _recipe(["1 1/2 Tb butter"], ["Melt the butter."])
+    butter, step = "5/8 Tb butter", "Melt the 5/8 Tb butter."
+    assert _amount_checks(
+        original, _recipe(), ingredients=[_line(butter, ["OI1"], factor="1/2")], steps=[_line(step, ["OS1"])],
+    ) == [butter, step]
+
+
+def test_an_ingredient_line_explains_no_other_ingredient_line():
+    original = _recipe(["1 1/2 Tb butter", "1 Tb oil"], ["Melt."])
+    oil = "3/4 Tb oil"
+    lines = [_line("3/4 Tb butter", ["OI1"], factor="1/2"), _line(oil, ["OI2"])]
+    assert _amount_checks(original, _recipe(), ingredients=lines, steps=[_same("OS1")]) == [oil]
+
+
 def test_servings_and_times_are_checked_against_both_recipes():
     original, variation = _recipe(servings="4", cook_time="35 minutes"), _recipe(prep_time="10 minutes")
     good = {"servings": "4", "prep_time": "10 minutes", "cook_time": "35 minutes"}
