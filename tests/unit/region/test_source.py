@@ -1,11 +1,14 @@
 """The source country: the text's own evidence, and ``settle``'s table, one test per row."""
 from pathlib import Path
+from typing import Literal
 
 import pytest
 
 from recipeparser import config
 from recipeparser.core.region.source import (
+    Evidence,
     SourceCountry,
+    evidence,
     language_countries,
     settle,
     text_country,
@@ -83,51 +86,42 @@ def test_language_countries(language: str, expected: tuple[str, ...]) -> None:
 
 
 def test_unheld_region_unknown(table: FoodTable) -> None:
-    assert settle("JP", "stated", "en", ("US",), "US", table) == SourceCountry(None, "unknown")
+    assert settle("JP", "stated", "en", ("US",), table) == SourceCountry(None, "unknown")
 
 
 @pytest.mark.parametrize("region_from", ["stated", None])
 def test_stated_region_wins(table: FoodTable, region_from: str | None) -> None:
-    assert settle("GB", region_from, "en", ("US",), "US", table) == SourceCountry("GB", "stated")
+    assert settle("GB", region_from, "en", ("US",), table) == SourceCountry("GB", "stated")
 
 
-@pytest.mark.parametrize(("text_choice", "ai_choice"), [(("GB",), "US"), ((), "GB")])
-def test_measured_region_agreed(table: FoodTable, text_choice: tuple[str, ...], ai_choice: str) -> None:
-    assert settle("GB", "measures", "en", text_choice, ai_choice, table) == SourceCountry("GB", "agreed")
+def test_measured_region_agreed(table: FoodTable) -> None:
+    assert settle("GB", "measures", "en", ("GB",), table) == SourceCountry("GB", "agreed")
 
 
-@pytest.mark.parametrize(("text_choice", "ai_choice"), [((), None), (("GB", "IE"), None), (("US",), "US")])
-def test_measured_region_alone_unknown(
-    table: FoodTable, text_choice: tuple[str, ...], ai_choice: str | None
-) -> None:
-    assert settle("GB", "measures", "en", text_choice, ai_choice, table) == SourceCountry(None, "unknown")
+@pytest.mark.parametrize("text_choice", [("US",), ("GB", "IE")])
+def test_measured_region_the_text_does_not_name_unknown(table: FoodTable, text_choice: tuple[str, ...]) -> None:
+    assert settle("GB", "measures", "en", text_choice, table) == SourceCountry(None, "unknown")
 
 
-@pytest.mark.parametrize("ai_choice", [None, "US"])
-def test_one_text_country(table: FoodTable, ai_choice: str | None) -> None:
-    assert settle(None, None, "en", ("US",), ai_choice, table) == SourceCountry("US", "text")
+def test_measures_alone_propose_nothing(table: FoodTable) -> None:
+    assert settle("GB", "measures", "en", (), table) == SourceCountry(None, "unknown")
 
 
-def test_model_breaks_a_text_tie(table: FoodTable) -> None:
-    assert settle(None, None, "en", ("GB", "IE"), "IE", table) == SourceCountry("IE", "text")
+def test_one_text_country(table: FoodTable) -> None:
+    assert settle(None, None, "en", ("US",), table) == SourceCountry("US", "text")
 
 
-def test_model_alone_in_the_language(table: FoodTable) -> None:
-    assert settle(None, None, "en", (), "AU", table) == SourceCountry("AU", "text")
+def test_a_tie_proposes_nothing(table: FoodTable) -> None:
+    assert settle(None, None, "en", ("US", "GB"), table) == SourceCountry(None, "unknown")
 
 
-@pytest.mark.parametrize(
-    ("text_choice", "ai_choice"),
-    [(("US",), "GB"), (("GB", "IE"), None), (("GB", "IE"), "US"), ((), "FR"), ((), None)],
-)
-def test_otherwise_unknown(table: FoodTable, text_choice: tuple[str, ...], ai_choice: str | None) -> None:
-    assert settle(None, None, "en", text_choice, ai_choice, table) == SourceCountry(None, "unknown")
+def test_no_evidence_unknown(table: FoodTable) -> None:
+    assert settle(None, None, "en", (), table) == SourceCountry(None, "unknown")
 
 
 def test_english_evidence_does_not_count_in_another_language(table: FoodTable) -> None:
-    assert settle(None, None, "fr", ("US",), "FR", table) == SourceCountry("FR", "text")
-    assert settle(None, None, "fr", ("US",), None, table) == SourceCountry(None, "unknown")
-    assert settle("US", "measures", "fr", ("US",), None, table) == SourceCountry(None, "unknown")
+    assert settle(None, None, "fr", ("US",), table) == SourceCountry(None, "unknown")
+    assert settle("US", "measures", "fr", ("US",), table) == SourceCountry(None, "unknown")
 
 
 @pytest.mark.parametrize(
@@ -135,3 +129,35 @@ def test_english_evidence_does_not_count_in_another_language(table: FoodTable) -
 )
 def test_text_basis_no_amounts(basis: str, allows: bool) -> None:
     assert SourceCountry("US", basis).allows_amounts is allows
+
+
+# --- the evidence for the cook's question ------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("region", "region_from", "stated", "measures"),
+    [
+        ("GB", "stated", "GB", None),
+        ("GB", "measures", None, "GB"),
+        ("GB", None, None, None),
+        (None, None, None, None),
+    ],
+)
+def test_evidence_names_where_each_came_from(
+    region: str | None,
+    region_from: Literal["stated", "measures"] | None,
+    stated: str | None,
+    measures: str | None,
+) -> None:
+    assert evidence(region, region_from, {"US": 2}).as_json() == {
+        "stated": stated,
+        "measures": measures,
+        "votes": {"US": 2},
+    }
+
+
+def test_evidence_keeps_its_own_votes() -> None:
+    votes = {"US": 2}
+    held = evidence(None, None, votes)
+    votes["US"] = 3
+    assert held == Evidence(None, None, {"US": 2})
