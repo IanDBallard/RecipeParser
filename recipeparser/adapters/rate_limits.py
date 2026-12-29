@@ -32,7 +32,7 @@ def _window_wait(hour: Deque[float], day: Deque[float], per_hour: int, per_day: 
     return wait
 
 
-LimitKind = Literal["search", "find", "help", "page_pictures", "page_picture", "translate", "full_recipe"]
+LimitKind = Literal["search", "find", "help", "page_pictures", "page_picture", "translate", "full_recipe", "region"]
 
 # Per hour, per day. One row per kind of work; each kind keeps its own windows.
 WINDOWS: Dict[LimitKind, Tuple[int, int]] = {
@@ -43,6 +43,7 @@ WINDOWS: Dict[LimitKind, Tuple[int, int]] = {
     "page_picture": (60, 200),
     "translate": (10, 30),
     "full_recipe": (10, 30),
+    "region": (10, 30),
 }
 
 

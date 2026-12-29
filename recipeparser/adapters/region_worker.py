@@ -85,6 +85,21 @@ def region_input(row: Mapping[str, Any]) -> RegionInput:
     )
 
 
+def write_adjustment(sb: Any, row: Mapping[str, Any], result: RegionResult) -> Any:
+    """Call ``adjust_recipe`` with a cook-set recipe's result; its answer, unread. The worker and "Adjust for
+    <country>" (adjust_api.py) each map it to their own outcome.
+
+    The lines are the master's own, in the cook's language, whether or not the master is translated, and are
+    ``None`` where no entry changes the text. ``TextMismatch`` where they are not the text the step read, before
+    any call. ``row`` is a ``region_step_candidates`` or ``region_step_input`` row.
+    """
+    lines = adjusted_lines(row["ingredient_lines"], result.adjustments)
+    record = region_record(row["country"], row["source_region"], result.table_version, result.adjustments)
+    return sb.rpc("adjust_recipe", {
+        "p_id": row["id"], "p_body_rev": row["body_rev"], "p_lines": lines, "p_record": record,
+    }).execute().data
+
+
 def _is_quota(exc: RegionDecisionError) -> bool:
     cause = exc.__cause__
     return isinstance(cause, DecisionsAPIError) and cause.code == 429
@@ -231,16 +246,12 @@ class RegionWorker:
         return {"outcome": "ran", **fields}
 
     def _write(self, row: Mapping[str, Any], result: RegionResult) -> Dict[str, Any]:
-        """Write a cook-set recipe's result through ``adjust_recipe``; the outcome its answer stands for.
+        """Write a cook-set recipe's result through ``write_adjustment``; the outcome its answer stands for.
 
-        The lines are the master's own, in the cook's language, whether or not the master is translated.
-        ``TextMismatch`` where they are not the text the step read; ``ValueError`` on an answer it does not know.
+        ``TextMismatch`` where the lines are not the text the step read; ``ValueError`` on an answer it does not
+        know.
         """
-        lines = adjusted_lines(row["ingredient_lines"], result.adjustments)
-        record = region_record(row["country"], row["source_region"], result.table_version, result.adjustments)
-        answer = self._sb.rpc("adjust_recipe", {
-            "p_id": row["id"], "p_body_rev": row["body_rev"], "p_lines": lines, "p_record": record,
-        }).execute().data
+        answer = write_adjustment(self._sb, row, result)
         outcome = _ANSWERS.get(answer) if isinstance(answer, str) else None
         if outcome is None:
             raise ValueError("adjust_recipe gave an answer the worker does not know")

@@ -13,6 +13,7 @@ Endpoints (canonical — Phase 6):
   GET  /recipes/{recipe_id}/image/page — the recipe page's pictures as signed previews (200 + { pictures, missed })
   POST /recipes/{recipe_id}/image/page — the picked page picture in JPEG (200 + bytes, stores nothing)
   POST /recipes/{recipe_id}/full-recipe — a variation written out in full, a draft as an NDJSON stream (stores nothing)
+  POST /recipes/{recipe_id}/adjust-region — Adjust for <country>: the region step on one recipe (200 + { result })
   POST /embed             — generate a 1536-dim embedding (returns 200 + {embedding})
   POST /shopping/classify — label a Generate's ingredients (200 + {items})
   POST /shopping/aisles   — sort typed shopping foods into aisles (200 + {items})
@@ -49,6 +50,7 @@ from pydantic import BaseModel
 import recipeparser.gemini as _gemini_mod
 from recipeparser import config, usage
 from recipeparser.adapters import auth as _auth
+from recipeparser.adapters.adjust_api import build_router as _build_adjust_router
 from recipeparser.adapters.ai_gate import AiGate
 from recipeparser.adapters.auth import TRUTHY, SignInBeforeBody, check_service_key_name, verify_supabase_jwt
 from recipeparser.adapters.full_recipe_api import build_router as _build_full_recipe_router
@@ -791,6 +793,16 @@ app.include_router(_build_household_router(
 # _get_supabase_service_client, and the gate is the AI gate above.
 app.include_router(_build_translate_router(
     verify_supabase_jwt, _ai_gate, lambda: _get_supabase_service_client(),
+))
+
+# ---------------------------------------------------------------------------
+# Adjust for <country> — POST /recipes/{id}/adjust-region (Cayenne's regional ingredients slice 3b)
+# ---------------------------------------------------------------------------
+# The endpoint lives in adjust_api.py. It answers only while REGION_STEP is on, read on each press; the client
+# factories are lambdas, so a test can replace them.
+app.include_router(_build_adjust_router(
+    verify_supabase_jwt, _ai_gate, lambda: _get_supabase_service_client(), lambda: _role_judge_client(),
+    mode=lambda: _region_step(os.environ),
 ))
 
 # ---------------------------------------------------------------------------
