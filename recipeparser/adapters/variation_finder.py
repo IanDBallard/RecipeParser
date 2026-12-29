@@ -110,29 +110,45 @@ def to_ask(row: _Row) -> bool:
 class _SameSource:
     """One cook's recipes by source, each source read once, by whichever thread needs it first.
 
-    A thread waits only for the source it needs, and each read has a client of its own.
+    A thread waits only for the source it needs, and each read has a client of its own. A source that could not
+    be read is not tried again: the threads that waited for it would each wait for the database in turn.
     """
 
-    def __init__(self, service_client: Callable[[], Any], user_id: str) -> None:
+    def __init__(self, service_client: Callable[[], Any], user_id: str, left: Callable[[], float]) -> None:
         self._service_client = service_client
         self._user_id = user_id
+        self._left = left
         self._lock = threading.Lock()  # guards _locks, and is never held during a read
         self._locks: Dict[str, threading.Lock] = {}
         self._rows: Dict[str, List[_Row]] = {}
+        self._failed: Dict[str, Exception] = {}
 
-    def of(self, source_key: str) -> List[_Row]:
-        """Every recipe of the source that can be offered. Raises the database's own errors."""
+    def of(self, source_key: str) -> Optional[List[_Row]]:
+        """Every recipe of the source that can be offered, or None once the time is up. Raises the database's own
+        error, and the same one again for whoever asks after that."""
         with self._lock:
             lock = self._locks.setdefault(source_key, threading.Lock())
         with lock:
+            if self._left() <= 0:  # it may have run out while this thread waited
+                return None
+            if source_key in self._failed:
+                raise self._failed[source_key]
             if source_key not in self._rows:
-                self._rows[source_key] = [r for r in self._read(source_key) if is_usable(r, "ingredient_lines")]
+                try:
+                    rows = self._read(source_key)
+                except _DATABASE_ERRORS as exc:
+                    self._failed[source_key] = exc
+                    raise
+                if rows is None:
+                    return None
+                self._rows[source_key] = [r for r in rows if is_usable(r, "ingredient_lines")]
             return self._rows[source_key]
 
-    def _read(self, source_key: str) -> List[_Row]:
+    def _read(self, source_key: str) -> Optional[List[_Row]]:
+        """The source's rows, a page at a time, or None where the time ran out before the last page."""
         sb = self._service_client()
         rows: List[_Row] = []
-        while True:
+        while self._left() > 0:
             page = (
                 sb.table("recipes").select(_SAME_SOURCE_COLUMNS)
                 .eq("user_id", self._user_id).eq("source_key", source_key)
@@ -143,6 +159,7 @@ class _SameSource:
             if not page:
                 return rows
             rows.extend(page)
+        return None
 
 
 class VariationFinder:
@@ -232,9 +249,14 @@ class VariationFinder:
 
         Only this thread writes, so nothing is written once it has stopped waiting.
         """
-        same_source = _SameSource(self._service_client, user_id)
         answers: _Answers = queue.SimpleQueue()
         ended = threading.Event()
+
+        def left_to_threads() -> float:
+            # The wait below can end a few milliseconds early: a thread must not take those for time left.
+            return 0.0 if ended.is_set() else left()
+
+        same_source = _SameSource(self._service_client, user_id, left_to_threads)
         batches = [recipes[i:i + VARIATIONS_BATCH_SIZE] for i in range(0, len(recipes), VARIATIONS_BATCH_SIZE)]
         under_way, settled = len(batches), 0
         # Not a ``with`` block: leaving one waits for every thread.
@@ -244,7 +266,7 @@ class VariationFinder:
                 # A pool does not hand its threads the caller's context, and usage is recorded by it.
                 pool.submit(
                     contextvars.copy_context().run,
-                    self._ask_ten, model, job_id, batch, same_source, left, answers, ended,
+                    self._ask_ten, model, job_id, batch, same_source, left_to_threads, answers, ended,
                 ).add_done_callback(answers.put)
             while under_way:
                 answer = answers.get(timeout=max(left(), 0))
@@ -314,8 +336,6 @@ class VariationFinder:
         variations = [recipe for recipe, (is_variation, _) in zip(batch, judged) if is_variation]
         answers.put(_Settled(len(batch) - len(variations), variations=len(variations)))
         for recipe in variations:
-            if left() <= 0:
-                return
             try:
                 others = same_source.of(recipe["source_key"])
             except _DATABASE_ERRORS as exc:
@@ -323,6 +343,8 @@ class VariationFinder:
                             error_log.error_name(exc))
                 answers.put(_Settled(1, failed=1))
                 continue
+            if others is None:
+                return
             offered = candidates(recipe, others)
             seconds = min(VARIATIONS_TIMEOUT_SECS, left())
             if seconds <= 0:

@@ -9,8 +9,9 @@ become checks for the cook; an answer whose sources cannot be followed (C3, C4),
 no steps where a recipe has some, raises ``FullRecipeUnusable``.
 
 C1 is stricter than its words in the design: an ingredient that only a step names is a check too, because the
-cook would not find it in the list. A section header ("For the sauce") stands among the ingredients and is held to
-the same rule: a guess from its words could take a lost ingredient for a header and hide it.
+cook would not find it in the list. C2 is stricter too: an ingredient that names no source is a check whatever its
+figures, because nothing says where it came from. A section header ("For the sauce") stands among the ingredients
+and is held to the same rules: a guess from its words could take a lost ingredient for a header and hide it.
 
 Pure: no I/O, no imports from recipeparser.io or recipeparser.adapters. An error says where the fault is and
 never quotes the answer, because its text may be a recipe's.
@@ -155,15 +156,17 @@ def _reading(recipe: SourceRecipe) -> _Reading:
     return _Reading(_BETWEEN_TEXTS.join(texts), recipe.conv)
 
 
-def read_factor(written: str) -> float:
-    """The factor of a line's sum, 1 where it cannot be read."""
+def read_factor(written: str) -> float | None:
+    """The factor of a line's sum: 1 where none is written, None where what is written cannot be read."""
     written = written.strip()
-    if not _FACTOR.fullmatch(written):
+    if not written:
         return 1.0
+    if not _FACTOR.fullmatch(written):
+        return None
     try:
         return float(Fraction(written))
     except ZeroDivisionError:
-        return 1.0
+        return None
 
 
 def _figures_hold(text: str, sums: Sequence[float], original: _Reading, variation: _Reading) -> bool:
@@ -212,17 +215,24 @@ def check_draft(raw: RawDraft, original: SourceRecipe, variation: SourceRecipe) 
         # C1: an ingredient that a step alone names is not used.
         used.update(id_ for id_, s in named.items() if part == "ingredient" or s.part == "step")
         originals = [s for s in named.values() if s.recipe == "original"]
+        read = read_factor(line.factor)
+        factor = 1.0 if read is None else read  # the figures of a sum that cannot be followed are then a check
         if line.mark == "same":
             if len(originals) != 1 or originals[0].part != part:
                 raise FullRecipeUnusable(f"{where} is marked same and does not name one {part} of the original")
+            if factor != 1:
+                amounts.append(originals[0].text)  # the answer says both "as it was" and "multiplied"
             return {"text": originals[0].text, "mark": "same", "was": ""}
         if not line.text.strip():
             raise FullRecipeUnusable(f"{where} is marked {line.mark} and has no text")
-        factor = read_factor(line.factor)
-        check_amount(line.text, [v * factor for s in named.values() for v in readings[s.recipe].figures(s.text)])
+        if part == "ingredient" and not named:
+            amounts.append(line.text)
+        else:
+            check_amount(line.text, [v * factor for s in named.values() for v in readings[s.recipe].figures(s.text)])
         # Added and changed are told apart by what the line was, not by the model's mark: one that replaces a line of
         # the original is changed, so the cook sees what went. A new step that names an ingredient replaces nothing.
-        replaced = [s.text for s in originals if s.part == part]
+        # A multiplied line was all that it multiplies, the variation's lines too: the cook sees the sum's start.
+        replaced = [s.text for s in (originals if factor == 1 else named.values()) if s.part == part]
         was = line.was if line.was.strip() else ("; " if part == "ingredient" else " ").join(replaced)
         return {"text": line.text, "mark": "changed" if was else "added", "was": was}
 
@@ -239,7 +249,7 @@ def check_draft(raw: RawDraft, original: SourceRecipe, variation: SourceRecipe) 
         "ingredients": ingredients,
         "steps": steps,
         "left_out": left_out,
-        "gaps": raw.gaps[:_MAX_GAPS],
+        "gaps": [gap for gap in raw.gaps if gap.strip()][:_MAX_GAPS],
         "checks": [
             *({"kind": "not_used", "text": s.text} for id_, s in sources.items() if id_ not in used),
             *({"kind": "amount", "text": text} for text in amounts),

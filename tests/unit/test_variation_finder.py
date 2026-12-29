@@ -213,6 +213,27 @@ def test_a_source_is_read_once_for_all_its_variations() -> None:
     assert len(reads) == 2  # the page, and the empty one that ends it
 
 
+def test_a_source_that_could_not_be_read_is_not_read_again(caplog: pytest.LogCaptureFixture) -> None:
+    """Three tens in three threads need it: those that wait for the first read fail with it."""
+    ids = [f"b{n:02}" for n in range(25)]
+    db = _db(_recipe("a", "Lamb Stew"), *(_recipe(rid, f"Stew {rid}") for rid in ids))
+    reads: List[int] = []
+
+    def _read(_table: str, filters: Mapping[str, Any]) -> None:
+        if "source_key" in filters:
+            reads.append(1)
+            raise httpx.ReadTimeout("slow")
+
+    db.about_to_read = _read
+    model = VariationDecisions({f"Stew {rid}": "Lamb Stew" for rid in ids})
+    with caplog.at_level(logging.INFO):
+        _finder(db, model).run(COOK, JOB, ids)
+    assert len(reads) == 1
+    assert model.picked == [] and _pairs(db) == []
+    assert "25 to ask, 25 judged variations, 0 suggested, 0 not reached, 25 failed" in _summary(caplog)
+    assert caplog.text.count("ReadTimeout") == 25
+
+
 def test_a_slow_read_of_one_source_does_not_hold_another() -> None:
     db = _db(_recipe("a", "Lamb Stew"), *(_recipe(f"b{n}", f"Stew {n}") for n in range(10)),
              _recipe("c", "Plain Cake", source_key="book:cakes"), _recipe("d", "Fig Cake", source_key="book:cakes"))
@@ -386,6 +407,42 @@ def test_no_further_read_is_begun_once_the_time_is_up(caplog: pytest.LogCaptureF
         _finder(db, VariationDecisions(), clock=lambda: now[0]).run(COOK, JOB, ids)
     assert len(reads) == 1
     assert "100 to ask, 0 judged variations, 0 suggested, 250 not reached, 0 failed" in _summary(caplog)
+
+
+def test_no_further_page_of_a_source_is_read_once_the_time_is_up(caplog: pytest.LogCaptureFixture) -> None:
+    db = _db(*(_recipe(f"a{n}", f"Dish {n}") for n in range(9)), _recipe("b", "Stew with Prunes"))
+    db.max_rows = 2
+    now, pages = [0.0], []
+
+    def _slow_page(_table: str, filters: Mapping[str, Any]) -> None:
+        if "source_key" in filters:
+            now[0] += 31.0
+            pages.append(1)
+
+    db.about_to_read = _slow_page
+    model = VariationDecisions({"Stew with Prunes": "Dish 0"})
+    with caplog.at_level(logging.INFO):
+        _finder(db, model, clock=lambda: now[0]).run(COOK, JOB, ["b"])
+    assert len(pages) == 2
+    assert model.picked == [] and _pairs(db) == []
+    assert "1 to ask, 1 judged variations, 0 suggested, 1 not reached, 0 failed" in _summary(caplog)
+
+
+def test_a_thread_that_waited_past_the_time_for_a_source_does_not_read_it() -> None:
+    db = _db(_recipe("a", "Lamb Stew"))
+    db.about_to_read = lambda _table, _filters: pytest.fail("read")
+    left = [1.0]
+
+    class _HeldUntilTheTimeIsUp:
+        def __enter__(self) -> None:
+            left[0] = 0.0
+
+        def __exit__(self, *_exc: object) -> None:
+            pass
+
+    same_source = variation_finder._SameSource(lambda: db, COOK, lambda: left[0])
+    same_source._locks["book:stews"] = _HeldUntilTheTimeIsUp()  # type: ignore[assignment]
+    assert same_source.of("book:stews") is None
 
 
 def test_no_further_row_is_written_once_the_time_is_up(caplog: pytest.LogCaptureFixture) -> None:

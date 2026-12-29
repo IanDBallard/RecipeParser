@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import uuid
 from pathlib import Path
@@ -357,6 +358,53 @@ def test_a_stopped_run_keeps_what_was_paid_for_and_says_so(world: World) -> None
     with pytest.raises(KeyboardInterrupt):
         world.write(Writer(_answer(), KeyboardInterrupt()))
     assert "STOPPED after 1 of 2 drafts" in world.report and "2 cups lentils" in world.report
+
+
+def test_the_report_is_on_disk_before_the_next_draft_is_asked_for(world: World) -> None:
+    """So a kill that lets nothing more run loses the draft under way at most."""
+    client, seen, report = Writer(_answer()), [], world.tmp / "report.md"
+    create = client._create
+
+    def look_and_create(**request: Any) -> Any:
+        seen.append(report.read_text("utf-8") if report.exists() else "")
+        return create(**request)
+
+    client._create = look_and_create  # type: ignore[method-assign]
+    assert world.write(client) == 0
+    assert seen[0] == "" and "STOPPED after 1 of 2 drafts" in seen[1] and "2 cups lentils" in seen[1]
+    assert "STOPPED" not in world.report and not (world.tmp / "report.md.part").exists()
+
+
+def test_a_report_open_in_another_program_does_not_end_the_run(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    def in_use(_source: str, _target: str) -> None:
+        raise PermissionError(13, "in use")
+
+    monkeypatch.setattr(os, "replace", in_use)
+    client = Writer(_answer())
+    with pytest.raises(SystemExit, match=r"report\.md\.part"):
+        world.write(client)
+    assert len(client.requests) == 2
+    assert "0 of 2 drafts failed" in (world.tmp / "report.md.part").read_text("utf-8")
+
+
+@pytest.mark.parametrize("factor", ["2x", "two", "1 1/2", "2/0"])
+def test_a_factor_that_cannot_be_read_fails_a_golden_that_expects_a_sum(world: World, factor: str) -> None:
+    """The amount beside it is wrong, and the good sum must not hide that."""
+    wrong = _line("5 teaspoons cumin", "VI1", mark="changed", factor=factor, was="1 teaspoon")
+    client = Writer(_answer(ingredients=[DOUBLED, wrong]))
+    assert world.write(client) == 0  # no sum is expected: reported only
+    assert world.report.count(f'FACTOR NOT READ, "{factor}": 5 teaspoons cumin') == 2
+    world.goldens = [Golden("variation-01", CUMIN, BAKE, expect_sum=True)]
+    assert world.write(client) == 1
+    assert "FAILED: 1 factor(s) not read" in world.report
+    world.no_text_in_the_log()
+
+
+def test_a_blank_factor_is_no_sum_and_no_fault(world: World) -> None:
+    world.goldens = [Golden("variation-01", CUMIN, BAKE, expect_sum=True)]
+    cumin = _line("1 teaspoon cumin", "VI1", mark="added", factor=" ")
+    assert world.write(Writer(_answer(ingredients=[DOUBLED, cumin]))) == 0
+    assert "NOT READ" not in world.report
 
 
 def test_an_answer_that_cannot_be_followed_says_why(world: World) -> None:

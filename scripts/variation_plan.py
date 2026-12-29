@@ -13,6 +13,8 @@ from scripts.results_file import RefusedError, read_csv
 PLAN_COLUMNS = ["user_id", "recipe_id", "title", "original_id", "original_title", "p_variation", "p_original"]
 #: ``begun`` comes before a write, and the next run settles it; the others are settled.
 STATES = ("begun", "done", "skipped", "gone")
+#: Whose results file it is: its first line says so, for the records of the two are alike.
+Command = Literal["apply", "undo"]
 
 
 # ---------------------------------------------------------------------------
@@ -107,17 +109,17 @@ def _dump_record(record: Record) -> Dict[str, Any]:
     return record._asdict()
 
 
-def read_results(path: str) -> List[Record]:
-    return results_file.read_results(path, _parse_record)
+def read_results(path: str, command: Command) -> List[Record]:
+    return results_file.read_results(path, _parse_record, command)
 
 
 def undone_by(path: str) -> Optional[str]:
-    """The undo file of the undo that has been run on this results file, or None."""
-    return results_file.undone_by(path, _parse_record)
+    """The undo file of the undo that has been run on this apply's results file, or None."""
+    return results_file.undone_by(path, _parse_record, "apply")
 
 
 class Results(results_file.Results[Record]):
     """This script's results file being added to."""
 
-    def __init__(self, path: str, *, new: bool) -> None:
-        super().__init__(path, new=new, parse=_parse_record, dump=_dump_record)
+    def __init__(self, path: str, *, new: bool, command: Command) -> None:
+        super().__init__(path, new=new, parse=_parse_record, dump=_dump_record, command=command)

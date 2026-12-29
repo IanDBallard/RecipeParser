@@ -91,7 +91,7 @@ def test_a_step_any_line_names_is_used():
 
 def test_a_left_out_line_is_shown_with_its_recipe_part_text_and_reason():
     raw = _raw(
-        [_line("salt", mark="added")], [_line("Season.", mark="added")],
+        [_line("salt", ["OI1"])], [_line("Season.", mark="added")],
         [("OI1", "Replaced."), ("VS1", "A pointer.")],
     )
     draft = check_draft(raw, _recipe(["1 egg"]), _recipe(steps=["As before."]))
@@ -206,17 +206,29 @@ def test_a_decimal_comma_in_the_line_itself_settles_its_other_figures():
     ],
 )
 def test_a_figure_two_conventions_split_differently(english, french, passes, swapped):
-    pair = [_recipe([english]), _recipe([french], conv=_FR)]
+    pair = [_recipe(steps=[english]), _recipe(steps=[french], conv=_FR)]
     if swapped:
         pair.reverse()
     text = "1 500 g flour"
-    assert _amount_checks(*pair, ingredients=[_line(text, mark="added")]) == ([] if passes else [text])
+    assert _amount_checks(*pair, steps=[_line(text, mark="added")]) == ([] if passes else [text])
 
 
 def test_a_figure_that_ends_one_line_does_not_group_with_the_next():
     original = _recipe(["250 g de farine"], conv=_FR, servings="4")
     text = "250 g de farine de blé"
     assert _amount_checks(original, _recipe(conv=_FR), ingredients=[_line(text, ["OI1"])], servings="4") == []
+
+
+@pytest.mark.parametrize("mark", ["added", "changed"])
+@pytest.mark.parametrize("text", ["1 cup milk", "salt", "7 cups raisins"])
+def test_an_ingredient_that_names_no_source_is_one_amount_check_whatever_its_figures(text, mark):
+    original = _recipe(["1 cup milk"], ["Stir."])
+    assert _amount_checks(original, _recipe(), ingredients=[_line(text, mark=mark)], steps=[_same("OS1")]) == [text]
+
+
+def test_a_step_that_names_no_source_is_checked_by_its_figures_alone():
+    steps = [_line("Stir for 5 minutes.", mark="added"), _line("Stir for 6 minutes.", mark="added")]
+    assert _amount_checks(_recipe(steps=["Bake for 5 minutes."]), _recipe(), steps=steps) == ["Stir for 6 minutes."]
 
 
 # C3
@@ -230,6 +242,16 @@ def test_a_same_line_is_the_named_lines_own_text():
     assert draft["ingredients"] == [{"text": "1 cup  milk", "mark": "same", "was": ""}]
     assert draft["steps"] == [{"text": "Stir.", "mark": "same", "was": ""}]
     assert draft["checks"] == []
+
+
+@pytest.mark.parametrize("factor, checks", [
+    ("2", ["1 cup milk"]), ("1/2", ["1 cup milk"]), ("1", []), ("1.0", []), ("", []), ("double", []),
+])
+def test_a_same_line_with_a_factor_is_the_originals_text_and_an_amount_check(factor, checks):
+    raw = _raw([_line("2 cups milk", ["OI1"], "same", factor)])
+    draft = check_draft(raw, _recipe(["1 cup milk"]), _recipe())
+    assert draft["ingredients"] == [{"text": "1 cup milk", "mark": "same", "was": ""}]
+    assert draft["checks"] == [{"kind": "amount", "text": text} for text in checks]
 
 
 def test_a_same_line_that_names_its_line_twice_names_one_line():
@@ -291,6 +313,31 @@ def test_an_added_line_from_the_variation_alone_is_changed_only_when_the_model_s
     raw = _raw([_line("bread crumbs", ["VI1"], "added", was=was)])
     draft = check_draft(raw, _recipe(), _recipe(["bread crumbs"]))
     assert draft["ingredients"] == [{"text": "bread crumbs", "mark": mark, "was": shown}]
+
+
+@pytest.mark.parametrize("mark", ["added", "changed"])
+@pytest.mark.parametrize(
+    "from_, factor, was, shown",
+    [
+        (["VI1"], "3", "", {"mark": "changed", "was": "1 cup cheese"}),
+        (["OI1", "VI1"], "3", " ", {"mark": "changed", "was": "1 cup milk; 1 cup cheese"}),
+        (["VI1"], "3", "1 cup", {"mark": "changed", "was": "1 cup"}),
+        (["VI1", "VS1"], "3", "", {"mark": "changed", "was": "1 cup cheese"}),
+        (["VS1"], "3", "", {"mark": "added", "was": ""}),
+        (["VI1"], "1", "", {"mark": "added", "was": ""}),
+        (["OI1", "VI1"], "1", "", {"mark": "changed", "was": "1 cup milk"}),
+    ],
+)
+def test_a_multiplied_line_was_every_line_it_names_the_variations_too(mark, from_, factor, was, shown):
+    original, variation = _recipe(["1 cup milk"]), _recipe(["1 cup cheese"], ["Grate."])
+    raw = _raw([_line("3 cups cheese", from_, mark, factor, was)], [_line("Grate.", ["VS1"], "added")])
+    assert check_draft(raw, original, variation)["ingredients"] == [{"text": "3 cups cheese", **shown}]
+
+
+def test_a_multiplied_step_was_every_step_it_names():
+    original, variation = _recipe(steps=["Bake for 10 minutes."]), _recipe(steps=["Rest for 5 minutes."])
+    raw = _raw(steps=[_line("Bake for 20 minutes and rest for 10.", ["OS1", "VS1"], factor="2", was="")])
+    assert check_draft(raw, original, variation)["steps"][0]["was"] == "Bake for 10 minutes. Rest for 5 minutes."
 
 
 @pytest.mark.parametrize("mark", ["added", "changed"])
@@ -371,6 +418,7 @@ def test_a_part_neither_recipe_has_may_be_missing():
 def test_only_five_gaps_are_sent():
     gaps = [f"Gap {letter}." for letter in "abcdef"]
     assert check_draft(_raw(gaps=gaps), _recipe(), _recipe())["gaps"] == gaps[:5]
+    assert check_draft(_raw(gaps=["", *gaps[:3], " \n", *gaps[3:]]), _recipe(), _recipe())["gaps"] == gaps[:5]
 
 
 def test_the_fixture_has_the_shape_of_a_checked_draft():

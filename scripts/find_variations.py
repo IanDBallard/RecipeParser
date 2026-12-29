@@ -13,7 +13,8 @@ has no ``recipe_variations`` row, and writes no data. Like the finder it leaves 
 source, no ingredients, or received from another cook. Its file holds only variations whose original was
 found. ``apply`` writes exactly that file and asks nothing. All read SUPABASE_URL and
 SUPABASE_SERVICE_ROLE_KEY; ``plan`` also GOOGLE_API_KEY, and it does not replace a file that is already
-there. The exit code is 1 when anything failed.
+there. The exit code is 1 when anything failed. The plan is written after every account; while another program
+has it open the run goes on, and at the end ``PLAN.csv.part`` holds the whole plan if it is still open.
 
 Like the finder, ``plan`` asks nothing about an account for which AI is off: while AI is paused only exempt
 accounts are asked about. The switch is read again before each account. The accounts left out are counted, and
@@ -27,7 +28,8 @@ A suggestion never replaces an answer. ``apply`` reads each recipe again just be
 cook may be using the app, and inserts only where there is still no row. ``apply`` and ``undo`` may be
 killed at any point: run the same command again without ``--new`` to finish. Each recipe's state is on
 disk, in the results file, before the write it announces. ``--new`` starts a results or undo file, so that
-a mistyped name is refused and not taken for a first run.
+a mistyped name is refused and not taken for a first run. The first line of each says whose it is: ``apply``
+refuses an undo's file, and ``undo`` an apply's as its own.
 
 ``undo`` deletes only what that apply added and nobody has answered: the delete itself names the original
 and the state ``suggested``, so an answer that arrives at that moment stands. It first adds one line to
@@ -64,12 +66,13 @@ from recipeparser.core.stages.categorize import chunked  # noqa: E402
 from recipeparser.core.variations import VARIATIONS_BATCH_SIZE, candidates, judge, pick  # noqa: E402
 from recipeparser.decisions import DecisionsClient, error_name, is_refusal, may_pass  # noqa: E402
 from scripts.category_links import paged, supabase_client  # noqa: E402
-from scripts.results_file import RefusedError, fold, mark_undone, write_csv  # noqa: E402
+from scripts.results_file import RefusedError, fold, mark_undone, unless_in_use, write_csv  # noqa: E402
 from scripts.variation_plan import (  # noqa: E402
     PLAN_COLUMNS,
     STATES,
     Action,
     Answer,
+    Command,
     Live,
     PlanLine,
     Record,
@@ -238,7 +241,7 @@ def _plan(args: argparse.Namespace) -> int:
         tally: Counter[str] = Counter()
         lines += _plan_account(client, recipes, answered, tally)
         # After every account, so a run that dies loses at most one.
-        write_csv(args.out, PLAN_COLUMNS, (line.row() for line in lines))
+        unless_in_use(lambda: write_csv(args.out, PLAN_COLUMNS, (line.row() for line in lines)))
         log.info("account %s: %s", uid, _counts(tally))
         total += tally
     write_csv(args.out, PLAN_COLUMNS, (line.row() for line in lines))
@@ -329,8 +332,8 @@ def _of_account(work: Sequence[Suggestion], user_id: Optional[str], path: str) -
     return chosen
 
 
-def _open_results(path: str, new: bool, known: Collection[Suggestion], source: str) -> Results:
-    results = Results(path, new=new)
+def _open_results(path: str, new: bool, command: Command, known: Collection[Suggestion], source: str) -> Results:
+    results = Results(path, new=new, command=command)
     strangers = [r.recipe_id for r in results.last.values()
                  if Suggestion(r.user_id, r.recipe_id, r.original_id) not in known]
     if strangers:
@@ -342,7 +345,7 @@ def _open_results(path: str, new: bool, known: Collection[Suggestion], source: s
 def _apply(args: argparse.Namespace) -> int:
     planned = [Suggestion(line.user_id, line.recipe_id, line.original_id) for line in read_plan(args.plan)]
     work = _of_account(planned, args.user_id, args.plan)
-    results = _open_results(args.results, args.new, set(planned), args.plan)
+    results = _open_results(args.results, args.new, "apply", set(planned), args.plan)
     sb = supabase_client()
     with results:
         return _settle(sb, work, results, decide, _insert)
@@ -350,12 +353,12 @@ def _apply(args: argparse.Namespace) -> int:
 
 def _undo(args: argparse.Namespace) -> int:
     applied = [Suggestion(r.user_id, r.recipe_id, r.original_id)
-               for r in fold(read_results(args.results)).values() if r.state in ("done", "begun")]
+               for r in fold(read_results(args.results, "apply")).values() if r.state in ("done", "begun")]
     work = _of_account(applied, args.user_id, args.results)
     own, earlier = Path(args.out).resolve(), undone_by(args.results)
     if earlier is not None and Path(earlier) != own:
         raise RefusedError(f"{args.results} is already being undone with {earlier}; go on with that file.")
-    results = _open_results(args.out, args.new, set(applied), args.results)
+    results = _open_results(args.out, args.new, "undo", set(applied), args.results)
     sb = supabase_client()
     with results:
         if earlier is None:

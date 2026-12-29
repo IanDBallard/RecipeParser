@@ -12,14 +12,18 @@ wording sent to the model changes.
 
 The exit code is 0 when every draft passes: it was written, every source line is used or listed as left out, and
 where variation_goldens.yaml says so it reports a gap, any gap, and has a line that says it was multiplied and writes
-a figure the line it multiplies does not, with no such line failing the amount check. 1 when one does not. Without
---yes it says what it would do and exits 2.
+a figure the line it multiplies does not, with no such line failing the amount check and no factor that cannot be
+read. 1 when one does not. Without --yes it says what it would do and exits 2.
+
+The report is written after every draft, so a run that is killed loses at most the one under way. If another program
+has it open at the end, REPORT.md.part holds the whole of it.
 
 Some things only you can confirm, and a draft that passed has not been checked for them. Each line marked READ asks
 one: whether the gap is the one meant, and whether the sum is the right one and done on every line it needs. A line
 marked NO FIGURE CHANGED says it was multiplied and writes only the figures it had: right for "two 1-lb. cans", wrong
 for a cup that should be two. Each "was", reason or gap that says "the original" or "the variation", where the wording
-asks for a title, is listed too. The last two fail nothing.
+asks for a title, is listed too. The last two fail nothing. A line marked FACTOR NOT READ gives a factor in a form the
+code does not take, such as "2x"; the app then counts it as 1.
 
 --recipes is a JSON file of frozen texts, used over the live recipes by id. A variation is one no more once its
 full recipe is saved, and the run then stops and asks for its text. What the file does not hold is read live.
@@ -63,6 +67,7 @@ from recipeparser.core.full_recipe import (  # noqa: E402
 from recipeparser.core.numbers import unmatched_numbers  # noqa: E402
 from scripts.ask_goldens import Usage, estimate_cost  # noqa: E402
 from scripts.category_links import supabase_client  # noqa: E402
+from scripts.results_file import RefusedError, unless_in_use, write_text  # noqa: E402
 from scripts.variation_goldens import Golden, arguments, chosen, load_goldens, read_frozen, read_recipes  # noqa: E402
 
 log = logging.getLogger("full-recipe-goldens")
@@ -94,7 +99,14 @@ def sums_of(raw: RawDraft, original: SourceRecipe, variation: SourceRecipe) -> L
         return all(unmatched_numbers(source, [line.text], recipe.conv) for recipe in (original, variation))
 
     return [Sum(line, moved(line)) for line in raw.ingredients + raw.steps
-            if line.mark != "same" and read_factor(line.factor) != 1]
+            if line.mark != "same" and read_factor(line.factor) not in (None, 1)]
+
+
+def unread_factors(raw: RawDraft, checked: Dict[str, Any]) -> List[Tuple[str, str]]:
+    """The factors ``check_draft`` could not read and so took for 1, each with its line as the cook would see it."""
+    return [(line.factor, shown["text"])
+            for line, shown in zip(raw.ingredients + raw.steps, checked["ingredients"] + checked["steps"])
+            if read_factor(line.factor) is None]
 
 
 @dataclass
@@ -105,6 +117,7 @@ class Draft:
     run: int
     checked: Optional[Dict[str, Any]] = None  # what check_draft gave: the draft the app would read
     sums: List[Sum] = field(default_factory=list)
+    unread: List[Tuple[str, str]] = field(default_factory=list)  # a factor that could not be read, and its line
     models: List[str] = field(default_factory=list)
     usage: Usage = field(default_factory=Usage)
     seconds: float = 0.0
@@ -126,6 +139,8 @@ class Draft:
             found.append("no sum done")
         if self.golden.expect_sum and any(s.line.text in self.checks("amount") for s in self.sums):
             found.append("a sum's amount does not hold")
+        if self.golden.expect_sum and self.unread:
+            found.append(f"{len(self.unread)} factor(s) not read")
         return found
 
     def to_confirm(self) -> List[str]:
@@ -164,6 +179,7 @@ def write_draft(client: Any, golden: Golden, run: int, original: SourceRecipe, v
         raw = write_full_recipe(client, original, variation, model=FULL_RECIPE_MODEL, timeout=FULL_RECIPE_TIMEOUT_SECS)
         draft.checked = check_draft(raw, original, variation)
         draft.sums = sums_of(raw, original, variation)
+        draft.unread = unread_factors(raw, draft.checked)
     except (AgentTimeout, AgentFailed, FullRecipeUnusable) as exc:
         draft.error = f"{type(exc).__name__}: {exc}"  # each says what was wrong, never in the answer's words
     except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: one failed draft must not lose the paid rest; it fails the check
@@ -200,6 +216,7 @@ def _section(draft: Draft) -> List[str]:
         *(f"- Check this amount: {text}" for text in draft.checks("amount")),
         *(f"- sum, x {s.line.factor}: {s.line.text} (was {s.line.was}){'' if s.moved else ' - NO FIGURE CHANGED'}"
           for s in draft.sums),
+        *(f'- FACTOR NOT READ, "{factor}": {text}' for factor, text in draft.unread),
         *(f"- READ: {question}" for question in draft.to_confirm()),
         *(f'- a {where} says "the original" or "the variation": {text}' for where, text in draft.unnamed()),
         *_lines("Ingredients", draft.checked["ingredients"]),
@@ -263,18 +280,23 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             raise SystemExit(f"Recipe {id_} cannot be read as the endpoint reads it.") from None
 
     drafts: List[Draft] = []
+
+    def write_report() -> None:
+        write_text(str(args.out), render_report(drafts, RUNS * len(goldens)))
+
+    for run in range(1, RUNS + 1):
+        for golden in goldens:
+            assert golden.original_id is not None
+            draft = write_draft(client, golden, run, sources[golden.original_id], sources[golden.recipe_id])
+            drafts.append(draft)
+            # After each, however the run ends: what is there was paid for.
+            unless_in_use(write_report)
+            log.info("%s, run %d: %s; %.0f s", golden.id, run, "; ".join(draft.failures()) or "passed", draft.seconds)
     try:
-        for run in range(1, RUNS + 1):
-            for golden in goldens:
-                assert golden.original_id is not None
-                draft = write_draft(client, golden, run, sources[golden.original_id], sources[golden.recipe_id])
-                drafts.append(draft)
-                log.info("%s, run %d: %s; %.0f s", golden.id, run, "; ".join(draft.failures()) or "passed",
-                         draft.seconds)
-    finally:
-        # Also when the run is stopped: what is there was paid for.
-        args.out.write_text(render_report(drafts, RUNS * len(goldens)), encoding="utf-8")
-        log.info("Wrote %s: %s", args.out, _summary(drafts, RUNS * len(goldens)))
+        write_report()
+    except RefusedError as exc:
+        raise SystemExit(str(exc)) from None
+    log.info("Wrote %s: %s", args.out, _summary(drafts, RUNS * len(goldens)))
     return 1 if any(draft.failures() for draft in drafts) else 0
 
 

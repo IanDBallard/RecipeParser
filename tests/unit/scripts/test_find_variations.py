@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 import json
 import logging
+import os
 from typing import Any, Callable, Dict, List, Tuple
 
 import httpx
@@ -39,6 +40,10 @@ def _row(rid: str, original: str = "a", state: str = "suggested", user: str = "u
 
 def _line(rid: str = "b", original: str = "a", user: str = "u1") -> PlanLine:
     return PlanLine(user, rid, f"T {rid}", original, f"T {original}", "0.9", "0.8")
+
+
+def _header(command: str = "apply") -> str:
+    return json.dumps({"command": command}) + "\n"
 
 
 def _json_line(rid: str = "b", state: str = "done", original: str = "a", user: str = "u1") -> str:
@@ -135,13 +140,15 @@ class World:
         return [(line.recipe_id, line.original_id) for line in read_plan(self.path(name))]
 
     def states(self, name: str = "results.jsonl") -> Dict[str, str]:
-        return {rid: rec.state for rid, rec in fold(read_results(self.path(name))).items()}
+        command = "undo" if name.startswith("undo") else "apply"
+        return {rid: rec.state for rid, rec in fold(read_results(self.path(name), command)).items()}
 
     def write_plan(self, *lines: PlanLine) -> None:
         write_csv(self.path("plan.csv"), PLAN_COLUMNS, [line.row() for line in lines])
 
     def write_results(self, *lines: str, name: str = "results.jsonl") -> None:
-        (self.tmp / name).write_text("".join(lines), encoding="utf-8")
+        command = "undo" if name.startswith("undo") else "apply"
+        (self.tmp / name).write_bytes((_header(command) + "".join(lines)).encode("utf-8"))
 
     def ready(self, *rids: str) -> None:
         """An original ``a``, variations of it, and the plan that says so."""
@@ -266,6 +273,39 @@ class TestPlan:
         with pytest.raises(Killed):
             w.plan()
         assert w.pairs() == [("b", "a")]
+
+
+    def _in_use(self, w, monkeypatch, *times: int) -> None:
+        """The plan is open in another program at these of its writes, counted from 1."""
+        moves, replace = [], os.replace
+
+        def move(source, target):
+            moves.append(target)
+            if len(moves) in times:
+                raise PermissionError(13, "in use")
+            replace(source, target)
+
+        monkeypatch.setattr(os, "replace", move)
+
+    def _two_accounts(self, w) -> None:
+        w.add(*(_recipe(rid, title, user) for user in ("u1", "u2")
+                for rid, title in ((f"a{user}", "Lamb Stew"), (f"b{user}", "Stew with Prunes"))))
+        w.model.originals = {"Stew with Prunes": "Lamb Stew"}
+
+    def test_a_plan_open_in_another_program_after_an_account_does_not_end_the_run(self, w, monkeypatch, caplog):
+        self._two_accounts(w)
+        self._in_use(w, monkeypatch, 1, 2)
+        assert w.plan() == 0
+        assert w.pairs() == [("bu1", "au1"), ("bu2", "au2")]
+        assert caplog.text.count("another program") == 2 and "Stew" not in caplog.text
+
+    def test_a_plan_still_open_at_the_end_is_whole_in_its_part_file(self, w, monkeypatch):
+        self._two_accounts(w)
+        self._in_use(w, monkeypatch, 2, 3)
+        with pytest.raises(SystemExit, match=r"plan\.csv\.part"):
+            w.plan()
+        assert w.pairs() == [("bu1", "au1")]
+        assert w.pairs("plan.csv.part") == [("bu1", "au1"), ("bu2", "au2")]
 
 
 class TestAiIsOff:
@@ -670,22 +710,59 @@ class TestUndo:
         assert (w.tmp / "results.jsonl").read_bytes() == before and w.answers() == {"b": ("a", "suggested")}
 
 
+    @pytest.mark.parametrize("killed", ["before its first record", "before the write", "after the write"])
+    def test_an_apply_refuses_the_file_of_a_killed_undo_which_then_finishes(self, w, monkeypatch, killed):
+        w.applied("b", "c")
+        if killed == "before its first record":
+            with monkeypatch.context() as patch, pytest.raises(Killed):
+                def die(*_args):
+                    raise Killed
+                patch.setattr(find_variations, "mark_undone", die)
+                w.undo()
+        else:
+            w.killed(w.undo, killed)
+        undo, answers = (w.tmp / "undo.jsonl").read_bytes(), w.answers()
+        with pytest.raises(SystemExit, match="undo.jsonl"):
+            w.apply(results="undo.jsonl")
+        assert (w.tmp / "undo.jsonl").read_bytes() == undo and w.answers() == answers
+        assert w.undo() == 0
+        assert w.answers() == {} and w.states("undo.jsonl") == {"b": "done", "c": "done"}
+
+    def test_an_undo_refuses_an_applys_file_as_its_own(self, w):
+        w.applied("b")
+        w.write_results(_json_line("b", "begun"), name="other.jsonl")
+        files = [w.tmp / name for name in ("results.jsonl", "other.jsonl")]
+        before = [file.read_bytes() for file in files]
+        with pytest.raises(SystemExit, match="other.jsonl"):
+            w.undo(out="other.jsonl")
+        assert [file.read_bytes() for file in files] == before and w.answers() == {"b": ("a", "suggested")}
+
+    def test_an_undos_file_cannot_be_undone(self, w):
+        w.applied("b")
+        assert w.undo() == 0
+        before = (w.tmp / "undo.jsonl").read_bytes()
+        with pytest.raises(SystemExit, match="undo.jsonl"):
+            w.undo(results="undo.jsonl", out="undo2.jsonl")
+        assert (w.tmp / "undo.jsonl").read_bytes() == before and not (w.tmp / "undo2.jsonl").exists()
+
+
 class TestTheFiles:
     def test_a_line_as_it_is_really_written_is_known_when_torn(self, w):
         w.applied("b")
         path = w.tmp / "results.jsonl"
-        for line in path.read_bytes().splitlines(keepends=True):
+        header, *lines = path.read_bytes().splitlines(keepends=True)
+        for start, line in ((b"", header), *((header, line) for line in lines)):
             for length in range(len(line)):
-                path.write_bytes(line[:length])
-                assert read_results(str(path)) == []
+                path.write_bytes(start + line[:length])
+                assert read_results(str(path), "apply") == []
 
     @pytest.mark.parametrize("line", [
         _json_line(state="undoing"), _json_line(""), _json_line(user=""), _json_line(original=""),
         '{"recipe_id": "b", "user_id": "u1", "state": "done", "found": "dish", "wrote": "dish"}\n'])
     def test_a_line_that_is_not_ours_is_refused(self, w, line):
         w.write_results(line)
-        with pytest.raises(ValueError, match="Line 1"):
-            read_results(w.path("results.jsonl"))
+        with pytest.raises(ValueError, match="Line 2"):
+            read_results(w.path("results.jsonl"), "apply")
 
     @pytest.mark.parametrize("lines", [
         [_line("")], [_line(user="")], [_line(original="")], [_line("b", "b")], [_line(), _line()]],

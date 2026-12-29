@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 
+import httpx
 import pytest
 
 from recipeparser.logging_setup import configure_logging
@@ -63,6 +64,29 @@ def test_the_line_carries_the_logger_name(bare):
     configure_logging(bare)
     record = logging.LogRecord("recipeparser.core.pipeline", logging.INFO, __file__, 1, "Job done", None, None)
     assert bare.handlers[0].format(record) == "INFO recipeparser.core.pipeline: Job done"
+
+
+@pytest.mark.parametrize("level", ["INFO", "DEBUG"])
+@pytest.mark.parametrize("configured", [False, True], ids=["a bare root", "a root someone else configured"])
+def test_a_requests_address_is_never_logged(bare, monkeypatch, caplog, level, configured):
+    """It holds a cook's id and a source's name, so no level and no other setup brings it back."""
+    their_level = logging.getLogger("httpx").level
+    try:
+        logging.getLogger("httpx").setLevel(logging.NOTSET)
+        monkeypatch.setenv("LOG_LEVEL", level)
+        if configured:
+            bare.addHandler(logging.NullHandler())
+        with caplog.at_level(logging.DEBUG), httpx.Client(
+            transport=httpx.MockTransport(lambda _request: httpx.Response(200)),
+        ) as client:
+            client.get("https://db.example/recipes?user_id=eq.a-cook")
+            assert "a-cook" in caplog.text  # what httpx does when it is left alone
+            caplog.clear()
+            configure_logging(bare)
+            client.get("https://db.example/recipes?user_id=eq.a-cook")
+        assert "db.example" not in caplog.text and "a-cook" not in caplog.text
+    finally:
+        logging.getLogger("httpx").setLevel(their_level)
 
 
 def test_the_default_target_is_the_root_logger():

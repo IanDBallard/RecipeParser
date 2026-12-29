@@ -61,7 +61,7 @@ from recipeparser.core.stages.categorize import chunked  # noqa: E402
 from recipeparser.core.taxonomy import ids_by_key  # noqa: E402
 from recipeparser.decisions import DecisionsClient, error_name, is_refusal, may_pass  # noqa: E402
 from scripts.category_links import add_link, drop_link, paged, supabase_client  # noqa: E402
-from scripts.results_file import fold, mark_undone, write_csv  # noqa: E402
+from scripts.results_file import fold, mark_undone, unless_in_use, write_csv  # noqa: E402
 from scripts.role_plan import (  # noqa: E402
     PLAN_COLUMNS,
     STATES,
@@ -308,7 +308,7 @@ def _plan(args: argparse.Namespace, repaired: Set[str]) -> int:
         no_ingredients += sorted_out.no_ingredients
         lines.extend(found[r["id"]] for r in account.recipes if r["id"] in found)
         # After every account, so a run that dies loses at most one; --update judges the rest.
-        write_csv(args.out, PLAN_COLUMNS, (line.row() for line in lines))
+        unless_in_use(lambda: write_csv(args.out, PLAN_COLUMNS, (line.row() for line in lines)))
         log.info("account %s: %d lines", account.user_id, len(found))
     write_csv(args.out, PLAN_COLUMNS, (line.row() for line in lines))
     for part in summarise(lines):

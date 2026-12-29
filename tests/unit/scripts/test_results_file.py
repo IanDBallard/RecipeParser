@@ -5,12 +5,26 @@ test_role_plan.py and test_find_variations.py cover it with the two real records
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, List, Mapping, NamedTuple
+import logging
+import os
+from typing import Any, Dict, List, Mapping, NamedTuple, Optional
 
 import pytest
 
 from scripts import results_file
-from scripts.results_file import RECORD_START, UNDONE_START, Results, fold, mark_undone, read_csv, undone_by, write_csv
+from scripts.results_file import (
+    RECORD_START,
+    UNDONE_START,
+    InUseError,
+    Results,
+    fold,
+    mark_undone,
+    read_csv,
+    undone_by,
+    unless_in_use,
+    write_csv,
+    write_text,
+)
 
 
 class _Record(NamedTuple):
@@ -29,12 +43,12 @@ def _dump(record: _Record) -> Dict[str, Any]:
     return record._asdict()
 
 
-def _results(path, *, new: bool = False) -> Results[_Record]:
-    return Results(str(path), new=new, parse=_parse, dump=_dump)
+def _results(path, *, new: bool = False, command: Optional[str] = None) -> Results[_Record]:
+    return Results(str(path), new=new, parse=_parse, dump=_dump, command=command)
 
 
-def _read(path) -> List[_Record]:
-    return results_file.read_results(str(path), _parse)
+def _read(path, command: Optional[str] = None) -> List[_Record]:
+    return results_file.read_results(str(path), _parse, command)
 
 
 @pytest.fixture
@@ -100,6 +114,81 @@ def test_what_was_undone_does_not_resume(path):
     assert undone_by(str(path), _parse) == "u.jsonl" and _read(path) == [_Record("r1", "done")]
     with pytest.raises(ValueError, match="u.jsonl"):
         _results(path)
+
+
+def test_a_file_without_a_command_holds_records_alone(path):
+    """As judge_roles.py writes and reads it."""
+    with _results(path, new=True) as results:
+        assert path.read_bytes() == b""
+        results.record(_Record("r1", "done"))
+    assert path.read_bytes() == b'{"recipe_id": "r1", "state": "done"}\n'
+
+
+def test_a_command_is_the_files_first_line_and_another_command_is_refused_it(path):
+    with _results(path, new=True, command="undo") as results:
+        assert path.read_bytes() == b'{"command": "undo"}\n'  # before the first record
+        results.record(_Record("r1", "done"))
+    with _results(path, command="undo") as results:
+        assert results.last == {"r1": _Record("r1", "done")}
+    assert path.read_bytes().count(b"command") == 1 and _read(path, "undo") == [_Record("r1", "done")]
+    before = path.read_bytes()
+    for command in ("apply", None):
+        with pytest.raises(ValueError, match="r.jsonl"):
+            _results(path, command=command)
+        with pytest.raises(ValueError, match="r.jsonl"):
+            _read(path, command)
+    assert path.read_bytes() == before
+
+
+def test_a_file_that_names_no_command_is_refused_one(path):
+    with _results(path, new=True) as results:
+        results.record(_Record("r1", "done"))
+    with pytest.raises(ValueError, match="apply"):
+        _results(path, command="apply")
+
+
+def test_a_command_torn_anywhere_is_written_again(path):
+    whole = b'{"command": "undo"}\n'
+    for length in range(len(whole)):
+        path.write_bytes(whole[:length])
+        with _results(path, command="undo") as results:
+            assert path.read_bytes() == whole and results.last == {}
+    path.write_bytes(whole[:-2])
+    with pytest.raises(ValueError, match="r.jsonl"):
+        _results(path, command="apply")
+    assert path.read_bytes() == whole[:-2]
+
+
+def test_a_file_in_use_is_left_and_the_part_holds_the_whole(tmp_path, monkeypatch, caplog):
+    path = str(tmp_path / "p.csv")
+    write_csv(path, ["a"], [["old"]])
+
+    def in_use(_source, _target):
+        raise PermissionError(13, "in use")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "replace", in_use)
+        with pytest.raises(InUseError, match=r"p\.csv\.part"):
+            write_csv(path, ["a"], [["new"]])
+        with caplog.at_level(logging.WARNING):
+            unless_in_use(lambda: write_csv(path, ["a"], [["new"]]))
+        assert "p.csv" in caplog.text
+    assert read_csv(path, ["a"]) == [{"a": "old"}] and read_csv(f"{path}.part", ["a"]) == [{"a": "new"}]
+
+
+def test_only_a_file_in_use_is_gone_on_from():
+    def another_fault():
+        raise PermissionError(13, "the folder")
+
+    with pytest.raises(PermissionError):
+        unless_in_use(another_fault)
+
+
+def test_a_text_is_moved_into_place(tmp_path):
+    path = tmp_path / "r.md"
+    for text in ("one", "caf\u00e9"):
+        write_text(str(path), text)
+        assert path.read_text("utf-8") == text and [p.name for p in tmp_path.iterdir()] == ["r.md"]
 
 
 def test_a_csv_round_trips_and_a_write_cut_short_leaves_the_last_whole_one(tmp_path):
