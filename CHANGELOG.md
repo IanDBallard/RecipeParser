@@ -19,7 +19,7 @@ A recipe printed as changes to another can be written out in full, and the varia
 
 ### 🔧 Changed
 - `/search/ask`, `/search/look` and the new request share one NDJSON stream (`adapters/ndjson.py`), and the picture requests and the new one share the check that a recipe is the caller's (`adapters/owned_recipe.py`). `judge_roles.py` and `find_variations.py` share their results file (`scripts/results_file.py`). None of them behaves differently, but for one thing: a `judge_roles.py plan` whose CSV is open in another program goes on, and at the end names the `.part` file that holds the whole plan.
-- **The API logs no request addresses** (`logging_setup.py`). httpx wrote one line for each request, with the whole address, and so user ids and the names of sources. Only its warnings are logged now, whatever `LOG_LEVEL` says.
+- **The API logs no request addresses** (`logging_setup.py`). httpx wrote one line for each request, with the whole address, and so user ids and the names of sources. Only its warnings, and those of the HTTP/2 header encoder (`hpack`), are logged now, whatever `LOG_LEVEL` says.
 
 **Deploy notes:** Cayenne's `20261231120000_recipe_variations.sql` (Cayenne#928) must be live first, and has been since 2026-12-29. Without it the new request answers 503 and the finder can store nothing; imports are not affected. Leave `VARIATION_FINDER_ENABLED` unset until Cayenne shows a suggestion. Neither paid check has been run on this code yet: run both, and have them pass, before Cayenne shows the button or a suggestion.
 

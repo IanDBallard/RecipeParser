@@ -320,7 +320,7 @@ stops advancing is a stuck worker. Cayenne's deploy requires `"auth_mode":"verif
 | `VARIATIONS_TIMEOUT_SECS` | `30` | The longest the finder waits for one answer. Its whole run after an import is held to about 60 seconds, which is not a setting. |
 | `PAGE_FETCH_PROXY` | unset | HTTP proxy for recipe-page fetches only (`UrlReader`'s direct fetch and the page-meta GET), e.g. `http://proxy.example:8888`. Jina, Gemini and Supabase never use it; an unreachable proxy is skipped. See CHANGELOG 9.35.0. |
 | `CORS_ORIGINS` | the local dev servers (`http://localhost:5173`, `:4173`, `:4174`) | Comma-separated browser origins allowed to call the API. A deployment whose app is served from another origin must set it. Never a wildcard. |
-| `LOG_LEVEL` | `INFO` | The level of the package's own loggers. uvicorn's `--log-level` sets only uvicorn's. httpx's lines stay off at every level: they hold whole addresses, and so user ids. |
+| `LOG_LEVEL` | `INFO` | The level of the package's own loggers. uvicorn's `--log-level` sets only uvicorn's. The lines of httpx and hpack stay off at every level: they hold whole addresses, and so user ids. |
 | `GEMINI_THINKING_LEVEL` | `minimal` | The thinking level sent with Gemini calls: `minimal`, `low`, `medium` or `high`. |
 | `AISLE_MIN_CONFIDENCE` | `0.5` | Below this confidence `POST /shopping/aisles` answers `other`. |
 | `GEMINI_DECISIONS_URL` | Google's `v1beta/decisions` address | The Decisions API endpoint. Override it for a test server. |

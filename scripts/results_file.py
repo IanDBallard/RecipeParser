@@ -16,6 +16,7 @@ import csv
 import json
 import logging
 import os
+from contextlib import contextmanager
 from pathlib import Path
 from typing import (
     Any,
@@ -24,6 +25,7 @@ from typing import (
     Dict,
     Generic,
     Iterable,
+    Iterator,
     List,
     Mapping,
     Optional,
@@ -79,6 +81,15 @@ def _part(path: str) -> str:
     return f"{path}.part"
 
 
+@contextmanager
+def _writing_part(path: str) -> Iterator[None]:
+    try:
+        yield
+    except PermissionError:
+        raise InUseError(f"{_part(path)} could not be written; another program may have it open. "
+                         "Close it there.") from None
+
+
 def _move_into_place(path: str) -> None:
     try:
         os.replace(_part(path), path)
@@ -89,14 +100,15 @@ def _move_into_place(path: str) -> None:
 
 def write_csv(path: str, columns: Sequence[str], rows: Iterable[Sequence[str]]) -> None:
     """Written beside and moved into place, so a killed run leaves the last whole file."""
-    with open(_part(path), "w", newline="", encoding="utf-8") as f:
+    with _writing_part(path), open(_part(path), "w", newline="", encoding="utf-8") as f:
         csv.writer(f).writerows([columns, *rows])
     _move_into_place(path)
 
 
 def write_text(path: str, text: str) -> None:
     """Written beside and moved into place, as ``write_csv`` does."""
-    Path(_part(path)).write_text(text, encoding="utf-8")
+    with _writing_part(path):
+        Path(_part(path)).write_text(text, encoding="utf-8")
     _move_into_place(path)
 
 

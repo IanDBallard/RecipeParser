@@ -89,6 +89,26 @@ def test_a_requests_address_is_never_logged(bare, monkeypatch, caplog, level, co
         logging.getLogger("httpx").setLevel(their_level)
 
 
+def test_http_2_logs_no_address_at_debug(bare, monkeypatch, caplog):
+    """The database client speaks HTTP/2, whose header encoder logs the path at DEBUG."""
+    from hpack import Encoder
+
+    address = [(b":path", b"/rest/v1/recipes?user_id=eq.a-cook")]
+    their_level = logging.getLogger("hpack").level
+    try:
+        logging.getLogger("hpack").setLevel(logging.NOTSET)
+        monkeypatch.setenv("LOG_LEVEL", "DEBUG")
+        with caplog.at_level(logging.DEBUG):
+            Encoder().encode(address)
+            assert "a-cook" in caplog.text  # what hpack does when it is left alone
+            caplog.clear()
+            configure_logging(bare)
+            Encoder().encode(address)
+        assert "a-cook" not in caplog.text
+    finally:
+        logging.getLogger("hpack").setLevel(their_level)
+
+
 def test_the_default_target_is_the_root_logger():
     # The API calls it with no argument; the root is what uvicorn leaves bare.
     assert configure_logging.__defaults__ == (None,)

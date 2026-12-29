@@ -205,3 +205,21 @@ def test_a_csv_round_trips_and_a_write_cut_short_leaves_the_last_whole_one(tmp_p
     with pytest.raises(ValueError, match="columns"):
         read_csv(path, ["a"])
     assert read_csv(path, ["a"], exact=False)[0]["a"] == "1"
+
+
+@pytest.mark.parametrize("write", [
+    lambda path: results_file.write_csv(path, ["a"], [["1"]]),
+    lambda path: results_file.write_text(path, "1"),
+], ids=["csv", "text"])
+def test_a_part_file_that_is_open_elsewhere_does_not_end_a_paid_run(write, tmp_path, monkeypatch, caplog):
+    path = str(tmp_path / "plan.csv")
+
+    def held(*_args, **_kwargs):
+        raise PermissionError(13, "in use")
+
+    monkeypatch.setattr("builtins.open", held)
+    monkeypatch.setattr(results_file.Path, "write_text", held)
+    with pytest.raises(results_file.InUseError, match="plan.csv.part could not be written"):
+        write(path)
+    results_file.unless_in_use(lambda: write(path))
+    assert "The run goes on." in caplog.text
