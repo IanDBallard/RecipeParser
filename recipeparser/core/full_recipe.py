@@ -155,7 +155,7 @@ def _reading(recipe: SourceRecipe) -> _Reading:
     return _Reading(_BETWEEN_TEXTS.join(texts), recipe.conv)
 
 
-def _factor(written: str) -> float:
+def read_factor(written: str) -> float:
     """The factor of a line's sum, 1 where it cannot be read."""
     written = written.strip()
     if not _FACTOR.fullmatch(written):
@@ -218,7 +218,7 @@ def check_draft(raw: RawDraft, original: SourceRecipe, variation: SourceRecipe) 
             return {"text": originals[0].text, "mark": "same", "was": ""}
         if not line.text.strip():
             raise FullRecipeUnusable(f"{where} is marked {line.mark} and has no text")
-        factor = _factor(line.factor)
+        factor = read_factor(line.factor)
         check_amount(line.text, [v * factor for s in named.values() for v in readings[s.recipe].figures(s.text)])
         # Added and changed are told apart by what the line was, not by the model's mark: one that replaces a line of
         # the original is changed, so the cook sees what went. A new step that names an ingredient replaces nothing.

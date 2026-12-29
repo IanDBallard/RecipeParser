@@ -11,10 +11,15 @@ wording sent to the model changes.
     python scripts/full_recipe_goldens.py --user <uuid> --recipes FROZEN.json --out ONE.md --only variation-01 --yes
 
 The exit code is 0 when every draft passes: it was written, every source line is used or listed as left out, and
-where variation_goldens.yaml says so it reports a gap, and does a sum whose amounts hold. 1 when one does not.
-Without --yes it says what it would do and exits 2. Three things are for you to read in the report:
-whether the gap is the one meant, whether the sum is the right one, and each "was", reason or gap that says
-"the original" or "the variation" where the wording asks for a title. The last is listed and fails nothing.
+where variation_goldens.yaml says so it reports a gap, any gap, and has a line that says it was multiplied and writes
+a figure the line it multiplies does not, with no such line failing the amount check. 1 when one does not. Without
+--yes it says what it would do and exits 2.
+
+Some things only you can confirm, and a draft that passed has not been checked for them. Each line marked READ asks
+one: whether the gap is the one meant, and whether the sum is the right one and done on every line it needs. A line
+marked NO FIGURE CHANGED says it was multiplied and writes only the figures it had: right for "two 1-lb. cans", wrong
+for a cup that should be two. Each "was", reason or gap that says "the original" or "the variation", where the wording
+asks for a title, is listed too. The last two fail nothing.
 
 --recipes is a JSON file of frozen texts, used over the live recipes by id. A variation is one no more once its
 full recipe is saved, and the run then stops and asks for its text. What the file does not hold is read live.
@@ -46,7 +51,16 @@ from recipeparser.adapters.ai_search.full_recipe import write_full_recipe  # noq
 from recipeparser.adapters.error_log import error_name, error_name_and_frames  # noqa: E402
 from recipeparser.adapters.full_recipe_api import RECIPE_COLUMNS, source_recipe  # noqa: E402
 from recipeparser.config import FULL_RECIPE_MODEL, FULL_RECIPE_TIMEOUT_SECS  # noqa: E402
-from recipeparser.core.full_recipe import FullRecipeUnusable, RawLine, SourceRecipe, check_draft  # noqa: E402
+from recipeparser.core.full_recipe import (  # noqa: E402
+    FullRecipeUnusable,
+    RawDraft,
+    RawLine,
+    SourceRecipe,
+    check_draft,
+    numbered,
+    read_factor,
+)
+from recipeparser.core.numbers import unmatched_numbers  # noqa: E402
 from scripts.ask_goldens import Usage, estimate_cost  # noqa: E402
 from scripts.category_links import supabase_client  # noqa: E402
 from scripts.variation_goldens import Golden, arguments, chosen, load_goldens, read_frozen, read_recipes  # noqa: E402
@@ -58,6 +72,31 @@ RUNS = 2
 _NAMES_NO_RECIPE = re.compile(r"\bthe (?:original|variation)\b", re.IGNORECASE)
 
 
+@dataclass(frozen=True)
+class Sum:
+    """A line of the answer that says its amounts were multiplied."""
+
+    line: RawLine
+    moved: bool  # whether it writes a figure that the line it multiplies does not
+
+
+def sums_of(raw: RawDraft, original: SourceRecipe, variation: SourceRecipe) -> List[Sum]:
+    """
+    The lines multiplied by something other than 1, the factor read as ``check_draft`` reads it. One marked ``same``
+    is none, whatever factor it names: the code gives it the original's own words. For an answer ``check_draft`` took.
+    """
+    sources = numbered(original, "O") | numbered(variation, "V")
+
+    def moved(line: RawLine) -> bool:
+        # The original's lines, where it names any: a variation's "half the stuffing" writes the very half of "1/2 cup".
+        multiplied = [id_ for id_ in line.from_ if id_.startswith("O")] or line.from_
+        source = "\n".join(sources[id_] for id_ in multiplied)
+        return all(unmatched_numbers(source, [line.text], recipe.conv) for recipe in (original, variation))
+
+    return [Sum(line, moved(line)) for line in raw.ingredients + raw.steps
+            if line.mark != "same" and read_factor(line.factor) != 1]
+
+
 @dataclass
 class Draft:
     """One full recipe that was asked for, and what came of it."""
@@ -65,7 +104,7 @@ class Draft:
     golden: Golden
     run: int
     checked: Optional[Dict[str, Any]] = None  # what check_draft gave: the draft the app would read
-    sums: List[RawLine] = field(default_factory=list)  # the answer's lines whose amounts were multiplied
+    sums: List[Sum] = field(default_factory=list)
     models: List[str] = field(default_factory=list)
     usage: Usage = field(default_factory=Usage)
     seconds: float = 0.0
@@ -83,10 +122,19 @@ class Draft:
             found.append(f"{len(lost)} source line(s) not accounted for")
         if self.golden.expect_gap and not self.checked["gaps"]:
             found.append("no gap reported")
-        if self.golden.expect_sum and not self.sums:
+        if self.golden.expect_sum and not any(s.moved for s in self.sums):
             found.append("no sum done")
-        if self.golden.expect_sum and any(line.text in self.checks("amount") for line in self.sums):
+        if self.golden.expect_sum and any(s.line.text in self.checks("amount") for s in self.sums):
             found.append("a sum's amount does not hold")
+        return found
+
+    def to_confirm(self) -> List[str]:
+        """What the golden expects and the draft has, but only a reader can tell for the right one."""
+        found = []
+        if self.golden.expect_gap and self.checked is not None and self.checked["gaps"]:
+            found.append("is this the gap that was meant?")
+        if self.golden.expect_sum and any(s.moved for s in self.sums):
+            found.append("is this the sum that was meant, and done on every line it needs?")
         return found
 
     def unnamed(self) -> List[Tuple[str, str]]:
@@ -114,8 +162,8 @@ def write_draft(client: Any, golden: Golden, run: int, original: SourceRecipe, v
     started = time.monotonic()
     try:
         raw = write_full_recipe(client, original, variation, model=FULL_RECIPE_MODEL, timeout=FULL_RECIPE_TIMEOUT_SECS)
-        draft.sums = [line for line in raw.ingredients + raw.steps if line.factor.strip() not in ("", "1")]
         draft.checked = check_draft(raw, original, variation)
+        draft.sums = sums_of(raw, original, variation)
     except (AgentTimeout, AgentFailed, FullRecipeUnusable) as exc:
         draft.error = f"{type(exc).__name__}: {exc}"  # each says what was wrong, never in the answer's words
     except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: one failed draft must not lose the paid rest; it fails the check
@@ -150,7 +198,9 @@ def _section(draft: Draft) -> List[str]:
         *(f"- gap: {gap}" for gap in draft.checked["gaps"]),
         *(f"- Not used: {text}" for text in draft.checks("not_used")),
         *(f"- Check this amount: {text}" for text in draft.checks("amount")),
-        *(f"- sum, x {ln.factor}: {ln.text} (was {ln.was})" for ln in draft.sums),
+        *(f"- sum, x {s.line.factor}: {s.line.text} (was {s.line.was}){'' if s.moved else ' - NO FIGURE CHANGED'}"
+          for s in draft.sums),
+        *(f"- READ: {question}" for question in draft.to_confirm()),
         *(f'- a {where} says "the original" or "the variation": {text}' for where, text in draft.unnamed()),
         *_lines("Ingredients", draft.checked["ingredients"]),
         *_lines("Steps", draft.checked["steps"]),
@@ -165,6 +215,7 @@ def _section(draft: Draft) -> List[str]:
 def _summary(drafts: Sequence[Draft], wanted: int) -> str:
     stopped = f"STOPPED after {len(drafts)} of {wanted} drafts; " if len(drafts) < wanted else ""
     return (f"{stopped}{sum(bool(d.failures()) for d in drafts)} of {len(drafts)} drafts failed, "
+            f"{sum(len(d.to_confirm()) for d in drafts)} to confirm by reading, "
             f"{sum(len(d.unnamed()) for d in drafts)} texts name no recipe, "
             f"about ${sum(estimate_cost(d.usage) for d in drafts):.2f}")
 

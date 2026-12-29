@@ -7,6 +7,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import re
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,6 +25,8 @@ GOLDENS = Path(__file__).with_name("variation_goldens.yaml")
 FROZEN_TEXT = ("title", "ingredient_lines", "direction_steps", "notes")
 
 _KEYS = {"id", "recipe_id", "original_id", "expect_gap", "expect_sum"}
+#: A name that says nothing of the recipe: it is logged.
+_SLUG = re.compile(r"(?:variation|uses|neither)-\d\d")
 
 Row = Dict[str, Any]
 
@@ -48,8 +51,10 @@ def _uuid(entry: Mapping[str, Any], key: str) -> str:
         raise ValueError(f"{entry['id']}: {key} is missing or is not a recipe's id") from None
 
 
-def _golden(entry: Mapping[str, Any]) -> Golden:
-    """One entry, checked. An error quotes no value: a mistake here is likely to be a recipe's text."""
+def _golden(entry: Any, place: int) -> Golden:
+    """One entry, checked. An error quotes no value but a neutral id: a mistake is likely to be a recipe's text."""
+    if not isinstance(entry, dict) or not _SLUG.fullmatch(str(entry.get("id"))):
+        raise ValueError(f"entry {place}: it needs an id such as variation-01, uses-01 or neither-01")
     if set(entry) - _KEYS:
         raise ValueError(f"{entry['id']}: {len(set(entry) - _KEYS)} unknown key(s); only {sorted(_KEYS)} may stand")
     recipe_id = _uuid(entry, "recipe_id")
@@ -69,8 +74,8 @@ def _golden(entry: Mapping[str, Any]) -> Golden:
 
 def load_goldens(path: Path = GOLDENS) -> List[Golden]:
     goldens: Dict[str, Golden] = {}
-    for entry in yaml.safe_load(path.read_text(encoding="utf-8")):
-        golden = _golden(entry)
+    for place, entry in enumerate(yaml.safe_load(path.read_text(encoding="utf-8")), start=1):
+        golden = _golden(entry, place)
         if golden.id in goldens:
             raise ValueError(f"{golden.id}: a second entry of that name")
         goldens[golden.id] = golden

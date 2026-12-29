@@ -70,18 +70,37 @@ def test_two_pairs_expect_a_gap_and_a_sum() -> None:
 )
 def test_the_loader_refuses_what_is_not_an_id_or_a_flag(tmp_path: Path, entry: dict, message: str) -> None:
     path = tmp_path / "g.yaml"
-    path.write_text(yaml.safe_dump([{"id": "a-01", "recipe_id": CUMIN, "original_id": BAKE, **entry}]), "utf-8")
+    path.write_text(yaml.safe_dump([{"id": "uses-01", "recipe_id": CUMIN, "original_id": BAKE, **entry}]), "utf-8")
     with pytest.raises(ValueError, match=message) as refused:
+        load_goldens(path)
+    assert "Secret stew" not in str(refused.value)
+
+
+@pytest.mark.parametrize("named", [{"id": "Secret stew"}, {"id": "variation-1"}, {"id": 7}, {}])
+def test_the_loader_names_an_entry_with_no_neutral_id_by_its_place(tmp_path: Path, named: dict) -> None:
+    """The id is what both scripts log, so a recipe's title must not stand there."""
+    path = tmp_path / "g.yaml"
+    entries = [{"id": "uses-01", "recipe_id": PIE, "original_id": None}, {**named, "recipe_id": CUMIN, "title": "x"}]
+    path.write_text(yaml.safe_dump(entries), "utf-8")
+    with pytest.raises(ValueError, match="entry 2") as refused:
+        load_goldens(path)
+    assert "Secret stew" not in str(refused.value)
+
+
+def test_the_loader_refuses_an_entry_that_is_no_mapping_without_quoting_it(tmp_path: Path) -> None:
+    path = tmp_path / "g.yaml"
+    path.write_text("- Secret stew\n", "utf-8")
+    with pytest.raises(ValueError, match="entry 1") as refused:
         load_goldens(path)
     assert "Secret stew" not in str(refused.value)
 
 
 def test_the_loader_refuses_an_entry_without_an_original_id_and_a_second_of_one_name(tmp_path: Path) -> None:
     path = tmp_path / "g.yaml"
-    path.write_text(yaml.safe_dump([{"id": "a-01", "recipe_id": CUMIN}]), "utf-8")
+    path.write_text(yaml.safe_dump([{"id": "uses-01", "recipe_id": CUMIN}]), "utf-8")
     with pytest.raises(ValueError, match="original_id"):
         load_goldens(path)
-    path.write_text(yaml.safe_dump([{"id": "a-01", "recipe_id": CUMIN, "original_id": BAKE}] * 2), "utf-8")
+    path.write_text(yaml.safe_dump([{"id": "uses-01", "recipe_id": CUMIN, "original_id": BAKE}] * 2), "utf-8")
     with pytest.raises(ValueError, match="second"):
         load_goldens(path)
 
@@ -268,6 +287,54 @@ def test_an_expected_sum_must_be_done_and_hold(world: World) -> None:
     wrong = {**DOUBLED, "text": "5 cups lentils"}
     assert world.write(Writer(_answer(ingredients=[wrong, cumin]))) == 1
     assert "Check this amount: 5 cups lentils" in world.report
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        {**DOUBLED, "text": "2 cups lentils"},  # says x 2 and keeps the amount
+        _line("", "OI1", factor="2"),  # the code copies the original's words
+        {**DOUBLED, "text": "2 cups red lentils", "factor": "1.0"},
+        {**DOUBLED, "text": "Lentils"},
+    ],
+)
+def test_a_factor_with_no_figure_changed_is_no_sum(world: World, line: dict[str, Any]) -> None:
+    world.goldens = [Golden("variation-01", CUMIN, BAKE, expect_sum=True)]
+    answer = _answer(ingredients=[line, _line("1 teaspoon cumin", "VI1", mark="added")])
+    assert world.write(Writer(answer)) == 1
+    assert "FAILED: no sum done" in world.report
+    assert "READ" not in world.report
+
+
+def test_a_sum_that_changes_no_figure_is_marked_beside_one_that_does(world: World) -> None:
+    """It is not a failure: "a 1-lb. can" made twice is rightly "two 1-lb. cans"."""
+    world.goldens = [Golden("variation-01", CUMIN, BAKE, expect_sum=True)]
+    kept = _line("1 teaspoon cumin", "VI1", mark="changed", factor="2", was="1 teaspoon")
+    assert world.write(Writer(_answer(ingredients=[DOUBLED, kept]))) == 0
+    assert "x 2: 1 teaspoon cumin (was 1 teaspoon) - NO FIGURE CHANGED" in world.report
+    assert world.report.count("NO FIGURE CHANGED") == 2  # one line, two runs
+
+
+def test_a_sum_is_compared_with_the_originals_line_and_not_with_the_words_that_ask_for_it(world: World) -> None:
+    """"Half the lentils" writes a half, and so does the right answer."""
+    world.goldens = [Golden("variation-01", CUMIN, BAKE, expect_sum=True)]
+    world.rows[0]["ingredient_lines"], world.rows[1]["ingredient_lines"] = ["1 cup lentils"], ["Half the lentils"]
+    halved = _line("1/2 cup lentils", "OI1", "VI1", mark="changed", factor="1/2", was="1 cup")
+    assert world.write(Writer(_answer(ingredients=[halved]))) == 0
+    assert "NO FIGURE CHANGED" not in world.report
+
+
+def test_what_only_a_reader_can_confirm_is_asked_in_the_report(world: World) -> None:
+    """Any gap and any sum pass, so "passed" alone would say more than was checked."""
+    gap, cumin = "No oven temperature is given.", _line("1 teaspoon cumin", "VI1", mark="added")
+    both_met = Writer(_answer(ingredients=[DOUBLED, cumin], gaps=[gap]))
+    assert world.write(both_met) == 0
+    assert "READ" not in world.report and "0 to confirm by reading" in world.report  # nothing was expected
+    world.goldens = [Golden("variation-01", CUMIN, BAKE, expect_gap=True, expect_sum=True)]
+    assert world.write(both_met) == 0
+    assert world.report.count("- READ: is this the gap that was meant?") == 2
+    assert world.report.count("- READ: is this the sum that was meant, and done on every line it needs?") == 2
+    assert "4 to confirm by reading" in world.report
 
 
 def test_words_that_name_no_recipe_are_reported_and_fail_nothing(world: World) -> None:
