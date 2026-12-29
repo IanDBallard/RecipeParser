@@ -722,8 +722,9 @@ class UrlReader(RecipeReader):
             - ``stated_language``, ``stated_region``: what the page states, when it was read directly
 
         Raises:
-            UrlFetchError: a TikTok post did not show its caption; or Jina failed — a non-2xx status, a timeout, any other
-                network failure, a page with no text, or a bot-protection
+            UrlFetchError: a TikTok post did not show its caption; or Jina
+                failed — a non-2xx status, a timeout, any other network failure,
+                a page with no text, or a bot-protection
                 challenge page (Jina itself got challenged and rendered that
                 instead of the article) — and the direct fetch failed too. When
                 the site itself refused the direct fetch (``SiteRefusedError``),

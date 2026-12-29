@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from typing import Dict, FrozenSet, Optional
+from typing import Dict, FrozenSet, List, Optional
 
 _WORD = re.compile(r"[^\W\d_]+")
 
@@ -93,9 +93,9 @@ def fold(text: str) -> str:
     return bare.replace("ß", "ss").replace("œ", "oe")
 
 
-def word_count(text: str) -> int:
-    """How many words ``text`` has."""
-    return len(_WORD.findall(fold(text)))
+def words_in(text: str) -> List[str]:
+    """The words of ``text`` in order, folded."""
+    return _WORD.findall(fold(text))
 
 
 def words_of(text: str) -> FrozenSet[str]:
