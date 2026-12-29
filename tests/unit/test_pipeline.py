@@ -983,14 +983,16 @@ def test_a_rewritten_recipe_is_reported_by_name_and_its_neighbours_kept():
     assert skips_seen == [("ingredient lines did not match the source: Carbonara", 0)]
 
 
-def _run_extracted(input_type: InputType, recipes: List[RecipeExtraction]) -> Tuple[List[str], List[str]]:
+def _run_extracted(
+    input_type: InputType, recipes: List[RecipeExtraction], text: str = "the text"
+) -> Tuple[List[str], List[str]]:
     """The titles written and the skip reasons of one chunk whose EXTRACT gave ``recipes``."""
     skips_seen: List[str] = []
     with patch(_PATCH_EXTRACT, return_value=Extraction(recipes, [])), \
          patch(_PATCH_REFINE, side_effect=lambda raw, **_kwargs: _make_refinement(raw.name)), \
          patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
         results = _make_pipeline().run(
-            [Chunk(text="the text", input_type=input_type)], on_skip=lambda c, reason, index: skips_seen.append(reason),
+            [Chunk(text=text, input_type=input_type)], on_skip=lambda c, reason, index: skips_seen.append(reason),
                 base_language="en"
         )
     return [r.title for r in results], skips_seen
@@ -1005,6 +1007,61 @@ def test_a_recipe_with_no_ingredients_and_no_steps_is_missed_not_written():
     ])
     assert written == ["Only Ingredients", "Only Steps"]
     assert skips == ["no ingredients or steps were found: Hamburger Stew"]
+
+
+_NAMED_ONLY_TEXT = (
+    "Chamorro Chicken\n2 pounds chicken thighs\nGrill the chicken over a medium fire until cooked through.\n"
+    "Serve the chicken with Coconut Finadene (page 000). This is not a recipe provided for the text of a menu."
+)
+
+
+@pytest.mark.parametrize("steps", [
+    ["This recipe is not provided in the text."],
+    ["Recipe for Coconut Finadene not found in the text."],
+    [],
+])
+def test_a_recipe_the_text_only_names_is_missed_not_written(steps):
+    """Issue 328: a cross-reference came back as its title's words and a sentence of the model's own."""
+    written, skips = _run_extracted(InputType.PDF, [
+        RecipeExtraction(name="Chamorro Chicken", ingredients=["2 pounds chicken thighs"],
+                         directions=["Grill the chicken over a medium fire until cooked through."]),
+        RecipeExtraction(name="Coconut Finadene", ingredients=["coconut", "finadene"], directions=steps),
+    ], text=_NAMED_ONLY_TEXT)
+    assert written == ["Chamorro Chicken"]
+    assert skips == ["the text only names it: Coconut Finadene"]
+
+
+def test_a_recipe_whose_foods_are_its_title_is_kept_when_the_text_has_its_method():
+    """Steps broken over lines, or tidied a little, are still the text's own."""
+    text = (
+        "Salt and Pepper Shrimp\nsalt\npepper\nshrimp\n"
+        "Toss the shrimp with the salt\nand pepper, then fry until crisp."
+    )
+    written, skips = _run_extracted(InputType.PDF, [
+        RecipeExtraction(name="Salt and Pepper Shrimp", ingredients=["salt", "pepper", "shrimp"],
+                         directions=["Toss the shrimp with the salt and pepper.", "Fry until crisp."]),
+    ], text=text)
+    assert written == ["Salt and Pepper Shrimp"]
+    assert skips == []
+
+
+def test_a_recipe_with_a_food_its_title_does_not_name_is_kept():
+    """The steps alone never decide it: a reworded method is not a missing recipe."""
+    written, skips = _run_extracted(InputType.PDF, [
+        RecipeExtraction(name="Coconut Finadene", ingredients=["coconut", "lemon juice"],
+                         directions=["Stir everything together."]),
+    ], text=_NAMED_ONLY_TEXT)
+    assert written == ["Coconut Finadene"]
+    assert skips == []
+
+
+def test_another_apps_entry_named_after_its_foods_is_still_written():
+    """Another app's entry is the cook's own record, whatever it holds."""
+    written, skips = _run_extracted(InputType.PAPRIKA_LEGACY, [
+        RecipeExtraction(name="Beans on Toast", ingredients=["beans", "toast"], directions=["You know how."]),
+    ], text="Beans on Toast")
+    assert written == ["Beans on Toast"]
+    assert skips == []
 
 
 def test_another_apps_empty_entry_is_still_written():

@@ -1,4 +1,4 @@
-"""Prompt texts that more than one path of gemini.py sends."""
+"""Prompt texts that gemini.py sends: those more than one path shares, and those too long to sit in it."""
 
 #: EXTRACT's rule that the source's language is kept: translating is the delivery worker's job, after the original
 #: is stored. It opens the rules of both extraction prompts.
@@ -16,3 +16,11 @@ VISION_PROMPT = (
     "Preserve line breaks between sections. "
     "Do NOT add commentary, summaries, or any text not present in the image."
 )
+
+#: What a book chunk holds that is a recipe, and what only looks like one (#328).
+ONLY_RECIPES = """\
+- Extract only recipes: a dish, drink or preparation made from foods. A tip or note that makes
+  nothing (how to keep, choose or clean a food) is not a recipe, even when it has a heading like one.
+- A recipe the text only names, with neither its ingredients nor its method (a cross-reference such as
+  "serve with Tomato Relish (page 212)", a menu, a contents list, an index), is not in the text:
+  leave it out. Never write a placeholder for it, such as "This recipe is not provided"."""
