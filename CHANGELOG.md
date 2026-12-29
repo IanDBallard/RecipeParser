@@ -5,6 +5,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.82.0] — 2026-12-29
+
+The region step writes: a new recipe whose country the cook set can be changed to the cook's country's ingredients.
+
+### ✨ Added
+- **`REGION_STEP=on`**, beside `off` and `shadow`. The region worker writes each new recipe whose country the cook set, through Cayenne's `adjust_recipe`, and records what changed in the original's `region_adjustment`. For any other recipe where a line's text would change it writes nothing and records `asked`, with its reasons; the run is taken up again once the cook sets the country. A text that changed since it was read is recorded `changed`, and nothing is written.
+- **`POST /recipes/{id}/adjust-region`**, the cook's "Adjust for <country>": the region step on one recipe, at once. It answers only while `REGION_STEP` is `on`, is limited to 10 presses an hour and 30 a day, and costs the cook no allowance. No client calls it yet.
+- **A restore is marked.** A Cayenne restore passes `p_restore` to `write_recipe`, so the region step leaves the recipe as filed. An archive's `region_adjustment` is restored with its original; one that does not fit is dropped with a warning that quotes nothing from the archive, and the rest of the original is kept.
+
+### 🔄 Changed
+- **The model is no longer asked a recipe's country**, in any mode. The stated region, the measuring system and the words of the text decide it.
+- **Shadow runs follow the new rules**: a recipe whose country the cook did not set gets a forecast, recorded `ran`.
+
+**Deploy notes:** apply Cayenne's `20270101120000_region_step_writes.sql` (Cayenne #931) first: every import now passes `p_restore` to `write_recipe`, which fails without it. `REGION_STEP` stays `shadow`, so no recipe is changed by this release.
+
+---
+
 ## [9.81.2] — 2026-12-29
 
 An import no longer waits two minutes on a reply in which the model repeats itself.
