@@ -133,6 +133,18 @@ def test_a_recipe_with_no_ingredients_is_refused_before_anything_is_asked(lines)
     assert "Seeded" not in str(refused.value)
 
 
+@pytest.mark.parametrize("column", ["ingredient_lines", "direction_steps"])
+def test_a_column_that_is_not_a_list_is_refused_before_anything_is_asked(column):
+    client = VariationDecisions()
+    plain = _recipe("a", "Plain Loaf")
+    broken = {**SEEDED, column: '["1 cup flour"]'}
+    with pytest.raises(TypeError):
+        judge(client, [plain, broken], timeout=5)
+    with pytest.raises(TypeError):
+        pick(client, broken, [plain], timeout=5)
+    assert client.calls == []
+
+
 def test_a_failed_request_is_the_callers_to_handle():
     for ask_one in (
         lambda client: judge(client, [SEEDED], timeout=5),
@@ -216,6 +228,14 @@ def test_a_recipe_with_no_ingredients_is_no_candidate():
     assert _ids(candidates(SEEDED, pool)) == ["b"]
 
 
+def test_a_column_that_is_not_a_list_gives_no_list_of_candidates():
+    plain = _recipe("a", "Plain Loaf")
+    with pytest.raises(TypeError):
+        candidates({**SEEDED, "direction_steps": '["Bake."]'}, [plain])
+    with pytest.raises(TypeError):
+        candidates(SEEDED, [plain, _recipe("b", "Rye Loaf", ingredient_lines='["1 cup rye"]')])
+
+
 def test_nothing_from_the_same_source_gives_no_candidates():
     assert candidates(SEEDED, []) == []
     assert candidates(SEEDED, [SEEDED]) == []
@@ -246,6 +266,15 @@ def test_no_candidates_makes_no_call():
     client = VariationDecisions({"Seeded Loaf": "Plain Loaf"})
     assert pick(client, SEEDED, [], timeout=5) == (None, 0.0)
     assert client.calls == []
+
+
+@pytest.mark.parametrize("lines", [[], None, ["", "   "]])
+def test_a_variation_with_no_ingredients_is_refused_before_its_original_is_asked_for(lines):
+    client = VariationDecisions()
+    with pytest.raises(ValueError) as refused:
+        pick(client, {**SEEDED, "ingredient_lines": lines}, [_recipe("a", "Plain Loaf")], timeout=5)
+    assert client.calls == []
+    assert "Seeded" not in str(refused.value)
 
 
 def test_the_second_question_and_its_options_are_those_the_trial_measured():

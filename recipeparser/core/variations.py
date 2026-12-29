@@ -116,6 +116,9 @@ def candidates(variation: Mapping[str, Any], same_source: Sequence[Mapping[str, 
 
     *same_source* is every recipe of the same cook and source, with ``id``, ``title``,
     ``ingredient_lines`` and ``created_at``; one with no ingredient lines is not offered.
+
+    Raises ``TypeError`` for a body column that is not a list, *variation*'s or another's (its message
+    quotes the column: never log it).
     """
     others = [r for r in same_source if r["id"] != variation["id"] and _has_ingredients(r)]
     directions = " ".join(raw_body_column(variation, "direction_steps"))[:600]
