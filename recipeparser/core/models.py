@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 
 from recipeparser.core.citation import Citation
 from recipeparser.core.picture_loss import LostPicture
+from recipeparser.core.video import StatedVideo
 
 if TYPE_CHECKING:
     # Avoid circular imports at runtime; only used for type hints.
@@ -107,6 +108,10 @@ class SourceMeta:
     # A page's stated total (its JSON-LD totalTime, Cayenne F-877): feeds the cook span when no cook
     # time is known, as assemble()'s total_time does; never the cook_time text column.
     total_time: Optional[str] = None
+    # The source's one video (video links design R1, R2), and the name of the Recipe that says whose
+    # it is when one page yields several recipes (R7).
+    video: Optional[StatedVideo] = None
+    recipe_name: Optional[str] = None
 
     def __post_init__(self) -> None:
         for name in (

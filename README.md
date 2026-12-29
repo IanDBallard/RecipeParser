@@ -274,7 +274,7 @@ stops advancing is a stuck worker. Cayenne's deploy requires `"auth_mode":"verif
 > Cayenne's `20261201010000_measure_facts_queue.sql`: every INSERT writes `facts_due`,
 > and every regeneration writes `facts_claimed_at` too.
 >
-> Three later Cayenne migrations are deploy blockers in the same way:
+> Four later Cayenne migrations are deploy blockers in the same way:
 >
 > - `20261017090000_servings_source.sql`: every INSERT writes `servings_source`.
 > - `20261221120000_recipe_originals.sql`: every import is written through its
@@ -282,6 +282,8 @@ stops advancing is a stuck worker. Cayenne's deploy requires `"auth_mode":"verif
 >   its `allowance_left`. Without it every import fails and all AI work is refused.
 > - `20261221200000_recipe_originals_complete.sql`: without it every share item fails,
 >   both translation-count endpoints answer 503, and a restore that carries an original fails.
+> - `20261230120000_recipe_video.sql`: every INSERT writes `video_url` and `video_title`, so
+>   without it every import and restore fails.
 >
 > [ARCHITECTURE.md](ARCHITECTURE.md) §13 has the detail.
 

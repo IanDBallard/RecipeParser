@@ -354,6 +354,12 @@ def test_contract_archive_reads_as_restores() -> None:
         # Cayenne's export states every recipe's roles; an untagged one states an empty list.
         both = chunk.pre_parsed.title == "Christmas Cake"
         assert chunk.pre_parsed.roles == (["dish", "component"] if both else [])
+        video = (
+            ("https://www.youtube.com/watch?v=TZaWrYq2IAI", "Beef Stew")
+            if chunk.pre_parsed.title == "Lemon Drizzle Cake"
+            else (None, None)
+        )
+        assert (chunk.pre_parsed.video_url, chunk.pre_parsed.video_title) == video
 
 
 def test_a_cayenne_entry_that_lost_its_meta_restores_its_book(tmp_path):

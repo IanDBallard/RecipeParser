@@ -308,6 +308,7 @@ def test_contract_round_trip_rows():
             "servings_note", "rating", "is_favourite", "source_uom_system", "source_uom_system_detected",
             "image_source", "ingredient_lines", "direction_steps", "body_rev",
             "derived_rev", "yield_spec", "source_kind", "source_key", "source_title", "source_author",
+            "video_url", "video_title",
         ):
             assert row[key] == want[key], (row["title"], key)
         assert "source" not in row
@@ -345,7 +346,8 @@ def _restored_recipe(tmp_path, **meta_over):
     from recipeparser.core.rate_limiter import GlobalRateLimiter
     from recipeparser.io.readers.paprika import PaprikaReader
 
-    meta = {**_recipe().model_dump(), **meta_over}
+    # An archive from before the video keys has neither, so a test states them or goes without.
+    meta = {**_recipe().model_dump(exclude={"video_url", "video_title"}), **meta_over}
     entry = {"name": "Pie", "ingredients": "1 cup flour", "directions": "Mix flour.", "_cayenne_meta": meta}
     path = tmp_path / "restore.paprikarecipes"
     with zipfile.ZipFile(path, "w") as zf:
@@ -366,6 +368,50 @@ def test_a_restore_carries_the_archives_yield_spec_to_the_row(tmp_path):
 
 def test_a_restore_drops_a_yield_spec_with_an_unknown_kind(tmp_path):
     assert _restore_row(tmp_path, {"kind": "bushels", "edited": False}) is None
+
+
+# A page of its own, so that a video wrongly read as "the recipe's page" would show.
+_PAGE = "https://example.com/pie"
+
+
+def _restored_video(tmp_path, **meta_over):
+    row = _restored(tmp_path, source_url=_PAGE, **meta_over)
+    assert row["title"] == "Cake"
+    return row["video_url"], row["video_title"]
+
+
+def test_a_restore_brings_back_a_video_at_any_site_as_it_was(tmp_path):
+    stated = ("https://videos.example.org/stew.mp4?part=2", "Stew")
+    assert _restored_video(tmp_path, video_url=stated[0], video_title=stated[1]) == stated
+
+
+@pytest.mark.parametrize(
+    ("url", "title", "kept"),
+    [
+        (7, "Stew", (None, None)),
+        ("ftp://example.com/stew.mp4", "Stew", (None, None)),
+        ("https://vimeo.com/76979871", 7, ("https://vimeo.com/76979871", None)),
+    ],
+    ids=["address not words", "address not http", "title not words"],
+)
+def test_a_bad_video_costs_the_video_not_the_recipe(tmp_path, url, title, kept):
+    assert _restored_video(tmp_path, video_url=url, video_title=title) == kept
+
+
+@pytest.mark.parametrize(
+    "meta_over",
+    [{}, {"video_url": None, "video_title": "Stew"}, {"video_url": "", "video_title": "Stew"},
+     {"video_url": "  ", "video_title": "Stew"}],
+    ids=["no keys", "null", "empty", "blank"],
+)
+def test_an_archive_with_no_video_address_states_no_video(tmp_path, meta_over):
+    from recipeparser.core.pipeline import _source_meta_from
+    from recipeparser.models import CayenneRecipe
+
+    assert _restored_video(tmp_path, **meta_over) == (None, None)
+    # Not a video with no address: that one means the recipe's own page plays it.
+    archived = {**_recipe().model_dump(exclude={"video_url", "video_title", "embedding"}), **meta_over}
+    assert _source_meta_from(CayenneRecipe.model_validate(archived)).video is None
 
 
 def test_an_archive_with_the_old_used_as_keys_restores_untagged(tmp_path):
@@ -448,3 +494,10 @@ def test_text_the_database_can_hold_is_written_as_it_was(monkeypatch):
     row = _posted_row(monkeypatch, recipe)
     assert row["title"] == "Cr\u00e8me \U0001f44d"
     assert row["notes"] == "One\tTwo\r\nThree\x0cFour\x0bFive"
+
+
+def test_row_has_both_video_columns_null_or_not():
+    row = _row()
+    assert (row["video_url"], row["video_title"]) == (None, None)
+    row = _row(video_url="https://vimeo.com/76979871", video_title="Stew")
+    assert (row["video_url"], row["video_title"]) == ("https://vimeo.com/76979871", "Stew")

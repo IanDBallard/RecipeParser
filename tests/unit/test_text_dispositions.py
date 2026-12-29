@@ -49,6 +49,8 @@ DISPOSITIONS = {
     "servings_source": VALUES,
     "source_url": VALUES,
     "image_url": VALUES,
+    "video_url": VALUES,
+    "video_title": VALUES,
     "rating": VALUES,
     "source_kind": VALUES,
     "source_key": VALUES,

@@ -8,6 +8,7 @@ unusual file write it into tmp_path.
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 from typing import Any
 from unittest.mock import patch
@@ -15,8 +16,10 @@ from unittest.mock import patch
 import pytest
 
 from recipeparser.core.models import InputType
+from recipeparser.core.video import StatedVideo
 from recipeparser.exceptions import JsonLdExtractionError, UnreadableInputError
 from recipeparser.io.readers.json_ld import JsonLdReader
+from recipeparser.io.readers.url import iter_json_ld_nodes
 
 FIXTURES = Path(__file__).parent.parent.parent / "fixtures" / "json_ld"
 
@@ -235,3 +238,63 @@ def test_input_type_is_plain_text() -> None:
 
 def test_error_is_unreadable_input() -> None:
     assert issubclass(JsonLdExtractionError, UnreadableInputError)
+
+
+def test_a_bare_file_video_is_the_recipes_own_page(tmp_path: Path) -> None:
+    video = {"contentUrl": "https://cdn.test/stew.mp4", "name": "Stew &amp; dumplings"}
+    path = _write(tmp_path, _recipe("Beef &amp; Stew", url="https://a.test/stew", video=video))
+    (chunk,) = JsonLdReader().read(path)
+    assert chunk.meta is not None
+    assert chunk.meta.video == StatedVideo(None, "Stew & dumplings")
+    assert chunk.meta.recipe_name == "Beef & Stew"
+
+
+def test_a_videos_id_is_followed_into_the_graph(tmp_path: Path) -> None:
+    video = {"@type": "VideoObject", "@id": "#v", "embedUrl": "https://www.youtube.com/embed/TZaWrYq2IAI"}
+    path = _write(tmp_path, {"@graph": [_recipe(video={"@id": "#v"}), video]})
+    (chunk,) = JsonLdReader().read(path)
+    assert chunk.meta is not None
+    assert chunk.meta.video == StatedVideo("https://www.youtube.com/watch?v=TZaWrYq2IAI")
+
+
+@pytest.mark.parametrize("fault", [RuntimeError("boom"), RecursionError("too deep")], ids=["any", "too deep"])
+def test_a_video_that_cannot_be_read_costs_only_the_video(
+    tmp_path: Path, fault: Exception, caplog: pytest.LogCaptureFixture,
+) -> None:
+    path = _write(tmp_path, _recipe("Stew", prepTime="PT5M", video="https://youtu.be/TZaWrYq2IAI"))
+    with patch("recipeparser.io.readers.json_ld.named_video", side_effect=fault), caplog.at_level(logging.WARNING):
+        (chunk,) = JsonLdReader().read(path)
+    (warned,) = [r for r in caplog.records if r.levelno >= logging.WARNING]
+    assert warned.exc_info is not None and warned.exc_info[1] is fault
+    assert chunk.skip_reason is None
+    assert chunk.meta is not None
+    assert (chunk.meta.video, chunk.meta.prep_time) == (None, "5 min")
+
+
+def _videos_in_the_graph(tmp_path: Path) -> str:
+    video = {"@id": "#v", "embedUrl": "https://www.youtube.com/embed/TZaWrYq2IAI"}
+    recipes = [_recipe(name, video={"@id": "#v"}) for name in ("One", "Two", "Three")]
+    return _write(tmp_path, {"@graph": [*recipes, video]})
+
+
+@pytest.mark.parametrize("fails", [False, True], ids=["read", "cannot be indexed"])
+def test_a_files_videos_are_indexed_once(tmp_path: Path, fails: bool, caplog: pytest.LogCaptureFixture) -> None:
+    reads = []
+
+    def nodes(document: Any) -> Any:
+        def read() -> Any:
+            reads.append(1)
+            if fails:
+                raise RecursionError("too deep")
+            yield from iter_json_ld_nodes(document)
+
+        return read()
+
+    path = _videos_in_the_graph(tmp_path)
+    with patch("recipeparser.io.readers.json_ld.iter_json_ld_nodes", nodes), caplog.at_level(logging.WARNING):
+        chunks = JsonLdReader().read(path)
+    assert [c.label for c in chunks] == ["One", "Two", "Three"]
+    want = None if fails else StatedVideo("https://www.youtube.com/watch?v=TZaWrYq2IAI")
+    assert [c.meta.video for c in chunks if c.meta is not None] == [want] * 3
+    assert len(reads) == 1
+    assert len([r for r in caplog.records if r.levelno >= logging.WARNING]) == (3 if fails else 0)

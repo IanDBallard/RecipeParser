@@ -4,6 +4,7 @@ import pytest
 from recipeparser.core.citation import book_citation, web_citation
 from recipeparser.core.models import SourceMeta
 from recipeparser.core.stages.assemble import assemble
+from recipeparser.core.video import StatedVideo
 from recipeparser.models import CayenneRefinement, RecipePan, StructuredIngredient, TokenizedDirection
 
 
@@ -330,3 +331,23 @@ def test_a_european_recipe_measures_by_eu_unless_it_says_otherwise():
     assert _in("de", None, "US", "Zucchini") == _in("nl", None, "UK", "aubergine") == ("EU", None, None)
     assert _in("en", None, "UK", "caster sugar") == ("UK", "caster sugar", "GB")
     assert _in("en") == _in("und") == _in("ja") == (None, None, None)
+
+
+def test_a_video_the_page_plays_is_the_very_address_saved_as_the_source():
+    meta = SourceMeta(video=StatedVideo(None, "Stew"))
+    r = _assemble(source_url="https://a.test/stew?utm_source=x#top", meta=meta)
+    assert (r.video_url, r.video_title) == ("https://a.test/stew", "Stew")
+    assert r.video_url == r.source_url
+
+
+def test_a_video_the_page_plays_with_no_source_gives_neither_value():
+    r = _assemble(meta=SourceMeta(video=StatedVideo(None, "Stew")))
+    assert (r.video_url, r.video_title) == (None, None)
+
+
+def test_a_stated_video_address_is_kept_and_a_refused_one_costs_its_title_too():
+    watch = "https://www.youtube.com/watch?v=TZaWrYq2IAI"
+    r = _assemble(source_url="https://a.test/stew", meta=SourceMeta(video=StatedVideo(watch)))
+    assert (r.video_url, r.video_title) == (watch, None)
+    r = _assemble(meta=SourceMeta(video=StatedVideo("https://", "Stew")))
+    assert (r.video_url, r.video_title) == (None, None)

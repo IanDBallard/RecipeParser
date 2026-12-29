@@ -21,7 +21,9 @@
         "nutritional_info": "Calories: 410\nProtein: 18g\nFibre: 11g",
         "prep_time": "1 hr 15 min",
         "rating": null,
-        "total_time": null
+        "recipe_name": null,
+        "total_time": null,
+        "video": null
       },
       "pre_parsed_embedding_len": null,
       "pre_parsed_title": null,
@@ -50,7 +52,9 @@
         "nutritional_info": null,
         "prep_time": null,
         "rating": null,
-        "total_time": null
+        "recipe_name": null,
+        "total_time": null,
+        "video": null
       },
       "pre_parsed_embedding_len": null,
       "pre_parsed_title": null,
@@ -79,7 +83,9 @@
         "nutritional_info": null,
         "prep_time": null,
         "rating": null,
-        "total_time": null
+        "recipe_name": null,
+        "total_time": null,
+        "video": null
       },
       "pre_parsed_embedding_len": null,
       "pre_parsed_title": null,
@@ -123,7 +129,9 @@
         "nutritional_info": null,
         "prep_time": null,
         "rating": null,
-        "total_time": null
+        "recipe_name": null,
+        "total_time": null,
+        "video": null
       },
       "pre_parsed_embedding_len": null,
       "pre_parsed_title": null,
@@ -152,7 +160,9 @@
         "nutritional_info": null,
         "prep_time": null,
         "rating": null,
-        "total_time": null
+        "recipe_name": null,
+        "total_time": null,
+        "video": null
       },
       "pre_parsed_embedding_len": null,
       "pre_parsed_title": null,

@@ -6,24 +6,32 @@ Gate command: pytest tests/unit/test_pipeline.py -v
 """
 from __future__ import annotations
 
+import asyncio
+import gzip
+import json
 import threading
 import time
+import zipfile
 from typing import Dict, List, Optional, Tuple
 from unittest.mock import MagicMock, patch
 
 import httpx
 import pytest
 
+from recipeparser.adapters.ingest_jobs import IngestJobs
 from recipeparser.core import job_signal
 from recipeparser.core.citation import web_citation
 from recipeparser.core.fsm import PipelineController
 from recipeparser.core.models import Chunk, InputType, RestoreFields, SourceMeta
-from recipeparser.core.pipeline import ChunkResult, RecipePipeline
+from recipeparser.core.pipeline import ChunkResult, RecipePipeline, _meta_for
 from recipeparser.core.ports import CategorySource, ImageStore
 from recipeparser.core.rate_limiter import GlobalRateLimiter
 from recipeparser.core.stages.extract import Extraction
 from recipeparser.core.stages.tag import JUDGING_STOPPED, TagFailure
+from recipeparser.core.video import StatedVideo
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
+from recipeparser.io.readers.paprika import PaprikaReader
+from recipeparser.io.writers.supabase import _recipe_row
 from recipeparser.models import (
     CayenneRecipe,
     CayenneRefinement,
@@ -2150,3 +2158,91 @@ def test_a_stop_raised_by_the_status_write_still_stops_the_run(stop):
 
     with pytest.raises(type(stop)):
         _role_runs(RoleDecisions(), (1,), PipelineController(on_stage_change=stage))
+
+
+# ---------------------------------------------------------------------------
+# A page's video (video links design R7, R8)
+# ---------------------------------------------------------------------------
+
+_WATCH = "https://www.youtube.com/watch?v=TZaWrYq2IAI"
+
+
+def _video_meta(recipe_name: Optional[str]) -> SourceMeta:
+    return SourceMeta(prep_time="5 min", video=StatedVideo(_WATCH, "Stew"), recipe_name=recipe_name)
+
+
+def test_one_recipe_keeps_the_meta_whatever_its_name():
+    meta = _video_meta("Beef Stew")
+    assert _meta_for(meta, "Cornbread", 1) is meta
+    assert _meta_for(None, "Cornbread", 2) is None
+
+
+def test_of_several_recipes_the_one_named_as_the_pages_keeps_the_video():
+    meta = _video_meta("Beef Stew")
+    assert _meta_for(meta, "  BEEF  stew ", 2) == meta
+
+
+@pytest.mark.parametrize("recipe_name,title", [("Beef Stew", "Cornbread"), (None, "Cornbread")])
+def test_of_several_recipes_another_loses_only_the_video(recipe_name, title):
+    meta = _video_meta(recipe_name)
+    kept = _meta_for(meta, title, 2)
+    assert kept is not None
+    assert (kept.video, kept.prep_time) == (None, "5 min")
+    assert meta.video is not None  # the chunk's own is shared by every recipe: it is not changed
+
+
+def _videos_of(extraction: Extraction) -> Dict[str, Optional[str]]:
+    chunk = Chunk(text="the page", input_type=InputType.URL, meta=_video_meta("Beef Stew"))
+    with patch(_PATCH_EXTRACT, return_value=extraction), \
+         patch(_PATCH_REFINE, side_effect=lambda raw, **_kwargs: _make_refinement(raw.name)), \
+         patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
+        results = _make_pipeline().run([chunk], base_language="en")
+    return {r.title: r.video_url for r in results}
+
+
+def _extracted(name: str) -> RecipeExtraction:
+    return RecipeExtraction(name=name, ingredients=["x"], directions=["y"])
+
+
+def test_one_pages_video_goes_to_one_of_its_recipes():
+    assert _videos_of(Extraction([_extracted("Beef Stew"), _extracted("Cornbread")], [])) == {
+        "Beef Stew": _WATCH, "Cornbread": None}
+
+
+@pytest.mark.parametrize("extraction", [
+    Extraction([_extracted("Cornbread")], ["Beef Stew"]),
+    Extraction([_extracted("Cornbread")], [], ("Beef Stew",)),
+    Extraction([_extracted("Cornbread"), RecipeExtraction(name="Beef Stew", ingredients=[], directions=[])], []),
+], ids=["rewritten", "translated", "empty"])
+def test_a_dropped_recipe_still_counts_against_the_video(extraction):
+    assert _videos_of(extraction) == {"Cornbread": None}
+
+
+def _video_columns(chunk: Chunk) -> Tuple[Optional[str], Optional[str]]:
+    with patch(_PATCH_EXTRACT, return_value=Extraction([_extracted("Stew")], [])), \
+         patch(_PATCH_REFINE, return_value=_make_refinement("Stew")), \
+         patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
+        (result,) = _make_pipeline().run([chunk], base_language="en")
+    row = _recipe_row(result, "u1", "r1")
+    return row["video_url"], row["video_title"]
+
+
+def test_pasted_text_that_holds_a_video_address_sets_no_video():
+    jobs = IngestJobs(
+        service_client=MagicMock, ai_gate=MagicMock, job_rows=MagicMock(),
+        picture_source=lambda: None, food_check_for=lambda _client: MagicMock(), model_client=MagicMock,
+    )
+    read = jobs.build_read({"text": f"Stew. Watch it: {_WATCH}", "source_url": "https://a.test/stew"}, [])
+    _client, [chunk] = asyncio.run(read("en"))
+    assert _video_columns(chunk) == (None, None)
+
+
+def test_another_apps_export_sets_no_video(tmp_path):
+    entry = {"name": "Stew", "ingredients": "x", "directions": "y", "notes": f"Watch it: {_WATCH}",
+             "source_url": "https://a.test/stew"}
+    archive = tmp_path / "export.paprikarecipes"
+    with zipfile.ZipFile(archive, "w") as zf:
+        zf.writestr("stew.paprikarecipe", gzip.compress(json.dumps(entry).encode()))
+    [chunk] = PaprikaReader().read(str(archive))
+    assert chunk.input_type == InputType.PAPRIKA_LEGACY
+    assert _video_columns(chunk) == (None, None)
