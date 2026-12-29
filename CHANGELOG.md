@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.81.2] — 2026-12-29
+
+An import no longer waits two minutes on a reply in which the model repeats itself.
+
+### 🐛 Fixed
+- **The extraction reply has a length limit** (`EXTRACTION_MAX_OUTPUT_TOKENS`, 16,384 tokens). On 2026-12-29 the reply for one short recipe ran to the model's own limit of 65,520 tokens and took two minutes, then failed to parse; the retry took two seconds. The longest good reply of the 4,851 recorded since October was 9,119 tokens. The last of the three tries has no limit, so a chunk that needs a longer reply gets one try at it.
+
+---
+
 ## [9.81.1] — 2026-12-29
 
 A recipe a book only names is no longer written as an empty one (issue 328).

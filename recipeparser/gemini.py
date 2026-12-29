@@ -21,6 +21,7 @@ from recipeparser import usage
 from recipeparser.config import (
     BACKOFF_BASE_SECS,
     BACKOFF_MAX_SECS,
+    EXTRACTION_MAX_OUTPUT_TOKENS,
     FOOD_CHECK_TIMEOUT_SECS,
     GEMINI_EMBEDDING_MODEL,
     GEMINI_FOOD_CHECK_MODEL,
@@ -438,7 +439,8 @@ def _generate_and_parse(
     ``_call_with_retry`` covers transport and quota failures. It cannot cover a
     200 response whose body is truncated JSON, because nothing raised — which is
     why such a reply was previously swallowed and its recipes lost. The parse
-    therefore happens inside this loop, not after it.
+    therefore happens inside this loop, not after it. Every try but the last is held to
+    ``EXTRACTION_MAX_OUTPUT_TOKENS``, so a model repeating itself is cut off early.
 
     ``limiter`` is as for ``_call_with_retry``: a parse retry takes a slot too
     (F-109), and the first attempt's is the caller's.
@@ -450,8 +452,8 @@ def _generate_and_parse(
     for attempt in range(1, MAX_PARSE_RETRIES + 2):
         if attempt > 1 and limiter is not None:
             limiter.wait_then_record_start()
-        response = _call_with_retry(client, model=model, contents=contents, config=config, what=what,
-                                    limiter=limiter)
+        sent = config if attempt > MAX_PARSE_RETRIES else {**config, "max_output_tokens": EXTRACTION_MAX_OUTPUT_TOKENS}
+        response = _call_with_retry(client, model=model, contents=contents, config=sent, what=what, limiter=limiter)
         text = (getattr(response, "text", "") or "").strip()
         if text:
             try:

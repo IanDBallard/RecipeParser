@@ -271,7 +271,7 @@ There is no provider abstraction. The Gemini calls are functions in `recipeparse
 
 - `_with_backoff` retries a rate limit or a transient server error (500, 503, 504) with exponential back-off, up to `MAX_RETRIES` (5). A transient error stops being retried once the call has spent `TRANSIENT_RETRY_BUDGET_SECS` (180 s). When the retries run out the error is raised, and the chunk's error boundary (§3) catches it.
 - A used-up daily quota is not retried: it raises `DailyQuotaExhaustedError`, or waits where a `QuotaWait` is installed.
-- A reply that cannot be parsed is asked again up to `MAX_PARSE_RETRIES` (2) times by the extraction calls.
+- A reply that cannot be parsed is asked again up to `MAX_PARSE_RETRIES` (2) times by the extraction calls. Every try but the last is limited to `EXTRACTION_MAX_OUTPUT_TOKENS` (16,384), so a reply that repeats itself is cut off early and a chunk that needs a longer one gets one try at it.
 - `_finalize_config` refuses `temperature`, `top_p`, `top_k` and `thinking_budget`, which Google has deprecated.
 - Every attempt takes a slot from `GlobalRateLimiter`, which the whole process shares.
 
