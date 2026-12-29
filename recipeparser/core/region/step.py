@@ -75,7 +75,7 @@ def adjust_for_region(inp: RegionInput, client: Any, table: FoodTable | None = N
     """What the recipe's lines become for a cook in ``inp.target_country``; the packaged table where none is given.
 
     No call is made where the table does not hold the cook's country or the source region, no line names a food
-    in the table, or a stated or cook-set source region is the cook's own country. A source country that stays
+    in the table, or the source region or the text alone names the cook's own country. A source country that stays
     unknown, or is the cook's, changes nothing. ``client`` is a ``DecisionsClient`` or a test's script.
     """
     foods = load_table() if table is None else table
@@ -100,10 +100,13 @@ def adjust_for_region(inp: RegionInput, client: Any, table: FoodTable | None = N
 
     if not found:
         return result(settled(None), decided=False)
+    # The recipe is the cook's own country whatever the model answers: the region names it (stated, set by the
+    # cook, or read from measures, which the model can only agree with or leave unknown), or the text alone does,
+    # and a model that disagrees with the text leaves the source unknown (``settle``). Neither changes a line.
+    if inp.source_region == inp.target_country or settled(None).country == inp.target_country:
+        return result(settled(None), decided=False)
     # A stated or cook-set region the table holds needs no country question.
     held = inp.source_region in foods.countries and inp.source_region_from != "measures"
-    if held and inp.source_region == inp.target_country:
-        return result(settled(None), decided=False)
     options = () if held else tuple(c for c in language_countries(language) if c in foods.countries)
     classification = classify(client, f"{_hints(inp)}\n\n{inp.recipe_text}", found, options, foods)
     source = settled(classification.country)

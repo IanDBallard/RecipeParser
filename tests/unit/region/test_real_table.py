@@ -45,10 +45,11 @@ EXPECTED: dict[tuple[str, str, str], tuple[str | None, float | None, bool]] = {
     ("Q3066934", "GB", "US"): ("rename", 10, False),
     ("Q13225835", "US", "GB"): ("rename", 10, False),
     ("Q13225835", "GB", "US"): ("rename", 10, False),
-    ("cay:baking-powder", "US", "GB"): ("rename_note", None, False),
-    ("cay:baking-powder", "GB", "US"): ("rename_note", None, False),
-    ("cay:baking-powder", "CA", "US"): ("rename_note", None, False),
-    ("cay:baking-powder", "US", "CA"): ("rename_note", None, False),
+    # Same name, and no cell says how strong its baking powder is: nothing changes and no note is added (2026-12-28).
+    ("cay:baking-powder", "US", "GB"): (None, None, False),
+    ("cay:baking-powder", "GB", "US"): (None, None, False),
+    ("cay:baking-powder", "CA", "US"): (None, None, False),
+    ("cay:baking-powder", "US", "CA"): (None, None, False),
     # No nitrite figure for Nitritpökelsalz is drafted, so the dose is not worked out.
     ("cay:cure-1", "US", "DE"): ("keep_note", None, False),
     # DE sells no cure #1: a guarded product is never read as the one the source sells instead.
@@ -67,8 +68,9 @@ EXPECTED: dict[tuple[str, str, str], tuple[str | None, float | None, bool]] = {
     # The US sells no self-raising flour: kept, never read as all-purpose flour with its raising agent lost.
     ("cay:self-raising-flour", "US", "GB"): ("keep_note", None, False),
     ("cay:self-raising-flour", "GB", "US"): ("convert", 10, True),
-    ("cay:self-raising-flour", "GB", "AU"): ("rename_note", None, False),
-    ("cay:self-raising-flour", "AU", "GB"): ("rename_note", None, False),
+    # Same name, no figure on either side: left alone (2026-12-28).
+    ("cay:self-raising-flour", "GB", "AU"): (None, None, False),
+    ("cay:self-raising-flour", "AU", "GB"): (None, None, False),
     # Drafted 2026-12-27: Canada's self-rising flour is the US's (Canadian Nutrient File 4444); kept with the note.
     ("cay:self-rising-flour", "CA", "US"): ("rename_note", None, False),
     ("cay:self-rising-flour", "US", "CA"): ("rename_note", None, False),
@@ -170,8 +172,8 @@ def _run_confirmed_pairs(table: FoodTable) -> tuple[list[str], list[str]]:
                       None if got is None or got.new_line is None else got.new_line.amount,
                       got is not None and got.added_line is not None)
             assert answer == EXPECTED[pair], f"{concept.id} {source}->{target}: {answer}"
-            if concept.guard:
-                assert got is not None and got.note, f"{concept.id} {source}->{target}: a guarded line has no note"
+            if concept.guard and got is not None:
+                assert got.note, f"{concept.id} {source}->{target}: a guarded line has no note"
             ran.append(f"{concept.id} {source}->{target}")
     return ran, waiting
 

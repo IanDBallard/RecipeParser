@@ -112,8 +112,6 @@ GOLDENS = [
      ("1 tbsp unflavored gelatin", "unflavored gelatin", 1, "tbsp"), "rename_note", 1, "tbsp", "differ in weight"),
     ("gelatine_DE_US", "cay:gelatine-leaf", "DE", "US", "en", ("3 Blattgelatine", "Blattgelatine", 3, None),
      "convert", 5.1, "g", "1.7 g each"),
-    ("gelatine_US_DE", "cay:gelatine-powder", "US", "DE", "de",
-     ("10 g unflavored gelatin", "unflavored gelatin", 10, "g"), "rename_note", 10, "g", "differ in weight"),
     ("gelatine_GB_DE", "cay:gelatine-leaf", "GB", "DE", "de", ("4 gelatine leaves", "gelatine leaves", 4, None),
      "rename_note", 4, None, "differ in weight"),
     ("gelatine_DE_GB", "cay:gelatine-leaf", "DE", "GB", "en", ("3 Blattgelatine", "Blattgelatine", 3, None),
@@ -132,10 +130,6 @@ GOLDENS = [
      "rename_note", 4, None, "1.6 g here against 2 g"),
     ("gelatine_AU_GB_leaf", "cay:gelatine-leaf", "AU", "GB", "en", ("4 gelatine leaves", "gelatine leaves", 4, None),
      "rename_note", 4, None, "2 g here against 1.6 g"),
-    ("gelatine_GB_AU_powder", "cay:gelatine-powder", "GB", "AU", "en",
-     ("10 g powdered gelatine", "powdered gelatine", 10, "g"), "rename_note", 10, "g", "differ in weight"),
-    ("gelatine_US_CA", "cay:gelatine-powder", "US", "CA", "en",
-     ("10 g unflavored gelatin", "unflavored gelatin", 10, "g"), "rename_note", 10, "g", "differ in weight"),
 ]
 
 
@@ -157,6 +151,19 @@ def test_golden(table: FoodTable, concept: str, source: str, target: str, langua
     if kind == "keep_note":
         assert got.new_line is None
     assert got.added_line is None
+
+
+# Powdered gelatine keeps its name and no cell weighs it: nothing changes, and no note says it differs.
+@pytest.mark.parametrize("source,target,language,given", [
+    ("US", "DE", "de", ("10 g unflavored gelatin", "unflavored gelatin", 10, "g")),
+    ("GB", "AU", "en", ("10 g powdered gelatine", "powdered gelatine", 10, "g")),
+    ("US", "CA", "en", ("10 g unflavored gelatin", "unflavored gelatin", 10, "g")),
+], ids=["gelatine_US_DE", "gelatine_GB_AU_powder", "gelatine_US_CA"])
+def test_unchanged_powdered_gelatine_with_no_figure_is_left_alone(table: FoodTable, source: str, target: str,
+                                                                 language: str, given: tuple) -> None:
+    got = convert_line(_line(*given), "cay:gelatine-powder", SourceCountry(source, "stated"), target, language,
+                       "metric", table, line_index=2)
+    assert got is None
 
 
 def test_curing_salt_line_is_written_anew(table: FoodTable) -> None:

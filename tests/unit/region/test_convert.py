@@ -124,6 +124,26 @@ def test_guard_with_the_same_name_is_still_shown(table: FoodTable) -> None:
     assert got.new_line is None
 
 
+def test_an_unchanged_guard_with_no_figure_on_either_side_is_left_alone(tmp_path: Path) -> None:
+    # Nothing changes and neither cell says how strong its product is: a note that they differ would rest on nothing.
+    def edit(data: dict) -> None:
+        del data["concepts"]["cay:baking-powder"]["countries"]["US"]["figures"]
+
+    line = _line("2 tsp baking powder", "baking powder", 2, "tsp")
+    assert _convert(line, "cay:baking-powder", STATED_US, "GB", _edited(tmp_path, edit)) is None
+
+
+def test_an_unchanged_guard_with_no_figure_still_shows_its_cells_own_note(tmp_path: Path) -> None:
+    def edit(data: dict) -> None:
+        del data["concepts"]["cay:baking-powder"]["countries"]["US"]["figures"]
+        data["concepts"]["cay:baking-powder"]["countries"]["GB"]["note"] = "Sold as single-acting."
+
+    got = _convert(_line("2 tsp baking powder", "baking powder", 2, "tsp"), "cay:baking-powder", STATED_US, "GB",
+                   _edited(tmp_path, edit))
+    assert got is not None and got.kind == "rename_note" and got.new_line is None
+    assert got.note is not None and got.note.startswith("Sold as single-acting.")
+
+
 def test_rename_note_for_a_target_note(table: FoodTable, tmp_path: Path) -> None:
     def edit(data: dict) -> None:
         data["concepts"]["cay:scallion"]["countries"]["GB"]["note"] = "Use the green parts."

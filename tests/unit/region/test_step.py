@@ -87,6 +87,37 @@ def test_same_country_set_by_the_cook_no_call():
     assert client.calls == []
 
 
+def test_a_text_that_reads_as_the_cooks_own_country_makes_no_call():
+    # The text says US and nothing else: the model's answer can only agree (US) or disagree (unknown), and
+    # neither changes a US cook's lines.
+    client = ScriptedDecisions()
+
+    got = adjust_for_region(_input(target_country="US", uom_system="US"), client, TABLE)
+
+    assert got == _empty(SourceCountry("US", "text"))
+    assert client.calls == []
+
+
+def test_measures_naming_the_cooks_own_country_make_no_call():
+    client = ScriptedDecisions()
+
+    got = adjust_for_region(_input(text="Biscuits\n3 scallions\n2 cups self-rising flour", source_region="US",
+                                   source_region_from="measures", target_country="US", uom_system="US"),
+                            client, TABLE)
+
+    assert got == _empty(UNKNOWN)
+    assert client.calls == []
+
+
+def test_a_text_that_reads_as_another_country_still_asks():
+    client = ScriptedDecisions(("cay:scallion", 0.9), ("cay:self-rising-flour", 0.9), ("unknown", 0.9))
+
+    got = adjust_for_region(_input(target_country="CA"), client, TABLE)
+
+    assert got.decided is True
+    assert len(client.calls) == 1
+
+
 def test_no_candidates_no_call():
     client = ScriptedDecisions()
     lines = (_line("2 eggs", "eggs", 2), _line("100 g sugar", "sugar", 100, "g", index=1))
