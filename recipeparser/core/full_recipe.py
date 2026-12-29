@@ -5,7 +5,11 @@ variations design, section 6, C1 to C4).
 A variation is a recipe written as changes to another one, its original. The model combines the two and
 names, for every line it returns, the lines it was made from. ``check_draft`` holds that answer to the two
 recipes and gives the draft the app reads. A line nothing used (C1) and a figure neither recipe gives (C2)
-become checks for the cook; an answer whose sources cannot be followed (C3, C4) raises ``FullRecipeUnusable``.
+become checks for the cook; an answer whose sources cannot be followed (C3, C4), or that has no ingredients or
+no steps where a recipe has some, raises ``FullRecipeUnusable``.
+
+C1 is stricter than its words in the design: an ingredient that only a step names is a check too, because the
+cook would not find it in the list.
 
 Pure: no I/O, no imports from recipeparser.io or recipeparser.adapters. An error says where the fault is and
 never quotes the answer, because its text may be a recipe's.
@@ -35,7 +39,7 @@ Part = Literal["ingredient", "step"]
 
 
 class FullRecipeUnusable(RecipeParserError):
-    """The model's full recipe cannot be read, or its lines cannot be followed to the two recipes."""
+    """The model's full recipe cannot be read, lacks a part, or cannot be followed to the two recipes."""
 
 
 @dataclass(frozen=True)
@@ -180,10 +184,15 @@ def _figures_hold(text: str, sums: Sequence[float], original: _Reading, variatio
 def check_draft(raw: RawDraft, original: SourceRecipe, variation: SourceRecipe) -> dict[str, Any]:
     """
     The draft the app reads, from the model's answer and the two recipes it was made from
-    (``tests/fixtures/full_recipe_draft.json``). Raises ``FullRecipeUnusable`` where C3 or C4 fails.
+    (``tests/fixtures/full_recipe_draft.json``). Raises ``FullRecipeUnusable`` where C3 or C4 fails, and for an
+    answer with no ingredients, or no steps, while either recipe has one.
     """
     sources = {**_sources(original, "original"), **_sources(variation, "variation")}
     readings = {"original": _reading(original), "variation": _reading(variation)}
+    answered: tuple[tuple[Part, list[RawLine]], ...] = (("ingredient", raw.ingredients), ("step", raw.steps))
+    for part, lines in answered:
+        if not lines and any(s.part == part for s in sources.values()):
+            raise FullRecipeUnusable(f"the answer has no {part} and a recipe has one")
     used: set[str] = set()
     amounts: list[str] = []
 
@@ -194,13 +203,14 @@ def check_draft(raw: RawDraft, original: SourceRecipe, variation: SourceRecipe) 
     def source(id_: str, where: str) -> _Source:
         if id_ not in sources:
             raise FullRecipeUnusable(f"{where} names a source line that does not exist")
-        used.add(id_)
         return sources[id_]
 
     def checked_line(line: RawLine, part: Part, number: int) -> dict[str, str]:
         where = f"{part} {number}"
-        named = [source(id_, where) for id_ in dict.fromkeys(line.from_)]
-        originals = [s for s in named if s.recipe == "original"]
+        named = {id_: source(id_, where) for id_ in line.from_}
+        # C1: an ingredient that a step alone names is not used.
+        used.update(id_ for id_, s in named.items() if part == "ingredient" or s.part == "step")
+        originals = [s for s in named.values() if s.recipe == "original"]
         if line.mark == "same":
             if len(originals) != 1 or originals[0].part != part:
                 raise FullRecipeUnusable(f"{where} is marked same and does not name one {part} of the original")
@@ -208,12 +218,11 @@ def check_draft(raw: RawDraft, original: SourceRecipe, variation: SourceRecipe) 
         if not line.text.strip():
             raise FullRecipeUnusable(f"{where} is marked {line.mark} and has no text")
         factor = _factor(line.factor)
-        check_amount(line.text, [v * factor for s in named for v in readings[s.recipe].figures(s.text)])
-        # "Added" is from the variation alone. One that names a line of the original replaces it, and C1 counts that
-        # line as used, so it is shown as changed: the cook sees what went.
-        if line.mark == "added" and not originals:
-            return {"text": line.text, "mark": "added", "was": ""}
-        was = line.was if line.was.strip() else ("; " if part == "ingredient" else " ").join(s.text for s in originals)
+        check_amount(line.text, [v * factor for s in named.values() for v in readings[s.recipe].figures(s.text)])
+        # Added and changed are told apart by what the line was, not by the model's mark: one that replaces a line of
+        # the original is changed, so the cook sees what went. A new step that names an ingredient replaces nothing.
+        replaced = [s.text for s in originals if s.part == part]
+        was = line.was if line.was.strip() else ("; " if part == "ingredient" else " ").join(replaced)
         return {"text": line.text, "mark": "changed" if was else "added", "was": was}
 
     ingredients = [checked_line(line, "ingredient", n) for n, line in enumerate(raw.ingredients, start=1)]
@@ -221,6 +230,7 @@ def check_draft(raw: RawDraft, original: SourceRecipe, variation: SourceRecipe) 
     left_out = []
     for n, item in enumerate(raw.left_out, start=1):
         line = source(item.id, f"left out {n}")
+        used.add(item.id)
         left_out.append({"recipe": line.recipe, "part": line.part, "text": line.text, "reason": item.reason})
     for text in (raw.servings, raw.prep_time, raw.cook_time):
         check_amount(text)

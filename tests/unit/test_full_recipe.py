@@ -58,8 +58,33 @@ def test_a_line_neither_used_nor_left_out_is_a_not_used_check():
     ]
 
 
+def test_an_ingredient_only_a_step_names_is_a_not_used_check():
+    original, variation = _recipe(["1 egg", "salt"], ["Beat."]), _recipe(["pepper", "thyme"])
+    step = _line("Beat, and season with pepper and thyme.", ["OS1", "OI2", "VI1", "VI2"])
+    raw = _raw([_same("OI1")], [step], [("VI2", "Not needed.")])
+    assert check_draft(raw, original, variation)["checks"] == [
+        {"kind": "not_used", "text": "salt"},
+        {"kind": "not_used", "text": "pepper"},
+    ]
+
+
+def test_an_ingredient_a_step_and_an_ingredient_line_name_is_used():
+    original, variation = _recipe(["salt"], ["Beat."]), _recipe(["pepper"])
+    raw = _raw([_line("salt and pepper", ["OI1", "VI1"])], [_line("Beat and season.", ["OS1", "OI1", "VI1"])])
+    assert check_draft(raw, original, variation)["checks"] == []
+
+
+def test_a_step_any_line_names_is_used():
+    original, variation = _recipe(["1 egg"], ["Beat.", "Rest."]), _recipe(steps=["Add salt.", "Serve."])
+    raw = _raw([_line("1 egg, beaten and salted", ["OI1", "OS1", "VS1"])], [_line("Rest and serve.", ["OS2", "VS2"])])
+    assert check_draft(raw, original, variation)["checks"] == []
+
+
 def test_a_left_out_line_is_shown_with_its_recipe_part_text_and_reason():
-    raw = _raw(left_out=[("OI1", "Replaced."), ("VS1", "A pointer.")])
+    raw = _raw(
+        [_line("salt", mark="added")], [_line("Season.", mark="added")],
+        [("OI1", "Replaced."), ("VS1", "A pointer.")],
+    )
     draft = check_draft(raw, _recipe(["1 egg"]), _recipe(steps=["As before."]))
     assert draft["checks"] == []
     assert draft["left_out"] == [
@@ -205,20 +230,22 @@ def test_a_same_line_that_names_its_line_twice_names_one_line():
 
 @pytest.mark.parametrize("from_", [[], ["VI1"], ["OI1", "OI2"], ["OS1"], ["OI1", "OS1"]])
 def test_a_same_ingredient_that_does_not_name_one_ingredient_of_the_original_is_unusable(from_):
-    with pytest.raises(FullRecipeUnusable):
-        check_draft(_raw([_same(*from_)]), _recipe(["1 egg", "salt"], ["Beat."]), _recipe(["salt"]))
+    raw = _raw([_same(*from_)], [_same("OS1")])
+    with pytest.raises(FullRecipeUnusable, match="ingredient 1 is marked same"):
+        check_draft(raw, _recipe(["1 egg", "salt"], ["Beat."]), _recipe(["salt"]))
 
 
 def test_a_same_step_that_names_an_ingredient_is_unusable():
-    with pytest.raises(FullRecipeUnusable):
-        check_draft(_raw(steps=[_same("OI1")]), _recipe(["1 egg"]), _recipe())
+    with pytest.raises(FullRecipeUnusable, match="step 1 is marked same"):
+        check_draft(_raw([_same("OI1")], [_same("OI1")]), _recipe(["1 egg"]), _recipe())
 
 
 @pytest.mark.parametrize("mark", ["added", "changed"])
 @pytest.mark.parametrize("part", ["ingredients", "steps"])
 def test_an_added_or_changed_line_with_no_text_is_unusable(mark, part):
-    with pytest.raises(FullRecipeUnusable):
-        check_draft(_raw(**{part: [_line(" ", ["OI1"], mark)]}), _recipe(["1 egg"]), _recipe())
+    lines = {"ingredients": [_same("OI1")], part: [_line(" ", ["OI1"], mark)]}
+    with pytest.raises(FullRecipeUnusable, match="has no text"):
+        check_draft(_raw(**lines), _recipe(["1 egg"]), _recipe())
 
 
 def test_a_changed_line_that_does_not_say_what_it_was_gets_the_originals_text():
@@ -250,10 +277,40 @@ def test_an_added_line_that_names_a_line_of_the_original_is_a_changed_one(from_,
     assert draft["checks"] == []
 
 
-def test_an_added_line_from_the_variation_alone_was_nothing():
-    raw = _raw([_line("bread crumbs", ["VI1"], "added", was="grated cheese")])
+@pytest.mark.parametrize("was, mark, shown", [(" ", "added", ""), ("grated cheese", "changed", "grated cheese")])
+def test_an_added_line_from_the_variation_alone_is_changed_only_when_the_model_says_what_it_was(was, mark, shown):
+    raw = _raw([_line("bread crumbs", ["VI1"], "added", was=was)])
     draft = check_draft(raw, _recipe(), _recipe(["bread crumbs"]))
-    assert draft["ingredients"] == [{"text": "bread crumbs", "mark": "added", "was": ""}]
+    assert draft["ingredients"] == [{"text": "bread crumbs", "mark": mark, "was": shown}]
+
+
+@pytest.mark.parametrize("mark", ["added", "changed"])
+@pytest.mark.parametrize(
+    "from_, was, shown",
+    [
+        (["VS1", "OI1"], "", {"mark": "added", "was": ""}),
+        (["VS1", "OI1"], "Stir.", {"mark": "changed", "was": "Stir."}),
+        (["VS1", "OI1", "OS1"], "", {"mark": "changed", "was": "Beat."}),
+    ],
+)
+def test_a_step_was_only_a_step(mark, from_, was, shown):
+    raw = _raw([_same("OI1")], [_line("Stir in the salt.", from_, mark, was=was)])
+    draft = check_draft(raw, _recipe(["1 teaspoon salt"], ["Beat."]), _recipe(steps=["Stir in the salt."]))
+    assert draft["steps"] == [{"text": "Stir in the salt.", **shown}]
+
+
+@pytest.mark.parametrize("mark", ["added", "changed"])
+@pytest.mark.parametrize(
+    "from_, shown",
+    [
+        (["OS1"], {"mark": "added", "was": ""}),
+        (["OS1", "OI1"], {"mark": "changed", "was": "1 egg"}),
+    ],
+)
+def test_an_ingredient_was_only_an_ingredient(mark, from_, shown):
+    raw = _raw([_line("salt", from_, mark, was="")], [_same("OS1")])
+    draft = check_draft(raw, _recipe(["1 egg"], ["Season."]), _recipe())
+    assert draft["ingredients"] == [{"text": "salt", **shown}]
 
 
 # C4
@@ -263,15 +320,40 @@ def test_an_added_line_from_the_variation_alone_was_nothing():
     "raw",
     [
         {"ingredients": [_line("1 egg", ["OI1", "OI9"])]},
-        {"steps": [_line("Beat.", ["the beaten egg"], "added")]},
+        {"ingredients": [_same("OI1")], "steps": [_line("Beat.", ["the beaten egg"], "added")]},
         {"ingredients": [_same("OI1", "VI9")]},
-        {"left_out": [("OI2", "Blank.")]},
+        {"ingredients": [_same("OI1")], "left_out": [("OI2", "Blank.")]},
     ],
 )
 def test_a_source_that_does_not_exist_is_unusable_and_the_error_holds_no_recipe_text(raw):
-    with pytest.raises(FullRecipeUnusable) as raised:
+    with pytest.raises(FullRecipeUnusable, match="names a source line that does not exist") as raised:
         check_draft(_raw(**raw), _recipe(["1 egg", ""]), _recipe())
     assert "egg" not in str(raised.value)
+
+
+# An empty answer
+
+
+@pytest.mark.parametrize("letter", ["O", "V"])
+@pytest.mark.parametrize("missing, kind", [("ingredient", "I"), ("step", "S")])
+def test_an_answer_without_a_part_that_either_recipe_has_is_unusable(missing, kind, letter):
+    lines = {
+        "ingredients": [_line("1 egg", [f"{letter}I1"], "added")],
+        "steps": [_line("Beat.", [f"{letter}S1"], "added")],
+    }
+    lines[f"{missing}s"] = []
+    pair = [_recipe(["1 egg"], ["Beat."]), _recipe()]
+    if letter == "V":
+        pair.reverse()
+    with pytest.raises(FullRecipeUnusable, match=f"has no {missing}"):
+        check_draft(_raw(**lines, left_out=[(f"{letter}{kind}1", "Gone.")]), *pair)
+
+
+def test_a_part_neither_recipe_has_may_be_missing():
+    only_steps = check_draft(_raw(steps=[_same("OS1")]), _recipe([" "], ["Beat."]), _recipe([""]))
+    assert (only_steps["ingredients"], len(only_steps["steps"])) == ([], 1)
+    only_ingredients = check_draft(_raw([_same("OI1")]), _recipe(["1 egg"], [" "]), _recipe(steps=[""]))
+    assert (len(only_ingredients["ingredients"]), only_ingredients["steps"]) == (1, [])
 
 
 # The wire draft
@@ -296,7 +378,7 @@ def test_the_fixture_has_the_shape_of_a_checked_draft():
                   was="1 cup; doubled, 2 cups of sauce are needed and this makes 1"),
             _line(crumbs, ["VI1"], "added", was=""),
             _same("OI2"),
-            _line("3 tablespoons butter", mark="added"),
+            _line("3 tablespoons butter", mark="added", was=""),
         ],
         [_same("OS1"), _line("Stir in the crumbs and bake for 15 minutes.", ["OS2", "VS1"], was="")],
         [("OI3", "The variation uses bread crumbs instead.")],
