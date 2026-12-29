@@ -17,8 +17,8 @@ there. The exit code is 1 when anything failed.
 
 Like the finder, ``plan`` asks nothing about an account for which AI is off: while AI is paused only exempt
 accounts are asked about. The switch is read again before each account. The accounts left out are counted, and
-are not failures; run ``plan`` again once AI is back on. ``apply`` and ``undo`` ask no model and do not look at
-the switch.
+are not failures; run ``plan`` again once AI is back on. An account whose switch or allowance cannot be read is
+not asked about either, and is a failure. ``apply`` and ``undo`` ask no model and do not look at the switch.
 
 It can be run again at any time, with a new plan. A recipe judged not a variation leaves no row and is
 asked about again next time, and so is a variation whose original was not found.
@@ -57,7 +57,7 @@ from postgrest.exceptions import APIError
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from recipeparser.adapters import error_log  # noqa: E402
-from recipeparser.adapters.ai_gate import AiGate  # noqa: E402
+from recipeparser.adapters.ai_gate import AiGate, NoAllowanceError  # noqa: E402
 from recipeparser.adapters.variation_finder import insert_suggestion, is_usable, to_ask  # noqa: E402
 from recipeparser.config import VARIATIONS_TIMEOUT_SECS, VARIATIONS_WORKERS  # noqa: E402
 from recipeparser.core.stages.categorize import chunked  # noqa: E402
@@ -217,19 +217,19 @@ def _plan(args: argparse.Namespace) -> int:
     if not key:
         raise SystemExit("GOOGLE_API_KEY must be set to plan: it asks the model.")
     client, sb = DecisionsClient(key), supabase_client()
-    gate = AiGate(lambda: sb, paused_ttl=0)  # nothing kept: a pause stops the very next account
+    gate = AiGate(lambda: sb)
     lines: List[PlanLine] = []
     total: Counter[str] = Counter()
     for uid in _accounts(sb, args.user_id):
-        if not gate.ai_allowed(uid):
-            if args.user_id:
-                raise RefusedError(f"AI is off for account {uid}, so nothing is asked about it.")
-            log.info("account %s: AI is off, nothing asked", uid)
-            total["AI is off"] += 1
-            continue
         try:
+            if not gate.read_ai_allowed(uid):
+                if args.user_id:
+                    raise RefusedError(f"AI is off for account {uid}, so nothing is asked about it.")
+                log.info("account %s: AI is off, nothing asked", uid)
+                total["AI is off"] += 1
+                continue
             recipes, answered = _library(sb, uid)
-        except DATABASE_ERRORS as exc:
+        except (*DATABASE_ERRORS, NoAllowanceError) as exc:
             log.error("account %s skipped: %s", uid, error_log.error_name(exc))
             total["accounts"] += 1
             continue

@@ -5,7 +5,7 @@ import pytest
 from fastapi import HTTPException
 
 from recipeparser.adapters import ai_gate
-from recipeparser.adapters.ai_gate import AiGate
+from recipeparser.adapters.ai_gate import AiGate, NoAllowanceError
 
 
 class _Clock:
@@ -126,6 +126,21 @@ def test_ai_allowed_matrix() -> None:
     assert AiGate(lambda: _sb(paused=True, row=EXEMPT)).ai_allowed("u1") is True
     assert AiGate(lambda: _sb(paused=True, row=ROW)).ai_allowed("u1") is False
     assert AiGate(lambda: _sb(paused=True, row=None)).ai_allowed("u1") is False
+
+
+def test_read_ai_allowed_answers_as_ai_allowed_does_but_raises_what_it_cannot_read() -> None:
+    assert AiGate(lambda: None).read_ai_allowed("u1") is True
+    assert AiGate(lambda: _sb(paused=False, row=None)).read_ai_allowed("u1") is True
+    assert AiGate(lambda: _sb(paused=True, row=EXEMPT)).read_ai_allowed("u1") is True
+    assert AiGate(lambda: _sb(paused=True, row=ROW)).read_ai_allowed("u1") is False
+    with pytest.raises(NoAllowanceError):
+        AiGate(lambda: _sb(paused=True, row=None)).read_ai_allowed("u1")
+    down = MagicMock()
+    down.table.side_effect = ConnectionError("down")
+    gate = AiGate(lambda: down)
+    assert gate.paused() is True
+    with pytest.raises(ConnectionError):  # not the answer paused() has just kept
+        gate.read_ai_allowed("u1")
 
 
 def test_ai_allowed_is_false_when_paused_and_the_allowance_read_raises() -> None:

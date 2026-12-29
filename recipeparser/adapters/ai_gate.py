@@ -63,6 +63,10 @@ class Allowance:
     left: Optional[int]  #: recipes left, never below 0; None when exempt (Cayenne's allowance_left, the one rule)
 
 
+class NoAllowanceError(RuntimeError):
+    """An account has no ai_allowance row, so whether AI may work for it is not known."""
+
+
 class AiGate:
     def __init__(
         self,
@@ -88,6 +92,14 @@ class AiGate:
             log.warning("ai_gate: no database configured — the AI gate allows everything.")
         return sb
 
+    def _read_paused(self) -> bool:
+        """ai_settings.paused as it is now. Raises what the read raises."""
+        sb = self._client()
+        if sb is None:
+            return False
+        rows = sb.table("ai_settings").select("paused").eq("id", True).limit(1).execute().data or []
+        return bool(rows[0]["paused"]) if rows else False
+
     def paused(self) -> bool:
         """ai_settings.paused, cached for paused_ttl seconds; a read error counts as paused."""
         now = self._clock()
@@ -95,12 +107,7 @@ class AiGate:
             if self._paused_at is not None and now - self._paused_at < self._paused_ttl:
                 return self._paused_value
         try:
-            sb = self._client()
-            if sb is None:
-                value = False
-            else:
-                rows = sb.table("ai_settings").select("paused").eq("id", True).limit(1).execute().data or []
-                value = bool(rows[0]["paused"]) if rows else False
+            value = self._read_paused()
         except Exception:  # noqa: BLE001
             log.exception("ai_gate: could not read ai_settings; treating AI as paused.")
             value = True
@@ -138,6 +145,16 @@ class AiGate:
             log.exception("ai_gate: could not read the allowance for %s.", user_id)
             return False
         return row is not None and row.exempt
+
+    def read_ai_allowed(self, user_id: str) -> bool:
+        """``ai_allowed`` for a script that lists its failures: read now, not from the cache, and a state that
+        cannot be read is raised, not answered as no. Raises NoAllowanceError where the row is needed and missing."""
+        if not self._read_paused():
+            return True
+        row = self.allowance(user_id)
+        if row is None:
+            raise NoAllowanceError(f"no ai_allowance row for {user_id}")
+        return row.exempt
 
     def check(
         self,

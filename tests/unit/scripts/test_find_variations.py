@@ -316,6 +316,49 @@ class TestAiIsOff:
         assert read == [] and w.model.calls == [] and not (w.tmp / "plan.csv").exists()
         assert w.plan(who=("--user-id", "u2")) == 0 and w.pairs() == [("bu2", "au2")]
 
+    @pytest.mark.parametrize("table", ["ai_settings", "ai_allowance"])
+    @pytest.mark.parametrize("error", [httpx.ConnectError("down"), APIError({"message": "x", "code": "57014"})])
+    def test_an_account_whose_switch_cannot_be_read_has_failed_and_is_not_asked_about(self, w, caplog, table, error):
+        """The first account's read fails, and the later ones, exempt or not paused, are still planned."""
+        caplog.set_level(logging.INFO)
+        read = self._accounts(w)
+        if table == "ai_allowance":
+            w.pause("u1", "u2", "u3")
+        note, errors = w.db.about_to_read, [error]
+
+        def fail_once(name, filters):
+            if name == table and errors:
+                raise errors.pop()
+            note(name, filters)
+
+        w.db.about_to_read = fail_once
+        assert w.plan() == 1
+        assert w.pairs() == [("bu2", "au2"), ("bu3", "au3")]
+        assert set(read) == {"u2", "u3"} and len(w.model.calls) == 4
+        assert "account u1 skipped: " in caplog.text and "AI is off, nothing asked" not in caplog.text
+        assert "0 accounts left out, AI is off; 1 accounts FAILED" in caplog.records[-1].getMessage()
+
+    def test_an_account_with_no_allowance_row_has_failed_while_ai_is_paused(self, w, caplog):
+        caplog.set_level(logging.INFO)
+        read = self._accounts(w)
+        w.pause("u2")
+        w.db.tables["ai_allowance"] = [r for r in w.db.tables["ai_allowance"] if r["user_id"] != "u1"]
+        assert w.plan() == 1
+        assert w.pairs() == [("bu2", "au2")] and set(read) == {"u2"}
+        assert "account u1 skipped: NoAllowanceError" in caplog.text
+        assert "1 accounts left out, AI is off; 1 accounts FAILED" in caplog.records[-1].getMessage()
+
+    def test_user_id_does_not_say_ai_is_off_when_the_switch_cannot_be_read(self, w, caplog):
+        read = self._accounts(w)
+
+        def fail(table, filters):
+            raise httpx.ConnectError("down")
+
+        w.db.about_to_read = fail
+        assert w.plan(who=("--user-id", "u1")) == 1
+        assert "account u1 skipped: " in caplog.text and "AI is off for" not in caplog.text
+        assert read == [] and w.model.calls == []
+
     def test_apply_and_undo_do_not_look_at_the_switch(self, w):
         w.ready("b")
         w.pause()
