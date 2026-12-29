@@ -120,11 +120,12 @@ def _log_delivery_state(env: Mapping[str, str], workers_run: bool) -> None:
         logger.info("DELIVERY_WORKER_ENABLED is set: recipes waiting for their cook's language are translated.")
 
 
-def _region_step(env: Mapping[str, str]) -> Literal["off", "shadow"]:
+def _region_step(env: Mapping[str, str]) -> Literal["off", "shadow", "on"]:
     """
     REGION_STEP says whether the RegionWorker, which runs only beside the others (REGEN_WORKER_ENABLED), is
-    built: "off" (the default) or "shadow", which records what the region step would change and changes no
-    recipe. Any other value raises, so a misspelt one never leaves the step silently off.
+    built, and in which mode: "off" (the default); "shadow", which records what the region step would change
+    and changes no recipe; or "on", which writes each new recipe whose country the cook set and asks the cook
+    about the rest. Any other value raises, so a misspelt one never leaves the step silently off.
     """
     value = env.get("REGION_STEP", "")
     step = value.strip().lower()
@@ -132,15 +133,20 @@ def _region_step(env: Mapping[str, str]) -> Literal["off", "shadow"]:
         return "off"
     if step == "shadow":
         return "shadow"
-    raise RuntimeError(f"REGION_STEP is {value!r}: it takes 'off' or 'shadow'. Refusing to start.")
+    if step == "on":
+        return "on"
+    raise RuntimeError(f"REGION_STEP is {value!r}: it takes 'off', 'shadow' or 'on'. Refusing to start.")
 
 
 def _log_region_state(env: Mapping[str, str], workers_run: bool) -> None:
     """Says once, at start-up, whether the region step runs on new recipes."""
-    if _region_step(env) == "off":
+    step = _region_step(env)
+    if step == "off":
         logger.warning("REGION_STEP is off: the region step runs on no recipe.")
     elif not workers_run:
-        logger.warning("REGION_STEP is shadow, but without REGEN_WORKER_ENABLED the region step runs on no recipe.")
+        logger.warning("REGION_STEP is %s, but without REGEN_WORKER_ENABLED the region step runs on no recipe.", step)
+    elif step == "on":
+        logger.info("REGION_STEP is on: the region step writes each new recipe whose country the cook set.")
     else:
         logger.info("REGION_STEP is shadow: the region step runs on new recipes and changes none.")
 
@@ -266,11 +272,12 @@ async def _lifespan(_app: FastAPI):
                 allowance=_ai_gate.allowance,
                 usage_client=lambda: _get_supabase_service_client(),
             ))
-        if region_step == "shadow":
+        if region_step != "off":
             workers.append(RegionWorker(
                 supabase, _get_decisions_client(),
                 paused=_ai_gate.paused,
                 usage_client=lambda: _get_supabase_service_client(),
+                mode=region_step,
             ))
         task = asyncio.create_task(_rw.run_workers(workers, stop, polls=_worker_polls))
         _regen_worker_state = "started"
