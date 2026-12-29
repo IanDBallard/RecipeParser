@@ -55,9 +55,25 @@ def test_two_changes_apply_last_first() -> None:
 
 
 def test_notes_only_change_no_text() -> None:
-    notes = [_adjustment(1, "not the line at all")]
+    notes = [_adjustment(1, LINES[1])]
     assert not changes_text(notes)
     assert adjusted_lines(LINES, notes) is None
+
+
+def test_a_note_over_text_that_differs_is_a_mismatch() -> None:
+    with pytest.raises(TextMismatch):
+        adjusted_lines(LINES, [_adjustment(1, "300 ml single cream")])
+
+
+@pytest.mark.parametrize("index", [len(LINES), -1])
+def test_a_note_past_the_end_is_a_mismatch(index: int) -> None:
+    with pytest.raises(TextMismatch):
+        adjusted_lines(LINES, [_adjustment(index, LINES[-1])])
+
+
+def test_a_note_beside_a_change_on_its_line_is_fine() -> None:
+    adjustments = [_adjustment(1, LINES[1]), _adjustment(1, LINES[1], new="300 ml heavy cream")]
+    assert adjusted_lines(LINES, adjustments) == [LINES[0], "300 ml heavy cream", LINES[2], LINES[3]]
 
 
 def test_an_entry_without_a_text_position_is_left_out() -> None:

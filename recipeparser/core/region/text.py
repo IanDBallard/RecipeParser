@@ -38,22 +38,25 @@ def changes_text(adjustments: Sequence[Adjustment]) -> bool:
 def adjusted_lines(lines: Sequence[str], adjustments: Sequence[Adjustment]) -> list[str] | None:
     """A new list of lines with the changes made, or ``None`` where no written entry changes the text.
 
-    Every change is checked before any is made: ``TextMismatch`` where a position is outside the text, the
-    line there is not the one the step read, or two changes name one line.
+    Every written entry goes into the record, a note's too, so each is checked before any change is made, and
+    also where none changes the text: ``TextMismatch`` where a position is outside the text, the line there is
+    not the one the step read, or two changes name one line. A note may share its line with a change.
     """
-    changes = [a for a in written(adjustments) if _changes(a)]
-    if not changes:
-        return None
+    entries = written(adjustments)
     seen: set[int] = set()
-    for change in changes:
-        index = _position(change)
+    for entry in entries:
+        index = _position(entry)
         if not 0 <= index < len(lines):
             raise TextMismatch(f"no line {index} in a text of {len(lines)} lines")
-        if lines[index] != change.was.fallback_string:
+        if lines[index] != entry.was.fallback_string:
             raise TextMismatch(f"line {index} is not the line the step read")
-        if index in seen:
-            raise TextMismatch(f"two changes on line {index}")
-        seen.add(index)
+        if _changes(entry):
+            if index in seen:
+                raise TextMismatch(f"two changes on line {index}")
+            seen.add(index)
+    changes = [a for a in entries if _changes(a)]
+    if not changes:
+        return None
     result = list(lines)
     # Last first, so an added line does not move a position still to be changed.
     for change in reversed(changes):
