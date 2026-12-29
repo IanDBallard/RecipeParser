@@ -298,6 +298,20 @@ def test_without_a_proposal_or_a_food_no_call_is_made():
     assert (got.adjustments, got.changes_text, got.decided) == (None, False, False)
 
 
+def test_no_country_to_try_makes_no_call(monkeypatch: pytest.MonkeyPatch):
+    # As Spanish for a cook in ES: the language's only country is the cook's own, so nothing could change.
+    from recipeparser.core.region import step
+
+    monkeypatch.setattr(step, "language_countries", lambda language: ("GB",))
+    client = ScriptedDecisions(error=AssertionError("no call may be made"))
+
+    got = forecast_for_region(_input(text=PLAIN_TEXT), client, TABLE)
+
+    assert got.proposal == UNKNOWN
+    assert (got.adjustments, got.changes_text, got.decided) == (None, False, False)
+    assert client.calls == []
+
+
 def test_measures_alone_propose_nothing():
     client = ScriptedDecisions(*TWO_LINES)
 

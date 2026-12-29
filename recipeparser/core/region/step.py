@@ -81,6 +81,8 @@ class Forecast:
     as if the cook had set the proposal, or ``None`` with no proposal, where each country of the reading language is
     tried and none is kept. ``changes_text``: whether some line's text would change under the proposal, or under any
     country tried. ``decided``: whether a line names a food in the table and the table holds the cook's country.
+    It does not say a call was made: a proposal of the cook's own country is decided with no call, so neither
+    usage nor a ``ran`` outcome may be recorded from ``decided`` alone.
     """
 
     proposal: SourceCountry
@@ -191,7 +193,7 @@ def forecast_for_region(inp: RegionInput, client: Any, table: FoodTable | None =
     The evidence is read in the recipe's own language (``_reading_language``). With a proposal, the lines are
     converted as if the cook had set it; without one, under each country of that language the table holds other
     than the cook's, and none is kept. No call is made where no line names a food in the table, the table does not
-    hold the cook's country, or the proposal is the cook's own country.
+    hold the cook's country, the proposal is the cook's own country, or no country is left to try.
     """
     if inp.cook_set:
         raise ValueError("forecast_for_region takes a country the cook did not set")
@@ -224,5 +226,8 @@ def forecast_for_region(inp: RegionInput, client: Any, table: FoodTable | None =
         for c in language_countries(language)
         if c in foods.countries and c != inp.target_country
     )
+    if not tried:
+        # The language's only country is the cook's own (Spanish for a cook in ES): nothing could change.
+        return forecast(None, False, decided=False)
     converted = _convert(inp, client, foods, found, tried)
     return forecast(None, any(changes_text(a) for a in converted), decided=True)
