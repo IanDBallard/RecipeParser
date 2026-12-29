@@ -411,8 +411,10 @@ def write_recipe_to_supabase(
         "p_source_region": recipe.source_region,
         "p_source_region_from": recipe.source_region_from,
         "p_ai_processed": ai_processed,
-        "p_restore": recipe.is_restore,
     }
+    # A restore says so; absent, not null, for every other recipe, so an import needs no newer write_recipe.
+    if recipe.is_restore:
+        body["p_restore"] = True
     # A restore's original (D12): write_recipe writes it as the recipe's own, the delivery state with it, and
     # compares its delivered_hash with the master just written. Absent, not null, for every other recipe.
     if recipe.original is not None:

@@ -139,7 +139,8 @@ def _update(fake: FakeSupabase, run_id: str = "run-1") -> Dict[str, Any]:
     (query,) = fake.writes("update")
     (_, (payload,), _), *filters = query.ops
     assert query.table == "region_step_runs"
-    assert [(name, args) for name, args, _ in filters] == [("eq", ("id", run_id))]
+    # The finish names the state it leaves.
+    assert [(name, args) for name, args, _ in filters] == [("eq", ("id", run_id)), ("eq", ("outcome", "started"))]
     return payload
 
 
@@ -540,7 +541,7 @@ def test_an_answered_question_is_taken_by_updating_the_asked_row() -> None:
     assert take.table == "region_step_runs"
     assert payload == {"outcome": "started", "mode": "on"}
     assert [(name, args) for name, args, _ in filters] == [("eq", ("id", "k1")), ("eq", ("outcome", "asked"))]
-    assert [(name, args) for name, args, _ in finish.ops[1:]] == [("eq", ("id", "k1"))]
+    assert [(name, args) for name, args, _ in finish.ops[1:]] == [("eq", ("id", "k1")), ("eq", ("outcome", "started"))]
     assert finish.ops[0][1][0]["outcome"] == "ran"
     assert fake.rpcs[-1][0] == "adjust_recipe"
 
@@ -679,6 +680,30 @@ def test_a_taken_back_question_that_fails_keeps_no_old_forecast(status: int, out
         assert column in update and update[column] is None
     # A quota answer means the call was made; a failure records no decision.
     assert update["decided"] is (True if outcome == "quota" else None)
+
+
+def test_a_taken_back_question_with_no_country_keeps_no_old_forecast() -> None:
+    fake = FakeSupabase(_row(run_id="k1", country=None))
+    client = ScriptedDecisions()
+
+    assert _worker(fake, client, "on").run_once() is True
+
+    _, finish = fake.writes("update")
+    update = finish.ops[0][1][0]
+    assert update["outcome"] == "no_country"
+    for column in ("source_country", "source_basis", "adjustments", "evidence"):
+        assert column in update and update[column] is None
+    assert update["decided"] is False
+    assert client.calls == []
+
+
+def test_a_finish_that_finds_its_row_moved_says_so(caplog: pytest.LogCaptureFixture) -> None:
+    fake = FakeSupabase(_row(), lost=("run-1",))
+
+    with caplog.at_level(logging.WARNING, logger=region_worker.log.name):
+        assert _worker(fake, ScriptedDecisions(*TWO_CHANGES)).run_once() is True
+
+    assert "no longer started" in caplog.text
 
 
 def test_null_master_lines_fail_loud() -> None:

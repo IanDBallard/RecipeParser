@@ -89,6 +89,8 @@ def build_router(
         sb = service_client()
         if sb is None:
             _unavailable(NOT_CONFIGURED)
+        # Bound before the try, so it is never unbound below; only write_adjustment's answer replaces it.
+        answer: object = None
         try:
             rows = sb.rpc("region_step_input", {"p_caller": sub, "p_id": str(recipe_id)}).execute().data
             if not rows:

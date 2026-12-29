@@ -200,7 +200,7 @@ class RegionWorker:
                 "uom_system": row["uom_system"], "table_version": self._table.version, "evidence": None}
         if row["country"] is None:
             log.info("region: %s: the cook has no country, no call.", rid)
-            return {"outcome": "no_country", **cook, "decided": False}
+            return {"outcome": "no_country", **cook, **_NO_RESULT, "decided": False}
         try:
             inp = region_input(row)
             step: RegionResult | Forecast
@@ -264,11 +264,23 @@ class RegionWorker:
         return {"outcome": "failed", **cook, **_NO_RESULT, "error": name}
 
     def _finish(self, rid: str, run_id: str, fields: Dict[str, Any]) -> None:
-        """Update the run row, never raising: a row that cannot be updated stays ``started``, and is not retried."""
+        """Update the run row, never raising: a row that cannot be updated stays ``started``, and is not retried.
+
+        The update names the state it leaves, ``started``, so it never overwrites a row another writer moved.
+        """
         try:
-            self._sb.table(RUNS).update({**fields, "finished_at": utc_timestamp()}).eq("id", run_id).execute()
+            res = (
+                self._sb.table(RUNS)
+                .update({**fields, "finished_at": utc_timestamp()})
+                .eq("id", run_id)
+                .eq("outcome", "started")
+                .execute()
+            )
         except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: the row stays started, logged  # fail-loud.quota-cancel-ok: a database call raises neither
             log.warning("region: could not record the run of %s (%s); its row stays started.", rid, error_name(exc))
+            return
+        if not res.data:
+            log.warning("region: the run of %s was no longer started; its outcome was not recorded.", rid)
 
 
 def _result_fields(result: RegionResult) -> Dict[str, Any]:

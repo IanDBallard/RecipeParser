@@ -309,12 +309,13 @@ def test_a_restore_reaches_write_recipe_with_p_restore_true(live: None, tmp_path
     assert _restore(tmp_path, original=_ABSENT)["p_restore"] is True
 
 
-def test_an_import_sends_p_restore_false(live: None) -> None:
+def test_an_import_sends_no_p_restore_key(live: None) -> None:
     recipe = IngestResponse(title="Cake", structured_ingredients=[], tokenized_directions=[], embedding=VECTOR,
                             language="en", source_region=None, source_region_from=None)
     with patch("recipeparser.io.writers.supabase.httpx.post", return_value=httpx.Response(200, json="r1")) as post:
         write_recipe_to_supabase(recipe, "u1", ai_processed=True)
-    assert post.call_args.kwargs["json"]["p_restore"] is False
+    # Absent, not false: an import works against a write_recipe that has no p_restore.
+    assert "p_restore" not in post.call_args.kwargs["json"]
     assert "is_restore" not in recipe.model_dump()
 
 
