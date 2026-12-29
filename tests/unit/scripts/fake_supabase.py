@@ -25,10 +25,16 @@ RECIPE_COLUMNS = {
     "prep_note", "cook_note", "servings_note",
     "body_rev", "copied_from_recipe_id", "ingredient_lines", "direction_steps",
     "source_url", "source_title", "yield_spec", "used_as", "used_as_detected",
+    "source_key", "created_at",
 }
 PROFILE_COLUMNS = {"id", "base_language"}
 LINK_COLUMNS = {"id", "user_id", "recipe_id", "category_id"}
 CATEGORY_COLUMNS = {"id", "user_id", "parent_id", "name", "key"}
+VARIATION_COLUMNS = {"id", "user_id", "recipe_id", "original_id", "state", "created_at", "updated_at"}
+USAGE_COLUMNS = {
+    "user_id", "action", "step", "job_id", "recipe_id", "model", "calls",
+    "prompt_tokens", "output_tokens", "thought_tokens",
+}
 
 
 class _Result:
@@ -52,6 +58,7 @@ class _Query:
         self._range = (0, 10**9)
         self._patch: Optional[Dict[str, Any]] = None
         self._upsert: Optional[tuple] = None
+        self._insert: Optional[List[Dict[str, Any]]] = None
         self._delete = False
 
     def select(self, cols: str) -> "_Query":
@@ -99,6 +106,13 @@ class _Query:
         self._upsert = (rows, on_conflict.split(","), ignore_duplicates)
         return self
 
+    def insert(self, rows: List[Dict[str, Any]]) -> "_Query":
+        """Adds the rows; no unique key is modelled for the one table written this way (``ai_usage``)."""
+        for row in rows:
+            self._db.check_columns(self._table, list(row))
+        self._insert = [dict(row) for row in rows]
+        return self
+
     def delete(self) -> "_Query":
         self._delete = True
         return self
@@ -113,6 +127,9 @@ class _Query:
         return rows
 
     def execute(self) -> _Result:
+        if self._insert is not None:
+            self._db.tables[self._table].extend(self._insert)
+            return _Result(self._insert)
         if self._upsert is not None:
             rows, unique, ignore = self._upsert
             stored = self._db.tables[self._table]
@@ -170,7 +187,8 @@ class FakeSupabase:
 
     def check_columns(self, table: str, cols: List[str]) -> None:
         known = {"recipe_originals": ORIGINAL_COLUMNS, "profiles": PROFILE_COLUMNS,
-                 "recipe_categories": LINK_COLUMNS, "categories": CATEGORY_COLUMNS}.get(table, RECIPE_COLUMNS)
+                 "recipe_categories": LINK_COLUMNS, "categories": CATEGORY_COLUMNS,
+                 "recipe_variations": VARIATION_COLUMNS, "ai_usage": USAGE_COLUMNS}.get(table, RECIPE_COLUMNS)
         unknown = sorted(set(cols) - known)
         if unknown:
             raise APIError({"message": f"column {table}.{unknown[0]} does not exist", "code": "42703"})

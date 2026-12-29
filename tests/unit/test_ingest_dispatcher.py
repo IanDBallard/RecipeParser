@@ -424,3 +424,86 @@ def test_the_pending_probe_runs_off_the_event_loop_thread():
 
     asyncio.run(_go())
     assert seen["probe"] != seen["loop"]
+
+
+# ── the variation finder, after the run ──────────────────────────────────────
+
+
+class _Finder:
+    def __init__(self, look=lambda: None):
+        self.asked, self._look = [], look
+
+    def run(self, user_id, job_id, recipe_ids):
+        self.asked.append((user_id, job_id, recipe_ids))
+        self._look()
+
+
+def _serve_one(monkeypatch, tmp_path, written, finder):
+    """``serve`` with one queued upload whose run writes ``written``; the upload's path."""
+    upload = tmp_path / "book.pdf"
+    upload.write_bytes(b"%PDF")
+    row = {"id": "job-1", "user_id": "u",
+           "params": {"path": upload.as_posix(), "filename": "book.pdf", "reader": "pdf"}}
+    monkeypatch.setattr("recipeparser.adapters.ingest_jobs.claim_pending", lambda sb, kind, extra=None: row)
+    jobs = IngestJobs(
+        service_client=lambda: _Sb([[{"id": "job-1"}]]), ai_gate=lambda: None, job_rows=_Finalized(),
+        picture_source=lambda: None, food_check_for=lambda _client: None, model_client=lambda: "client",
+        variation_finder=finder,
+    )
+    stop = asyncio.Event()
+
+    async def _run(*_args, **_kwargs):
+        stop.set()
+        return written
+
+    jobs.run = _run
+    asyncio.run(jobs.serve(stop))
+    return upload
+
+
+def test_the_finder_runs_with_the_upload_gone_and_the_slot_still_held(monkeypatch, tmp_path):
+    seen = []
+    upload = tmp_path / "book.pdf"
+    finder = _Finder(lambda: seen.append((upload.exists(), heavy_slot.locked())))
+    _serve_one(monkeypatch, tmp_path, ["r1", "r2"], lambda: finder)
+    assert finder.asked == [("u", "job-1", ["r1", "r2"])]
+    assert seen == [(False, True)]
+    assert not heavy_slot.locked()
+
+
+def test_an_import_that_wrote_no_recipe_asks_no_finder(monkeypatch, tmp_path):
+    finder = _Finder()
+    _serve_one(monkeypatch, tmp_path, [], lambda: finder)
+    assert finder.asked == []
+
+
+def test_with_the_finder_switched_off_the_import_just_ends(monkeypatch, tmp_path):
+    assert not _serve_one(monkeypatch, tmp_path, ["r1"], lambda: None).exists()
+    assert not heavy_slot.locked()
+
+
+def test_import_jobs_have_no_finder_by_default():
+    assert _jobs(None, [])._variation_finder() is None
+
+
+def test_the_finder_runs_off_the_event_loop_thread(monkeypatch, tmp_path):
+    import threading
+
+    seen = []
+    _serve_one(monkeypatch, tmp_path, ["r1"], lambda: _Finder(lambda: seen.append(threading.get_ident())))
+    assert seen and seen[0] != threading.get_ident()
+
+
+def test_a_finder_that_fails_releases_the_slot_and_does_not_end_serve(monkeypatch, tmp_path):
+    slept = []
+
+    async def _sleep(seconds):
+        slept.append((seconds, heavy_slot.locked()))
+
+    monkeypatch.setattr("recipeparser.adapters.ingest_jobs.asyncio.sleep", _sleep)
+
+    def _fail():
+        raise KeyError("unforeseen")
+
+    _serve_one(monkeypatch, tmp_path, ["r1"], lambda: _Finder(_fail))
+    assert slept == [(10, False)]

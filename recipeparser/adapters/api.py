@@ -66,6 +66,7 @@ from recipeparser.adapters.shares_api import RecipientCheckLimiter
 from recipeparser.adapters.shares_api import build_router as _build_share_router
 from recipeparser.adapters.shopping_api import build_router as _build_shopping_router
 from recipeparser.adapters.translate_api import build_router as _build_translate_router
+from recipeparser.adapters.variation_finder import VariationFinder
 from recipeparser.config import (
     AI_SEARCH_MODEL,
     HELP_EFFORT,
@@ -141,6 +142,22 @@ def _log_region_state(env: Mapping[str, str], workers_run: bool) -> None:
         logger.warning("REGION_STEP is shadow, but without REGEN_WORKER_ENABLED the region step runs on no recipe.")
     else:
         logger.info("REGION_STEP is shadow: the region step runs on new recipes and changes none.")
+
+
+def _variation_finder_enabled(env: Mapping[str, str]) -> bool:
+    """
+    VARIATION_FINDER_ENABLED gates the finder that runs after an import and suggests which of its recipes are
+    variations of another. Off until Cayenne shows a suggestion. It needs no REGEN_WORKER_ENABLED: imports do not.
+    """
+    return env.get("VARIATION_FINDER_ENABLED", "").strip().lower() in TRUTHY
+
+
+def _log_variation_state(env: Mapping[str, str]) -> None:
+    """Says once, at start-up, whether an import is followed by the variation finder."""
+    if _variation_finder_enabled(env):
+        logger.info("VARIATION_FINDER_ENABLED is set: variations are suggested after an import.")
+    else:
+        logger.warning("VARIATION_FINDER_ENABLED is not set: no variation is suggested after an import.")
 
 
 # What the lifespan actually did, published by /health. "disabled" until a
@@ -266,6 +283,7 @@ async def _lifespan(_app: FastAPI):
         )
     _log_delivery_state(os.environ, workers_run=task is not None)
     _log_region_state(os.environ, workers_run=task is not None)
+    _log_variation_state(os.environ)
     # Ingest liveness runs whatever the regen flag says: a dead import blocks every device and
     # every api deploy either way (Cayenne F-001). It needs only the service client.
     liveness: Optional[asyncio.Task] = None
@@ -395,7 +413,7 @@ def _get_decisions_client() -> Any:
 
 
 def _role_judge_client() -> Optional[Any]:
-    """The Decisions client an import's Role judge asks, or None without GOOGLE_API_KEY (nothing is judged)."""
+    """The Decisions client an import's Role judge and variation finder ask, or None without GOOGLE_API_KEY."""
     return _get_decisions_client() if os.environ.get("GOOGLE_API_KEY") else None
 
 
@@ -508,6 +526,17 @@ def _picture_source() -> Any:
     return BucketPictures(os.environ.get("SUPABASE_URL", ""), client)
 
 
+def _variation_finder() -> Optional[VariationFinder]:
+    """The finder an import is followed by, or None where VARIATION_FINDER_ENABLED is off."""
+    if not _variation_finder_enabled(os.environ):
+        return None
+    return VariationFinder(
+        service_client=lambda: _get_supabase_service_client(),
+        decisions_client=lambda: _role_judge_client(),
+        ai_allowed=_ai_gate.ai_allowed,
+    )
+
+
 # The writes to this process's ingest job rows; the lambdas are looked up per call, so a test
 # can replace _get_supabase_service_client or _live_writes_blocked here.
 _job_rows = JobRecords(lambda: _get_supabase_service_client(), lambda: _live_writes_blocked())
@@ -523,6 +552,7 @@ _ingest = IngestJobs(
     food_check_for=lambda client: _food_check_for(client),
     model_client=lambda: _get_client(),
     decisions_client=lambda: _role_judge_client(),
+    variation_finder=lambda: _variation_finder(),
 )
 _active_jobs = _ingest.active_jobs
 _job_signals = _ingest.job_signals

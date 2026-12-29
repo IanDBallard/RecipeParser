@@ -39,6 +39,7 @@ from recipeparser.adapters.page_fetch import (
     url_source_meta,
 )
 from recipeparser.adapters.profiles import read_base_language
+from recipeparser.adapters.variation_finder import VariationFinder
 from recipeparser.core import job_signal, quota_wait
 from recipeparser.core.citation import host_of, web_citation
 from recipeparser.core.clock import utc_timestamp
@@ -255,14 +256,17 @@ class IngestJobs:
         food_check_for: Callable[[Any], AskFood],
         model_client: Optional[Callable[[], Any]] = None,
         decisions_client: Callable[[], Optional[Any]] = lambda: None,
+        variation_finder: Callable[[], Optional[VariationFinder]] = lambda: None,
     ) -> None:
         """``service_client`` returns the service-role client or None; ``ai_gate`` returns the AI gate;
         ``picture_source`` returns the bucket-picture source a restore copies pictures with, or None;
         ``food_check_for`` binds the food check to a job's model client; ``model_client`` returns
         the Gemini client a queued job's read is handed (only ``build_read`` calls it);
-        ``decisions_client`` returns the client the Role judge asks, or None to judge nothing."""
+        ``decisions_client`` returns the client the Role judge asks, or None to judge nothing;
+        ``variation_finder`` returns the finder to run after an import, or None to run none."""
         self._model_client = model_client
         self._decisions_client = decisions_client
+        self._variation_finder = variation_finder
         self._service_client = service_client
         self._ai_gate = ai_gate
         self._job_rows = job_rows
@@ -471,8 +475,10 @@ class IngestJobs:
         gate_after_read: bool = False,
         url_host: Optional[str] = None,
         pictures_lost: Optional[List[LostPicture]] = None,
-    ) -> None:
+    ) -> List[str]:
         """Run one ingestion job to its end: the half ``POST /jobs`` and ``POST /jobs/file`` share.
+
+        Returns the ids of the recipes it imported (``JobSink.imported_ids``), however it ended.
 
         The owner's base language is read first, once: ``read`` fetches in it, and the pipeline reads
         the figures of a chunk whose own language is undetermined under it.
@@ -642,6 +648,7 @@ class IngestJobs:
                 quota_wait.install(None)
                 self.active_jobs.pop(job_id, None)
                 self.job_signals.pop(job_id, None)
+        return sink.imported_ids if sink is not None else []
 
     def _install_quota_wait(self, job_id: str) -> None:
         """Install the quota wait for this one run; ``run`` clears it in its ``finally``.
@@ -736,6 +743,9 @@ class IngestJobs:
         ``job`` is the row the claim returned (``id``, ``user_id`` and ``params``). An upload that
         is gone ends the row as interrupted. A read that cannot be built, or a job that cannot be
         registered, ends the row as an error and leaves nothing in the registries.
+
+        Then the variation finder, where there is one, is asked about the recipes the job imported. The
+        row is finished and the upload gone by then, so it cannot change how the import ended.
         """
         job_id, user_id = job["id"], job["user_id"]
         params = dict(job.get("params") or {})
@@ -763,7 +773,7 @@ class IngestJobs:
             )
             return
         try:
-            await self.run(
+            imported = await self.run(
                 job_id, user_id, controller, read, name, "Job",
                 gate_after_read=bool(params.get("gate_after_read")),
                 url_host=host_of(params["url"]) if params.get("url") else None,
@@ -773,3 +783,6 @@ class IngestJobs:
             # The read removes the upload it has read; a job that ended before its read still has it.
             if params.get("path"):
                 Path(params["path"]).unlink(missing_ok=True)
+        finder = self._variation_finder() if imported else None
+        if finder is not None:
+            await asyncio.to_thread(finder.run, user_id, job_id, imported)

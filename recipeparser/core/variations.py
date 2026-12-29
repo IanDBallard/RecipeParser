@@ -57,13 +57,14 @@ _COMMON_WORDS = frozenset(
 )
 
 
-def _has_ingredients(recipe: Mapping[str, Any]) -> bool:
+def has_ingredients(recipe: Mapping[str, Any]) -> bool:
+    """Whether a recipe can be asked about or offered. Raises ``TypeError`` for a column that is not a list."""
     return any(line.strip() for line in raw_body_column(recipe, "ingredient_lines"))
 
 
 def _recipe_json(recipe: Mapping[str, Any]) -> str:
     """The recipe as one JSON object, so its text cannot be taken for the question's."""
-    if not _has_ingredients(recipe):
+    if not has_ingredients(recipe):
         raise ValueError(f"recipe {recipe.get('id')} has no ingredient lines; leave it out")
     return json.dumps(
         {
@@ -120,7 +121,7 @@ def candidates(variation: Mapping[str, Any], same_source: Sequence[Mapping[str, 
     Raises ``TypeError`` for a body column that is not a list, *variation*'s or another's (its message
     quotes the column: never log it).
     """
-    others = [r for r in same_source if r["id"] != variation["id"] and _has_ingredients(r)]
+    others = [r for r in same_source if r["id"] != variation["id"] and has_ingredients(r)]
     directions = " ".join(raw_body_column(variation, "direction_steps"))[:600]
     wording = _words(f"{_title(variation)} {directions} {variation.get('notes') or ''}")
     title_words = {r["id"]: _words(_title(r)) for r in others}

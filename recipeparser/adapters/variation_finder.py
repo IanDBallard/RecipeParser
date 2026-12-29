@@ -1,0 +1,299 @@
+"""
+recipeparser/adapters/variation_finder.py — after an import, suggests which of its recipes are variations.
+
+A variation gives only what changes from another recipe of the same cook and source (core/variations.py
+says what is asked). ``IngestJobs`` runs the finder once the import's row is finished, while it still holds
+``heavy_slot``: nothing here can change the import's result, but the next import waits, so the run ends at
+``VARIATIONS_TIME_SECS``.
+
+It writes one kind of row, a ``recipe_variations`` row in state ``suggested``, and only where the recipe has
+none: a suggestion never replaces an answer. A failure is logged and not tried again. A recipe the run did
+not reach has no row, and the operator's pass over the library asks about it.
+
+Logs hold ids, counts and error names, never a message: that can hold a recipe's text.
+"""
+from __future__ import annotations
+
+import contextvars
+import logging
+import threading
+import time
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+
+import httpx
+from postgrest.exceptions import APIError
+
+from recipeparser import decisions, usage
+from recipeparser.adapters import error_log
+from recipeparser.config import VARIATIONS_TIME_SECS, VARIATIONS_TIMEOUT_SECS, VARIATIONS_WORKERS
+from recipeparser.core.derived_id import derived_id
+from recipeparser.core.variations import VARIATIONS_BATCH_SIZE, candidates, has_ingredients, judge, pick
+
+log = logging.getLogger(__name__)
+
+#: The names of the finder's threads start with this.
+WORKER_NAME = "variations"
+
+#: What ``judge`` and ``pick`` raise when the service refuses, answers what cannot be read, or does not answer.
+_MODEL_ERRORS = (RuntimeError, ValueError, httpx.HTTPError)
+#: The database refusing or failing, and no answer from it at all.
+_DATABASE_ERRORS = (APIError, httpx.HTTPError)
+
+#: Ids named in one read: they travel in the request's address, which has a limit.
+_IDS_PER_READ = 100
+#: Rows asked for in one page. The server may return fewer: it has a limit of its own and says nothing.
+_PAGE = 500
+
+_IMPORTED_COLUMNS = (
+    "id,title,ingredient_lines,direction_steps,notes,created_at,source_key,copied_from_recipe_id"
+)
+_SAME_SOURCE_COLUMNS = "id,title,ingredient_lines,created_at"
+
+_Row = Mapping[str, Any]
+
+
+def insert_suggestion(sb: Any, user_id: str, recipe_id: str, original_id: str) -> bool:
+    """Suggest that *recipe_id* is a variation of *original_id*; whether a row was added.
+
+    False where the recipe already has a row, whatever its state: that row is left as it is. Raises the
+    database's own error, as for a recipe deleted meanwhile.
+    """
+    row = {
+        "id": derived_id(user_id, recipe_id),
+        "user_id": user_id,
+        "recipe_id": recipe_id,
+        "original_id": original_id,
+        "state": "suggested",
+    }
+    added = (
+        sb.table("recipe_variations")
+        .upsert([row], on_conflict="user_id,recipe_id", ignore_duplicates=True)
+        .execute()
+        .data
+    )
+    return bool(added)
+
+
+def _are_lists(row: _Row, *columns: str) -> bool:
+    """Whether the body columns hold lists: a double-encoded one arrives as a string."""
+    return all(isinstance(row.get(column), list) for column in columns)
+
+
+def _to_ask(row: _Row) -> bool:
+    """Whether a recipe is asked about: it has a source and ingredients, and was not received from another cook."""
+    return (
+        bool(row["source_key"])
+        and row["copied_from_recipe_id"] is None
+        and _are_lists(row, "ingredient_lines", "direction_steps")
+        and has_ingredients(row)
+    )
+
+
+class _SameSource:
+    """One cook's recipes by source, each source read once, by whichever thread needs it first.
+
+    The client is this object's own and is used by one thread at a time.
+    """
+
+    def __init__(self, sb: Any, user_id: str) -> None:
+        self._sb = sb
+        self._user_id = user_id
+        self._lock = threading.Lock()
+        self._rows: Dict[str, List[_Row]] = {}
+
+    def of(self, source_key: str) -> List[_Row]:
+        """Every recipe of the source whose ingredients can be read. Raises the database's own errors."""
+        with self._lock:
+            if source_key not in self._rows:
+                self._rows[source_key] = [r for r in self._read(source_key) if _are_lists(r, "ingredient_lines")]
+            return self._rows[source_key]
+
+    def _read(self, source_key: str) -> List[_Row]:
+        rows: List[_Row] = []
+        while True:
+            page = (
+                self._sb.table("recipes").select(_SAME_SOURCE_COLUMNS)
+                .eq("user_id", self._user_id).eq("source_key", source_key)
+                .order("id").range(len(rows), len(rows) + _PAGE - 1)
+                .execute().data or []
+            )
+            # Only an empty page is surely the last: one shorter than _PAGE may be the server's own limit.
+            if not page:
+                return rows
+            rows.extend(page)
+
+
+class VariationFinder:
+    """Asks about the recipes an import wrote and inserts the suggestions."""
+
+    def __init__(
+        self,
+        *,
+        service_client: Callable[[], Any],
+        decisions_client: Callable[[], Optional[Any]],
+        ai_allowed: Callable[[str], bool],
+        clock: Callable[[], float] = time.monotonic,
+        seconds: float = VARIATIONS_TIME_SECS,
+    ) -> None:
+        """``service_client`` returns a service-role client or None; ``decisions_client`` returns the client
+        the questions go to, or None to ask nothing; ``ai_allowed`` says whether AI may work for a user;
+        ``seconds`` bounds one ``run`` by ``clock``."""
+        self._service_client = service_client
+        self._decisions_client = decisions_client
+        self._ai_allowed = ai_allowed
+        self._clock = clock
+        self._seconds = seconds
+
+    def run(self, user_id: str, job_id: str, recipe_ids: Sequence[str]) -> None:
+        """Ask about *recipe_ids*, the recipes the job wrote, and suggest an original for each variation.
+
+        Returns once all are asked about or the time is up, whichever is first. A request still under way
+        then is left to end by itself, and its answer is dropped. The time does not cut short a database
+        call of this thread, but none is begun after it.
+
+        The model's and the database's errors are logged and cost only what they were about; any other is
+        a fault here and is raised.
+        """
+        if not recipe_ids:
+            return
+        started = self._clock()
+
+        def left() -> float:
+            return self._seconds - (self._clock() - started)
+
+        sb, model = self._service_client(), self._decisions_client()
+        if sb is None or model is None:
+            missing = "database" if sb is None else "model"
+            log.warning("Job %s: variations: no %s client, nothing asked.", job_id, missing)
+            return
+        if not self._ai_allowed(user_id):
+            log.info("Job %s: variations: AI is not allowed for the account, nothing asked.", job_id)
+            return
+
+        tally: Counter[str] = Counter()
+        recipes = [row for row in self._imported(sb, user_id, job_id, recipe_ids, left, tally) if _to_ask(row)]
+        with usage.attributed(user_id, "variation", job_id, get_client=self._service_client):
+            self._ask_and_write(sb, model, user_id, job_id, recipes, left, tally)
+        log.info(
+            "Job %s: variations: %d to ask, %d judged variations, %d suggested, %d not reached, %d failed, %.0f s.",
+            job_id, len(recipes), tally["variations"], tally["suggested"], tally["not reached"], tally["failed"],
+            self._clock() - started,
+        )
+
+    def _imported(
+        self, sb: Any, user_id: str, job_id: str, recipe_ids: Sequence[str], left: Callable[[], float],
+        tally: Counter[str],
+    ) -> List[_Row]:
+        """The job's recipes as they are stored, the cook's own only. A read that fails costs its ids."""
+        rows: List[_Row] = []
+        for start in range(0, len(recipe_ids), _IDS_PER_READ):
+            ids = list(recipe_ids[start:start + _IDS_PER_READ])
+            if left() <= 0:
+                tally["not reached"] += len(recipe_ids) - start
+                break
+            try:
+                rows += (
+                    sb.table("recipes").select(_IMPORTED_COLUMNS).eq("user_id", user_id).in_("id", ids)
+                    .execute().data or []
+                )
+            except _DATABASE_ERRORS as exc:
+                tally["failed"] += len(ids)
+                log.warning("Job %s: variations: %d recipe(s) could not be read: %s", job_id, len(ids),
+                            error_log.error_name(exc))
+        return rows
+
+    def _ask_and_write(
+        self, sb: Any, model: Any, user_id: str, job_id: str, recipes: Sequence[_Row], left: Callable[[], float],
+        tally: Counter[str],
+    ) -> None:
+        """Ask about ten recipes at a time, several tens at once, and write each ten's suggestions as they come.
+
+        Only this thread writes, so nothing is written once it has stopped waiting.
+        """
+        same_source = _SameSource(self._service_client(), user_id)
+        batches = [recipes[i:i + VARIATIONS_BATCH_SIZE] for i in range(0, len(recipes), VARIATIONS_BATCH_SIZE)]
+        answered = 0
+        # Not a ``with`` block: leaving one waits for every thread.
+        pool = ThreadPoolExecutor(max_workers=VARIATIONS_WORKERS, thread_name_prefix=WORKER_NAME)
+        try:
+            # A pool does not hand its threads the caller's context, and usage is recorded by it.
+            asked = {
+                pool.submit(
+                    contextvars.copy_context().run, self._ask_ten, model, job_id, batch, same_source, left
+                ): len(batch)
+                for batch in batches
+            }
+            for future in as_completed(asked, timeout=max(left(), 0)):
+                found, counts = future.result()
+                answered += asked[future]
+                tally.update(counts)
+                for recipe_id, original_id in found:
+                    self._write(sb, user_id, job_id, recipe_id, original_id, left, tally)
+        except TimeoutError:
+            tally["not reached"] += len(recipes) - answered
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
+
+    def _write(
+        self, sb: Any, user_id: str, job_id: str, recipe_id: str, original_id: str, left: Callable[[], float],
+        tally: Counter[str],
+    ) -> None:
+        """Insert one suggestion. One row at a time: an original deleted meanwhile would refuse a whole batch."""
+        if left() <= 0:
+            tally["not reached"] += 1
+            return
+        try:
+            tally["suggested"] += insert_suggestion(sb, user_id, recipe_id, original_id)
+        except _DATABASE_ERRORS as exc:
+            tally["failed"] += 1
+            log.warning("Job %s: variations: the suggestion for recipe %s was not written: %s", job_id, recipe_id,
+                        error_log.error_name(exc))
+
+    def _ask_ten(
+        self, model: Any, job_id: str, batch: Sequence[_Row], same_source: _SameSource, left: Callable[[], float],
+    ) -> Tuple[List[Tuple[str, str]], Counter[str]]:
+        """Judge up to ten recipes in one request, then ask of which recipe each variation is one.
+
+        Returns ``(recipe id, original id)`` for each original found, and the counts. Each request is tried
+        once; one that fails costs the recipes it was about.
+        """
+        found: List[Tuple[str, str]] = []
+        counts: Counter[str] = Counter()
+        seconds = min(VARIATIONS_TIMEOUT_SECS, left())
+        if seconds <= 0:
+            counts["not reached"] = len(batch)
+            return found, counts
+        try:
+            answers = judge(model, batch, timeout=seconds)
+        except _MODEL_ERRORS as exc:
+            counts["failed"] = len(batch)
+            log.warning("Job %s: variations: %d recipe(s) could not be judged: %s", job_id, len(batch),
+                        decisions.error_name(exc))
+            return found, counts
+        variations = [recipe for recipe, (is_variation, _) in zip(batch, answers) if is_variation]
+        counts["variations"] = len(variations)
+        for recipe in variations:
+            try:
+                others = same_source.of(recipe["source_key"])
+            except _DATABASE_ERRORS as exc:
+                counts["failed"] += 1
+                log.warning("Job %s: variations: the recipes beside %s could not be read: %s", job_id, recipe["id"],
+                            error_log.error_name(exc))
+                continue
+            offered = candidates(recipe, others)
+            seconds = min(VARIATIONS_TIMEOUT_SECS, left())
+            if seconds <= 0:
+                counts["not reached"] += 1
+                continue
+            try:
+                original_id, _ = pick(model, recipe, offered, timeout=seconds)
+            except _MODEL_ERRORS as exc:
+                counts["failed"] += 1
+                log.warning("Job %s: variations: the original of recipe %s could not be asked for: %s", job_id,
+                            recipe["id"], decisions.error_name(exc))
+                continue
+            if original_id is not None:
+                found.append((recipe["id"], original_id))
+        return found, counts
