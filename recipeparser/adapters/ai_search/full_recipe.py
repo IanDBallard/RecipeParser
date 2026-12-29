@@ -1,7 +1,7 @@
 """The one model call that writes a variation's full recipe (recipe variations design, section 6).
 
 The model gets both recipes with numbered lines and answers in ``RAW_DRAFT_SCHEMA``. ``INSTRUCTIONS`` is the
-wording the trial measured, so a change to it needs the paid check again (``scripts/full_recipe_goldens.py``).
+trial's wording as the paid check corrected it, so a change to it needs the paid check again (``scripts/full_recipe_goldens.py``).
 Nothing here judges the answer: ``core.full_recipe.check_draft`` does that.
 
 The call is shaped like the agent's in ``agent.py``, with no tools: the SDK's own retries are off, so it cannot
