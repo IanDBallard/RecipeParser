@@ -42,6 +42,9 @@ log = logging.getLogger(__name__)
 
 RUNS = "region_step_runs"
 
+# A failed or quota run's result columns: a question taken back keeps nothing of its earlier forecast.
+_NO_RESULT = {"source_country": None, "source_basis": None, "adjustments": None, "decided": None}
+
 # adjust_recipe's answer -> the run's outcome; "refused" also keeps the answer in ``error``.
 _ANSWERS = {"written": "ran", "changed": "changed", "unconfirmed": "asked", "not_found": "refused",
             "adjusted": "refused"}
@@ -207,7 +210,7 @@ class RegionWorker:
                 return self._failed(rid, exc, cook)
             log.warning("region: %s: Decisions quota (%s), poll ended.", rid, error_name(exc))
             # The call was made: it was answered 429.
-            return {"outcome": "quota", **cook, "decided": True}
+            return {"outcome": "quota", **cook, **_NO_RESULT, "decided": True}
         except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: a run's failure, the step's or adjust_recipe's, is its row's outcome, never fatal  # fail-loud.quota-cancel-ok: the step's path raises neither (Decisions client, no Gemini call or job)
             return self._failed(rid, exc, cook)
 
@@ -233,7 +236,7 @@ class RegionWorker:
         The lines are the master's own, in the cook's language, whether or not the master is translated.
         ``TextMismatch`` where they are not the text the step read; ``ValueError`` on an answer it does not know.
         """
-        lines = adjusted_lines(row["ingredient_lines"] or [], result.adjustments)
+        lines = adjusted_lines(row["ingredient_lines"], result.adjustments)
         record = region_record(row["country"], row["source_region"], result.table_version, result.adjustments)
         answer = self._sb.rpc("adjust_recipe", {
             "p_id": row["id"], "p_body_rev": row["body_rev"], "p_lines": lines, "p_record": record,
@@ -247,7 +250,7 @@ class RegionWorker:
     def _failed(self, rid: str, exc: BaseException, cook: Dict[str, Any]) -> Dict[str, Any]:
         name = error_name(exc)
         log.warning("region: %s failed: %s", rid, name)
-        return {"outcome": "failed", **cook, "error": name}
+        return {"outcome": "failed", **cook, **_NO_RESULT, "error": name}
 
     def _finish(self, rid: str, run_id: str, fields: Dict[str, Any]) -> None:
         """Update the run row, never raising: a row that cannot be updated stays ``started``, and is not retried."""

@@ -663,3 +663,30 @@ def test_a_row_that_does_not_validate_fails() -> None:
     assert _worker(fake, ScriptedDecisions(), "on").run_once() is True
 
     assert _update(fake)["outcome"] == "failed"
+
+
+@pytest.mark.parametrize("status, outcome", [(429, "quota"), (500, "failed")])
+def test_a_taken_back_question_that_fails_keeps_no_old_forecast(status: int, outcome: str) -> None:
+    fake = FakeSupabase(_row(run_id="k1"))
+    client = ScriptedDecisions(error=DecisionsAPIError(status, "secret"))
+
+    assert _worker(fake, client, "on").run_once() is True
+
+    _, finish = fake.writes("update")
+    update = finish.ops[0][1][0]
+    assert update["outcome"] == outcome
+    for column in ("source_country", "source_basis", "adjustments", "evidence"):
+        assert column in update and update[column] is None
+    # A quota answer means the call was made; a failure records no decision.
+    assert update["decided"] is (True if outcome == "quota" else None)
+
+
+def test_null_master_lines_fail_loud() -> None:
+    fake = FakeSupabase(_row(ingredient_lines=None))
+
+    assert _worker(fake, ScriptedDecisions(*TWO_CHANGES), "on").run_once() is True
+
+    assert [name for name, _ in fake.rpcs] == ["region_step_candidates"]
+    update = _update(fake)
+    assert update["outcome"] == "failed"
+    assert update["error"] == "TypeError"
