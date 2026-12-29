@@ -121,8 +121,9 @@ def test_an_insert_the_database_refuses_does_not_cost_the_next(caplog: pytest.Lo
 @pytest.mark.parametrize("changes", [
     {"source_key": None}, {"copied_from_recipe_id": "x"}, {"ingredient_lines": []}, {"ingredient_lines": [" "]},
     {"user_id": OTHER}, {"ingredient_lines": "[\"1 onion\"]"}, {"direction_steps": "[\"Cook it.\"]"},
+    {"created_at": None},
 ], ids=["no source", "a copy", "no ingredients", "blank ingredients", "another cook's", "lines not a list",
-        "steps not a list"])
+        "steps not a list", "no import time"])
 def test_a_recipe_it_may_not_or_cannot_ask_about_is_left_out(changes: Dict[str, Any]) -> None:
     db = _db(_recipe("a", "Lamb Stew"), _recipe("b", "Stew with Prunes", **changes), _recipe("c", "Veal Stew"))
     model = VariationDecisions({"Stew with Prunes": "Lamb Stew"})
@@ -131,8 +132,10 @@ def test_a_recipe_it_may_not_or_cannot_ask_about_is_left_out(changes: Dict[str, 
     assert _pairs(db) == []
 
 
-def test_a_malformed_recipe_of_the_same_source_is_not_offered_and_costs_nothing() -> None:
-    db = _db(_recipe("a", "Lamb Stew"), _recipe("b", "Stew with Prunes"), _recipe("c", "Veal", ingredient_lines="x"))
+@pytest.mark.parametrize("changes", [{"ingredient_lines": "x"}, {"created_at": None}],
+                         ids=["lines not a list", "no import time"])
+def test_an_unusable_recipe_of_the_same_source_is_not_offered_and_costs_nothing(changes: Dict[str, Any]) -> None:
+    db = _db(_recipe("a", "Lamb Stew"), _recipe("b", "Stew with Prunes"), _recipe("c", "Veal", **changes))
     _finder(db, VariationDecisions({"Stew with Prunes": "Lamb Stew"})).run(COOK, JOB, ["b"])
     assert _pairs(db) == [("b", "a")]
 
@@ -210,6 +213,28 @@ def test_a_source_is_read_once_for_all_its_variations() -> None:
     assert len(reads) == 2  # the page, and the empty one that ends it
 
 
+def test_a_slow_read_of_one_source_does_not_hold_another() -> None:
+    db = _db(_recipe("a", "Lamb Stew"), *(_recipe(f"b{n}", f"Stew {n}") for n in range(10)),
+             _recipe("c", "Plain Cake", source_key="book:cakes"), _recipe("d", "Fig Cake", source_key="book:cakes"))
+    cakes_done = threading.Event()
+    waited: List[bool] = []
+
+    def _read(_table: str, filters: Mapping[str, Any]) -> None:
+        if filters.get("source_key") == "book:stews" and not waited:
+            waited.append(cakes_done.wait(5))
+
+    def _write(_op: str, row: Mapping[str, Any]) -> None:
+        if row.get("recipe_id") == "d":
+            cakes_done.set()
+
+    db.about_to_read, db.about_to_write = _read, _write
+    # The cake is in the second ten, so another thread asks about it.
+    _finder(db, VariationDecisions({**{f"Stew {n}": "Lamb Stew" for n in range(10)}, "Fig Cake": "Plain Cake"})).run(
+        COOK, JOB, [*(f"b{n}" for n in range(10)), "d"])
+    assert waited == [True]
+    assert ("d", "c") in _pairs(db) and len(_pairs(db)) == 11
+
+
 # ── failures ─────────────────────────────────────────────────────────────────
 
 
@@ -281,15 +306,26 @@ def test_a_blocked_model_does_not_hold_the_import_and_its_late_answer_is_not_wri
 ) -> None:
     db = _db(_recipe("a", "Lamb Stew"), _recipe("b", "Stew with Prunes"))
     model = _Blocked({"Stew with Prunes": "Lamb Stew"}, lambda q: _asks_whether(q) is (blocked_at == "whether"))
+    sources_read: List[str] = []
+    db.about_to_read = lambda _table, f: sources_read.append(f["source_key"]) if "source_key" in f else None
     started = time.monotonic()
     with caplog.at_level(logging.INFO):
         # "whether" has the brief's 0.05 s; "which" needs time to be reached first.
         _finder(db, model, seconds=0.05 if blocked_at == "whether" else 1.0).run(COOK, JOB, ["b"])
     assert time.monotonic() - started < 10
     assert not model.release.is_set()
-    assert "1 to ask, 0 judged variations, 0 suggested, 1 not reached, 0 failed" in _summary(caplog)
+    judged = 0 if blocked_at == "whether" else 1
+    assert f"1 to ask, {judged} judged variations, 0 suggested, 1 not reached, 0 failed" in _summary(caplog)
+    assert len(db.tables["ai_usage"]) == judged
     model.let_go()
     assert _pairs(db) == []
+    # Nor was its source read, only to drop the answer.
+    assert bool(sources_read) is (blocked_at == "which")
+    # The late request was billed, so it is recorded, once, as the job's.
+    steps = ["variation"] if blocked_at == "whether" else ["variation", "variation_original"]
+    assert [(u["user_id"], u["action"], u["job_id"], u["step"]) for u in db.tables["ai_usage"]] == [
+        (COOK, "variation", JOB, step) for step in steps
+    ]
     # Released after the time, "whether" was answered yes, and the second question was still not asked.
     assert model.picked == ([] if blocked_at == "whether" else ["Stew with Prunes"])
 
@@ -302,6 +338,23 @@ def test_the_rows_written_before_the_time_ran_out_stand() -> None:
     assert [rid for rid, _ in _pairs(db)] == ids[:10]
     model.let_go()
     assert [rid for rid, _ in _pairs(db)] == ids[:10]
+
+
+def test_an_original_found_before_a_slow_question_of_the_same_ten_is_written(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    db = _db(_recipe("a", "Lamb Stew"), _recipe("b", "Stew with Prunes"), _recipe("c", "Stew with Figs"),
+             _recipe("d", "Veal Stew"))
+    model = _Blocked(
+        {"Stew with Prunes": "Lamb Stew", "Stew with Figs": "Lamb Stew"},
+        lambda q: not _asks_whether(q) and "Stew with Figs" in q["q0"]["instructions"],
+    )
+    with caplog.at_level(logging.INFO):
+        _finder(db, model, seconds=1.0).run(COOK, JOB, ["b", "c", "d"])
+    assert _pairs(db) == [("b", "a")]
+    assert "3 to ask, 2 judged variations, 1 suggested, 1 not reached, 0 failed" in _summary(caplog)
+    model.let_go()
+    assert _pairs(db) == [("b", "a")]
 
 
 def test_nothing_is_asked_or_written_once_the_time_is_up(caplog: pytest.LogCaptureFixture) -> None:

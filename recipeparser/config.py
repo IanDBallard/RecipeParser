@@ -260,8 +260,13 @@ FULL_RECIPE_TIMEOUT_SECS: int = 120
 # The finder that asks, after an import, whether each recipe is a variation of another. One request's
 # HTTP timeout in seconds. Override with VARIATIONS_TIMEOUT_SECS.
 VARIATIONS_TIMEOUT_SECS: float = float(os.environ.get("VARIATIONS_TIMEOUT_SECS", "30"))
-# The bound on the finder's whole run after one import, in seconds: the next import waits for it.
+# The bound on the finder's whole run after one import, in seconds: the next import waits for it. Nothing is
+# begun after it, but a database call under way is waited for, and then the usage is written: with a database
+# that hangs, about two of the timeouts below more. The gate's pause check has the usual, longer one.
 VARIATIONS_TIME_SECS: float = 60.0
+# How long the finder waits for one database call, in seconds, tried once. The library's own is 120, and it
+# tries a read again.
+VARIATIONS_DB_TIMEOUT_SECS: float = 10.0
 # How many recipes it asks about at once.
 VARIATIONS_WORKERS: int = 8
 

@@ -56,6 +56,8 @@ class _Query:
         self._cols: Optional[List[str]] = None
         self._filters: List[tuple] = []
         self._range = (0, 10**9)
+        self._order: Optional[str] = None
+        self._paged = False
         self._patch: Optional[Dict[str, Any]] = None
         self._upsert: Optional[tuple] = None
         self._insert: Optional[List[Dict[str, Any]]] = None
@@ -67,10 +69,12 @@ class _Query:
         return self
 
     def order(self, col: str) -> "_Query":
+        self._order = col
         return self
 
     def range(self, lo: int, hi: int) -> "_Query":
         self._range = (lo, hi)
+        self._paged = True
         return self
 
     def eq(self, col: str, value: Any) -> "_Query":
@@ -161,6 +165,8 @@ class _Query:
                 row.update(self._patch)
                 self._db.writes.append((self._table, row["id"], dict(self._patch)))
             return _Result([dict(row) for row in matched])  # PostgREST returns the rows it changed
+        # The rows here always come sorted, so a page read that forgot its order would pass unseen.
+        assert not self._paged or self._order == "id", "pages not read in the order of id may skip or repeat rows"
         self._db.about_to_read(self._table, {col: value for _kind, col, value in self._filters})
         lo, hi = self._range
         # PostgREST stops at max-rows (1,000) however wide the range asked for.

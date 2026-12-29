@@ -16,11 +16,12 @@ from __future__ import annotations
 
 import contextvars
 import logging
+import queue
 import threading
 import time
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple
+from concurrent.futures import Future, ThreadPoolExecutor
+from typing import Any, Callable, Dict, List, Mapping, NamedTuple, Optional, Sequence, Union
 
 import httpx
 from postgrest.exceptions import APIError
@@ -76,9 +77,24 @@ def insert_suggestion(sb: Any, user_id: str, recipe_id: str, original_id: str) -
     return bool(added)
 
 
-def _are_lists(row: _Row, *columns: str) -> bool:
-    """Whether the body columns hold lists: a double-encoded one arrives as a string."""
-    return all(isinstance(row.get(column), list) for column in columns)
+class _Settled(NamedTuple):
+    """What a thread found out about some recipes of its ten. A recipe is settled once, or not reached."""
+
+    recipes: int
+    variations: int = 0
+    failed: int = 0
+    #: ``(recipe id, original id)``, where an original was found.
+    pair: Optional[tuple[str, str]] = None
+
+
+#: What the threads hand to the calling one: findings, and each ten's future once it has ended.
+_Answers = queue.SimpleQueue[Union[_Settled, "Future[None]"]]
+
+
+def _is_usable(row: _Row, *columns: str) -> bool:
+    """Whether ``candidates`` can read the row: the body columns hold lists (a double-encoded one arrives as a
+    string), and it says when it was imported (the column has a default, but may be null)."""
+    return row["created_at"] is not None and all(isinstance(row.get(column), list) for column in columns)
 
 
 def _to_ask(row: _Row) -> bool:
@@ -86,7 +102,7 @@ def _to_ask(row: _Row) -> bool:
     return (
         bool(row["source_key"])
         and row["copied_from_recipe_id"] is None
-        and _are_lists(row, "ingredient_lines", "direction_steps")
+        and _is_usable(row, "ingredient_lines", "direction_steps")
         and has_ingredients(row)
     )
 
@@ -94,27 +110,31 @@ def _to_ask(row: _Row) -> bool:
 class _SameSource:
     """One cook's recipes by source, each source read once, by whichever thread needs it first.
 
-    The client is this object's own and is used by one thread at a time.
+    A thread waits only for the source it needs, and each read has a client of its own.
     """
 
-    def __init__(self, sb: Any, user_id: str) -> None:
-        self._sb = sb
+    def __init__(self, service_client: Callable[[], Any], user_id: str) -> None:
+        self._service_client = service_client
         self._user_id = user_id
-        self._lock = threading.Lock()
+        self._lock = threading.Lock()  # guards _locks, and is never held during a read
+        self._locks: Dict[str, threading.Lock] = {}
         self._rows: Dict[str, List[_Row]] = {}
 
     def of(self, source_key: str) -> List[_Row]:
-        """Every recipe of the source whose ingredients can be read. Raises the database's own errors."""
+        """Every recipe of the source that can be offered. Raises the database's own errors."""
         with self._lock:
+            lock = self._locks.setdefault(source_key, threading.Lock())
+        with lock:
             if source_key not in self._rows:
-                self._rows[source_key] = [r for r in self._read(source_key) if _are_lists(r, "ingredient_lines")]
+                self._rows[source_key] = [r for r in self._read(source_key) if _is_usable(r, "ingredient_lines")]
             return self._rows[source_key]
 
     def _read(self, source_key: str) -> List[_Row]:
+        sb = self._service_client()
         rows: List[_Row] = []
         while True:
             page = (
-                self._sb.table("recipes").select(_SAME_SOURCE_COLUMNS)
+                sb.table("recipes").select(_SAME_SOURCE_COLUMNS)
                 .eq("user_id", self._user_id).eq("source_key", source_key)
                 .order("id").range(len(rows), len(rows) + _PAGE - 1)
                 .execute().data or []
@@ -150,8 +170,8 @@ class VariationFinder:
         """Ask about *recipe_ids*, the recipes the job wrote, and suggest an original for each variation.
 
         Returns once all are asked about or the time is up, whichever is first. A request still under way
-        then is left to end by itself, and its answer is dropped. The time does not cut short a database
-        call of this thread, but none is begun after it.
+        then is left to end by itself: its answer is dropped, its usage is still recorded. The time does not
+        cut short a database call of this thread, and none but the usage's is begun after it.
 
         The model's and the database's errors are logged and cost only what they were about; any other is
         a fault here and is raised.
@@ -208,33 +228,42 @@ class VariationFinder:
         self, sb: Any, model: Any, user_id: str, job_id: str, recipes: Sequence[_Row], left: Callable[[], float],
         tally: Counter[str],
     ) -> None:
-        """Ask about ten recipes at a time, several tens at once, and write each ten's suggestions as they come.
+        """Ask about ten recipes at a time, several tens at once, and write each suggestion as it is found.
 
         Only this thread writes, so nothing is written once it has stopped waiting.
         """
-        same_source = _SameSource(self._service_client(), user_id)
+        same_source = _SameSource(self._service_client, user_id)
+        answers: _Answers = queue.SimpleQueue()
+        ended = threading.Event()
         batches = [recipes[i:i + VARIATIONS_BATCH_SIZE] for i in range(0, len(recipes), VARIATIONS_BATCH_SIZE)]
-        answered = 0
+        under_way, settled = len(batches), 0
         # Not a ``with`` block: leaving one waits for every thread.
         pool = ThreadPoolExecutor(max_workers=VARIATIONS_WORKERS, thread_name_prefix=WORKER_NAME)
         try:
-            # A pool does not hand its threads the caller's context, and usage is recorded by it.
-            asked = {
+            for batch in batches:
+                # A pool does not hand its threads the caller's context, and usage is recorded by it.
                 pool.submit(
-                    contextvars.copy_context().run, self._ask_ten, model, job_id, batch, same_source, left
-                ): len(batch)
-                for batch in batches
-            }
-            for future in as_completed(asked, timeout=max(left(), 0)):
-                found, counts = future.result()
-                answered += asked[future]
-                tally.update(counts)
-                for recipe_id, original_id in found:
-                    self._write(sb, user_id, job_id, recipe_id, original_id, left, tally)
-        except TimeoutError:
-            tally["not reached"] += len(recipes) - answered
+                    contextvars.copy_context().run,
+                    self._ask_ten, model, job_id, batch, same_source, left, answers, ended,
+                ).add_done_callback(answers.put)
+            while under_way:
+                answer = answers.get(timeout=max(left(), 0))
+                if isinstance(answer, Future):
+                    answer.result()  # raises what the thread did not foresee
+                    under_way -= 1
+                    continue
+                settled += answer.recipes
+                tally["variations"] += answer.variations
+                tally["failed"] += answer.failed
+                if answer.pair is not None:
+                    self._write(sb, user_id, job_id, *answer.pair, left, tally)
+        except queue.Empty:
+            log.info("Job %s: variations: the time is up, %d ten(s) not finished.", job_id, under_way)
         finally:
+            # Before the usage is written: a thread that records after that sees it, and writes its own.
+            ended.set()
             pool.shutdown(wait=False, cancel_futures=True)
+        tally["not reached"] += len(recipes) - settled
 
     def _write(
         self, sb: Any, user_id: str, job_id: str, recipe_id: str, original_id: str, left: Callable[[], float],
@@ -253,47 +282,56 @@ class VariationFinder:
 
     def _ask_ten(
         self, model: Any, job_id: str, batch: Sequence[_Row], same_source: _SameSource, left: Callable[[], float],
-    ) -> Tuple[List[Tuple[str, str]], Counter[str]]:
+        answers: _Answers, ended: threading.Event,
+    ) -> None:
+        """Ask about one ten, in a thread, and record its usage even where the run has ended meanwhile."""
+        try:
+            self._judge_and_pick(model, job_id, batch, same_source, left, answers)
+        finally:
+            context = usage.ai_context.get()
+            if ended.is_set() and context is not None:
+                usage.flush(context, self._service_client)
+
+    def _judge_and_pick(
+        self, model: Any, job_id: str, batch: Sequence[_Row], same_source: _SameSource, left: Callable[[], float],
+        answers: _Answers,
+    ) -> None:
         """Judge up to ten recipes in one request, then ask of which recipe each variation is one.
 
-        Returns ``(recipe id, original id)`` for each original found, and the counts. Each request is tried
-        once; one that fails costs the recipes it was about.
+        Puts what it finds out in *answers* as it goes, and nothing for a recipe the time did not reach. Each
+        request is tried once; one that fails costs the recipes it was about.
         """
-        found: List[Tuple[str, str]] = []
-        counts: Counter[str] = Counter()
         seconds = min(VARIATIONS_TIMEOUT_SECS, left())
         if seconds <= 0:
-            counts["not reached"] = len(batch)
-            return found, counts
+            return
         try:
-            answers = judge(model, batch, timeout=seconds)
+            judged = judge(model, batch, timeout=seconds)
         except _MODEL_ERRORS as exc:
-            counts["failed"] = len(batch)
             log.warning("Job %s: variations: %d recipe(s) could not be judged: %s", job_id, len(batch),
                         decisions.error_name(exc))
-            return found, counts
-        variations = [recipe for recipe, (is_variation, _) in zip(batch, answers) if is_variation]
-        counts["variations"] = len(variations)
+            answers.put(_Settled(len(batch), failed=len(batch)))
+            return
+        variations = [recipe for recipe, (is_variation, _) in zip(batch, judged) if is_variation]
+        answers.put(_Settled(len(batch) - len(variations), variations=len(variations)))
         for recipe in variations:
+            if left() <= 0:
+                return
             try:
                 others = same_source.of(recipe["source_key"])
             except _DATABASE_ERRORS as exc:
-                counts["failed"] += 1
                 log.warning("Job %s: variations: the recipes beside %s could not be read: %s", job_id, recipe["id"],
                             error_log.error_name(exc))
+                answers.put(_Settled(1, failed=1))
                 continue
             offered = candidates(recipe, others)
             seconds = min(VARIATIONS_TIMEOUT_SECS, left())
             if seconds <= 0:
-                counts["not reached"] += 1
-                continue
+                return
             try:
                 original_id, _ = pick(model, recipe, offered, timeout=seconds)
             except _MODEL_ERRORS as exc:
-                counts["failed"] += 1
                 log.warning("Job %s: variations: the original of recipe %s could not be asked for: %s", job_id,
                             recipe["id"], decisions.error_name(exc))
+                answers.put(_Settled(1, failed=1))
                 continue
-            if original_id is not None:
-                found.append((recipe["id"], original_id))
-        return found, counts
+            answers.put(_Settled(1, pair=None if original_id is None else (recipe["id"], original_id)))

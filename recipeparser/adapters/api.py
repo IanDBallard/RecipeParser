@@ -71,6 +71,7 @@ from recipeparser.config import (
     AI_SEARCH_MODEL,
     HELP_EFFORT,
     HELP_MODEL,
+    VARIATIONS_DB_TIMEOUT_SECS,
     ai_search_secrets,
     anthropic_secret,
     brave_secret,
@@ -500,8 +501,11 @@ def embed_text(
 # Phase 6 — Canonical fire-and-forget endpoints
 # ===========================================================================
 
-def _get_supabase_service_client() -> Any:
+def _get_supabase_service_client(*, once_within: Optional[float] = None) -> Any:
     """Return a synchronous supabase-py client using the service role key.
+
+    With ``once_within`` each database call is tried once and waits at most that many seconds; without it the
+    library's own timeout and retries hold.
 
     Returns None if credentials are not configured (test/offline mode), or if this
     is a test run that must not reach a real project (see _live_writes_blocked).
@@ -513,8 +517,11 @@ def _get_supabase_service_client() -> Any:
     supabase_key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
     if not supabase_url or not supabase_key:
         return None
-    from supabase import create_client  # type: ignore[import-not-found]
-    return create_client(supabase_url, supabase_key)
+    from supabase import ClientOptions, create_client  # type: ignore[import-not-found]
+    if once_within is None:
+        return create_client(supabase_url, supabase_key)
+    options = ClientOptions(postgrest_client_timeout=once_within, postgrest_client_retry=False)
+    return create_client(supabase_url, supabase_key, options)
 
 
 def _picture_source() -> Any:
@@ -531,7 +538,7 @@ def _variation_finder() -> Optional[VariationFinder]:
     if not _variation_finder_enabled(os.environ):
         return None
     return VariationFinder(
-        service_client=lambda: _get_supabase_service_client(),
+        service_client=lambda: _get_supabase_service_client(once_within=VARIATIONS_DB_TIMEOUT_SECS),
         decisions_client=lambda: _role_judge_client(),
         ai_allowed=_ai_gate.ai_allowed,
     )
