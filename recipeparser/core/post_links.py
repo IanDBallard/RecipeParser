@@ -86,6 +86,9 @@ _HEADING = re.compile(r"^#{1,6}[ \t]+([^\n]*)$", re.MULTILINE)
 _TIKTOK_BY_LINE = re.compile(r"By [^\n]*\n\n")
 
 _RUN_TOGETHER = re.compile(r"(?<!=)(?=https?://)", re.IGNORECASE)
+# What a locked Patreon post says in place of its text, on a creator's own domain too. "Join for free" is no sign:
+# every page there has that button.
+_PATREON_LOCK = re.compile(r"^To access this whole post, join Patreon\b", re.MULTILINE)
 _TRAILING = ".,;:!?'\"*"
 _ENDS_AN_ADDRESS = re.compile(r"[\s\"“”<>()\[\]{}]")
 _WORD = re.compile(r"\w+(?:['’]\w+)*")
@@ -191,7 +194,7 @@ def settled(found: PostLinks, ends: Sequence[Optional[str]]) -> PostLinks:
     """
     kept: Dict[str, PostLink] = {}
     label_lost = found.label_lost
-    for link, end in zip(found.links, ends, strict=True):
+    for link, end in zip(found.links, map(_past_sign_in, ends), strict=True):
         if end is None or len(end) > _MAX_ADDRESS or site_of(_host(end), _SHORTENERS):
             link = link._replace(reached=False)
         else:
@@ -201,6 +204,22 @@ def settled(found: PostLinks, ends: Sequence[Optional[str]]) -> PostLinks:
         else:
             _keep(kept, link)
     return PostLinks(list(kept.values()), label_lost)
+
+
+def _past_sign_in(end: Optional[str]) -> Optional[str]:
+    """Where Patreon's sign-in hop leads: a page on a creator's own domain sends every new visitor through it, and
+    it turns the importer away. A creator's home page, which is no recipe, stays Patreon's. Any other end as given."""
+    split = _split(end) if end else None
+    if end is None or split is None or split.path != "/login-sync-domains" or not site_of(_host(end), ("patreon.com",)):
+        return end
+    leads_to = ADDRESS.match(parse_qs(split.query).get("ru", [""])[0])
+    page = _split(leads_to[0]) if leads_to else None
+    return leads_to[0] if leads_to and page and page.path.strip("/") else end
+
+
+def is_members_only(raw: str) -> bool:
+    """Whether a page's text as it was read is a Patreon post that shows its whole text to members only."""
+    return _PATREON_LOCK.search(raw) is not None
 
 
 def _keep(kept: Dict[str, PostLink], link: PostLink) -> None:

@@ -28,6 +28,7 @@ from recipeparser.core.post_links import (
     PostLink,
     author_text,
     choose,
+    is_members_only,
     pin_text,
     platform_of,
     post_links,
@@ -198,7 +199,7 @@ async def _linked_recipe(
     if left or result.skipped:
         logger.info("Post link %s: recipes not taken: %s; dropped: %s.", link.address, left, result.skipped)
     if taken is None:
-        return "no_recipe"
+        return "members_only" if is_members_only(page.raw) else "no_recipe"
     # The true count of recipes stays, since it decides whose video the page's is.
     return _carrying(page, ChunkRecipes([taken], [], result.found))
 

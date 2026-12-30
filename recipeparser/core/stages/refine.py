@@ -17,6 +17,7 @@ from recipeparser.core.fat_tokens import (
     TEMP_PREFIX,
     TOKEN_RE,
     check_mentions,
+    collapse_repeats,
     is_special_id,
     is_temp_id,
     parse_temp_value,
@@ -628,6 +629,9 @@ def refine(
     result.title = title_case(_source_title(result.title, raw))
     _ensure_unique_ids(result)
     _normalise_headings(result)
+    result.tokenized_directions, repeats = collapse_repeats(result.tokenized_directions, "\n".join(raw.directions))
+    for line in repeats:
+        log.warning("refine(): '%s': words repeated for each ingredient written once: %r", result.title, line)
     _unwrap_heading_tokens(result)
     _clean_direction_headings(result)
     # R-B: strip a misplaced ",core" first, or _check_temperatures unwraps the whole token.

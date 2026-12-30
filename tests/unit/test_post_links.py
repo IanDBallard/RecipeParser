@@ -13,6 +13,7 @@ from recipeparser.core.post_links import (
     PostLinks,
     author_text,
     choose,
+    is_members_only,
     pin_text,
     platform_of,
     post_links,
@@ -279,6 +280,33 @@ def test_two_links_that_end_at_one_address_keep_the_words_that_label_it():
     links = [PostLink("https://bit.ly/1", "Soup"), PostLink("https://bit.ly/2", "Recipe:")]
     assert _settled(links, ["https://a.com/r", "https://a.com/r"]) == [PostLink("https://a.com/r", "Recipe:")]
     assert _settled(links, ["https://a.com/r", None])[1] == PostLink("https://bit.ly/2", "Recipe:", reached=False)
+
+
+_SIGN_IN = "https://www.patreon.com/login-sync-domains"
+
+
+@pytest.mark.parametrize("end,left", [
+    (f"{_SIGN_IN}?ru=https%3A%2F%2Fcook.example.com%2Fposts%2Fsoup%3Fsynced%3D1",
+     ["https://cook.example.com/posts/soup?synced=1"]),
+    (f"{_SIGN_IN}?ru=https%3A%2F%2Fwww.patreon.com%2Fposts%2Fsoup", []),  # rule 3 still holds
+    (f"{_SIGN_IN}?ru=javascript%3Aalert(1)", []),
+    (f"{_SIGN_IN}?ru=https%3A%2F%2Fcook.example.com%2F%3Fsynced%3D1", []),  # a creator's home page is no recipe
+    (_SIGN_IN, []),
+    ("https://example.com/login-sync-domains?ru=https%3A%2F%2Fa.com%2Fsoup",
+     ["https://example.com/login-sync-domains?ru=https%3A%2F%2Fa.com%2Fsoup"]),
+])
+def test_patreons_sign_in_hop_is_passed(end, left):
+    assert [link.address for link in _settled([PostLink("https://bit.ly/soup", "")], [end])] == left
+
+
+@pytest.mark.parametrize("raw,members", [
+    ("[Log in](https://www.patreon.com/login)\nTo access this whole post, join Patreon today.", True),
+    ("Log in\nSoup\nTo access this whole post, join Patreon today.", True),  # a read without the links
+    ("[Join my club](https://www.patreon.com/cook)\nLocked\nJoin to unlock more recipes by email", False),
+    ("[Log in](https://www.patreon.com/login)\nJoin for free\nSoup\n1 onion", False),
+])
+def test_is_members_only(raw, members):
+    assert is_members_only(raw) is members
 
 
 def test_an_end_too_long_to_be_a_source_was_never_reached():
