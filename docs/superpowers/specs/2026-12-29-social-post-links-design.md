@@ -3,7 +3,7 @@
 **Status:** v2, 2026-12-29, approved by the owner on 2026-12-29. Not built. It goes through the adversarial design review
 before a plan: it changes what a job reports to Cayenne, which Cayenne's `AGENTS.md` counts as a contract.
 
-**Builds on:** RecipeParser#332, live since 2026-12-30 (a TikTok post is read from its own caption; no made-up steps). Part of
+**Builds on:** RecipeParser#332, merged (a TikTok post is read from its own caption; no made-up steps). Part of
 Cayenne F-1091.
 
 ## Why
