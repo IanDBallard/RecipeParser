@@ -4,7 +4,8 @@ A fetched address is user-submitted, so every hop is checked before it is reques
 public host, and every address the name resolves to public (``is_unsafe_fetch_target``,
 ``_resolves_to_public``). ``page_get`` follows redirects by hand, goes through ``PAGE_FETCH_PROXY``
 when it is set, caps the body and holds the whole call to a wall-clock budget with the watchdog in
-``fetch_watchdog``. ``resolve_share_link`` follows a share.google link's redirects the same way.
+``fetch_watchdog``. ``final_address`` finds where a link ends the same way, without the body.
+``resolve_share_link`` follows a share.google link's redirects the same way.
 """
 
 from __future__ import annotations
@@ -220,6 +221,34 @@ def page_get(
     Raises ``UrlFetchError`` (not a public web address, a timeout or the budget spent, a network
     failure, a body past ``max_bytes``, too many redirects).
     """
+    return _guarded_get(
+        url, timeout=timeout, max_bytes=max_bytes, total=total, base_language=base_language, read_body=True
+    )
+
+
+def final_address(url: str, *, base_language: str, timeout: float = 15, total: float = 30) -> str:
+    """The address ``url`` ends at: that of the page that answered without redirecting, whatever its status.
+
+    Fetched as ``page_get`` fetches a page, with the same checks, budget and proxy, but the page's body
+    is not downloaded. Raises ``UrlFetchError`` when no page answered: an address that is not public, a
+    timeout or the budget spent, a network failure, too many redirects.
+    """
+    response = _guarded_get(
+        url, timeout=timeout, max_bytes=None, total=total, base_language=base_language, read_body=False
+    )
+    return str(response.url)
+
+
+def _guarded_get(
+    url: str,
+    *,
+    timeout: float,
+    max_bytes: Optional[int],
+    total: Optional[float],
+    base_language: str,
+    read_body: bool,
+) -> requests.Response:
+    """``page_get``'s session, deadline and proxy-then-direct attempts; the body is read only with ``read_body``."""
     headers = page_headers(base_language)
     watch = Watchdog(3 * timeout if total is None else total)
     try:
@@ -233,10 +262,10 @@ def page_get(
             proxy = page_fetch_proxy()
             if proxy:
                 try:
-                    return _page_get(session, url, proxy, timeout, max_bytes, watch, headers)
+                    return _page_get(session, url, proxy, timeout, max_bytes, watch, headers, read_body)
                 except (requests.exceptions.ProxyError, requests.exceptions.ConnectTimeout) as exc:
                     log.warning("UrlReader: page proxy %s failed (%r) — fetching %s without it.", proxy, exc, url)
-            return _page_get(session, url, None, timeout, max_bytes, watch, headers)
+            return _page_get(session, url, None, timeout, max_bytes, watch, headers, read_body)
     finally:
         watch.stop()
 
@@ -249,10 +278,11 @@ def _page_get(
     max_bytes: Optional[int],
     watch: Watchdog,
     headers: Dict[str, str],
+    read_body: bool,
 ) -> requests.Response:
-    """``page_get``'s hop loop on ``session``, through ``proxy`` when one is given, by ``watch``'s deadline.
+    """``_guarded_get``'s hop loop on ``session``, through ``proxy`` when one is given, by ``watch``'s deadline.
 
-    With a proxy, a ProxyError or a connect timeout propagates for ``page_get`` to retry without it,
+    With a proxy, a ProxyError or a connect timeout propagates for ``_guarded_get`` to retry without it,
     unless the budget is spent.
     """
     from recipeparser.exceptions import UrlFetchError
@@ -280,7 +310,10 @@ def _page_get(
                 except ValueError as exc:
                     raise UrlFetchError("is not a public web address.") from exc
                 continue
-            _read_body(response, max_bytes, watch)
+            if read_body:
+                _read_body(response, max_bytes, watch)
+            else:
+                watch.check()  # a socket the watchdog shut may end the headers as if they were whole
             return response
         except (requests.exceptions.ProxyError, requests.exceptions.ConnectTimeout) as exc:
             watch.check()  # a socket the watchdog shut: the budget is spent, not the proxy down
