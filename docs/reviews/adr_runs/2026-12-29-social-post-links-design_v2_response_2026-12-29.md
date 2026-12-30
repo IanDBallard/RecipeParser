@@ -38,7 +38,8 @@ git grep -nE "(= |: )(extract|present_recipes)[(]" -- recipeparser
 ```
 
 ```
-(no output)
+recipeparser/core/pipeline.py:667:        extraction = extract(
+recipeparser/core/pipeline.py:681:            recipes, missed = present_recipes(recipes, chunk.text)
 ```
 
 ### C20: a comparison of names exists already
@@ -55,7 +56,14 @@ git grep -nE "def (fold|words_in|singular|_meta_for|normalised_text|_normalise_r
 ```
 
 ```
-(no output)
+recipeparser/core/measure_facts.py:467:def normalised_text(text: str) -> str:
+recipeparser/core/pipeline.py:796:def _meta_for(meta: Optional[SourceMeta], title: str, found: int) -> Optional[SourceMeta]:
+recipeparser/core/recipe_words.py:90:def fold(text: str) -> str:
+recipeparser/core/recipe_words.py:96:def words_in(text: str) -> List[str]:
+recipeparser/core/region/match.py:38:def fold(text: str, language: str) -> str:
+recipeparser/core/unit_kinds.py:54:def singular(word: str) -> str:
+recipeparser/core/variations.py:10:all 11 known variations with the right original. Changing any of them needs a new trial.
+recipeparser/io/writers/paprika_zip.py:157:def _normalise_recipe_name(name: str) -> str:
 ```
 
 ### C21: which redirect loop is extended
@@ -70,7 +78,8 @@ git grep -nE "allow_redirects=" -- recipeparser
 ```
 
 ```
-(no output)
+recipeparser/io/readers/guarded_fetch.py:179:                target, headers=page_headers(base_language), timeout=timeout, allow_redirects=False
+recipeparser/io/readers/guarded_fetch.py:274:                url, headers=headers, timeout=timeout, allow_redirects=False, proxies=proxies, stream=True
 ```
 
 ### C28: where each platform's author text is
@@ -86,7 +95,8 @@ git grep -nE "resp.text\[:1_000_000\]|^_MAX_HTML_CHARS" -- recipeparser
 ```
 
 ```
-(no output)
+recipeparser/adapters/page_fetch.py:332:    return page_meta_from_html(resp.text[:1_000_000])
+recipeparser/io/readers/url.py:80:_MAX_HTML_CHARS = 3_000_000
 ```
 
 ## Other findings folded in
