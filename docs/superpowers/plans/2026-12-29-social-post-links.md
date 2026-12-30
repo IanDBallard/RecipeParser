@@ -2,7 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Tasks 1 to 9 built 2026-12-29; Task 10, steps 1 to 3 done 2026-12-30.
+**Status:** Done. Tasks 1 to 9 built 2026-12-29; Task 10 done 2026-12-30.
+
+**Merged:** PR #335 (https://github.com/IanDBallard/RecipeParser/pull/335), merged 2026-12-30T15:32:13Z (`ec7d29c4`), onto `master`, and deployed the same day as 9.83.0. Its Cayenne twin, documents only, is [Cayenne#940](https://github.com/IanDBallard/Cayenne/pull/940), merged 2026-12-30. One rule was added to the design while building: when the link labelled as the recipe cannot be used, no other link is followed (rule 4). Left for later: a label in the app saying that a recipe came from the link in a post (Cayenne F-1161), and recipes that are only in a video (Cayenne F-1091).
 
 **Goal:** When an imported social post has no complete recipe but its author links to one, import that recipe.
 
