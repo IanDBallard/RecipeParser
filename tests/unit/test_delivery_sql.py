@@ -429,6 +429,21 @@ def test_a_restored_changed_recipe_comes_back_changed(
         False, False, "pending", None, False, "found")
 
 
+def test_a_restore_is_recorded_as_one_and_keeps_its_region_record(
+    complete: Cook, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cook = complete
+    record = {"country": "GB", "source_country": "US", "table_version": "2026-12-27.1", "lines": []}
+    meta = _export(cook, cook.add(free=False, text=UNTIDY))
+    meta["original"]["region_adjustment"] = record
+    new = _restore(cook, meta, tmp_path, monkeypatch)
+    assert cook.conn.execute(
+        "select mode, outcome, translated from public.region_step_runs where recipe_id = %s", (new,),
+    ).fetchall() == [("restore", "restored", False)]
+    assert cook.conn.execute(
+        "select region_adjustment from public.recipe_originals where id = %s", (new,)).fetchone() == (record,)
+
+
 @pytest.mark.parametrize("delivery, error", [("stopped", "failed"), ("done", "master_changed"), ("done", None)])
 def test_a_restored_delivery_keeps_its_state(
     complete: Cook, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, delivery: str, error: Optional[str],

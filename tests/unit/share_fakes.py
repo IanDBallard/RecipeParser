@@ -39,6 +39,10 @@ class Query:
         self.op, self.payload = "update", payload
         return self
 
+    def insert(self, payload: Any) -> "Query":
+        self.op, self.payload = "insert", payload
+        return self
+
     def eq(self, column: str, value: Any) -> "Query":
         self.filters.append(lambda row, c=column, v=value: row.get(c) == v)
         return self
@@ -70,6 +74,10 @@ class Query:
         if failure is not None:
             raise failure
         rows = self.fake.tables.setdefault(self.table, [])
+        if self.op == "insert":
+            added = [dict(r) for r in (self.payload if isinstance(self.payload, list) else [self.payload])]
+            rows.extend(added)
+            return Result(added)
         hit = [r for r in rows if all(f(r) for f in self.filters)]
         if self.op == "update":
             for r in hit:

@@ -54,7 +54,8 @@ def test_the_table_holds_the_three_windows() -> None:
 def test_page_kinds_have_their_windows() -> None:
     assert WINDOWS["page_pictures"] == (30, 100)
     assert WINDOWS["page_picture"] == (60, 200)
-    assert set(WINDOWS) == {"search", "find", "help", "page_pictures", "page_picture", "translate", "full_recipe"}
+    assert set(WINDOWS) == {"search", "find", "help", "page_pictures", "page_picture", "translate", "full_recipe",
+                            "region"}
 
 
 def test_help_allows_twenty_an_hour_then_waits() -> None:
@@ -86,3 +87,7 @@ def test_translate_windows() -> None:
 
 def test_full_recipe_windows() -> None:
     assert WINDOWS["full_recipe"] == (10, 30)
+
+
+def test_region_windows() -> None:
+    assert WINDOWS["region"] == (10, 30)
