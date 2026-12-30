@@ -45,6 +45,11 @@ MIN_PHOTO_COLOURS: int = 12
 # GEMINI_MODEL has a large context window, but very long chapters inflate
 # latency. ~30 k chars ≈ ~7-8 k tokens.
 MAX_CHUNK_CHARS: int = 30_000
+# A text over that is read in parts, each with this much of its neighbours' text on both sides, so that a recipe a
+# cut falls in is whole in the part it stands in (#337). Half the recipes of the book it was
+# reported on are under 2,800 characters, and the longest is 8,700. One over about 6,000 can still
+# be cut, though seldom. A quarter of MAX_CHUNK_CHARS is the most a margin can be.
+CHUNK_MARGIN_CHARS: int = 7_500
 
 # A non-recipe "image-only" chunk is injected as a HERO IMAGE breadcrumb into
 # the following chunk only when its non-image text is shorter than this.

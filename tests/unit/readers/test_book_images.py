@@ -101,7 +101,8 @@ def test_pdf_reader_chunks_carry_their_page_photo(tmp_path, monkeypatch):
     doc = pymupdf.open()
     for _ in range(3):
         page = doc.new_page()
-        page.insert_text((72, 72), "Scones. Ingredients: 2 cups flour, 1 tbsp sugar. Stir, then bake. " * 3)
+        for line in range(6):
+            page.insert_text((72, 72 + 14 * line), "Scones. Ingredients: 2 cups flour, 1 tbsp sugar. Stir, then bake.")
     doc[1].insert_image(pymupdf.Rect(72, 200, 232, 360), stream=jpeg)
     path = tmp_path / "book.pdf"
     doc.save(str(path))
@@ -110,9 +111,10 @@ def test_pdf_reader_chunks_carry_their_page_photo(tmp_path, monkeypatch):
     (whole,) = PdfReader().read(str(path))
     assert list(whole.images) == ["page2_img1.jpeg"]
 
-    # A document too long for one chunk is cut between pages, each chunk with its own photo.
-    monkeypatch.setattr("recipeparser.io.readers.pdf.MAX_CHUNK_CHARS", 150)
+    # Of a document too long for one chunk, each chunk carries the photo its text marks, and no other.
+    monkeypatch.setattr("recipeparser.io.readers.pdf.MAX_CHUNK_CHARS", 500)
     chunks = PdfReader().read(str(path))
-    carried = [list(c.images) for c in chunks]
-    assert carried == [[], ["page2_img1.jpeg"], []]
-    assert len(chunks[1].images["page2_img1.jpeg"]) == len(jpeg)
+    marked = ["page2_img1.jpeg" in c.text for c in chunks]
+    assert any(marked) and not all(marked)
+    assert [c.images for c in chunks] == [whole.images if mark else {} for mark in marked]
+    assert len(whole.images["page2_img1.jpeg"]) == len(jpeg)

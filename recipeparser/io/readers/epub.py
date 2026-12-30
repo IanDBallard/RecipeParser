@@ -105,6 +105,7 @@ class EpubReader(RecipeReader):
         """Internal helper — called with a managed temp directory."""
         # Lazy: book_images imports has_recipe_words from this module.
         from recipeparser.io.readers.book_images import images_named_in, inject_hero_markers  # noqa: PLC0415
+        from recipeparser.io.readers.parts import overlapping_parts  # noqa: PLC0415  # it imports split_large_chunk
 
         citation, (language, region), image_dir, _qualifying, raw_chunks = load_epub(source, output_dir)
 
@@ -122,21 +123,22 @@ class EpubReader(RecipeReader):
             candidate_chunks = chapters
         log.info("EPUB: reading %d of %d chapter(s).", len(candidate_chunks), len(chapters))
 
-        # Split oversized chapters at paragraph boundaries. The photo bytes are
+        # An oversized chapter is read in overlapping parts. The photo bytes are
         # read now: image_dir is deleted when read() returns.
         return [
             Chunk(
-                text=part,
+                text=part.text,
+                own=part.own,
                 input_type=InputType.EPUB,
                 source_url=None,
                 citation=citation,
                 label=None,
-                images=images_named_in(part, image_dir),
+                images=images_named_in(part.text, image_dir),
                 stated_language=language,
                 stated_region=region,
             )
             for text in candidate_chunks
-            for part in split_large_chunk(text)
+            for part in overlapping_parts(text)
         ]
 
 

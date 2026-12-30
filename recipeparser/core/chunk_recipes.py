@@ -13,6 +13,7 @@ from typing import Any, Dict, List, NamedTuple, Optional
 from recipeparser.core.headings import is_bold_heading
 from recipeparser.core.language import ChunkLanguage, checking_convention
 from recipeparser.core.models import Chunk
+from recipeparser.core.placing import owned_recipes
 from recipeparser.core.post_recipe import telling_words
 from recipeparser.core.present_recipes import present_recipes
 from recipeparser.core.rate_limiter import GlobalRateLimiter
@@ -134,10 +135,14 @@ def _recipes_in(
         plain_text_mode=plain_text,
         limiter=limiter,
     )
-    skipped = [f"ingredient lines did not match the source: {title}" for title in extraction.rewritten]
-    skipped += [f"it was translated instead of copied: {title}" for title in extraction.translated]
-    recipes = extraction.recipes
-    found = len(extraction.recipes) + len(extraction.rewritten) + len(extraction.translated)
+    recipes, rewritten, translated = extraction.recipes, extraction.rewritten, list(extraction.translated)
+    if chunk.own is not None:  # one of the overlapping parts of a longer text: the others' recipes are theirs
+        recipes, rewritten = owned_recipes(recipes, rewritten, chunk.text, chunk.own)
+        # A translated title seldom stands in the text, and is then kept: a recipe in two parts can be named by both.
+        _, translated = owned_recipes([], translated, chunk.text, chunk.own)
+    skipped = [f"ingredient lines did not match the source: {title}" for title in rewritten]
+    skipped += [f"it was translated instead of copied: {title}" for title in translated]
+    found = len(recipes) + len(rewritten) + len(translated)
     # Another app's entry is the cook's own record, kept however little it holds; anywhere else a
     # title alone (a shared link's, a cross-reference's) is not a recipe (Cayenne F-951, #328).
     if not plain_text:

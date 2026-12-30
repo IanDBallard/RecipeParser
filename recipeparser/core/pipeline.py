@@ -700,7 +700,7 @@ class RecipePipeline:
             # recipe (one chunk can hold several); else the chunk's own.
             with self._pictures.collecting() as notes:
                 image_url, photo = self._pictures.book_picture(
-                    chunk, raw.photo_filename, alone=len(recipes) == 1, label=raw.name
+                    chunk, raw.photo_filename, alone=len(recipes) == 1 and chunk.own is None, label=raw.name
                 )
 
             # ASSEMBLE (no separate DB stage — stays at EMBEDDING per §7.2)
