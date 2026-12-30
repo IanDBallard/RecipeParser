@@ -128,15 +128,19 @@ class SiteRefusedError(UrlFetchError):
         self.host = host
 
 
+#: Why the page a social post links to gave no recipe: it could not be read, the AI failed on it, or it held no
+#: recipe for the post's dish.
+LinkFailure = Literal["unread", "ai_failed", "no_recipe"]
+
+
 class PostLinkError(RecipeParserError):
     """A social post held no recipe, and the page it links to gave none either (social post links design, rule 7).
 
     The message is the sentence the cook sees, whole. ``address`` is where the link ended, or as the author
-    wrote it when it never got there. ``cause`` says which of three failed: the page could not be read
-    (``unread``), the AI failed on it (``ai_failed``), or it held no recipe for the post's dish (``no_recipe``).
+    wrote it when it never got there.
     """
 
-    def __init__(self, address: str, cause: Literal["unread", "ai_failed", "no_recipe"]) -> None:
+    def __init__(self, address: str, cause: LinkFailure) -> None:
         super().__init__({
             "unread": (
                 f"This post links to its recipe at {address}, but that page could not be read. "

@@ -1,9 +1,10 @@
-"""The watchdog that holds ``page_get`` (``io/readers/guarded_fetch.py``) to its wall-clock budget (Cayenne F-1080).
+"""The watchdog that holds the guarded fetch (``io/readers/guarded_fetch.py``) to its wall-clock budget
+(Cayenne F-1080).
 
 ``requests`` blocks until a reply's headers have all arrived, and a read timeout bounds each read, not
 the reply: headers or a body sent a byte at a time hold a GET for as long as the sender likes. The
 watchdog shuts, at the deadline, the socket of every connection the call's pools have made, so the
-blocked read fails at once and ``page_get`` names it a timeout.
+blocked read fails at once and the guarded fetch names it a timeout.
 """
 from __future__ import annotations
 
@@ -21,7 +22,8 @@ log = logging.getLogger(__name__)
 
 
 class Watchdog:
-    """``page_get``'s deadline: at it, every socket the call's connections opened is shut, so a blocked read fails."""
+    """The guarded fetch's deadline: at it, every socket the call's connections opened is shut, so a
+    blocked read fails."""
 
     def __init__(self, budget_s: float) -> None:
         """Start the clock: the deadline is ``budget_s`` from now (now, for a budget of 0 or less)."""
@@ -53,7 +55,7 @@ class Watchdog:
         return self._fired or time.monotonic() >= self.deadline
 
     def check(self) -> None:
-        """Raise ``page_get``'s timeout once the budget is spent."""
+        """Raise the guarded fetch's timeout once the budget is spent."""
         from recipeparser.exceptions import UrlFetchError
 
         if self.spent():
@@ -73,7 +75,7 @@ def _shut(connection: Any) -> None:
     try:
         sock.shutdown(socket.SHUT_RDWR)
     except OSError as exc:  # fail-loud.bare-except-ok: a socket the peer or the pool closed first is already shut
-        log.debug("page_get: a socket was already closed at the deadline (%r).", exc)
+        log.debug("The guarded fetch: a socket was already closed at the deadline (%r).", exc)
 
 
 PeerCheck = Callable[[str], None]
@@ -114,11 +116,13 @@ class _WatchedHTTPSConnection(urllib3.connection.HTTPSConnection):
 
 def _after_connect(connection: Any, watch: Watchdog, check_peer: PeerCheck) -> None:
     """Shut a connection that finished connecting after the deadline, which the watchdog, firing while
-    it had no socket, could not shut; raise a connect timeout, which ``page_get`` names "did not respond
-    in time.". Then check the address the connection reached."""
+    it had no socket, could not shut; raise a connect timeout, which the guarded fetch names "did not
+    respond in time.". Then check the address the connection reached."""
     if watch.spent():
         _shut(connection)
-        raise urllib3.exceptions.ConnectTimeoutError(connection, "page_get's budget was spent while connecting")
+        raise urllib3.exceptions.ConnectTimeoutError(
+            connection, "the guarded fetch's budget was spent while connecting"
+        )
     check_peer(connection.sock.getpeername()[0])
 
 

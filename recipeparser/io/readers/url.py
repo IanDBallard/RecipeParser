@@ -742,7 +742,8 @@ class UrlReader(RecipeReader):
 
         Raises:
             UrlFetchError: a TikTok post did not show its caption; Instagram
-                answered with its login page twice; or Jina
+                answered with its login page and the second read of the post
+                gave that page again or failed; or Jina
                 failed — a non-2xx status, a timeout, any other network failure,
                 a page with no text, or a bot-protection
                 challenge page (Jina itself got challenged and rendered that
@@ -883,6 +884,8 @@ class UrlReader(RecipeReader):
     def _read_short_page_again(self, source: str, first: _Read) -> _Read:
         """The longest of ``first``, a fresh Jina read and the direct fetch, stopping at a full page.
 
+        A fresh read that is Instagram's login page is returned as it is, for ``read`` to deal with: a direct
+        read has no title to tell a login page by.
         The second read skips Jina's stored copy, which would be the same short page.
         A failed read is logged and ``first`` stands, since Jina did return it; a cancel or a spent
         quota passes through. The job decides what a short page with no recipe means.
@@ -900,7 +903,10 @@ class UrlReader(RecipeReader):
 
         for read in (fresh_jina, self._read_directly):
             try:
-                best = max(best, read(source), key=lambda r: len(r.text))
+                again = read(source)
+                if _is_instagram_login(source, again.text):
+                    return again
+                best = max(best, again, key=lambda r: len(r.text))
             except (UrlFetchError, requests.RequestException, ValueError) as exc:
                 log.warning("UrlReader: reading %s again failed: %r", source, exc)
             if not is_short_page(best.text):

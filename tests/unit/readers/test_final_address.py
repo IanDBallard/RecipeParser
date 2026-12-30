@@ -4,16 +4,17 @@ from __future__ import annotations
 import socket
 import threading
 import time
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
-from typing import Any, Dict, Iterator, List, Optional
+from typing import Any, Callable, Dict, Iterator, List, Optional
 from unittest.mock import Mock, patch
 
 import pytest
 import requests
 
 from recipeparser.exceptions import UrlFetchError
-from recipeparser.io.readers.guarded_fetch import final_address
+from recipeparser.io.readers.guarded_fetch import final_address, page_get
 from tests.page_gets import page_gets
 
 _PROXY = "http://100.70.123.60:8888"
@@ -109,6 +110,7 @@ def test_an_answer_past_the_deadline_is_not_an_answer() -> None:
         with pytest.raises(UrlFetchError) as excinfo:
             final_address(_SHORT, base_language="en")
     assert str(excinfo.value) == "did not respond in time."
+    assert excinfo.value.kind == "timed_out"
 
 
 def test_headers_sent_a_byte_at_a_time_are_given_up_at_the_budget() -> None:
@@ -135,6 +137,7 @@ def test_headers_sent_a_byte_at_a_time_are_given_up_at_the_budget() -> None:
         with pytest.raises(UrlFetchError) as excinfo:
             final_address(url, base_language="en", timeout=1, total=1)
     assert str(excinfo.value) == "did not respond in time."
+    assert excinfo.value.kind == "timed_out"
     assert time.monotonic() - started < 2.5
 
 
@@ -166,3 +169,81 @@ def test_over_a_real_connection_it_names_the_last_page_and_sends_no_cookie() -> 
         server.shutdown()
         server.server_close()
     assert seen == [("/a", None), ("/soup", None)]
+
+
+@contextmanager
+def _answering(answer: Callable[[str], bytes], big_body: int = 0) -> Iterator[Any]:
+    """A server that sends ``answer(path)`` as it is, and ``big_body`` more bytes after a redirect; it yields its
+    address, the paths asked for and, for each redirect, how much of that body it could send."""
+    asked: List[str] = []
+    sent: List[int] = []
+    server = socket.create_server(("127.0.0.1", 0))
+
+    def serve() -> None:
+        while True:
+            try:
+                conn, _ = server.accept()
+            except OSError:
+                return  # the test closed the server
+            with conn:
+                path = conn.recv(65536).split(b" ")[1].decode("ascii")
+                asked.append(path)
+                reply = answer(path)
+                conn.sendall(reply)
+                if not big_body or b" 302 " not in reply:
+                    continue
+                sent.append(0)
+                try:
+                    while sent[-1] < big_body:
+                        sent[-1] += conn.send(b"x" * 65536)
+                except OSError:
+                    continue  # the reader hung up, as it should
+
+    worker = threading.Thread(target=serve, daemon=True)
+    worker.start()
+    try:
+        with patch("recipeparser.io.readers.guarded_fetch.is_unsafe_fetch_target", return_value=False):
+            yield f"http://127.0.0.1:{server.getsockname()[1]}", asked, sent
+    finally:
+        server.close()
+        worker.join(5)
+
+
+def _redirect(location: bytes, length: int = 0) -> bytes:
+    return b"HTTP/1.1 302 Found\r\nLocation: %s\r\nContent-Length: %d\r\nConnection: close\r\n\r\n" % (location, length)
+
+
+_OK = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"
+_BIG = 100_000_000
+
+
+@pytest.mark.parametrize("fetch", [final_address, page_get])
+def test_a_redirects_body_is_not_read(fetch: Callable[..., Any]) -> None:
+    with _answering(lambda path: _redirect(b"/soup", _BIG) if path == "/a" else _OK, _BIG) as (site, asked, sent):
+        result = fetch(f"{site}/a", base_language="en", timeout=15, total=30)
+        assert asked == ["/a", "/soup"]
+    if fetch is final_address:
+        assert result == f"{site}/soup"
+    else:
+        assert (result.url, result.content) == (f"{site}/soup", b"ok")
+    assert sent[0] < _BIG / 4  # what the sockets' own buffers took
+
+
+@pytest.mark.parametrize("location,path", [
+    (b"/caf\xe9", "/caf%E9"),  # Latin-1, as some old sites send
+    ("/café".encode(), "/caf%C3%A9"),
+    (b"/caf%C3%A9?q=a%20b", "/caf%C3%A9?q=a%20b"),
+])
+@pytest.mark.parametrize("fetch", [final_address, page_get])
+def test_a_redirect_to_an_accented_path_is_followed(fetch: Callable[..., Any], location: bytes, path: str) -> None:
+    with _answering(lambda asked: _redirect(location) if asked == "/a" else _OK) as (site, asked, _):
+        result = fetch(f"{site}/a", base_language="en", timeout=5, total=10)
+        assert asked == ["/a", path]
+    assert (result if fetch is final_address else result.url) == f"{site}{path}"
+
+
+def test_a_redirect_whose_address_cannot_be_read_is_a_fetch_error() -> None:
+    with _answering(lambda path: _redirect(b"http://[\xe9/x")) as (site, asked, _):
+        with pytest.raises(UrlFetchError, match="is not a public web address"):
+            final_address(f"{site}/a", base_language="en", timeout=5, total=10)
+        assert asked == ["/a"]

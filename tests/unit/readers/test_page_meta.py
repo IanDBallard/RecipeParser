@@ -71,6 +71,7 @@ def test_a_pins_source_falls_back_to_see_also_and_refuses_what_is_no_web_address
     assert page_meta_from_html(see_also + source).pin_source == "https://example.com/source"
     for bad in ("/pin/1", "example.com/soup", "ftp://example.com/soup", "http://[bad/soup", "https://"):
         assert page_meta_from_html(f'<meta name="pinterestapp:source" content="{bad}">').pin_source is None, bad
+        assert page_meta_from_html(source.replace("https://example.com/source", bad) + see_also).pin_source is None, bad
     bare = page_meta_from_html("<html><body>no head</body></html>")
     assert (bare.og_title, bare.pin_source) == (None, None)
 

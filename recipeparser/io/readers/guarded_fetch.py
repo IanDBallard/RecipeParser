@@ -15,6 +15,7 @@ import io
 import ipaddress
 import logging
 import os
+import re
 import socket
 from typing import Any, Dict, Optional
 from urllib.parse import urljoin, urlparse
@@ -239,6 +240,31 @@ def final_address(url: str, *, base_language: str, timeout: float = 15, total: f
     return str(response.url)
 
 
+class _Session(requests.Session):
+    """A session that prepares no redirect of its own, since ``_page_get`` follows them.
+
+    requests does so even with ``allow_redirects=False``: it reads the redirect's whole body, however large,
+    and raises UnicodeDecodeError for a Location that holds a raw byte.
+    """
+
+    def get_redirect_target(self, resp: requests.Response) -> None:
+        return None
+
+
+_RAW_BYTE = re.compile(r"[\x80-\xff]")
+
+
+def _location(response: requests.Response) -> Optional[str]:
+    """Where a redirect leads, or None for any other answer.
+
+    A header's text holds one character for each byte sent, so one past ASCII ("/caf\\xe9", as some old sites
+    send) is the byte to ask for: it is percent-encoded, as a browser does.
+    """
+    if response.status_code not in (301, 302, 303, 307, 308):
+        return None
+    return _RAW_BYTE.sub(lambda byte: f"%{ord(byte[0]):02X}", response.headers.get("location") or "") or None
+
+
 def _guarded_get(
     url: str,
     *,
@@ -252,7 +278,7 @@ def _guarded_get(
     headers = page_headers(base_language)
     watch = Watchdog(3 * timeout if total is None else total)
     try:
-        with requests.Session() as session:
+        with _Session() as session:
             # No cookie is kept or sent: a cookie one hop sets is not sent to the next, nor to the
             # direct fallback, as when every hop was its own requests.get.
             session.cookies.set_policy(http.cookiejar.DefaultCookiePolicy(allowed_domains=[]))
@@ -303,7 +329,7 @@ def _page_get(
             response = session.get(
                 url, headers=headers, timeout=timeout, allow_redirects=False, proxies=proxies, stream=True
             )
-            location = response.headers.get("location") if response.status_code in (301, 302, 303, 307, 308) else None
+            location = _location(response)
             if location:
                 try:
                     url = urljoin(url, location)

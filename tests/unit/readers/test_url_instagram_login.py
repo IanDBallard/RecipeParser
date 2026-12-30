@@ -79,6 +79,16 @@ def test_a_short_login_page_is_never_read_directly(monkeypatch: pytest.MonkeyPat
     assert [call.args[0] for call in get.call_args_list] == [f"https://r.jina.ai/{SOURCE}"] * 2
 
 
+def test_a_login_page_that_the_second_read_of_a_short_page_gives_is_never_read_directly(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(UrlReader, "_read_directly", lambda self, source: pytest.fail("read directly"))
+    with page_gets(side_effect=[_jina("Title: x\n\nshort"), _jina(SHORT_LOGIN), _jina(SHORT_LOGIN)]) as get:
+        with pytest.raises(UrlFetchError, match="copy the caption and paste it"):
+            UrlReader("en").read(SOURCE)
+    assert get.call_count == 3
+
+
 @pytest.mark.parametrize("source", ["https://example.com/p/x/", "https://notinstagram.com/p/x/"])
 def test_the_same_title_on_another_site_is_left_alone(source: str) -> None:
     with page_gets(side_effect=[_jina(LOGIN)]) as get:

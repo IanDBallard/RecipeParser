@@ -254,6 +254,15 @@ def test_pin_not_fetched(world, caplog):
     assert not (world.followed or world.extracted or world.refusals)
 
 
+def test_pin_page_that_cannot_be_read(world, caplog):
+    """A character reference of 5,000 digits makes the parser raise ValueError; the post imports as before."""
+    post = _page(PIN)
+    world.html[PIN] = _pin_html(title=f"Soup &#{'9' * 5000};")
+    assert world.follow(post) is post
+    assert PIN in caplog.text and "ValueError" in caplog.text
+    assert not (world.followed or world.extracted)
+
+
 def test_pin_states_nothing(world, caplog):
     post = _page(PIN)
     world.html[PIN] = "<html></html>"
@@ -427,8 +436,9 @@ def test_cancel_while_following(world):
 
 
 def test_cancel_while_following_a_link_that_never_got_there(world):
+    """With a recipe of its own the post would go on, so only the check right after following can raise."""
     signal = job_signal.JobSignal()
-    world.recipes[POST] = _took()
+    world.recipes[POST] = _took(PARTIAL)
     world.ends[SOUP] = _cancels(signal, UrlFetchError("did not respond in time."))
     with pytest.raises(JobCancelledError):
         world.follow(_instagram(), signal)

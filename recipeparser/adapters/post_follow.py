@@ -14,7 +14,7 @@ import asyncio
 import concurrent.futures
 import logging
 from dataclasses import replace
-from typing import Any, Callable, List, Literal, Optional, Sequence, Union
+from typing import Any, Callable, List, Optional, Sequence, Union
 
 from recipeparser import config
 from recipeparser.adapters.page_fetch import ReadPage, read_page
@@ -39,6 +39,7 @@ from recipeparser.core.video import StatedVideo, canonical_video, video_title
 from recipeparser.exceptions import (
     DailyQuotaExhaustedError,
     JobCancelledError,
+    LinkFailure,
     PostLinkError,
     SiteRefusedError,
     UrlFetchError,
@@ -50,8 +51,6 @@ logger = logging.getLogger(__name__)
 
 #: Records (True) or clears (False) a host in the shared refusal record.
 NoteRefusal = Callable[[str, bool], None]
-#: Why a chosen link gave no recipe (rule 7).
-LinkFailure = Literal["unread", "ai_failed", "no_recipe"]
 
 
 async def follow_post(
@@ -115,8 +114,8 @@ async def _author_text(
         # Not ``post.meta``: a pin states both past the first million characters, where that reading stops.
         try:
             facts = await asyncio.to_thread(_page_facts, address, base_language)
-        except UrlFetchError as exc:
-            logger.warning("Post %s: the pinterest page %s Its link is not followed.", address, exc)
+        except (UrlFetchError, ValueError) as exc:  # ValueError: a page whose markup the parser refuses
+            logger.warning("Post %s: the pinterest page was not read (%r); its link is not followed.", address, exc)
             return None
         author = pin_text(facts.og_title, facts.pin_source)
     else:
