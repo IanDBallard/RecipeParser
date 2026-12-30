@@ -553,6 +553,8 @@ def splice_mentions(
     return out, dropped
 
 
+#: For core/lost_words.py.
+ingredient_token = _token
 #: The placement rule splice_mentions uses, for the temperature and pan backfills.
 locate = _locate
 fold = _fold

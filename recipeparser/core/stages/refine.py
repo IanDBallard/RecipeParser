@@ -24,6 +24,7 @@ from recipeparser.core.fat_tokens import (
     strip_fat_tokens,
 )
 from recipeparser.core.headings import heading_name
+from recipeparser.core.lost_words import restore_lost_words
 from recipeparser.core.measure_facts import added_amount, settle_measures, work_out
 from recipeparser.core.measure_words import _BRACKETED_SIZE_RE, _LEADING_COUNT_RE, _size_value
 from recipeparser.core.pans import apply_pan_checks, check_core_flags
@@ -633,6 +634,12 @@ def refine(
     _repair_token_ids(result)
     _reread_shifted_tokens(result)
     _restore_dropped_counts(result)
+    lost = restore_lost_words(result.tokenized_directions, raw.directions, result.structured_ingredients)
+    result.tokenized_directions = lost.directions
+    for said, there in lost.restored:
+        log.warning("refine(): '%s': %r had lost its words; the source has %r", result.title, said, there)
+    if lost.left:
+        log.warning("refine(): '%s': %d step(s) have lost words that the source does not give", result.title, lost.left)
     result.tokenized_directions, repeats = collapse_repeats(
         result.tokenized_directions, "\n".join(raw.directions), result.structured_ingredients
     )
