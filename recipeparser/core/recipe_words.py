@@ -34,6 +34,8 @@ _STRUCTURE: Dict[str, FrozenSet[str]] = {
     "nl": _set("ingredienten bereiding bereidingswijze recept meng mengen bak bakken kook koken snijd snijden "
                "verwarm voorverwarmen roer roeren voeg toevoegen klop kloppen kneed kneden bereiden"),
 }
+#: "Ingredients", as a step says it of all of them.
+INGREDIENTS_WORDS: FrozenSet[str] = _set("ingredients zutaten ingredienti ingredientes ingredienten")
 #: Units a cook writes out or abbreviates in the language; the metric signs below are everyone's.
 _UNITS: Dict[str, FrozenSet[str]] = {
     "fr": _set("gramme grammes litre litres cuillere cuilleres cuilleree cuillerees verre verres pincee tasse tasses"),

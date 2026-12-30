@@ -10,7 +10,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 Two foods called by one word keep their amounts.
 
 ### 🐛 Fixed
-- **"Melt the chocolate and chocolate" keeps its two amounts** (#336). 9.83.1 wrote every phrase that the model repeats for each ingredient once, also where the repeats stand for two foods, and the step lost their amounts. A phrase is now written once only when none of its repeats shows an amount, as in "all ingredients, ingredients, and ingredients".
+- **"Melt the chocolate and chocolate" keeps its two amounts** (#336). 9.83.1 wrote every phrase that the model repeats for each ingredient once, also where the repeats stand for two foods, and the step lost their amounts. A phrase is now written once only when none of its repeats shows an amount, as in "all ingredients, ingredients, and ingredients", in any of the languages recipes come in.
 - **"Mix all and all" is left as it is.** There the model lost the step's words, and "Mix all" hid that.
 
 ---
