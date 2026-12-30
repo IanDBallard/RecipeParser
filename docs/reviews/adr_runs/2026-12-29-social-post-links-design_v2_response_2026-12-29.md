@@ -44,32 +44,34 @@ recipeparser/core/pipeline.py:681:            recipes, missed = present_recipes(
 
 ### C20: a comparison of names exists already
 
-**Resolution:** revised. `telling_words` is built from `recipe_words.fold`, `recipe_words.words_in` and
-`unit_kinds.singular`. The spec says why `variations._words` stays apart. `_meta_for` is reused as it is. Two others do
-another job: `_normalise_recipe_name` makes a whole-name key for duplicates, and `normalised_text` compares whole texts.
-The rule was tried again over the 40 posts with these functions; the layouts file holds the result.
+**Resolution:** revised. Rule 6 uses the words and the plural match of `recipeparser/shopping_words.py`, which meet
+"cookies" with "cookie", where `unit_kinds.singular` does not. The spec says why `variations._words` stays apart.
+`_meta_for` is reused as it is. Two others do another job: `_normalise_recipe_name` makes a whole-name key for
+duplicates, and `normalised_text` compares whole texts. The rule was tried again as it would ship, over the 40 posts and
+the invented pairs; the layouts file holds the results.
 
 Command that would falsify: one of the named functions does not exist, or the quoted note is not there.
 
 ```
-git grep -nE "def (fold|words_in|singular|_meta_for|normalised_text|_normalise_recipe_name)[(]|Changing any of them" -- recipeparser
+git grep -nE "def (_words|_same_word|_forms|_meta_for)[(]|Changing any of them" -- recipeparser
 ```
 
 ```
-recipeparser/core/measure_facts.py:467:def normalised_text(text: str) -> str:
+recipeparser/core/measure_facts.py:96:def _words(text: str) -> list[str]:
 recipeparser/core/pipeline.py:796:def _meta_for(meta: Optional[SourceMeta], title: str, found: int) -> Optional[SourceMeta]:
-recipeparser/core/recipe_words.py:90:def fold(text: str) -> str:
-recipeparser/core/recipe_words.py:96:def words_in(text: str) -> List[str]:
-recipeparser/core/region/match.py:38:def fold(text: str, language: str) -> str:
-recipeparser/core/unit_kinds.py:54:def singular(word: str) -> str:
 recipeparser/core/variations.py:10:all 11 known variations with the right original. Changing any of them needs a new trial.
-recipeparser/io/writers/paprika_zip.py:157:def _normalise_recipe_name(name: str) -> str:
+recipeparser/core/variations.py:105:def _words(text: str) -> Set[str]:
+recipeparser/io/readers/running_heads.py:139:def _words(text: str, page_number: Optional[int]) -> Optional[str]:
+recipeparser/shopping_words.py:26:def _words(text: str) -> List[str]:
+recipeparser/shopping_words.py:31:def _forms(word: str) -> set[str]:
+recipeparser/shopping_words.py:45:def _same_word(a: str, b: str) -> bool:
 ```
 
 ### C21: which redirect loop is extended
 
-**Resolution:** revised. `final_address` stands beside `page_get` and uses `_page_get`'s loop, proxy, deadline and check of
-every hop, without the body. `resolve_share_link` stays, and the spec says how its stop differs.
+**Resolution:** revised. `final_address` stands beside `page_get` and runs `_page_get`'s loop with its proxy, deadline and
+check of every hop, told not to read the body. It returns an address that answered, or raises. `resolve_share_link`
+stays, and the spec says how its stop differs.
 
 Command that would falsify: there are other hop loops than the two the spec names.
 
@@ -101,8 +103,9 @@ recipeparser/io/readers/url.py:80:_MAX_HTML_CHARS = 3_000_000
 
 ## Other findings folded in
 
-TikTok's `By <author>` line is left out. The login page is known by its title and read past Jina's copy. A slow last page
-keeps its address. The host lists move to `core/`. `clean_source_url` decides when two links are one. `note_refusal`
+TikTok's `By <author>` line is left out. The login page is known by its title and read past Jina's copy. A page's body is not read to
+learn its address, so a slow page still has one. The social hosts and their test move to `core/`
+unchanged. `clean_source_url` decides when two links are one. `note_refusal`
 stays the only writer. The dropped recipes' reasons go to the log when the new sentence replaces them. The counts in
 "Why" now agree with the posts file. The provenance label (S15) is filed in Cayenne when this lands.
 
@@ -110,7 +113,8 @@ stays the only writer. The dropped recipes' reasons go to the log when the new s
 
 | Type | Result |
 |---|---|
-| T1 population claims | "One new broad handler" and "the only writer" stand; each is about this design or shown by `git grep -n "def note_refusal"`. |
+| T1 population claims | The users of `site_of` and `VIDEO_SOCIAL_HOSTS` come from `git grep -nE "site_of\|VIDEO_SOCIAL_HOSTS" -- recipeparser scripts tests`. |
+| T1, continued | "One new broad handler" and "the only writer" stand; each is about this design or shown by `git grep -n "def note_refusal"`. |
 | T2 counts | The post counts have a per-post table in the posts file; the layout counts have one in the layouts file. |
 | T3 universals | "Every fetch and AI call" in `post_follow.py` is a requirement on the build. "None of these layouts" for a direct fetch follows from what the layouts are: Jina's own lines. |
 | T4 tool behaviour | Layouts are recorded per page; the invented examples become test fixtures. |

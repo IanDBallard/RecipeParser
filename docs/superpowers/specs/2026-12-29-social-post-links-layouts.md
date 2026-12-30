@@ -46,7 +46,7 @@ On posts 22 and 23 links are `youtube.com/redirect?…&q=<address>`, and their v
 ## Pinterest, in the pin's own HTML
 
 All 8 pins (32 to 39) carry `<meta name="pinterestapp:source" content="<address>">` and `og:see_also` with it. They
-stand between characters 1,326,005 and 1,362,050 of pages of 1,438,337 to 1,492,779 characters. `fetch_page_meta`
+stand between characters 1,326,005 and 1,362,050, and `og:title` between 1,324,672 and 1,360,585, of pages of 1,438,337 to 1,492,779 characters. `fetch_page_meta`
 parses only the first 1,000,000 characters (`recipeparser/adapters/page_fetch.py:332`), so it cannot see them;
 `fetch_page_html` keeps 3,000,000 (`recipeparser/io/readers/url.py:80`).
 
@@ -84,9 +84,11 @@ Pinterest: `<meta name="pinterestapp:source" content="https://example.com/lemon-
 
 ## The word rule's trial
 
-Rule 6's comparison was run over every post without a complete recipe whose author's text was read, against every
-linked page's recipe name, using `recipe_words.fold` and `words_in` and `unit_kinds.singular`. A pairing counts as
-wrong when the page is not the post's own and its name's words differ from the post's own linked name.
+Rule 6 as the design states it (the words and plurals of `recipeparser/shopping_words.py`, styled letters folded, filler,
+joined hashtags, at least one telling word) was run over every post without a complete recipe whose author's text was
+read, against every linked page's recipe name. A pairing counts as wrong when the page is not the post's own and its
+name's words differ from the post's own linked name. The half-the-words row used the same posts with
+`unit_kinds.singular` for plurals.
 
 | Rule | Right links kept | Wrong pairings accepted |
 |---|---|---|
@@ -95,3 +97,6 @@ wrong when the page is not the post's own and its name's words differ from the p
 
 The 18 are all one kind: the page's name is a plainer dish of the same words ("Creamy Chicken Pasta" for a post about
 creamy chicken and bacon pasta).
+
+The pairs in `2026-12-29-social-post-links-pairs.md` are invented and written to be hard. The rule accepted 10 of the 24
+right ones and 3 of the 16 wrong ones: a side dish the caption names, twice, and a word from a pin's list of topics.
