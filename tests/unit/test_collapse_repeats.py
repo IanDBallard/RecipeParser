@@ -43,7 +43,9 @@ def test_the_words_are_written_once(count, last):
 @pytest.mark.parametrize("use", ["all", "1 cup", "none"])
 @pytest.mark.parametrize("words", [
     "ingredients", "marinade ingredients", "rest of the ingredients", "first 3 ingredients", "Zutaten",
-    "ingr\u00e9dients secs", "ingredientes", "ingredienti", "droge ingredi\u00ebnten", "sauce", "the mixture",
+    "ingr\u00e9dients secs", "ingredientes", "ingredienti", "droge ingredi\u00ebnten",
+    "ingrediensene", "ingredienser", "sk\u0142adniki", "\u6750\u6599",
+    "\u0438\u043d\u0433\u0440\u0435\u0434\u0438\u0435\u043d\u0442\u044b", "sauce", "the mixture",
 ])
 def test_words_for_all_of_them_carry_no_amount(words, use):
     assert _collapse(f"Mix {_run(words, 3, use=use)}.", "Mix.")[0] == f"Mix {words}."
@@ -117,6 +119,9 @@ CHOCOLATE = "Melt the {{ing_01|chocolate|all}}, and {{ing_02|chocolate|all}}."
     ([_lines("For the lassi")[0].model_copy(update={"kind": "heading", "amount": None, "unit": None}),
       *_lines("-", "yogurt", "water")[1:]], _run("ingredients", 3, use="all"), COMBINE, COMBINED),
     (_lines("dark chocolate", "milk chocolate"), _run("chocolate", 2, use="all"), "Melt the {}.", CHOCOLATE),
+    # Ids that are late: the words say which line they mean.
+    (_lines("salt", "pepper", amount=None) + _lines("-", "-", "chocolate")[2:], _run("chocolate", 2, use="all"),
+     "Melt the {}.", "Melt the {{ing_03|chocolate|all}}, and {{ing_03|chocolate|none}}."),
     # An id written another way, and an amount that only the line still has, are put right first.
     (_lines("dark chocolate", "milk chocolate"), _run("chocolate", 2, use="all").replace("ing_0", "ing_"),
      "Melt the {}.", CHOCOLATE),
