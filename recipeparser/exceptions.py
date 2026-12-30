@@ -128,6 +128,33 @@ class SiteRefusedError(UrlFetchError):
         self.host = host
 
 
+class PostLinkError(RecipeParserError):
+    """A social post held no recipe, and the page it links to gave none either (social post links design, rule 7).
+
+    The message is the sentence the cook sees, whole. ``address`` is where the link ended, or as the author
+    wrote it when it never got there. ``cause`` says which of three failed: the page could not be read
+    (``unread``), the AI failed on it (``ai_failed``), or it held no recipe for the post's dish (``no_recipe``).
+    """
+
+    def __init__(self, address: str, cause: Literal["unread", "ai_failed", "no_recipe"]) -> None:
+        super().__init__({
+            "unread": (
+                f"This post links to its recipe at {address}, but that page could not be read. "
+                "Open it and paste the recipe's text."
+            ),
+            "ai_failed": (
+                f"This post links to its recipe at {address}, but the recipe could not be taken from that page "
+                "just now. Try again later, or open it and paste the recipe's text."
+            ),
+            "no_recipe": (
+                f"This post links to {address}, but no recipe for this dish was found there. "
+                "If you can see one, open it and paste the recipe's text."
+            ),
+        }[cause])
+        self.address = address
+        self.cause = cause
+
+
 class CategoryLoadError(RecipeParserError):
     """The user's categories could not be loaded: the request failed, the file
     could not be read or parsed, or the database could not be queried.
