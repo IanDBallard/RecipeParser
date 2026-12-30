@@ -129,6 +129,9 @@ class PageMeta:
     # from, which says whose video it is on a page of several recipes (R7).
     video: Optional[StatedVideo] = None
     recipe_name: Optional[str] = None
+    # A Pinterest pin's title, and the address of the page it was saved from (social post links, rule 2).
+    og_title: Optional[str] = None
+    pin_source: Optional[str] = None
 
 
 class _Read(NamedTuple):
@@ -397,6 +400,7 @@ def page_text_from_html(html: str) -> str:
 
 _IMAGE_KEYS = ("og:image", "og:image:secure_url", "og:image:url", "twitter:image", "twitter:image:src")
 _DESCRIPTION_KEYS = ("description", "og:description", "twitter:description")
+_PIN_SOURCE_KEYS = ("pinterestapp:source", "og:see_also")
 
 
 class _HeadReader(HTMLParser):
@@ -460,18 +464,21 @@ def is_absolute_http(url: str) -> bool:
 def page_meta_from_html(html: str) -> PageMeta:
     """
     What a page states for itself: the picture and description of its <meta> tags, its JSON-LD Recipe's
-    pictures, times and name, its language and its video.
+    pictures, times and name, its language and its video, and a pin's title and source address.
 
     The scraper's markdown carries neither reliably — on 2026-09-12 an NYT page
     came back with no og:image line and, as its only image, the Edamam
     "Powered by" logo, while the page's own head named the real photograph.
-    An image that is not an absolute http(s) URL naming a host is treated as none.
+    An image or a pin's source that is not an absolute http(s) URL naming a host is treated as none.
     """
     tags = _meta_tags(html)
     image = next((tags[k] for k in _IMAGE_KEYS if k in tags), None)
     if image is not None and not is_absolute_http(image):
         image = None
     description = next((tags[k] for k in _DESCRIPTION_KEYS if k in tags), None)
+    pin_source = next((tags[k] for k in _PIN_SOURCE_KEYS if k in tags), None)
+    if pin_source is not None and not is_absolute_http(pin_source):
+        pin_source = None
     recipe = _page_recipe(html)
     prep, cook, total = json_ld_times(recipe)
     language, region = stated_language_of_html(html, recipe)
@@ -480,6 +487,7 @@ def page_meta_from_html(html: str) -> PageMeta:
         prep_time=prep, cook_time=cook, total_time=total,
         stated_language=language, stated_region=region,
         video=_page_video(html, recipe), recipe_name=_page_recipe_name(recipe),
+        og_title=tags.get("og:title"), pin_source=pin_source,
     )
 
 

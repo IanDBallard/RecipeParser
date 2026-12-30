@@ -11,7 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import recipeparser.adapters.api as api
-from recipeparser.adapters import ingest_jobs, refusing_hosts
+from recipeparser.adapters import ingest_jobs, page_fetch, refusing_hosts
 from recipeparser.core.fsm import PipelineController
 from recipeparser.core.models import Chunk, InputType
 from recipeparser.core.picture_loss import LostPicture
@@ -303,8 +303,8 @@ def test_a_share_google_link_is_read_and_credited_as_the_page_it_points_to(monke
         return PageMeta(None, None)
 
     monkeypatch.setattr(api._ingest, "_model_client", lambda: MagicMock())
-    monkeypatch.setattr(ingest_jobs, "UrlReader", lambda _base_language: MagicMock(read=fetched))
-    monkeypatch.setattr(ingest_jobs, "fetch_page_meta", meta)
+    monkeypatch.setattr(page_fetch, "UrlReader", lambda _base_language: MagicMock(read=fetched))
+    monkeypatch.setattr(page_fetch, "fetch_page_meta", meta)
     monkeypatch.setattr(ingest_jobs, "resolve_share_link", lambda url, *, base_language: page)
     _client, [chunk] = asyncio.run(api._ingest.build_read({"url": "https://share.google/abc"}, [])("de"))
     assert read_urls == [page, page]
@@ -392,8 +392,8 @@ def test_jobs_source_url_sets_chunk(client, monkeypatch):
         captured.append((await read("en"), k))
 
     fetched = MagicMock(side_effect=AssertionError("must not fetch"))
-    monkeypatch.setattr(ingest_jobs, "UrlReader", lambda _base_language: MagicMock(read=fetched))
-    monkeypatch.setattr(ingest_jobs, "fetch_page_meta", fetched)
+    monkeypatch.setattr(page_fetch, "UrlReader", lambda _base_language: MagicMock(read=fetched))
+    monkeypatch.setattr(page_fetch, "fetch_page_meta", fetched)
     monkeypatch.setattr(api, "_get_client", lambda: MagicMock())
     monkeypatch.setattr(api._ingest, "run", fake_run)
 

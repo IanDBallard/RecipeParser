@@ -222,7 +222,7 @@ class TestPostJobs:
         # torn-down event loop cannot cancel, so a job left running could reach r.jina.ai (F-014).
         with _patch_pipeline_and_writer()[0], \
              page_gets(return_value=mock_http_resp), \
-             patch("recipeparser.adapters.ingest_jobs.fetch_page_meta",
+             patch("recipeparser.adapters.page_fetch.fetch_page_meta",
                    new=AsyncMock(return_value=PageMeta(None, None))), \
              patch(
                  "recipeparser.adapters.ingest_jobs.upload_image_to_storage",
@@ -318,7 +318,7 @@ class TestPostJobs:
         with stack, \
              page_gets(return_value=_Resp()), \
              patch(
-                 "recipeparser.adapters.ingest_jobs.fetch_page_meta",
+                 "recipeparser.adapters.page_fetch.fetch_page_meta",
                  new=AsyncMock(
                      return_value=PageMeta(
                          "https://static01.nyt.com/hero.jpg", "A weeknight noodle dish.",
@@ -371,7 +371,7 @@ class TestPostJobs:
         with stack, \
              page_gets(return_value=_Resp()), \
              patch(
-                 "recipeparser.adapters.ingest_jobs.fetch_page_meta",
+                 "recipeparser.adapters.page_fetch.fetch_page_meta",
                  new=AsyncMock(
                      return_value=PageMeta(badge_og_image, "A weeknight noodle dish.")
                  ),
@@ -408,7 +408,7 @@ class TestPostJobs:
         with stack, \
              page_gets(return_value=_Resp()), \
              patch(
-                 "recipeparser.adapters.ingest_jobs.fetch_page_meta",
+                 "recipeparser.adapters.page_fetch.fetch_page_meta",
                  new=AsyncMock(return_value=PageMeta("http://[bad/hero.jpg", "A weeknight noodle dish.")),
              ), \
              patch("recipeparser.adapters.ingest_jobs.upload_image_to_storage",
@@ -1625,7 +1625,7 @@ class TestUnreadableInputMessages:
 
         with stack, \
              patch("recipeparser.adapters.page_fetch.page_get", side_effect=AssertionError("no picture is fetched")), \
-             patch("recipeparser.adapters.ingest_jobs.fetch_page_meta",
+             patch("recipeparser.adapters.page_fetch.fetch_page_meta",
                    new=AsyncMock(return_value=PageMeta(None, None))), \
              patch("recipeparser.io.readers.url.UrlReader.read",
                    side_effect=UrlFetchError("is refused by a rule only the reader knows.")), \

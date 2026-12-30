@@ -1,7 +1,8 @@
 """
-recipeparser/adapters/page_fetch.py — what a URL import fetches beside the scraper's markdown.
+recipeparser/adapters/page_fetch.py — what a URL import fetches: a page read into a chunk, and its picture.
 
-The page's own <meta> tags (its hero image, description and JSON-LD times), the pictures a
+``read_page`` reads a page's text and its head into one chunk for the pipeline. Beside it are the
+page's own <meta> tags (its hero image, description and JSON-LD times), the pictures a
 URL import may store and the fetch, food check and store of one of them, and the markdown's
 text for the pipeline. Kept out of api.py (architecture compliance roadmap, Phase 3c).
 
@@ -16,8 +17,9 @@ import re
 from dataclasses import dataclass
 from typing import Iterator, List, Optional, Sequence, Tuple, Union
 
+from recipeparser.core.citation import web_citation
 from recipeparser.core.markdown_links import links, replace_links
-from recipeparser.core.models import SourceMeta
+from recipeparser.core.models import Chunk, InputType, SourceMeta
 from recipeparser.core.picture_check import (
     MAX_PICTURE_PIXELS,
     AskFood,
@@ -32,6 +34,7 @@ from recipeparser.io.readers.guarded_fetch import page_get
 from recipeparser.io.readers.url import (
     MAX_PAGE_BYTES,
     PageMeta,
+    UrlReader,
     looks_like_badge,
     page_meta_from_html,
 )
@@ -330,3 +333,39 @@ def _get_page_meta_sync(url: str, base_language: str) -> PageMeta:
         return PageMeta(None, None)
     # A megabyte holds any head; a player in the body past it is missed (video links design §5).
     return page_meta_from_html(resp.text[:1_000_000])
+
+
+@dataclass(frozen=True)
+class ReadPage:
+    """A web page as an import reads it."""
+
+    chunk: Chunk  # ready for the pipeline, but for its picture
+    raw: str  # the text as the reader returned it, before html_to_text
+    meta: PageMeta
+
+
+async def read_page(url: str, *, base_language: str) -> ReadPage:
+    """Read the page at ``url`` into a chunk, asking for it in the cook's ``base_language``.
+
+    Raises UrlFetchError when the page cannot be read, SiteRefusedError when its site refuses.
+    """
+    # UrlReader is the one place that decides what a fetched URL means: the Jina fetch, its timeout,
+    # and every refusal (an HTTP error, a timeout, a blank page, a bot-protection challenge) as a
+    # UrlFetchError. The import job kept its own copy until 2026-09-28, and #54's reader fix was dead
+    # code there until #55 copied it (RecipeParser#57, Fix Roadmap F-014). The reader is synchronous,
+    # so it runs in a thread.
+    [fetched] = await asyncio.to_thread(UrlReader(base_language).read, url)
+    meta = await fetch_page_meta(url, base_language=base_language)
+    chunk = Chunk(
+        text=html_to_text(fetched.text),
+        input_type=InputType.URL,
+        source_url=url,
+        citation=web_citation(url),
+        # The page's description is the page's own statement, so it rides SourceMeta and beats the
+        # model's reading, as a Paprika entry's does.
+        meta=url_source_meta(meta),
+        # What the page states: its direct read's, else its head's (foreign-language D1).
+        stated_language=fetched.stated_language or meta.stated_language,
+        stated_region=fetched.stated_region if fetched.stated_language else meta.stated_region,
+    )
+    return ReadPage(chunk=chunk, raw=fetched.text, meta=meta)

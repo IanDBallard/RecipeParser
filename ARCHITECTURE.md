@@ -143,7 +143,7 @@ recipeparser/
 │   ├── ingest_liveness.py         # Keeps live ingest rows fresh; ends those whose process died
 │   ├── heavy_slot.py              # One heavy Gemini job at a time in this process
 │   ├── variation_finder.py        # After an import, suggests which of its recipes are variations (§17)
-│   ├── page_fetch.py              # What a URL import fetches beside the page's text
+│   ├── page_fetch.py              # Reads a page into a chunk for a URL import; its picture
 │   ├── refusing_hosts.py          # The record of websites that refuse automated imports
 │   │
 │   ├── recipe_images_api.py       # A recipe's own picture: store, remove, generate, take from its page
