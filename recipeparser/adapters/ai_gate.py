@@ -33,6 +33,7 @@ HELP_RATE_DETAIL = "You can ask Help again in {when}."
 PAGE_PICTURES_RATE_DETAIL = "You can look at the page's pictures again in {when}."
 TRANSLATE_RATE_DETAIL = "You can translate again in {when}."
 FULL_RECIPE_RATE_DETAIL = "You can write a full recipe again in {when}."
+REGION_RATE_DETAIL = "You can adjust a recipe for your country again in {when}."
 
 LIMIT_DETAIL: dict[LimitKind, str] = {
     "search": SEARCH_RATE_DETAIL,
@@ -42,6 +43,7 @@ LIMIT_DETAIL: dict[LimitKind, str] = {
     "page_picture": PAGE_PICTURES_RATE_DETAIL,
     "translate": TRANSLATE_RATE_DETAIL,
     "full_recipe": FULL_RECIPE_RATE_DETAIL,
+    "region": REGION_RATE_DETAIL,
 }
 
 _HOUR = 3600.0

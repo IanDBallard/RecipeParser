@@ -267,8 +267,10 @@ def test_region_step_parsing():
     assert api._region_step({"REGION_STEP": ""}) == "off"
     assert api._region_step({"REGION_STEP": " Shadow "}) == "shadow"
     assert api._region_step({"REGION_STEP": "off"}) == "off"
-    with pytest.raises(RuntimeError, match="'on'"):
-        api._region_step({"REGION_STEP": "on"})
+    assert api._region_step({"REGION_STEP": "on"}) == "on"
+    assert api._region_step({"REGION_STEP": " ON "}) == "on"
+    with pytest.raises(RuntimeError, match="'off', 'shadow' or 'on'"):
+        api._region_step({"REGION_STEP": "write"})
 
 
 @pytest.mark.parametrize("workers", ["1", None], ids=["workers-on", "workers-off"])
@@ -289,9 +291,10 @@ def test_lifespan_refuses_unknown_region_step(monkeypatch, workers):
     run.assert_not_called()
 
 
-def test_lifespan_appends_region_worker_in_shadow(monkeypatch):
+@pytest.mark.parametrize("mode", ["shadow", "on"])
+def test_lifespan_appends_region_worker(monkeypatch, mode):
     monkeypatch.setenv("REGEN_WORKER_ENABLED", "1")
-    monkeypatch.setenv("REGION_STEP", "shadow")
+    monkeypatch.setenv("REGION_STEP", mode)
     run, service, decisions = AsyncMock(), MagicMock(), MagicMock()
     with patch("recipeparser.adapters.regen_worker.run_workers", new=run), \
          patch.object(api, "_get_supabase_service_client", return_value=service), \
@@ -303,6 +306,7 @@ def test_lifespan_appends_region_worker_in_shadow(monkeypatch):
         assert worker._client is decisions
         assert worker._paused == api._ai_gate.paused
         assert worker._usage_client() is service
+        assert worker._mode == mode
 
 
 def test_lifespan_no_region_worker_by_default(monkeypatch):
@@ -325,8 +329,11 @@ def test_lifespan_no_region_worker_by_default(monkeypatch):
         (None, "1", logging.WARNING, "REGION_STEP is off"),
         ("shadow", None, logging.WARNING, "without REGEN_WORKER_ENABLED"),
         ("shadow", "1", logging.INFO, "REGION_STEP is shadow"),
+        ("on", None, logging.WARNING, "without REGEN_WORKER_ENABLED"),
+        ("on", "1", logging.INFO,
+         "REGION_STEP is on: the region step writes each new recipe whose country the cook set."),
     ],
-    ids=["off", "shadow-no-workers", "shadow"],
+    ids=["off", "shadow-no-workers", "shadow", "on-no-workers", "on"],
 )
 def test_region_state_logged(monkeypatch, caplog, step, workers, level, says):
     for name, value in (("REGION_STEP", step), ("REGEN_WORKER_ENABLED", workers)):

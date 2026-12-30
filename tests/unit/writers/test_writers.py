@@ -815,7 +815,13 @@ def test_an_absent_text_field_writes_an_empty_string(tmp_path: Path):
 def test_a_cayenne_archive_round_trips_every_new_field(tmp_path: Path):
     """Design 6.4 - write, read back, and the fields survive with no Gemini call."""
     out = tmp_path / "export.paprikarecipes"
-    CayenneZipWriter(out).write([_make_recipe("Chicken Pie").model_copy(update=_RATED)])
+    from recipeparser.models import RecipeOriginal
+
+    record = {"country": "GB", "source_country": "US", "table_version": "2026-12-27.1",
+              "lines": [{"line_index": 0, "kind": "keep_note", "new_line": None, "note": "Cooking salt."}]}
+    original = RecipeOriginal(language="en", kind="found", title="Chicken Pie", delivered_hash="h",
+                              delivery="done", region_adjustment=record)
+    CayenneZipWriter(out).write([_make_recipe("Chicken Pie").model_copy(update={**_RATED, "original": original})])
 
     chunk = PaprikaReader().read(str(out))[0]
 
@@ -829,6 +835,8 @@ def test_a_cayenne_archive_round_trips_every_new_field(tmp_path: Path):
     assert chunk.pre_parsed.nutritional_info == "520 kcal"
     assert chunk.pre_parsed.description == "A cold-weather pie."
     assert chunk.pre_parsed.difficulty == "Moderate"
+    assert chunk.pre_parsed.original is not None and chunk.pre_parsed.original.region_adjustment is not None
+    assert chunk.pre_parsed.original.region_adjustment.model_dump() == record
 
 
 def test_the_cayenne_writers_lines_are_the_serialisers(tmp_path: Path):

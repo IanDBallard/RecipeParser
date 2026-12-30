@@ -13,6 +13,7 @@ Endpoints (canonical — Phase 6):
   GET  /recipes/{recipe_id}/image/page — the recipe page's pictures as signed previews (200 + { pictures, missed })
   POST /recipes/{recipe_id}/image/page — the picked page picture in JPEG (200 + bytes, stores nothing)
   POST /recipes/{recipe_id}/full-recipe — a variation written out in full, a draft as an NDJSON stream (stores nothing)
+  POST /recipes/{recipe_id}/adjust-region — Adjust for <country>: the region step on one recipe (200 + { result })
   POST /embed             — generate a 1536-dim embedding (returns 200 + {embedding})
   POST /shopping/classify — label a Generate's ingredients (200 + {items})
   POST /shopping/aisles   — sort typed shopping foods into aisles (200 + {items})
@@ -49,6 +50,7 @@ from pydantic import BaseModel
 import recipeparser.gemini as _gemini_mod
 from recipeparser import config, usage
 from recipeparser.adapters import auth as _auth
+from recipeparser.adapters.adjust_api import build_router as _build_adjust_router
 from recipeparser.adapters.ai_gate import AiGate
 from recipeparser.adapters.auth import TRUTHY, SignInBeforeBody, check_service_key_name, verify_supabase_jwt
 from recipeparser.adapters.full_recipe_api import build_router as _build_full_recipe_router
@@ -120,11 +122,12 @@ def _log_delivery_state(env: Mapping[str, str], workers_run: bool) -> None:
         logger.info("DELIVERY_WORKER_ENABLED is set: recipes waiting for their cook's language are translated.")
 
 
-def _region_step(env: Mapping[str, str]) -> Literal["off", "shadow"]:
+def _region_step(env: Mapping[str, str]) -> Literal["off", "shadow", "on"]:
     """
     REGION_STEP says whether the RegionWorker, which runs only beside the others (REGEN_WORKER_ENABLED), is
-    built: "off" (the default) or "shadow", which records what the region step would change and changes no
-    recipe. Any other value raises, so a misspelt one never leaves the step silently off.
+    built, and in which mode: "off" (the default); "shadow", which records what the region step would change
+    and changes no recipe; or "on", which writes each new recipe whose country the cook set and asks the cook
+    about the rest. Any other value raises, so a misspelt one never leaves the step silently off.
     """
     value = env.get("REGION_STEP", "")
     step = value.strip().lower()
@@ -132,15 +135,20 @@ def _region_step(env: Mapping[str, str]) -> Literal["off", "shadow"]:
         return "off"
     if step == "shadow":
         return "shadow"
-    raise RuntimeError(f"REGION_STEP is {value!r}: it takes 'off' or 'shadow'. Refusing to start.")
+    if step == "on":
+        return "on"
+    raise RuntimeError(f"REGION_STEP is {value!r}: it takes 'off', 'shadow' or 'on'. Refusing to start.")
 
 
 def _log_region_state(env: Mapping[str, str], workers_run: bool) -> None:
     """Says once, at start-up, whether the region step runs on new recipes."""
-    if _region_step(env) == "off":
+    step = _region_step(env)
+    if step == "off":
         logger.warning("REGION_STEP is off: the region step runs on no recipe.")
     elif not workers_run:
-        logger.warning("REGION_STEP is shadow, but without REGEN_WORKER_ENABLED the region step runs on no recipe.")
+        logger.warning("REGION_STEP is %s, but without REGEN_WORKER_ENABLED the region step runs on no recipe.", step)
+    elif step == "on":
+        logger.info("REGION_STEP is on: the region step writes each new recipe whose country the cook set.")
     else:
         logger.info("REGION_STEP is shadow: the region step runs on new recipes and changes none.")
 
@@ -266,11 +274,12 @@ async def _lifespan(_app: FastAPI):
                 allowance=_ai_gate.allowance,
                 usage_client=lambda: _get_supabase_service_client(),
             ))
-        if region_step == "shadow":
+        if region_step != "off":
             workers.append(RegionWorker(
                 supabase, _get_decisions_client(),
                 paused=_ai_gate.paused,
                 usage_client=lambda: _get_supabase_service_client(),
+                mode=region_step,
             ))
         task = asyncio.create_task(_rw.run_workers(workers, stop, polls=_worker_polls))
         _regen_worker_state = "started"
@@ -784,6 +793,16 @@ app.include_router(_build_household_router(
 # _get_supabase_service_client, and the gate is the AI gate above.
 app.include_router(_build_translate_router(
     verify_supabase_jwt, _ai_gate, lambda: _get_supabase_service_client(),
+))
+
+# ---------------------------------------------------------------------------
+# Adjust for <country> — POST /recipes/{id}/adjust-region (Cayenne's regional ingredients slice 3b)
+# ---------------------------------------------------------------------------
+# The endpoint lives in adjust_api.py. It answers only while REGION_STEP is on, read on each press; the client
+# factories are lambdas, so a test can replace them.
+app.include_router(_build_adjust_router(
+    verify_supabase_jwt, _ai_gate, lambda: _get_supabase_service_client(), lambda: _role_judge_client(),
+    mode=lambda: _region_step(os.environ),
 ))
 
 # ---------------------------------------------------------------------------

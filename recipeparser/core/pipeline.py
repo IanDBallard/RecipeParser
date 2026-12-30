@@ -814,7 +814,7 @@ def _assemble_restore(chunk: Chunk, pr: CayenneRecipe, embedding: List[float]) -
     data would make the recipe a changed one, never to be translated again.
     """
     said, region = _restore_language(chunk, pr)
-    return assemble(
+    restored = assemble(
         recipe=_pre_parsed_to_refinement(pr),
         embedding=embedding,
         source_url=chunk.source_url or pr.source_url,
@@ -835,6 +835,8 @@ def _assemble_restore(chunk: Chunk, pr: CayenneRecipe, embedding: List[float]) -
         text=None if pr.original is None else {c: getattr(pr, c) for c in SOURCE_TEXT_COLUMNS},
         original=pr.original,
     )
+    # Said here and nowhere else: an archive with no original looks like any import to the database.
+    return restored.model_copy(update={"is_restore": True})
 
 
 def _restore_language(
