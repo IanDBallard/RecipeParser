@@ -193,6 +193,8 @@
   - A recipe the text only names, with neither its ingredients nor its method (a cross-reference such as
     "serve with Tomato Relish (page 212)", a menu, a contents list, an index), is not in the text:
     leave it out. Never write a placeholder for it, such as "This recipe is not provided".
+  - A recipe whose text gives no method has an empty directions list. Never write a step for it, nor a
+    sentence saying that the text has none.
   - If a recipe uses multiple phases, stages, or days (e.g. "PHASE 1 / PHASE 2",
     "Day 1 / Day 2", "Soaker / Final Dough"), preserve ALL phases in full.
     Insert the phase label as a bold heading entry using Markdown bold syntax, e.g.:

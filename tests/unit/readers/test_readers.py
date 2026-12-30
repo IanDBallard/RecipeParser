@@ -360,6 +360,18 @@ def test_contract_archive_reads_as_restores() -> None:
             else (None, None)
         )
         assert (chunk.pre_parsed.video_url, chunk.pre_parsed.video_title) == video
+        # The region step's record rides with its original; a drift in Cayenne's export shape fails here,
+        # not only in the dropped-record warning.
+        original = chunk.pre_parsed.original
+        record = None if original is None else original.region_adjustment
+        if chunk.pre_parsed.title == "Grandmother's Cake":
+            assert record is not None
+            dumped = record.model_dump(mode="json")
+            assert set(dumped) == {"country", "source_country", "table_version", "lines"}
+            assert (dumped["country"], dumped["source_country"]) == ("GB", "US")
+            assert len(dumped["lines"]) == 1
+        else:
+            assert record is None
 
 
 def test_a_cayenne_entry_that_lost_its_meta_restores_its_book(tmp_path):

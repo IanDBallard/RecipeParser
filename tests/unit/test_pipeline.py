@@ -1004,7 +1004,7 @@ def test_a_recipe_with_no_ingredients_and_no_steps_is_missed_not_written():
         RecipeExtraction(name="Hamburger Stew", ingredients=[], directions=["  "]),
         RecipeExtraction(name="Only Ingredients", ingredients=["2 eggs"], directions=[]),
         RecipeExtraction(name="Only Steps", ingredients=[], directions=["Boil the eggs."]),
-    ])
+    ], text="Hamburger Stew. 2 eggs. Boil the eggs.")
     assert written == ["Only Ingredients", "Only Steps"]
     assert skips == ["no ingredients or steps were found: Hamburger Stew"]
 

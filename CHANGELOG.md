@@ -5,12 +5,39 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [9.81.3] — 2026-12-29
+## [9.82.1] — 2026-12-30
 
 The check on a full recipe's amounts no longer mixes up two recipes that write their numbers differently.
 
 ### 🐛 Fixed
 - **A step's amount is held to the ingredient list as that list is written.** A step may repeat an amount of the full recipe's own ingredient list. Each line of the list was read by both recipes' number conventions, so where one recipe writes "3,000 g" for three thousand and the other for three, a step that said "3 g" was not doubted. A line is now read by the convention that made it hold. Where a language has no known region, a decimal comma in the line itself ("1,250 l water and 1,5 l milk") now counts too, so a step that repeats "1.25 l" is no longer doubted and one that says "1250 l" is.
+
+---
+
+## [9.82.0] — 2026-12-29
+
+The region step writes: a new recipe whose country the cook set can be changed to the cook's country's ingredients.
+
+### ✨ Added
+- **`REGION_STEP=on`**, beside `off` and `shadow`. The region worker writes each new recipe whose country the cook set, through Cayenne's `adjust_recipe`, and records what changed in the original's `region_adjustment`. For any other recipe where a line's text would change it writes nothing and records `asked`, with its reasons; the run is taken up again once the cook sets the country. A text that changed since it was read is recorded `changed`, and nothing is written.
+- **`POST /recipes/{id}/adjust-region`**, the cook's "Adjust for <country>": the region step on one recipe, at once. It answers only while `REGION_STEP` is `on`, is gated as AI work with its own window, as Translate again is (10 an hour, 30 a day; an exempt cook has none), and costs the cook no allowance. No client calls it yet.
+- **A restore is marked.** A Cayenne restore passes `p_restore` to `write_recipe`, so the region step leaves the recipe as filed. An archive's `region_adjustment` is restored with its original; one that does not fit is dropped with a warning that quotes nothing from the archive, and the rest of the original is kept.
+
+### 🔄 Changed
+- **The model is no longer asked a recipe's country**, in any mode. The stated region, the measuring system and the words of the text decide it.
+- **Shadow runs follow the new rules**: a recipe whose country the cook did not set gets a forecast, recorded `ran`.
+
+**Deploy notes:** apply Cayenne's `20270101120000_region_step_writes.sql` (Cayenne #931) first: a restore passes `p_restore` to `write_recipe`, which fails without it. An import does not pass it, so imports keep working either way. `REGION_STEP` stays `shadow`, so no recipe is changed by this release.
+
+---
+
+## [9.81.3] — 2026-12-29
+
+A TikTok link gives that post's recipe, not other people's.
+
+### 🐛 Fixed
+- **A TikTok post is read from its own caption**, in the page TikTok serves (`io/readers/tiktok.py`). Jina leaves the caption out and lists those of the videos TikTok suggests: 6 of 8 links tried gave 42 recipes, none of them the post's. A post whose caption cannot be read fails with a message asking the cook to paste it.
+- **A recipe whose text gives no steps gets none.** One was imported with "The text provided does not contain step-by-step cooking instructions." as its step. The extraction prompt forbids it, a sentence that only says the text has none is dropped (`core/present_recipes.py`), and REFINE cannot add steps to a recipe without any.
 
 ---
 

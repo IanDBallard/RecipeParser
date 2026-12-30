@@ -91,7 +91,7 @@ def test_the_row_never_holds_what_the_function_takes_as_an_argument():
 
 def test_the_originals_text_fields_are_exactly_the_source_and_arrival_columns():
     # RecipeOriginal is an archived recipe_originals row (D12); its text is the table's twelve text columns, in order.
-    state = {"language", "kind", "delivered_hash", "delivery", "delivery_error"}
+    state = {"language", "kind", "delivered_hash", "delivery", "delivery_error", "region_adjustment"}
     text = [f for f in RecipeOriginal.model_fields if f not in state]
     assert text == [k for k, d in DISPOSITIONS.items() if d in (SOURCE, ARRIVAL)]
     assert list(SOURCE_TEXT_COLUMNS) == [k for k, d in DISPOSITIONS.items() if d == SOURCE]

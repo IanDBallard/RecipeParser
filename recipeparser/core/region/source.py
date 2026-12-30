@@ -1,12 +1,12 @@
 """The source country: whose words a recipe is written in.
 
-The stated region, the text's own spelling and vocabulary, and the model's answer are weighed in
-``settle``. The text is counted here in code, not asked of the model, so it is the same every run.
+The stated region and the text's own spelling and vocabulary are weighed in ``settle``. The text is
+counted here in code and the model is not asked the country, so the answer is the same every run.
 """
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 from recipeparser import config
 from recipeparser.core.region.table import FoodTable, fold_name
@@ -37,6 +37,31 @@ class SourceCountry:
 
 
 _UNKNOWN = SourceCountry(None, "unknown")
+
+
+@dataclass(frozen=True)
+class Evidence:
+    """Where a recipe's source country came from: the reasons given with the cook's question."""
+
+    stated: str | None
+    measures: str | None
+    votes: dict[str, int]
+
+    def as_json(self) -> dict[str, Any]:
+        return {"stated": self.stated, "measures": self.measures, "votes": dict(self.votes)}
+
+
+def evidence(
+    source_region: str | None,
+    source_region_from: Literal["stated", "measures"] | None,
+    votes: Mapping[str, int],
+) -> Evidence:
+    """The reasons for one recipe. A region the cook set is neither stated nor read from measures."""
+    return Evidence(
+        stated=source_region if source_region_from == "stated" else None,
+        measures=source_region if source_region_from == "measures" else None,
+        votes=dict(votes),
+    )
 
 
 def text_votes(text: str, table: FoodTable) -> dict[str, int]:
@@ -71,13 +96,11 @@ def settle(
     source_region_from: Literal["stated", "measures"] | None,
     language: str,
     text_choice: tuple[str, ...],
-    ai_choice: str | None,
     table: FoodTable,
 ) -> SourceCountry:
     """The source country: the first rule that applies.
 
-    ``source_region_from`` is ``None`` where the cook set the region. ``ai_choice`` is ``None`` where the
-    model said "unknown" or was under the confidence floor. ``text_choice`` counts for English only.
+    ``source_region_from`` is ``None`` where the cook set the region. ``text_choice`` counts for English only.
     """
     if language != "en":
         text_choice = ()
@@ -86,14 +109,10 @@ def settle(
             return _UNKNOWN
         if source_region_from != "measures":
             return SourceCountry(source_region, "stated")
-        # Measuring words alone are not enough: the text or the model has to say the same country.
-        if text_choice == (source_region,) or ai_choice == source_region:
+        # Measuring words alone are not enough: the text has to say the same country.
+        if text_choice == (source_region,):
             return SourceCountry(source_region, "agreed")
         return _UNKNOWN
-    if len(text_choice) == 1 and ai_choice in (None, text_choice[0]):
+    if len(text_choice) == 1:
         return SourceCountry(text_choice[0], "text")
-    if len(text_choice) > 1 and ai_choice in text_choice:
-        return SourceCountry(ai_choice, "text")
-    if not text_choice and ai_choice in language_countries(language):
-        return SourceCountry(ai_choice, "text")
     return _UNKNOWN
