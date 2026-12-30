@@ -46,7 +46,7 @@ showed any.
 
 | Post | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 |
 |---|---|---|---|---|---|---|---|---|
-| Links in the description | 5 | 0 | 0 | 4 | 0 | 7 | 32 | 10 |
+| Links in the description | 5 | 0 | 0 | 4 | 0 | 7 | 31 | 9 |
 | Left by rule 3 | 0 | 0 | 0 | 1 | 0 | 0 | 2 | 4 |
 
 On posts 22 and 23 links are `youtube.com/redirect?…&q=<address>&v=…`, and their visible text is cut short with `...`.

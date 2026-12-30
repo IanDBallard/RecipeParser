@@ -374,6 +374,28 @@ def test_a_labelled_link_past_the_tenth_is_not_forgotten(lost):
     assert choose(found, "Chicken") is None
 
 
+@pytest.mark.parametrize("dropped", [
+    youtube_tag("recipe"), youtube_tag("Receta"), "#recipe https://www.tiktok.com/@cook", "#recipe 👇 https://linktr.ee/cook",
+    "＃recipe https://a.com/", "#lemon_recipe https://a.com/chicken-cu...",
+])
+def test_a_hashtag_before_a_dropped_link_is_no_lost_label(dropped):
+    found = post_links(f"Chicken curry {_CHICKEN} {dropped}")
+    assert choose(found, "Chicken curry") == PostLink(_CHICKEN, "Chicken curry")
+
+
+def test_a_hashtag_before_a_link_that_is_dropped_later_is_no_lost_label():
+    found = post_links(f"Chicken curry {_CHICKEN} #recipe {_NAAN}")
+    assert choose(found, "Chicken curry").address == _NAAN
+    assert choose(settled(found, [_CHICKEN, "https://a.com/"]), "Chicken curry").address == _CHICKEN
+    links = " ".join(f"https://a.com/{n}" for n in range(9))
+    assert choose(post_links(f"{_CHICKEN} {links} #recipe {_NAAN}"), "Chicken curry").address == _CHICKEN
+
+
+def test_a_hashtag_does_not_take_the_place_of_a_real_label():
+    found = post_links(f"Full recipe: {_CHICKEN} Garlic naan: {_NAAN} #recipe {_CHICKEN}")
+    assert choose(settled(found, ["https://a.com/", _NAAN]), "Chicken curry") is None
+
+
 @pytest.mark.parametrize("word", sorted(_RECIPE_WORDS))
 def test_recipe_in_each_of_the_seven_languages_is_a_label(word):
     assert len(_RECIPE_WORDS) == 7

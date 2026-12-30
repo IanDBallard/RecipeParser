@@ -74,7 +74,8 @@ stays in the list under the address the author wrote. Then one is chosen, in thi
 
 When a link labelled as the recipe was dropped (by rule 3 before or after it was followed, because its address was cut
 short or is over 2,000 characters, or because it came after the first ten) and no other labelled link is left, none is
-chosen (added while building, 2026-12-29; the owner is asked to confirm).
+chosen (added while building, 2026-12-29; the owner is asked to confirm). A hashtag (`#recipe`) before a dropped link is no
+such label.
 
 If the chosen link never got there, it is not read, and rule 7 treats it as a page that could not be read. So a
 recipe's source is always an address that answered.

@@ -5,6 +5,7 @@ fetches nothing. The text is written by strangers, so no pattern takes more than
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Dict, Iterator, List, Literal, NamedTuple, Optional, Sequence, Tuple
 from urllib.parse import SplitResult, parse_qs, quote, unquote, urlsplit
 
@@ -88,6 +89,7 @@ _RUN_TOGETHER = re.compile(r"(?<!=)(?=https?://)", re.IGNORECASE)
 _TRAILING = ".,;:!?'\"*"
 _ENDS_AN_ADDRESS = re.compile(r"[\s\"“”<>()\[\]{}]")
 _WORD = re.compile(r"\w+(?:['’]\w+)*")
+_ENDS_IN_A_HASHTAG = re.compile(r"#\w+\W*\Z")
 
 
 def platform_of(url: str) -> Optional[Platform]:
@@ -173,12 +175,12 @@ def post_links(text: str) -> PostLinks:
     label_lost = False
     for address, before in _links(text):
         if address is None or _is_left_out(address):
-            label_lost = label_lost or _is_labelled(before)
+            label_lost = label_lost or _is_stated(before)
         else:
             _keep(kept, PostLink(address, before))
     links = list(kept.values())
     followed, rest = links[:config.POST_LINKS_MAX], links[config.POST_LINKS_MAX:]
-    return PostLinks(followed, label_lost or any(_is_labelled(link.before) for link in rest))
+    return PostLinks(followed, label_lost or any(_is_stated(link.before) for link in rest))
 
 
 def settled(found: PostLinks, ends: Sequence[Optional[str]]) -> PostLinks:
@@ -195,7 +197,7 @@ def settled(found: PostLinks, ends: Sequence[Optional[str]]) -> PostLinks:
         else:
             link = link._replace(address=end)
         if _is_left_out(link.address):
-            label_lost = label_lost or _is_labelled(link.before)
+            label_lost = label_lost or _is_stated(link.before)
         else:
             _keep(kept, link)
     return PostLinks(list(kept.values()), label_lost)
@@ -207,7 +209,8 @@ def _keep(kept: Dict[str, PostLink], link: PostLink) -> None:
     first = kept.setdefault(key, link)
     if link.reached and not first.reached:  # the address did answer, for another link
         first = first._replace(address=link.address, reached=True)
-    if first is not link and _is_labelled(link.before):
+    # A hashtag does not take the place of a label in words, which must be known if the link is dropped later.
+    if _is_stated(link.before) or (_is_labelled(link.before) and not _is_stated(first.before)):
         first = first._replace(before=link.before)
     kept[key] = first
 
@@ -325,6 +328,11 @@ def choose(found: PostLinks, title: str) -> Optional[PostLink]:
 def _is_labelled(before: str) -> bool:
     words = words_in_post(before)
     return bool(words) and words[-1] in _RECIPE_WORDS and _NOT_THIS_RECIPE.isdisjoint(words)
+
+
+def _is_stated(before: str) -> bool:
+    """A label in the author's own words. Dropped with its link, a mere #recipe says nothing of the other links."""
+    return _is_labelled(before) and not _ENDS_IN_A_HASHTAG.search(unicodedata.normalize("NFKC", before))
 
 
 def _shared_words(link: PostLink, telling: Sequence[str]) -> int:
