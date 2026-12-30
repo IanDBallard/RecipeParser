@@ -4,7 +4,9 @@ from __future__ import annotations
 from typing import Any, List, Optional, Sequence, Tuple
 from unittest.mock import patch
 
+import httpx
 import pytest
+from google.genai.errors import APIError
 
 from recipeparser.core.chunk_recipes import ChunkRecipes, chunk_recipes
 from recipeparser.core.language import ChunkLanguage
@@ -153,8 +155,11 @@ def test_a_page_that_states_no_recipe_keeps_what_its_text_gave():
     assert taken.recipes == [_NO_METHOD]
 
 
-def test_what_the_text_gave_stands_when_the_second_reading_fails(caplog):
-    taken, _ = _read_with(_STATED, Extraction([_NO_METHOD], []), ExtractionParseError("bad"))
+@pytest.mark.parametrize("error", [
+    ExtractionParseError("bad"), APIError(503, {"error": {"message": "busy"}}), httpx.ReadTimeout("slow"),
+], ids=["an unreadable reply", "a busy model", "a timeout"])
+def test_what_the_text_gave_stands_when_the_second_reading_fails(error, caplog):
+    taken, _ = _read_with(_STATED, Extraction([_NO_METHOD], []), error)
     assert taken == ChunkRecipes([_NO_METHOD], [], 1)
     assert "could not be read" in caplog.text
 

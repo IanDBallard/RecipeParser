@@ -10,6 +10,9 @@ from __future__ import annotations
 import logging
 from typing import Any, List, NamedTuple, Optional
 
+import httpx
+from google.genai.errors import APIError
+
 from recipeparser.core.headings import is_bold_heading
 from recipeparser.core.language import ChunkLanguage, checking_convention
 from recipeparser.core.models import Chunk
@@ -18,7 +21,7 @@ from recipeparser.core.present_recipes import present_recipes
 from recipeparser.core.rate_limiter import GlobalRateLimiter
 from recipeparser.core.recipe_words import words_of
 from recipeparser.core.stages.extract import extract
-from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
+from recipeparser.exceptions import ExtractionParseError
 from recipeparser.models import RecipeExtraction
 
 logger = logging.getLogger(__name__)
@@ -54,9 +57,7 @@ def chunk_recipes(
     logger.warning("A recipe without a method in the text of %s: reading what the page states.", chunk.source_url)
     try:
         stated = _recipes_in(chunk.stated_recipe, chunk, said, base_language, client=client, limiter=limiter)
-    except (JobCancelledError, DailyQuotaExhaustedError):
-        raise
-    except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: the text's recipes stand, logged; raised when there are none
+    except (APIError, httpx.HTTPError, ExtractionParseError) as exc:  # a cancel or a spent quota gets out
         if not taken.recipes:
             raise
         logger.warning("What %s states could not be read (%s: %s).", chunk.source_url, type(exc).__name__, exc)
