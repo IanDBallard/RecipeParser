@@ -5,14 +5,12 @@ fetches nothing. The text is written by strangers, so no pattern takes more than
 from __future__ import annotations
 
 import re
-from itertools import islice
-from typing import Dict, Iterable, Iterator, List, Literal, NamedTuple, Optional, Sequence, Tuple
+from typing import Dict, Iterator, List, Literal, NamedTuple, Optional, Sequence, Tuple
 from urllib.parse import SplitResult, parse_qs, quote, unquote, urlsplit
 
 from recipeparser import config
 from recipeparser.core.citation import clean_source_url, host_of
-from recipeparser.core.markdown_links import links as markdown_links
-from recipeparser.core.post_recipe import ADDRESS, telling_words, without_addresses, words_in_post
+from recipeparser.core.post_recipe import ADDRESS, telling_words, without_addresses, words_in_post, written
 from recipeparser.core.sites import VIDEO_SOCIAL_HOSTS, site_of
 from recipeparser.shopping_words import same_word
 
@@ -28,6 +26,13 @@ class PostLink(NamedTuple):
     address: str
     before: str  # at most eight words, never past the link before it
     reached: bool = True  # False: it never got there, and must not be read
+
+
+class PostLinks(NamedTuple):
+    """The links one may be chosen from, and whether one labelled as the recipe is not among them."""
+
+    links: List[PostLink]
+    label_lost: bool = False
 
 
 _PLATFORMS: Dict[str, Platform] = {
@@ -72,15 +77,16 @@ _MAX_ADDRESS = 2000  # characters; a longer one is no link
 _MAX_TITLE_WORDS = 100  # compared with each link; a caption of one long line is all title
 
 _INSTAGRAM_WRAP = re.compile(r'[^\n]*? on Instagram: "')
+# The likes, the views and the date, each on a line of its own with a blank line between.
 _YOUTUBE_COUNTS = re.compile(
-    r"^[\d.,]+[KMB]?[ \t]+Likes?[ \t]+[\d.,]+[KMB]?[ \t]+Views?[ \t]+[^\s][^\n]*$", re.MULTILINE
+    r"^[\d.,]+[KMB]?[ \t]+Likes?[ \t]*\n\s*[\d.,]+[KMB]?[ \t]+Views?[ \t]*\n\s*[^\s][^\n]*$", re.MULTILINE
 )
+_HEADING = re.compile(r"^#{1,6}[ \t]+([^\n]*)$", re.MULTILINE)
 _TIKTOK_BY_LINE = re.compile(r"By [^\n]*\n\n")
 
 _RUN_TOGETHER = re.compile(r"(?<!=)(?=https?://)", re.IGNORECASE)
 _TRAILING = ".,;:!?'\"*"
 _ENDS_AN_ADDRESS = re.compile(r"[\s\"“”<>()\[\]{}]")
-_ADDRESS_LABEL = re.compile(r"(?:https?://|www\.)\S*|[\w-]+(?:\.[\w-]+)+(?:/\S*|\.*|…)", re.IGNORECASE)
 _WORD = re.compile(r"\w+(?:['’]\w+)*")
 
 
@@ -141,119 +147,116 @@ def _youtube_text(raw: str) -> Optional[AuthorText]:
         return None
     page = "\n" + raw[:counts.start()]
     heading = page.rfind("\n## ")
-    title = page[heading + 4:].split("\n", 1)[0].strip() if heading != -1 else ""
-    if not title:
+    as_written = page[heading + 4:].split("\n", 1)[0].strip() if heading != -1 else ""
+    if not as_written:
         return None
-    repeated = re.compile(rf"^#{{1,6}}[ \t]+{re.escape(title)}[ \t]*$", re.MULTILINE).search(raw, counts.end())
-    ends = [end for end in (raw.find("...more", counts.end()), repeated.start() if repeated else -1) if end != -1]
+    # Jina writes a title's hashtags as links, "[\\#soup](https://…)"; below the description they may be plain.
+    title = _one_line(without_addresses(as_written).replace("\\#", "#"))
+    headings = _HEADING.finditer(raw, counts.end())
+    repeated = next((h.start() for h in headings if h[1].strip() and h[1].strip() in (as_written, title)), -1)
+    more = raw.find("...more", counts.end())
+    ends = [end for end in (more, repeated) if end != -1]
     if not ends:
         return None  # what follows may be anyone's
-    return AuthorText(title, raw[counts.end():min(ends)].strip())
+    description = raw[counts.end():min(ends)]
+    if min(ends) == more and not description[-1:].isspace():
+        description += "..."  # the dots may be those of an address cut short
+    return AuthorText(title, description.strip())
 
 
 # --- Rule 3: the links, and those left out ---
 
 
-def post_links(text: str) -> List[PostLink]:
+def post_links(text: str) -> PostLinks:
     """The links of the author's text that may lead to a recipe, each address once, the first ten."""
-    once = (link for link in _each_once(_links(text)) if not _is_left_out(link.address))
-    return list(islice(once, config.POST_LINKS_MAX))
+    kept: Dict[str, PostLink] = {}
+    label_lost = False
+    for address, before in _links(text):
+        if address is None or _is_left_out(address):
+            label_lost = label_lost or _is_labelled(before)
+        else:
+            _keep(kept, PostLink(address, before))
+    links = list(kept.values())
+    followed, rest = links[:config.POST_LINKS_MAX], links[config.POST_LINKS_MAX:]
+    return PostLinks(followed, label_lost or any(_is_labelled(link.before) for link in rest))
 
 
-def settled(links: Sequence[PostLink], ends: Sequence[Optional[str]]) -> List[PostLink]:
+def settled(found: PostLinks, ends: Sequence[Optional[str]]) -> PostLinks:
     """The links under the addresses they ended at (None: it never got there), rule 3 applied again.
 
-    One that never got there, or ended on a shortener's own page, stays under the address the author wrote.
+    One that never got there stays under the address the author wrote, and so does one that ended on a shortener's
+    own page or at an address too long to be a recipe's source.
     """
-    at_ends = [
-        link._replace(reached=False) if end is None or site_of(_host(end), _SHORTENERS) else link._replace(address=end)
-        for link, end in zip(links, ends, strict=True)
-    ]
     kept: Dict[str, PostLink] = {}
-    for link in at_ends:
+    label_lost = found.label_lost
+    for link, end in zip(found.links, ends, strict=True):
+        if end is None or len(end) > _MAX_ADDRESS or site_of(_host(end), _SHORTENERS):
+            link = link._replace(reached=False)
+        else:
+            link = link._replace(address=end)
         if _is_left_out(link.address):
-            continue
-        first = kept.setdefault(_key(link.address), link)
-        if link.reached and not first.reached:  # the address did answer, for another link
-            kept[_key(link.address)] = first._replace(address=link.address, reached=True)
-    return list(kept.values())
+            label_lost = label_lost or _is_labelled(link.before)
+        else:
+            _keep(kept, link)
+    return PostLinks(list(kept.values()), label_lost)
 
 
-def _each_once(links: Iterable[PostLink]) -> Iterator[PostLink]:
-    seen = set()
-    for link in links:
-        key = _key(link.address)
-        if key not in seen:
-            seen.add(key)
-            yield link
+def _keep(kept: Dict[str, PostLink], link: PostLink) -> None:
+    """Add ``link``, or give what it knows to the one already kept at its address."""
+    key = _key(link.address)
+    first = kept.setdefault(key, link)
+    if link.reached and not first.reached:  # the address did answer, for another link
+        first = first._replace(address=link.address, reached=True)
+    if first is not link and _is_labelled(link.before):
+        first = first._replace(before=link.before)
+    kept[key] = first
 
 
 def _key(address: str) -> str:
     return clean_source_url(address) or address
 
 
-def _links(text: str) -> Iterator[PostLink]:
-    """Every address of the text that was not cut short, with the words before it."""
+def _links(text: str) -> Iterator[Tuple[Optional[str], str]]:
+    """Every address of the text (None: it was cut short, or leads to no web address), with the words before it."""
     since_last: List[str] = []
-    for words, written in _written(text):
+    for words, address in written(text):
         since_last.append(words)
-        if written is None:
+        if address is None:
             continue
         before = _last_words(" ".join(since_last))
         since_last = []
-        for part in _parts(written):
-            address = _whole_address(part)
-            if address is not None:
-                yield PostLink(address, before)
+        for part in _parts(address):
+            yield _whole_address(part), before
             before = ""
 
 
-def _written(text: str) -> Iterator[Tuple[str, Optional[str]]]:
-    """The text in order, as words and the address written after them, if any. A picture's own address is no link."""
-    pos = 0
-    for link in markdown_links(text):
-        # The label starts at the innermost bracket: a stray "[" far before it must not swallow what stands between.
-        opened = text.rindex("[", link.start, link.start + 1 + len(link.label))
-        yield from _bare(text[pos:opened])
-        pos = link.end
-        if text[max(opened - 1, 0):opened] == "!":
-            continue
-        label = text[opened + 1:link.start + 1 + len(link.label)].strip()
-        target = ADDRESS.match(link.target.strip())
-        yield "" if _ADDRESS_LABEL.fullmatch(label) else without_addresses(label), target[0] if target else None
-    yield from _bare(text[pos:])
-
-
-def _bare(text: str) -> Iterator[Tuple[str, Optional[str]]]:
-    pos = 0
-    for match in ADDRESS.finditer(text):
-        yield text[pos:match.start()], match[0]
-        pos = match.end()
-    yield text[pos:], None
-
-
-def _parts(written: str) -> List[str]:
-    """The addresses run together in one, each out of YouTube's redirect."""
+def _parts(address: str) -> List[str]:
+    """The addresses run together in one, each out of YouTube's redirect; "" for a redirect to no web address."""
     return [
-        part for outer in _RUN_TOGETHER.split(written) if outer
-        for part in _RUN_TOGETHER.split(_unwrapped(outer)) if part
+        part for outer in _RUN_TOGETHER.split(address) if outer
+        for part in [part for part in _RUN_TOGETHER.split(_unwrapped(outer)) if part] or [""]
     ]
 
 
 def _unwrapped(address: str) -> str:
-    """Where YouTube's redirect address leads; any other address as given."""
+    """Where YouTube's redirect address leads, "" when that is no web address; any other address as given."""
     split = _split(address)
     if split is None or split.path != "/redirect" or site_of(_host(address), ("youtube.com",)) is None:
         return address
-    return parse_qs(split.query).get("q", [address])[0]
+    leads_to = parse_qs(split.query).get("q")
+    if leads_to is None:
+        return address
+    # Decoded, it may hold anything: only what would be an address in the text is one.
+    match = ADDRESS.match(leads_to[0])
+    return match[0] if match else ""
 
 
 def _whole_address(part: str) -> Optional[str]:
-    """The address without the signs that end its sentence; None when it was cut short."""
+    """The address without the signs that end its sentence; None when there is none, or it was cut short."""
     address = part.rstrip(_TRAILING)
-    if "…" in part or "..." in part[len(address):]:
+    if "…" in part or "..." in part[len(address):] or "...(" in part:
         return None
-    return address
+    return address or None
 
 
 def _last_words(text: str) -> str:
@@ -300,11 +303,17 @@ def _country_site(host: str) -> Optional[str]:
 # --- Rule 4: which link ---
 
 
-def choose(links: Sequence[PostLink], title: str) -> Optional[PostLink]:
-    """The one link labelled as the recipe, else a lone link, else the one that shares the most words with the title."""
+def choose(found: PostLinks, title: str) -> Optional[PostLink]:
+    """The one link labelled as the recipe, else a lone link, else the one that shares the most words with the title.
+
+    None when the link labelled as the recipe was dropped: the label says that the others are not it.
+    """
+    links = found.links
     labelled = [link for link in links if _is_labelled(link.before)]
     if len(labelled) == 1:
         return labelled[0]
+    if found.label_lost and not labelled:
+        return None
     if len(links) <= 1:
         return links[0] if links else None
     telling = telling_words(title)[:_MAX_TITLE_WORDS]

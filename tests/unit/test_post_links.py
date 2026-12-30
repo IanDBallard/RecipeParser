@@ -6,7 +6,11 @@ import time
 import pytest
 
 from recipeparser.core.post_links import (
+    _LEFT_OUT,
+    _RECIPE_WORDS,
+    _SHORTENERS,
     PostLink,
+    PostLinks,
     author_text,
     choose,
     pin_text,
@@ -14,46 +18,30 @@ from recipeparser.core.post_links import (
     post_links,
     settled,
 )
+from recipeparser.core.post_recipe import is_same_dish
+from tests.social_pages import facebook_page, instagram_page, youtube_page, youtube_tag
 
-# The invented layouts of docs/superpowers/specs/2026-12-29-social-post-links-layouts.md.
-INSTAGRAM = """Title: A Cook on Instagram: "Lemon lentil soup 🍋
-
-Full recipe: https://example.com/lemon-lentil-soup"
-
-URL Source: https://www.instagram.com/p/EXAMPLE/
-
-Markdown Content:
-[a_stranger](https://www.instagram.com/a_stranger/) Mine is better: https://example.org/other-soup
-"""
-FACEBOOK = """Title: Lemon lentil soup https://example.com/lemon-lentil-soup
-So good.
-
-URL Source: https://www.facebook.com/EXAMPLE
-
-Markdown Content:
-Mine is better: https://example.org/other-soup
-"""
+SOUP = "https://example.com/lemon-lentil-soup"
+INSTAGRAM = instagram_page(f"Lemon lentil soup 🍋\n\nFull recipe: {SOUP}")
+FACEBOOK = facebook_page(f"Lemon lentil soup, so good. Print recipe: {SOUP}")
 _REDIRECT = (
-    "[https://example.com/lemon-len...](https://www.youtube.com/redirect?event=video_description"
-    "&q=https%3A%2F%2Fexample.com%2Flemon-lentil-soup)"
+    "[https://example.com/lemon-len...](https://www.youtube.com/redirect?event=video_description&redir_token=EXAMPLE"
+    "&q=https%3A%2F%2Fexample.com%2Flemon-lentil-soup&v=EXAMPLE)"
 )
-YOUTUBE = f"""## Lemon Lentil Soup
-
-120 Likes 4,500 Views Dec 1 2026
-
-A bowl for cold days. Recipe: {_REDIRECT} ...more
-"""
-# As on the saved pages: comments stand before the description, suggested videos after it.
-_COMMENTS = """## Comments
-Mine is better: https://example.org/other-soup
-3 Likes 9 Views Jan 1 2026
-https://example.org/spam ...more
-
-"""
+_COUNTS = "1 Likes\n\n2 Views\n\nDec 1 2026\n\n"
+YOUTUBE = youtube_page("Lemon Lentil Soup", f"A bowl for cold days. Recipe: {_REDIRECT}")
 
 
 def _addresses(text: str) -> list[str]:
-    return [link.address for link in post_links(text)]
+    return [link.address for link in post_links(text).links]
+
+
+def _choose(links: list[PostLink], title: str) -> PostLink | None:
+    return choose(PostLinks(links), title)
+
+
+def _settled(links: list[PostLink], ends: list[str | None]) -> list[PostLink]:
+    return settled(PostLinks(links), ends).links
 
 
 @pytest.mark.parametrize("url,platform", [
@@ -77,14 +65,13 @@ def test_platform_of(url, platform):
 def test_a_strangers_link_in_a_comment_is_not_the_authors():
     author = author_text("instagram", INSTAGRAM)
     assert author.title == "Lemon lentil soup 🍋"
-    assert post_links(author.text) == [
-        PostLink("https://example.com/lemon-lentil-soup", "Lemon lentil soup 🍋 Full recipe:")]
+    assert post_links(author.text) == PostLinks([PostLink(SOUP, "Lemon lentil soup 🍋 Full recipe:")])
 
 
 def test_a_facebook_captions_first_line_without_its_address_is_the_title():
     author = author_text("facebook", FACEBOOK)
-    assert author.title == "Lemon lentil soup"
-    assert _addresses(author.text) == ["https://example.com/lemon-lentil-soup"]
+    assert author.title == "Lemon lentil soup, so good. Print recipe: | A Cook"
+    assert _addresses(author.text) == [SOUP]
 
 
 def test_an_instagram_caption_keeps_its_own_quotation_marks():
@@ -93,24 +80,54 @@ def test_an_instagram_caption_keeps_its_own_quotation_marks():
     assert author.text == '"Best" soup, she wrote on Instagram: "yes"'
 
 
-@pytest.mark.parametrize("before", ["", _COMMENTS])
-def test_youtubes_redirect_is_unwrapped_and_its_cut_label_is_no_link(before):
-    author = author_text("youtube", before + YOUTUBE + "\nSuggested https://example.org/z ...more")
+def test_youtubes_redirect_is_unwrapped_and_its_cut_label_is_no_link():
+    author = author_text("youtube", YOUTUBE)
     assert author.title == "Lemon Lentil Soup"
-    [link] = post_links(author.text)
-    assert link.address == "https://example.com/lemon-lentil-soup"
+    [link] = post_links(author.text).links
+    assert link.address == SOUP
     assert link.before.endswith("Recipe:")
 
 
-@pytest.mark.parametrize("counts", ["120 Likes 4,500 Views Dec 1 2026", "1.2K Likes 3M Views Dec 1 2026"])
+@pytest.mark.parametrize("counts", [
+    "120 Likes\n\n4,500 Views\n\nDec 1 2026", "1.2K Likes\n\n3M Views\n\n2026 Dec 1", "1 Like\n\n1 View\n\n1 Dec 2026",
+])
 def test_the_description_is_found_under_either_kind_of_count(counts):
-    author = author_text("youtube", f"## Soup\n\n{counts}\n\nA bowl. ...more")
-    assert author == ("Soup", "A bowl.")
+    assert author_text("youtube", youtube_page("Soup", "A bowl.", counts=counts)) == ("Soup", "A bowl.…...")
 
 
-def test_a_description_without_more_ends_at_the_repeated_title():
-    page = "## Soup (easy)\n\n1 Like 2 Views Dec 1 2026\n\nA bowl.\n\n# Soup (easy)\n\nhttps://example.org/z ...more"
-    assert author_text("youtube", page) == ("Soup (easy)", "A bowl.")
+def test_a_comment_that_imitates_the_counts_is_not_the_description():
+    comment = "## Mine\n\n3 Likes\n\n9 Views\n\nJan 1 2026\n\nhttps://example.org/spam ...more\n\n"
+    assert author_text("youtube", comment + YOUTUBE) == author_text("youtube", YOUTUBE)
+
+
+@pytest.mark.parametrize("title,below,plain", [
+    ("Soup (easy)", "Soup (easy)", "Soup (easy)"),
+    (f"Soup {youtube_tag('easy')}", "Soup #easy", "Soup #easy"),
+    (f"Soup {youtube_tag('easy')}", f"Soup {youtube_tag('easy')}", "Soup #easy"),
+])
+def test_a_description_without_more_ends_at_the_repeated_title(title, below, plain):
+    page = youtube_page(title, "A bowl.", end="\n\n", heading_below=below)
+    assert author_text("youtube", page) == (plain, "A bowl.")
+
+
+def test_an_address_cut_by_more_is_no_link():
+    page = youtube_page("Soup", "Recipe: https://example.com/lemon-len", end="...more \n\n")
+    assert _addresses(author_text("youtube", page).text) == []
+
+
+def test_a_title_keeps_its_hashtags_and_not_their_addresses():
+    author = author_text("youtube", youtube_page(f"My dinner {youtube_tag('food')}{youtube_tag('soup')}", "A bowl."))
+    assert author.title == "My dinner #food #soup"
+
+
+@pytest.mark.parametrize("title,description,address", [
+    ("My dinner", "https://stew.example/beef-stew and https://www.knives.com/chef", None),
+    ("Lentil soup", "https://soup.example/lentil and https://www.pans.com/deep-soup-pan", "https://soup.example/lentil"),
+])
+def test_a_title_hashtags_address_scores_for_no_link(title, description, address):
+    author = author_text("youtube", youtube_page(f"{title} {youtube_tag('food')}", description + " enjoy"))
+    chosen = choose(post_links(author.text), author.title)
+    assert (chosen and chosen.address) == address
 
 
 def test_tiktoks_by_line_is_not_the_title():
@@ -121,9 +138,9 @@ def test_tiktoks_by_line_is_not_the_title():
 @pytest.mark.parametrize("platform", ["instagram", "facebook", "youtube"])
 @pytest.mark.parametrize("raw", [
     "", "Lentil soup\nhttps://example.com/soup", " " + INSTAGRAM, "Title: Soup https://example.com/soup",
-    "## Soup\n\nhttps://example.com/soup ...more", "1 Likes 2 Views Dec 1 2026\n\nhttps://example.com/soup ...more",
+    "## Soup\n\nhttps://example.com/soup ...more", f"{_COUNTS}https://example.com/soup ...more",
     # No end: what follows the description may be anyone's.
-    "## Soup\n\n1 Likes 2 Views Dec 1 2026\n\nhttps://example.com/soup",
+    f"## Soup\n\n{_COUNTS}https://example.com/soup",
 ])
 def test_a_page_without_its_layout_has_no_author_text(platform, raw):
     assert author_text(platform, raw) is None
@@ -169,6 +186,20 @@ def test_a_pins_title_and_source():
     # An image is no link, though a picture may stand in one.
     ("![Image 3](https://img.com/x.png)", []), ("[![alt](https://img.com/x.png)](https://a.com/soup)", ["https://a.com/soup"]),
     ("[mail](mailto:a@a.com) [Soup](https://a.com/soup)", ["https://a.com/soup"]),
+    # Balanced round brackets belong to the address, in a Markdown target too; any other bracket ends it.
+    ("https://a.com/soup_(easy)", ["https://a.com/soup_(easy)"]), ("https://a.com/(a)-(b)/x.", ["https://a.com/(a)-(b)/x"]),
+    ("Soup (https://a.com/soup_(easy))", ["https://a.com/soup_(easy)"]), ("(https://a.com/soup)", ["https://a.com/soup"]),
+    ("https://a.com/soup_(so easy)", ["https://a.com/soup_"]), ("https://a.com/soup_[easy]", ["https://a.com/soup_"]),
+    ("[Soup](https://a.com/soup_(easy)) (b)", ["https://a.com/soup_(easy)"]),
+    ('[Soup](https://a.com/soup_(easy) "My soup")', ["https://a.com/soup_(easy)"]),
+    ("https://a.com/x(https://b.com/y)", ["https://a.com/x", "https://b.com/y"]),
+    ("https://a.com/x_(https://b.com/y_(z))", ["https://a.com/x_", "https://b.com/y_(z)"]),
+    ("https://a.com/lemon...(more)", []),
+    # Where YouTube's redirect leads is read as an address in the text is: nothing past it, and nothing else.
+    ("https://www.youtube.com/redirect?q=https%3A%2F%2Fa.com%2Fsoup%0A%0ASupport%3A%20log%20in", ["https://a.com/soup"]),
+    ("https://www.youtube.com/redirect?q=https%3A%2F%2Fa.com%2Fsoup%20now", ["https://a.com/soup"]),
+    ("https://www.youtube.com/redirect?q=ftp%3A%2F%2Fa.com%2Fsoup", []),
+    ("https://www.youtube.com/redirect?q=see%20https%3A%2F%2Fa.com%2Fsoup", []),
     # An open bracket far before a link does not swallow what stands between.
     ("[ https://a.com/soup and [more](https://b.com/x)", ["https://a.com/soup", "https://b.com/x"]),
 ])
@@ -180,28 +211,43 @@ def test_no_more_than_ten_links_and_eight_words_before_each():
     text = "https://a.com/ " + " ".join(
         f"w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 -> https://a.com/{n}" for n in range(12)
     )
-    found = post_links(text)
+    found = post_links(text).links
     assert [link.address for link in found] == [f"https://a.com/{n}" for n in range(10)]
     assert {link.before for link in found} == {"w3 w4 w5 w6 w7 w8 w9 w10 ->"}
 
 
 def test_the_words_before_a_link_never_reach_past_the_link_before_it():
     text = "Recipe: https://instagram.com/x Pan https://a.com/pan... Tin https://a.com/tin/https://b.com/x"
-    assert post_links(text) == [PostLink("https://a.com/tin/", "Tin"), PostLink("https://b.com/x", "")]
+    assert post_links(text).links == [PostLink("https://a.com/tin/", "Tin"), PostLink("https://b.com/x", "")]
 
 
 def test_a_markdown_label_counts_as_words_before_its_link():
-    links = post_links("My soup [Full recipe](https://a.com/r/1) and [Lentil soup](https://a.com/lentil-soup)")
+    links = post_links("My soup [Full recipe](https://a.com/r/1) and [Lentil soup](https://a.com/lentil-soup)").links
     assert links == [
         PostLink("https://a.com/r/1", "My soup Full recipe"), PostLink("https://a.com/lentil-soup", "and Lentil soup")]
-    assert choose(links, "Lentil soup") == links[0]
+    assert _choose(links, "Lentil soup") == links[0]
 
 
 @pytest.mark.parametrize("label", [
     "https://a.com/r/1", "https://a.com/lemon-len...", "https://a.com/lem…", "a.com/lemon-len...", "www.a.com", "a.com",
 ])
 def test_a_label_that_is_itself_an_address_adds_no_words(label):
-    assert post_links(f"Recipe: [{label}](https://a.com/r/1)") == [PostLink("https://a.com/r/1", "Recipe:")]
+    assert post_links(f"Recipe: [{label}](https://a.com/r/1)").links == [PostLink("https://a.com/r/1", "Recipe:")]
+
+
+def test_the_words_that_label_an_address_as_the_recipe_win_over_its_first_ones():
+    many = " ".join(f"https://a.com/{n}" for n in range(12))
+    text = f"Lentil soup https://a.com/r Pan https://a.com/pan {many} Full recipe: https://a.com/r?utm_source=x"
+    links = post_links(text).links
+    assert links[:2] == [PostLink("https://a.com/r", "Full recipe:"), PostLink("https://a.com/pan", "Pan")]
+
+
+def test_every_listed_site_is_left_out_and_every_shortener_is_followed():
+    for host in _LEFT_OUT:
+        assert _addresses(f"https://{host}/x/1 https://www.{host}/x/1") == [], host
+    for host in _SHORTENERS:
+        assert _addresses(f"https://{host}/x") == [f"https://{host}/x"], host
+        assert _settled([PostLink(f"https://{host}/x", "")], [f"https://{host}/x"])[0].reached is False, host
 
 
 # --- Rule 4: where the links ended, and which is chosen ---
@@ -210,23 +256,34 @@ def test_a_label_that_is_itself_an_address_adds_no_words(label):
 def test_a_link_that_ends_on_a_social_site_is_dropped_and_two_ends_alike_count_once():
     links = [PostLink(f"https://bit.ly/{n}", f"w{n}") for n in range(4)]
     ends = ["https://a.com/soup?utm_source=x", "https://www.instagram.com/a", "https://a.com/soup", "https://b.com/"]
-    assert settled(links, ends) == [PostLink("https://a.com/soup?utm_source=x", "w0")]
+    assert _settled(links, ends) == [PostLink("https://a.com/soup?utm_source=x", "w0")]
 
 
 def test_a_shorteners_own_page_was_never_reached():
-    assert settled([PostLink("https://bit.ly/x", "Recipe:")], ["https://bit.ly/warning"]) == [
+    assert _settled([PostLink("https://bit.ly/x", "Recipe:")], ["https://bit.ly/warning"]) == [
         PostLink("https://bit.ly/x", "Recipe:", reached=False)]
 
 
 def test_a_link_that_never_got_there_keeps_the_authors_address():
     links = [PostLink("https://a.com/soup", "Recipe:"), PostLink("https://b.com/x", "Pan")]
-    assert settled(links, [None, "https://b.com/y"]) == [
+    assert _settled(links, [None, "https://b.com/y"]) == [
         PostLink("https://a.com/soup", "Recipe:", reached=False), PostLink("https://b.com/y", "Pan")]
 
 
 def test_an_address_that_answered_for_one_link_is_reached():
     links = [PostLink("https://a.com/soup", "Recipe:"), PostLink("https://bit.ly/x", "Again")]
-    assert settled(links, [None, "https://a.com/soup"]) == [PostLink("https://a.com/soup", "Recipe:")]
+    assert _settled(links, [None, "https://a.com/soup"]) == [PostLink("https://a.com/soup", "Recipe:")]
+
+
+def test_two_links_that_end_at_one_address_keep_the_words_that_label_it():
+    links = [PostLink("https://bit.ly/1", "Soup"), PostLink("https://bit.ly/2", "Recipe:")]
+    assert _settled(links, ["https://a.com/r", "https://a.com/r"]) == [PostLink("https://a.com/r", "Recipe:")]
+    assert _settled(links, ["https://a.com/r", None])[1] == PostLink("https://bit.ly/2", "Recipe:", reached=False)
+
+
+def test_an_end_too_long_to_be_a_source_was_never_reached():
+    assert _settled([PostLink("https://a.com/r", "Recipe:")], ["https://a.com/" + "x" * 2000]) == [
+        PostLink("https://a.com/r", "Recipe:", reached=False)]
 
 
 _CHICKEN, _NAAN = "https://a.com/chicken-curry/", "https://a.com/garlic-naan/"
@@ -273,30 +330,66 @@ _OTHER = PostLink("https://a.com/lentil-soup", "Lentil soup")
 @pytest.mark.parametrize("before", ["Full recipe", "RECIPE 👇", "Receta:", "Loaf recipe ->", "𝗥𝗲𝗰𝗶𝗽𝗲", "la recette"])
 def test_the_one_labelled_link_wins(before):
     labelled = PostLink("https://a.com/r/1", before)
-    assert choose([_OTHER, labelled], "Lentil soup") == labelled
+    assert _choose([_OTHER, labelled], "Lentil soup") == labelled
 
 
 @pytest.mark.parametrize("before", [
     "More easy recipe", "another recipes", "Recipe book here", "Other recipe", "Also a recipe", "Related recipe", "",
 ])
 def test_what_is_no_label(before):
-    assert choose([_OTHER, PostLink("https://a.com/r/1", before)], "Lentil soup") == _OTHER
+    assert _choose([_OTHER, PostLink("https://a.com/r/1", before)], "Lentil soup") == _OTHER
 
 
 def test_two_labelled_links_are_judged_with_all_the_others():
     links = [PostLink("https://a.com/r/1", "Recipe"), PostLink("https://a.com/r/2", "Recipe"), _OTHER]
-    assert choose(links, "Lentil soup") == _OTHER
+    assert _choose(links, "Lentil soup") == _OTHER
+
+
+@pytest.mark.parametrize("lost", [
+    "https://linktr.ee/cook", "https://a.com/", "https://a.com/chicken-cu...", "https://a.com/" + "x" * 2000,
+    "https://www.youtube.com/redirect?q=ftp%3A%2F%2Fa.com%2Fx",
+])
+def test_when_the_link_labelled_as_the_recipe_is_dropped_none_is_chosen(lost):
+    found = post_links(f"Chicken curry\nFull recipe: {lost}\nGarlic naan: {_NAAN}")
+    assert [link.address for link in found.links] == [_NAAN]
+    assert choose(settled(found, [_NAAN]), "Chicken curry") is None
+    # A link that no label calls the recipe leaves the others as they are.
+    other = post_links(f"Chicken curry\nMy shop: {lost}\nGarlic naan: {_NAAN}")
+    assert choose(settled(other, [_NAAN]), "Chicken curry") == other.links[0]
+    # And another labelled link is still the one.
+    again = post_links(f"Recipe: {lost} Garlic naan: {_NAAN} Recipe: {_CHICKEN}")
+    assert choose(settled(again, [_NAAN, _CHICKEN]), "Chicken curry").address == _CHICKEN
+
+
+def test_a_labelled_link_that_ends_where_rule_3_leaves_out_is_dropped_too():
+    found = post_links(f"Full recipe: {_CHICKEN} Garlic naan: {_NAAN}")
+    assert choose(settled(found, ["https://a.com/", _NAAN]), "Chicken curry") is None
+
+
+@pytest.mark.parametrize("lost", ["https://linktr.ee/cook", "https://a.com/chicken-cu...", "https://a.com/chicken"])
+def test_a_labelled_link_past_the_tenth_is_not_forgotten(lost):
+    links = " ".join(f"https://a.com/{n}" for n in range(9))
+    found = post_links(f"Chicken naan: {_NAAN} {links} Recipe: {lost}")
+    assert len(found.links) == 10
+    assert choose(found, "Chicken") is None
+
+
+@pytest.mark.parametrize("word", sorted(_RECIPE_WORDS))
+def test_recipe_in_each_of_the_seven_languages_is_a_label(word):
+    assert len(_RECIPE_WORDS) == 7
+    labelled = PostLink("https://a.com/r/1", f"{word.title()}:")
+    assert _choose([_OTHER, labelled], "Lentil soup") == labelled
 
 
 def test_the_hosts_and_the_decoded_paths_words_count():
     host, path = PostLink("https://soup.com/1", ""), PostLink("https://a.com/cr%C3%A8me-br%C3%BBl%C3%A9e", "")
-    assert choose([host, path], "Soups") == host
-    assert choose([host, path], "Creme brulee") == path
+    assert _choose([host, path], "Soups") == host
+    assert _choose([host, path], "Creme brulee") == path
 
 
 def test_no_link_or_no_shared_word_means_none():
-    assert choose([], "Soup") is None
-    assert choose([_OTHER, PostLink("https://a.com/r/1", "")], "Tacos") is None
+    assert _choose([], "Soup") is None
+    assert _choose([_OTHER, PostLink("https://a.com/r/1", "")], "Tacos") is None
 
 
 # --- Text written by strangers ---
@@ -308,17 +401,23 @@ _N = 1_000_000
     "https://" * (_N // 8), "https://a.com/x " * (_N // 16), "https://instagram.com/x " * (_N // 24),
     "[" * _N, "[a](" * (_N // 4), "[a](https://a.com/x)" * (_N // 20), "[" + "a." * (_N // 2) + "!](https://a.com/x)",
     "a." * (_N // 2) + " https://a.com/x https://a.com/y", "https://a.com/x" + "." * _N + "x",
-    "https://é" + "é" * _N, " " * _N + "https://a.com/x", "1" * _N, "1 Likes " * (_N // 8), "#" * _N,
+    "https://é" + "é" * _N, "https://a.com/x" + "(" * _N, "https://a.com/x" + "(a)" * (_N // 3),
+    "https://a.com/x(" * (_N // 16), "https://a.com/x](b" * (_N // 18), "[a](https://a.com/x_(b" * (_N // 22) + ")",
+    "[a](x(y)" * (_N // 8), "[a](" + "(y)" * (_N // 3), "[a]( " * (_N // 5) + ")", "www." * (_N // 4),
+    "Recipe " + "a" * (_N // 2) + " recipe https://a.com/x" + " recipe https://a.com/x" * (_N // 46),
+    " " * _N + "https://a.com/x", "1" * _N, "1 Likes " * (_N // 8), "1 Likes\n\n" * (_N // 9),
+    "1 Likes\n\n2 Views\n\n" * (_N // 18), "1 Likes" + "\n" * _N + "2 Views", "#" * _N,
     "\n## a" * (_N // 5), "By " * (_N // 3),
-], ids=lambda text: repr(text[:12]))
+], ids=lambda text: repr(text[:24]))
 def test_a_megabyte_is_read_quickly(text):
-    pages = [f"Title: {text}\nURL Source:", f"## {text}\n1 Likes 2 Views Dec 1 2026\n{text} ...more"]
+    pages = [f"Title: {text}\nURL Source:", f"## {text}\n{_COUNTS}{text} ...more"]
     for platform in ("instagram", "facebook", "youtube", "tiktok"):
         for page in (text, *pages):
             began = time.perf_counter()
             author = author_text(platform, page)
             if author is not None:
                 choose(post_links(author.text), author.title)
+                is_same_dish("Lemon Soup", author.text)
             assert time.perf_counter() - began < 10  # about a second, and it grows with the length
 
 
@@ -327,4 +426,4 @@ def test_no_address_raises():
         links = [PostLink(address, ""), _OTHER]
         platform_of(address)
         post_links(f"[x]({address}) https://www.youtube.com/redirect?q={address}")
-        choose(settled(links, [address, None]), "Lentil soup")
+        choose(settled(PostLinks(links), [address, None]), "Lentil soup")

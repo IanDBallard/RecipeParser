@@ -47,7 +47,7 @@ post. `2026-12-29-social-post-links-layouts.md` holds the layouts, measured on t
 | Platform | Where the author's text is |
 |---|---|
 | Instagram, Facebook | the `Title:` line of Jina's text, to `URL Source:` |
-| YouTube | the full description: from the likes, views and date line to `...more`, or to the repeated title |
+| YouTube | the full description: from the lines of the likes, the views and the date to `...more`, or to the repeated title |
 | Pinterest | the pin's title (`og:title`) and its source address (`pinterestapp:source`, else `og:see_also`), in the pin's own page |
 | TikTok | the caption, without the `By <author>` line our reader puts above it when the page names one |
 
@@ -71,6 +71,10 @@ stays in the list under the address the author wrote. Then one is chosen, in thi
 2. A lone link.
 3. Of several, the one whose address and the words before it share the most words with the post's title. A tie or no
    shared word means none.
+
+When a link labelled as the recipe was dropped (by rule 3 before or after it was followed, because its address was cut
+short or is over 2,000 characters, or because it came after the first ten) and no other labelled link is left, none is
+chosen (added while building, 2026-12-29; the owner is asked to confirm).
 
 If the chosen link never got there, it is not read, and rule 7 treats it as a page that could not be read. So a
 recipe's source is always an address that answered.

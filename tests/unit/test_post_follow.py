@@ -29,6 +29,7 @@ from recipeparser.exceptions import (
 )
 from recipeparser.io.readers.url import PageMeta
 from recipeparser.models import RecipeExtraction
+from tests.social_pages import instagram_page, pin_html, youtube_page, youtube_tag
 
 POST = "https://www.instagram.com/p/EXAMPLE/"
 PIN = "https://www.pinterest.com/pin/123/"
@@ -57,26 +58,16 @@ def _page(url, text="the page's text", raw=None, meta=None):
 
 
 def _instagram(caption=f"Lemon lentil soup\n\nFull recipe: {SOUP}"):
-    raw = (
-        f'Title: A Cook on Instagram: "{caption}"\n\nURL Source: {POST}\n\nMarkdown Content:\n'
-        "[a_stranger](https://www.instagram.com/a_stranger/) Mine: https://example.org/other-soup"
-    )
-    return _page(POST, text="the post's text", raw=raw)
+    return _page(POST, text="the post's text", raw=instagram_page(caption))
 
 
-def _youtube(link=SOUP, url=VIDEO):
-    raw = (
-        "## Lemon Lentil Soup\n\n120 Likes 4,500 Views Dec 1 2026\n\n"
-        f"A bowl for cold days. Recipe: {link} ...more"
-    )
+def _youtube(link=SOUP, url=VIDEO, tag=""):
+    raw = youtube_page(f"Lemon Lentil Soup{tag}", f"A bowl for cold days. RECIPE: {link}{youtube_tag('soup')}")
     return _page(url, text="the post's text", raw=raw)
 
 
-def _pin_html(title="Lemon Lentil Soup", source=SOUP):
-    return (
-        f'<html><head>{"<!-- filler -->" * 80_000}<meta property="og:title" content="{title}">'
-        f'<meta name="pinterestapp:source" content="{source}"></head></html>'
-    )
+def _pin_html(title="Lemon Lentil Soup | Dinner ideas", source=SOUP):
+    return pin_html(title, source)
 
 
 class World:
@@ -222,6 +213,22 @@ def test_the_dish_may_be_named_below_the_title(world):
 def test_none_chosen(world):
     post = _instagram("Dinner\nOne two three four five six seven eight https://example.com/a1 and https://example.com/b2")
     world.recipes[POST] = own = _took(PARTIAL)
+    assert _is_post(world.follow(post), post, own)
+    assert not world.read
+
+
+@pytest.mark.parametrize("link,end", [
+    ("https://a.com/chicken-curry", "https://a.com/"), ("https://linktr.ee/cook", None),
+    ("https://a.com/chicken-cu...", None),
+    ("https://a.com/chicken-curry", "https://a.com/" + "x" * 2000),
+])
+def test_a_side_dish_is_not_taken_when_the_link_to_the_recipe_is_dropped(world, link, end):
+    """An end too long to be a source is no drop: the link never got there, and is what the cook is told of."""
+    naan = "https://a.com/garlic-naan"
+    post = _instagram(f"Chicken curry\nFull recipe: {link}\nGarlic naan: {naan}")
+    world.ends[link] = end
+    own = _took(_recipe("Chicken curry", steps=()))
+    world.recipes = {POST: own, naan: _took(_recipe("Garlic Naan"))}
     assert _is_post(world.follow(post), post, own)
     assert not world.read
 
@@ -401,6 +408,12 @@ def test_page_video_wins(world, video):
     world.pages[SOUP] = _page(SOUP, meta=meta)
     world.recipes = {VIDEO: _took(), SOUP: _took(_recipe())}
     assert world.follow(_youtube()).chunk.meta == meta
+
+
+def test_a_video_titles_hashtag_is_stored_without_its_address(world):
+    world.recipes = {VIDEO: _took(), SOUP: _took(_recipe())}
+    chunk = world.follow(_youtube(tag=f" {youtube_tag('soup')}")).chunk
+    assert chunk.meta.video == StatedVideo(VIDEO, "Lemon Lentil Soup #soup")
 
 
 def test_another_platforms_post_states_no_video(world):

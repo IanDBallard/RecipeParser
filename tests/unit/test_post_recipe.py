@@ -84,6 +84,22 @@ def test_the_invented_pairs_get_the_answer_of_the_rule(post, name, same):
     ("Lemon Lentil Soup", "https://a.com/lemon-lentil-soup", False),       # a link cannot vouch for itself
     ("Lemon Lentil Soup", "[Read it](HTTPS://a.com/lemon-lentil-soup)", False),
     ("Lemon Lentil Soup", "https://a.com/#lemonlentilsoup", False),        # nor can a hashtag inside one
+    ("Lemon Lentil Soup", "Dinner https://a.com/r_(lemon-lentil-soup)", False),  # nor the brackets it holds
+    ("Lemon Lentil Soup", "Dinner https://a.com/r_((lemon-lentil-soup))", False),
+    ("Lemon Lentil Soup", "Dinner https://a.com/r[lemon-lentil-soup]", False),
+    ("Lemon Lentil Soup", "Dinner https://a.com/r{lemon}-lentil-soup", False),
+    ("Lemon Lentil Soup", "Dinner https://a.com/r)lemon-lentil-soup", False),
+    ("Lemon Lentil Soup", "Dinner [Read it](https://a.com/r_(lemon-lentil-soup))", False),
+    ("Lemon Lentil Soup", "Dinner [Read it](https://a.com/r_((x)lemon-lentil-soup)", False),
+    ("Lemon Lentil Soup", "Dinner [a.com/lemon-lentil-soup](https://a.com/lemon-lentil-soup)", False),
+    ("Lemon Lentil Soup", "Dinner [www.a.com/lemon-lentil-soup...](https://a.com/r)", False),
+    ("Lemon Lentil Soup", "Dinner www.a.com/lemon-lentil-soup https://a.com/r1", False),
+    ("Lemon Lentil Soup", "Dinner WWW.a.com/r_(lemon-lentil-soup)", False),
+    ("Lemon Lentil Soup", "[Lemon lentil soup](https://a.com/r)", True),  # a label of words is the author's
+    ("Lemon Lentil Soup", "Dinner (https://a.com/r)Lemon lentil soup", True),  # words after an address in brackets
+    ("Lemon Lentil Soup", r"Dinner https://a.com/r/[\#lemonlentilsoup](https://www.youtube.com/hashtag/x)", True),
+    ("Lemon Lentil Soup", "Lemon lentil soup.It is good", True),            # a dot in running text is no address
+    ("Lemon Lentil Soup", "Dinner a.com/lemon-lentil-soup", True),          # so nor is this one
     ("Chocolate Chip Cookies", "a chocolate chip cookie", True),
     ("Crème Brûlée", "creme brulee tonight", True),
     ("Pecan Pie Cobbler", "\U0001d5e3\U0001d5f2\U0001d5f0\U0001d5ee\U0001d5fb pie cobbler", True),  # styled letters
@@ -142,6 +158,15 @@ def test_telling_words_leave_out_filler_and_repeats_and_keep_the_order():
     assert telling_words("My Easy Lemon Soup with Lemon and Crème") == ["lemon", "soup", "creme"]
 
 
+def test_the_designs_whole_filler_list_gives_no_telling_word():
+    listed = (
+        "the, a, an, and, of, for, in, on, with, to, is, my, our, your, this, it, i, you, so, or, at, from, by, no, "
+        "easy, best, quick, simple, perfect, homemade, recipe, recipes, video, how, make"
+    )
+    assert telling_words(listed) == []
+    assert telling_words(f"{listed}, soup") == ["soup"]
+
+
 def test_words_in_post_reads_styled_letters():
     assert words_in_post("\U0001d5e3\U0001d5f2\U0001d5f0\U0001d5ee\U0001d5fb Pie for 4") == ["pecan", "pie", "for"]
 
@@ -153,11 +178,13 @@ def test_words_in_post_reads_styled_letters():
     ('"http://a.com/soup" now', "http://a.com/soup"),
     ("“https://a.com/soup” now", "https://a.com/soup"),
     ("<https://a.com/soup> now", "https://a.com/soup"),
+    ("(https://a.com/soup_(easy)) now", "https://a.com/soup_(easy)"),
+    ("https://a.com/soup_(so easy)", "https://a.com/soup_"),
 ])
-def test_an_address_ends_at_a_space_quote_or_bracket(text, address):
+def test_an_address_ends_at_a_space_quote_or_bracket_that_is_not_balanced(text, address):
     assert ADDRESS.findall(text) == [address]
 
 
 def test_without_addresses_keeps_the_words_around_one_apart():
     assert without_addresses("Soup https://a.com/pie\nPasta").split() == ["Soup", "Pasta"]
-    assert words_in_post(without_addresses("Soup:https://a.com/pie[Pasta]")) == ["soup", "pasta"]
+    assert words_in_post(without_addresses("Soup:https://a.com/pie [Pasta]")) == ["soup", "pasta"]

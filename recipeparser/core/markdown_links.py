@@ -18,6 +18,10 @@ class Link(NamedTuple):
 
 
 _TO_FIRST_PAREN = re.compile(r"([^)]*)\)")
+#: A target whose address may hold balanced round brackets ("soup_(easy)"); any other ends at the first ")".
+BALANCED_TARGET: Pattern[str] = re.compile(
+    r"([^()\s]*+(?:\([^()\s]*+\)[^()\s]*+)*+(?:\s[^()]*+)?+(?=\))|[^)]*+)\)"
+)
 
 
 def links(text: str, opener: str = "[", target: Pattern[str] = _TO_FIRST_PAREN, min_label: int = 0) -> Iterator[Link]:

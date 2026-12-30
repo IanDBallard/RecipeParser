@@ -67,8 +67,10 @@ async def follow_post(
     if platform is None:
         return post
     author = await _author_text(platform, post, address, base_language)
-    links = post_links(author.text) if author is not None else []
-    if author is None or not links:
+    if author is None:
+        return post
+    found = post_links(author.text)
+    if not found.links:
         return post
 
     own: Optional[ChunkRecipes] = None
@@ -79,11 +81,11 @@ async def follow_post(
         if any(is_complete(recipe) for recipe in own.recipes):
             return _carrying(post, own)
 
-    ends = await asyncio.to_thread(_ends, [link.address for link in links], base_language)
+    ends = await asyncio.to_thread(_ends, [link.address for link in found.links], base_language)
     job_signal.checkpoint()
-    chosen = choose(settled(links, ends), author.title)
+    chosen = choose(settled(found, ends), author.title)
     if chosen is None:
-        logger.info("Post %s: none of its %d link(s) was chosen.", address, len(links))
+        logger.info("Post %s: none of its %d link(s) was chosen.", address, len(found.links))
         return post if own is None else _carrying(post, own)
 
     linked = await _linked_recipe(chosen, author, client, base_language, note_refusal)
