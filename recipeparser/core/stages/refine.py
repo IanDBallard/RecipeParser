@@ -617,6 +617,11 @@ def refine(
             "The refinement call failed — check logs for details."
         )
 
+    # A recipe whose source gives no steps gets none from the model: assemble() reads these for the raw ones.
+    if result.tokenized_directions and not any(step.strip() for step in raw.directions):
+        log.warning("refine(): '%s': the source has no steps; dropped %d.", raw.name, len(result.tokenized_directions))
+        result.tokenized_directions = []
+
     # Every title is stored in house title case (the title-case titles ruling, 2026-10-03): a
     # source that prints its titles in capitals must not shout in the library. Before EMBED, so
     # the stored title and the embedded one agree.

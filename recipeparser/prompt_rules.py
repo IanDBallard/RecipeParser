@@ -23,4 +23,6 @@ ONLY_RECIPES = """\
   nothing (how to keep, choose or clean a food) is not a recipe, even when it has a heading like one.
 - A recipe the text only names, with neither its ingredients nor its method (a cross-reference such as
   "serve with Tomato Relish (page 212)", a menu, a contents list, an index), is not in the text:
-  leave it out. Never write a placeholder for it, such as "This recipe is not provided"."""
+  leave it out. Never write a placeholder for it, such as "This recipe is not provided".
+- A recipe whose text gives no method has an empty directions list. Never write a step for it, nor a
+  sentence saying that the text has none."""

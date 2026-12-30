@@ -22,6 +22,16 @@ The region step writes: a new recipe whose country the cook set can be changed t
 
 ---
 
+## [9.81.3] — 2026-12-29
+
+A TikTok link gives that post's recipe, not other people's.
+
+### 🐛 Fixed
+- **A TikTok post is read from its own caption**, in the page TikTok serves (`io/readers/tiktok.py`). Jina leaves the caption out and lists those of the videos TikTok suggests: 6 of 8 links tried gave 42 recipes, none of them the post's. A post whose caption cannot be read fails with a message asking the cook to paste it.
+- **A recipe whose text gives no steps gets none.** One was imported with "The text provided does not contain step-by-step cooking instructions." as its step. The extraction prompt forbids it, a sentence that only says the text has none is dropped (`core/present_recipes.py`), and REFINE cannot add steps to a recipe without any.
+
+---
+
 ## [9.81.2] — 2026-12-29
 
 An import no longer waits two minutes on a reply in which the model repeats itself.
