@@ -1,11 +1,9 @@
 # Import the recipe a social post links to
 
-**Status:** v2, 2026-12-29, awaiting the owner's approval. Not built. v2 takes in a builder's check, a check of its
-claims against the code, and a trial of its rules on the 40 posts. Once approved it goes through the adversarial
-design review before a plan: it changes what a job reports to Cayenne, which Cayenne's `AGENTS.md` counts as a
-contract.
+**Status:** v2, 2026-12-29, approved by the owner on 2026-12-29. Not built. It goes through the adversarial design review
+before a plan: it changes what a job reports to Cayenne, which Cayenne's `AGENTS.md` counts as a contract.
 
-**Builds on:** RecipeParser#332 (a TikTok post is read from its own caption; no made-up steps). Part of
+**Builds on:** RecipeParser#332, live since 2026-12-30 (a TikTok post is read from its own caption; no made-up steps). Part of
 Cayenne F-1091.
 
 ## Why
@@ -108,13 +106,19 @@ post with no recipe. It is read once more; if it comes back again, the cook is a
 
 ## How it is built
 
-- **Where:** in the job's read step, before any picture is stored or recipe written. The photo reader already calls
-  the AI there. A hook inside the pipeline was rejected: by then the post's picture is stored and its link addresses
-  are gone.
-- **New modules:** one pure module for rules 1 to 4, one pure module for rules 5 and 6, and one that runs the steps.
-  `url.py` and `pipeline.py` are close to the 1,000-line limit, so they gain only calls.
-- **Paid once:** an extraction made in the read travels on the chunk, and the pipeline uses it instead of asking
-  again. A post without a link is not extracted in the read.
+- **Where:** in the job's read step (`_read_url_or_text`, `recipeparser/adapters/ingest_jobs.py:317`), before any picture
+  is stored or recipe written. The photo reader already calls the AI in a read. A hook inside the pipeline was rejected:
+  by then the post's picture is stored and its link addresses are gone.
+- **New modules:** `recipeparser/core/post_links.py`, pure, for rules 1 to 4; `recipeparser/core/post_recipe.py`, pure, for
+  rules 5 and 6; `recipeparser/adapters/post_follow.py`, which runs the steps. `recipeparser/io/readers/url.py` (910 lines) and
+  `recipeparser/core/pipeline.py` (991) are close to the 1,000-line limit, so they gain only calls.
+- **Reused, not rewritten:** `UrlReader` and `fetch_page_meta` read the linked page as they read any page; `extract` and
+  `present_recipes` judge both texts; word folding is `recipe_words.fold` and `words_in`, extended for styled letters,
+  plurals and hashtags in `post_recipe.py` only; the host of an address is `citation.host_of`.
+- **Paid once:** an extraction made in the read travels on a new optional field of `Chunk`
+  (`recipeparser/core/models.py`), and `_process_chunk` (`recipeparser/core/pipeline.py:603`) uses it instead of asking
+  again. The read's calls take their slots from the process's one `GlobalRateLimiter`, as the pipeline's do. A post
+  without a link is not extracted in the read.
 - **Order in the read:** the post's text and page facts, then its extraction from the same text and language the
   pipeline would use, then the decision, then the pictures of whichever page won.
 - **Busy AI:** if the post's extraction fails, the post goes to the pipeline as today, which has its own second try.
@@ -122,11 +126,21 @@ post with no recipe. It is read once more; if it comes back again, the cook is a
   cancel and a spent quota, and is entered in the fail-loud baseline.
 - **Safety:** the linked address goes through the guarded fetch's checks before it is sent to Jina or fetched. One hop
   only. A cancel is checked between the two pages.
+- **The failure sentence:** a class of its own in `recipeparser/exceptions.py`, added to the classes that
+  `job_error_message` (`recipeparser/adapters/ingest_jobs.py:80`) shows whole.
 - **Refusal record:** a linked site that refuses is recorded under its own host. The post's host is cleared on success
   as now; the linked host only when the recipe came from it.
 - **No change** to the job API's fields, columns, stages or error codes. What changes is meaning: a recipe's source
   can differ from the submitted address, and some jobs that ended as done with nothing become errors. Cayenne's
   `INGESTION_API.md` gains a paragraph.
+
+## Doctrine it answers to
+
+`config/architecture/ARCHITECTURE.md`: *Fail loud* and *Quota and cancel propagate* (the one broad handler, above), *Fail-loud
+ratchet* (its baseline entry), *Module size*, *Layer imports* (the two pure modules are in `core/` and import neither `io/`
+nor `adapters/`), *Model SDK owners* (the new modules take the client they are given), *Cross-repository rules*. No job
+status is written here: the pipeline's state machine starts after the read, as now. The numbers in rules 5 and 6 go in
+`recipeparser/config.py`.
 
 ## Approaches considered
 
