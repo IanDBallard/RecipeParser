@@ -27,8 +27,10 @@ from __future__ import annotations
 
 import logging
 import re
+from functools import partial
 from typing import Dict, List, Literal, NamedTuple, Optional, Sequence, Set, Tuple
 
+from recipeparser.core.recipe_words import INGREDIENTS_WORDS, words_of
 from recipeparser.models import DirectionMention, StructuredIngredient, TokenizedDirection
 
 log = logging.getLogger(__name__)
@@ -275,28 +277,48 @@ def _word_run(text: str) -> str:
     return " " + " ".join(re.findall(r"\w+", text.lower())) + " "
 
 
+def _may_show_an_amount(words: str, raw_use: Optional[str], ing: Optional[StructuredIngredient]) -> bool:
+    """Whether the app may show ``ing``'s amount at a token. "Ingredients", in any language, is never one food."""
+    if ing is None or ing.amount is None or parse_use(raw_use).kind in ("none", "invalid"):
+        return False
+    return INGREDIENTS_WORDS.isdisjoint(words_of(words)) and not names_no_ingredient(words, ing.name)
+
+
 def collapse_repeats(
-    directions: Sequence[TokenizedDirection], source: str
+    directions: Sequence[TokenizedDirection], source: str, ingredients: Sequence[StructuredIngredient]
 ) -> Tuple[List[TokenizedDirection], List[str]]:
     """
     One phrase wrapped once for each ingredient it stands for, written once again (#336): the model turned
     "Combine all ingredients in a blender" into "Combine all ingredients, ingredients, and ingredients in a
-    blender", a token for each line. The words then name no one ingredient, so they carry no token. A repeat that
-    ``source``, the recipe's own directions, writes stays as it is, and so do equal amounts, which are one for each
-    ingredient. Returns the directions and what was collapsed.
+    blender", a token for each line. The words then name no one ingredient, so they carry no token. These stay:
+
+    - a repeat that ``source``, the recipe's own directions, writes;
+    - in a step, one that shows an amount, which tells two foods apart ("chocolate and chocolate", 100 g and 50 g);
+    - equal amounts side by side, which are one for each ingredient;
+    - a bare "all", "rest" or "none": a use where the words belong. The step has lost them, and must show it.
+
+    Returns the directions and what was collapsed.
     """
     written = _word_run(source)
+    by_id = {ing.id: ing for ing in ingredients}
     collapsed: List[str] = []
 
-    def once(match: "re.Match[str]") -> str:
+    def once(heading: bool, match: "re.Match[str]") -> str:
         said = strip_fat_tokens(match.group(0))
-        if _word_run(said) in written or is_quantity(match.group(1)):
+        words = match.group(1)
+        if _word_run(said) in written or is_quantity(words) or words.strip().lower() in _KEYWORDS:
+            return match.group(0)
+        tokens = TOKEN_RE.finditer(match.group(0))
+        if not heading and any(_may_show_an_amount(t[2], t[3], by_id.get(t[1])) for t in tokens):
             return match.group(0)
         collapsed.append(said)
-        return match.group(1)
+        return words
 
     out = [
-        TokenizedDirection(step=d.step, kind=d.kind, text=_REPEATED_RE.sub(once, d.text)) for d in directions
+        TokenizedDirection(
+            step=d.step, kind=d.kind, text=_REPEATED_RE.sub(partial(once, d.kind == "heading"), d.text)
+        )
+        for d in directions
     ]
     return out, collapsed
 
