@@ -1,6 +1,6 @@
 # Import the recipe a social post links to
 
-**Status:** v3, 2026-12-29. The owner approved the behaviour on 2026-12-29. Not built.
+**Status:** v4, 2026-12-29. The owner approved the behaviour on 2026-12-29. Not built.
 
 **Builds on:** RecipeParser#332, merged (a TikTok post is read from its own caption; no made-up steps). Part of
 Cayenne F-1091.
@@ -47,12 +47,13 @@ post. `2026-12-29-social-post-links-layouts.md` holds the layouts, measured on t
 | Instagram, Facebook | the `Title:` line of Jina's text, to `URL Source:` |
 | YouTube | the full description: from the likes, views and date line to `...more`, or to the repeated title |
 | Pinterest | the pin's title (`og:title`) and its source address (`pinterestapp:source`, else `og:see_also`), in the pin's own page |
-| TikTok | the caption, without the `By <author>` line our reader puts above it |
+| TikTok | the caption, without the `By <author>` line our reader puts above it when the page names one |
 
-If that place is not found, there is no link and the post imports as now. That includes an Instagram, Facebook or
-YouTube page that only the direct fetch could read, since these are Jina's layouts. A pin's place does not depend on
-Jina. Addresses are taken before `html_to_text`, which drops a Markdown link's address and strips `_` from a bare one.
-YouTube's are unwrapped from its redirect address.
+If that place is not found, there is no link and the post imports as now. The log says so, naming the platform, since a
+changed page layout would otherwise switch this off unseen. That includes an Instagram, Facebook or YouTube page that
+only the direct fetch could read, since these are Jina's layouts. A pin's place does not depend on Jina. Addresses are
+taken before `html_to_text`, which drops a Markdown link's address and strips `_` from a bare one. YouTube's are
+unwrapped from its redirect address.
 
 **3. Links left out.** Social sites, link-in-bio pages, shops and storefronts, video sites, and a site's home page.
 The short addresses of the five platforms count as social sites. Other shorteners (`bit.ly`) do not: they are followed.
@@ -87,8 +88,8 @@ counts.
   of, for, in, on, with, to, is, my, our, your, this, it, i, you, so, or, at, from, by, no, easy, best, quick, simple,
   perfect, homemade, recipe, recipes, video, how, make.
 - Case, accents and styled letters are folded, and a word meets its plural.
-- A name of two or more telling words also passes when a hashtag contains them all joined in order
-  (`#pecanpiecobbler`, `#bestpecanpiecobbler`).
+- A name of two or more telling words also passes when a hashtag contains them all joined in order (`#pecanpiecobbler`,
+  `#bestpecanpiecobbler`).
 - Of several that pass, the one with the most telling words is taken; of equals, the first on the page.
 
 An expired site, which answers with a page of adverts, fails this.
@@ -103,12 +104,12 @@ words accepted 53. Its limits, both known:
 
 **7. When the link gives nothing**, the post's own result stands. A partial recipe is imported as today, and the log
 says which link failed and why. If the post kept no recipe either, the job fails with one sentence:
-- The page could not be read: "This post links to its recipe at https://…, but that page could not be read. Open it
-  and paste the recipe's text."
+- The page could not be read: "This post links to its recipe at https://…, but that page could not be read. Open it and
+  paste the recipe's text."
 - The page was read, but the AI failed on it: "This post links to its recipe at https://…, but the recipe could not be
   taken from that page just now. Try again later, or open it and paste the recipe's text."
-- It held no recipe, or another dish: "This post links to https://…, but no recipe for this dish was found there. If
-  you can see one, open it and paste the recipe's text."
+- It held no recipe, or another dish: "This post links to https://…, but no recipe for this dish was found there. If you
+  can see one, open it and paste the recipe's text."
 
 The sentence replaces what the app says today of such a post, "No recipes found" or "Nothing could be imported".
 The reasons for recipes that were dropped go to the log: where the recipe is helps the cook more. When no link was
@@ -117,13 +118,14 @@ chosen, there is nothing to report and the post's own result stands as today.
 **8. What the recipe takes from the linked page.** Everything: source address, citation, picture, description, times,
 language and measuring evidence. The address is the final one after redirects, so a known shortener is never a recipe's
 source. The one thing kept from the post is a YouTube post's own video, unless the linked page states one. "States" is
-what our reader reports: a page with several players states none. Recipes the page held beside the taken one are logged,
-not reported to the cook as missed.
+what our reader reports: a page with several players, or whose facts could not be fetched, states none. Recipes the page
+held beside the taken one are logged, not reported to the cook as missed.
 
 **9. An Instagram login page is not a post.** Instagram sometimes answers with its login page, titled
 `Login • Instagram`, which today passes as a post with no recipe. It is read once more, past Jina's stored copy. If the
 login page comes back again, or that read fails, the job says so and asks the cook to paste the caption, as an unread
-TikTok post does.
+TikTok post does. When Jina fails and the page is read directly, there is no title to tell a login page by, and the post
+imports as today.
 
 ## How it is built
 
@@ -133,13 +135,14 @@ wait and the cancel signal before the read starts. A hook inside the pipeline wa
 is stored and its Markdown links are gone.
 
 **One way to take recipes from a text.** `_process_chunk` (`recipeparser/core/pipeline.py:603`) now picks the checking
-convention, calls `extract`, words the dropped recipes and calls `present_recipes`. That sequence moves out into one
-function, `chunk_recipes` in a new `recipeparser/core/chunk_recipes.py`. The chunk's settled language is passed in,
-since the pipeline also needs it afterwards. Its result holds the recipes kept, the skip reasons, and how many the text
-held. The pipeline and the read both call it. The read's result travels on a new optional field of `Chunk`
-(`recipeparser/core/models.py`, its type imported under `TYPE_CHECKING` as `CayenneRecipe`'s is). The pipeline uses it
-instead of asking again, on a second pass too, and copies its skip reasons before adding to them. It still announces its
-stages as now. Both take their slots from the process's one `GlobalRateLimiter`.
+convention, calls `extract`, words the dropped recipes and calls `present_recipes`. That sequence, its exception for
+another app's entries included, moves out into one function, `chunk_recipes` in a new
+`recipeparser/core/chunk_recipes.py`. The chunk's settled language is passed in, since the pipeline also needs it
+afterwards. Its result holds the recipes kept, the skip reasons, and how many the text held. The pipeline and the read
+both call it. The read's result travels on a new optional field of `Chunk` (`recipeparser/core/models.py`, its type
+imported under `TYPE_CHECKING` as `CayenneRecipe`'s is). The pipeline uses it instead of asking again, on a second pass
+too, and copies its skip reasons before adding to them. It still announces its stages as now. Both take their slots from
+the process's one `GlobalRateLimiter`.
 
 **New modules.** `recipeparser/core/post_links.py`, pure, for rules 1 to 4: it is given text and addresses and fetches
 nothing. `recipeparser/core/post_recipe.py`, pure, for rules 5 and 6. `recipeparser/adapters/post_follow.py` does every
@@ -149,17 +152,21 @@ fetch and AI call and hands the results to those two.
 
 | Need | Existing code | What changes |
 |---|---|---|
-| Read the linked page | `UrlReader`, `fetch_page_meta` | nothing |
-| A pin's title and source address | `fetch_page_html`, `page_meta_from_html` | two new `PageMeta` fields. Not `fetch_page_meta`: it parses the first million characters, and both stand past them |
-| The address a link ends at | `page_get` with `_page_get`'s hop loop (`recipeparser/io/readers/guarded_fetch.py:244`): its proxy and direct retry, its deadline, its check of every hop | a `final_address` function beside `page_get` runs the same loop, told not to read the body, and returns the address that answered or raises `UrlFetchError`. Fifteen seconds a wait and 30 in all; the proxy is given up after ten, which leaves time for the direct try |
+| Read a page into a chunk | `_read_url_or_text` does it inline: `UrlReader`, `fetch_page_meta`, `html_to_text`, `url_source_meta`, `web_citation`, the stated language | it moves out into one function in `recipeparser/adapters/page_fetch.py`, which also returns the text as read and the page facts. The post and the linked page both go through it. `resolve_share_link` stays with the submitted address |
+| A pin's title and source address | `fetch_page_html`, `page_meta_from_html` | two new `PageMeta` fields. `fetch_page_html` keeps the first three million characters, so it holds all that `fetch_page_meta` parses (one million) and more. In the saved pins both stood past the first million |
+| Links in Jina's text | `links` in `recipeparser/io/readers/_markdown_links.py`, pure | the module moves to `recipeparser/core/markdown_links.py`, since `core/` may not import `io/`; `page_fetch.py` and `mela.py` import it there. `post_links.py` adds bare addresses and YouTube's redirect |
+| The address a link ends at | `page_get` and its hop loop `_page_get` (`recipeparser/io/readers/guarded_fetch.py:244`) | `final_address`, beside `page_get`. The loop gets a switch for reading the body, and the session, deadline and proxy-then-direct block in `page_get` become one helper that both call. It returns the address that answered or raises `UrlFetchError`. Fifteen seconds a wait, 30 in all. A proxy that cannot be reached is given up after ten, which leaves time for the direct try; one that connects and stalls has none, as now, and the link never got there |
+| Several fetches at once | `check_pages` (`recipeparser/adapters/ai_search/recipe_pages.py:66`) | the same pattern in `post_follow.py`: a pool, one deadline, an answer for each. Not shared: its answers are whether a page declares a recipe |
 | Social hosts, and whether an address is on one | `VIDEO_SOCIAL_HOSTS` (`recipeparser/adapters/ai_search/find.py:31`), `site_of` (`recipeparser/adapters/ai_search/look.py:202`) | both move unchanged to a new `recipeparser/core/sites.py`, and their users import them from there (`scripts/look_goldens.py` too). `is_tiktok` calls `site_of`. `post_links.py` adds its own hosts to that list for rule 3 (the platforms' short addresses, other social and video sites, shops, link-in-bio pages), and keeps the list of known shorteners, so AI search drops what it drops today |
 | Words of a name | `_words` and `_same_word` in `recipeparser/shopping_words.py`: accents, and a word against its plural both ways ("cookies", "cookie") | they become public there and `post_recipe.py` uses them, after folding styled letters (NFKC). Filler and hashtags are its own |
 | Whose video it is | `_meta_for` (`recipeparser/core/pipeline.py:796`) | nothing: the carried result keeps the page's true count of recipes, so it decides as now. The read adds a YouTube post's video under the taken recipe's name |
 | Read again past Jina's copy | `_read_via_jina(fresh=True)` (`recipeparser/io/readers/url.py:793`) | `UrlReader.read` also uses it for the login page, told by its title. This stands after the block that falls back to the direct fetch, so its error reaches the cook |
 
-Three stay apart on purpose:
+Four stay apart on purpose:
 - `resolve_share_link` stops at the first address that is not Google's; `final_address` must reach the last one.
 - `variations._words` belongs to a scoring whose own note says: "Changing any of them needs a new trial."
+- `recipe_words.words_in` folds words but has no plural match, and `unit_kinds.singular` does not make "cookies" and
+  "cookie" meet.
 - `recipeparser/core/video.py` keeps its hosts, which say whose addresses it can parse into one video.
 
 **Order in the read.** A cancel is checked before each extraction and before the linked page is read.
@@ -192,7 +199,8 @@ as now, and the host of the recipe's own source. Pasted text still clears none.
 differ from the submitted address, and some jobs that ended as done with nothing become errors.
 
 **Documents that change with it:** `ARCHITECTURE.md` (the module map, §3's stages, §7's `url.py` row, §12), the import
-paragraph in `GEMINI.md`, and `cy:SpecificationDocumentation/INGESTION_API.md`.
+paragraph in `GEMINI.md`, and `cy:SpecificationDocumentation/INGESTION_API.md`. The release
+takes a `CHANGELOG.md` entry and matching versions in `pyproject.toml` and `installer.iss`.
 
 ## Doctrine it answers to
 
@@ -200,12 +208,13 @@ paragraph in `GEMINI.md`, and `cy:SpecificationDocumentation/INGESTION_API.md`.
 - *Fail loud*: "Failures must not disappear." Every link that never got there is logged. A chosen link that failed is
   the job's error when the post gives nothing. A partial recipe is imported as today, with the log alone: the app has no
   words for it yet (see the last section).
-- *Fail loud* and *Quota and cancel propagate*, for the one broad handler: it carries its
-  `# fail-loud.bare-except-ok: <reason>` and follows a clause that re-raises both errors.
+- *Fail loud* and *Quota and cancel propagate*, for the one broad handler: it carries its `# fail-loud.bare-except-ok:
+  <reason>` and follows a clause that re-raises both errors.
 - *Fail-loud ratchet*: "raises that file's count in the baseline itself, so the rise is visible in review." The baseline
   gains one entry, for `post_follow.py`.
 - *Module size*: `recipeparser/core/pipeline.py` (991 lines) loses more lines than it gains, and
   `recipeparser/io/readers/url.py` (910) gains a few.
+- *No shims*: what moves is imported from its new home; nothing is re-exported from the old one.
 - *Layer imports*: everything new in `core/` imports neither `io/` nor `adapters/`.
 - *Model SDK owners*: the new modules take the client they are given.
 - *State machines*: no status is written here. The pipeline's machine starts after the read, as now.
@@ -214,8 +223,8 @@ The numbers in rules 4, 5 and 6 go in `recipeparser/config.py`.
 
 ## Approaches considered
 
-1. **Automatic, only when the post has no complete recipe (chosen by the owner).** No extra step for the cook; rests
-   on rules 4 and 6 to avoid a wrong page.
+1. **Automatic, only when the post has no complete recipe (chosen by the owner).** No extra step for the cook; rests on
+   rules 4 and 6 to avoid a wrong page.
 2. **Ask the cook first.** Safest with several links, but adds a tap, a stored waiting state and app work.
 3. **Always prefer the linked page.** Could replace a good caption recipe with another version, and slows every such
    import.
