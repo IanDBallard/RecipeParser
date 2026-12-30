@@ -17,6 +17,15 @@ A step that lost its words to "all" or "rest" gets them back.
 
 ---
 
+## [9.83.3] — 2026-12-30
+
+The check on a full recipe's amounts no longer mixes up two recipes that write their numbers differently.
+
+### 🐛 Fixed
+- **A step's amount is held to the ingredient list as that list is written.** A step may repeat an amount of the full recipe's own ingredient list. Each line of the list was read by both recipes' number conventions, so where one recipe writes "3,000 g" for three thousand and the other for three, a step that said "3 g" was not doubted. A line is now read by the convention that made it hold. Where a language has no known region, a decimal comma in the line itself ("1,250 l water and 1,5 l milk") now counts too, so a step that repeats "1.25 l" is no longer doubted and one that says "1250 l" is.
+
+---
+
 ## [9.83.2] — 2026-12-30
 
 Two foods called by one word keep their amounts.
