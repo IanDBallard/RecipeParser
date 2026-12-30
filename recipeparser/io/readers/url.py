@@ -143,6 +143,8 @@ class PageMeta:
     # A Pinterest pin's title, and the address of the page it was saved from (social post links, rule 2).
     og_title: Optional[str] = None
     pin_source: Optional[str] = None
+    # The whole recipes it states in JSON-LD, as text, for a page whose text came without its method.
+    stated_recipe: Optional[str] = None
 
 
 class _Read(NamedTuple):
@@ -490,7 +492,8 @@ def page_meta_from_html(html: str) -> PageMeta:
     pin_source = next((tags[k] for k in _PIN_SOURCE_KEYS if k in tags), None)
     if pin_source is not None and not is_absolute_http(pin_source):
         pin_source = None
-    recipe = _page_recipe(html)
+    recipes = _page_recipes(html)
+    recipe = next(iter(recipes), None)
     prep, cook, total = json_ld_times(recipe)
     language, region = stated_language_of_html(html, recipe)
     return PageMeta(
@@ -498,7 +501,7 @@ def page_meta_from_html(html: str) -> PageMeta:
         prep_time=prep, cook_time=cook, total_time=total,
         stated_language=language, stated_region=region,
         video=_page_video(html, recipe), recipe_name=_page_recipe_name(recipe),
-        og_title=tags.get("og:title"), pin_source=pin_source,
+        og_title=tags.get("og:title"), pin_source=pin_source, stated_recipe=_stated_recipe(recipes),
     )
 
 
@@ -601,15 +604,32 @@ def page_img_sources(html: str, base: str) -> List[Tuple[str, str]]:
     return found
 
 
-def _page_recipe(html: str) -> Optional[Dict[str, Any]]:
-    """The page's JSON-LD Recipe, read once for its pictures and its times; None without one or unparseable."""
+def _page_recipes(html: str) -> List[Dict[str, Any]]:
+    """The page's JSON-LD Recipes in order, read once for all it states; those before one that cannot be read."""
+    recipes: List[Dict[str, Any]] = []
     if "ld+json" not in html.lower():
-        return None
+        return recipes
     try:
-        return find_json_ld_recipe(html)
+        for recipe in _json_ld_recipes(html):
+            recipes.append(recipe)
     except Exception:  # fail-loud.bare-except-ok: page markup never fails the job; logged  # noqa: BLE001
-        log.warning("Could not read the page's JSON-LD for its pictures and times — offering none.", exc_info=True)
+        log.warning("Could not read all of the page's JSON-LD: %d recipe(s) read.", len(recipes), exc_info=True)
+    return recipes
+
+
+def _page_recipe(html: str) -> Optional[Dict[str, Any]]:
+    """The first JSON-LD Recipe the page states, or None."""
+    return next(iter(_page_recipes(html)), None)
+
+
+def _stated_recipe(recipes: List[Dict[str, Any]]) -> Optional[str]:
+    """The whole ones of a page's Recipes as text, each once; None without one or for one that cannot be read."""
+    try:
+        texts = [recipe_json_ld_to_text(recipe) for recipe in recipes if is_whole_recipe(recipe)]
+    except ValueError:  # an entity that cannot be decoded
+        log.warning("Could not read the page's stated recipe.", exc_info=True)
         return None
+    return "\n\n".join(dict.fromkeys(texts)) or None
 
 
 def _page_video(html: str, recipe: Optional[Dict[str, Any]]) -> Optional[StatedVideo]:

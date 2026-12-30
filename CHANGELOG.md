@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.83.2] — 2026-12-30
+
+A web page that reaches us without its method is read from the recipe the page states for itself.
+
+### 🐛 Fixed
+- **A recipe is no longer saved without its steps when the page has them.** Jina, which reads web pages for the importer, returned a page with an empty Directions section and one ingredient missing. Imported by its own link, that page became a recipe with no steps and no warning; linked from a social post, it was refused as incomplete. When a page's text gives no recipe with a method, the recipe the page states in its JSON-LD is now read instead (`core/chunk_recipes.py`). That page was already being fetched for its picture and times, so nothing more is downloaded; such a page costs one more extraction.
+- Not covered: a page whose site refuses our own fetch, one that states no whole recipe, and one that loses only part of its method or its ingredients.
+
+---
+
 ## [9.83.1] — 2026-12-30
 
 A phrase that names every ingredient is written once, and a locked Patreon post says that it is locked.

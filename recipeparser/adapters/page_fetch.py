@@ -367,5 +367,6 @@ async def read_page(url: str, *, base_language: str) -> ReadPage:
         # What the page states: its direct read's, else its head's (foreign-language D1).
         stated_language=fetched.stated_language or meta.stated_language,
         stated_region=fetched.stated_region if fetched.stated_language else meta.stated_region,
+        stated_recipe=meta.stated_recipe,
     )
     return ReadPage(chunk=chunk, raw=fetched.text, meta=meta)

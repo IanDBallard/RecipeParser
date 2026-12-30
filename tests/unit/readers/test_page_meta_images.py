@@ -60,7 +60,7 @@ def test_json_ld_that_breaks_the_parser_declares_no_images_and_is_logged(caplog)
 
     page = _page({"@type": "Recipe", "image": "https://x.test/dish.jpg"})
     with caplog.at_level(logging.WARNING, logger="recipeparser.io.readers.url"), patch(
-        "recipeparser.io.readers.url.find_json_ld_recipe", side_effect=RecursionError("too deep")
+        "recipeparser.io.readers.url._json_ld_recipes", side_effect=RecursionError("too deep")
     ):
         assert page_meta_from_html(page).images == ()
 

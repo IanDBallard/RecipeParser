@@ -62,6 +62,12 @@ def test_the_language_the_text_was_read_with_wins_over_the_heads_and_brings_its_
     assert (page.chunk.stated_language, page.chunk.stated_region) == ("fr", None)
 
 
+def test_the_recipe_the_page_states_travels_on_its_chunk(monkeypatch: pytest.MonkeyPatch) -> None:
+    _page_is(monkeypatch, PageMeta(None, None, stated_recipe="# Soup"))
+    page = asyncio.run(read_page(PAGE, base_language="en"))
+    assert (page.chunk.text, page.chunk.stated_recipe) == ("Soup recipe", "# Soup")
+
+
 @pytest.mark.parametrize("error", [UrlFetchError("came back empty."), SiteRefusedError("refused.", "example.com")])
 def test_a_page_that_cannot_be_read_raises_and_its_head_is_not_fetched(
     monkeypatch: pytest.MonkeyPatch, error: Exception,
