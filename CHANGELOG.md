@@ -5,7 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [9.83.2] — 2026-12-30
+## [9.83.3] — 2026-12-30
 
 A web page that reaches us without its method is read from the recipe the page states for itself.
 
