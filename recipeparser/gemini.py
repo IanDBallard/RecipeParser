@@ -46,6 +46,7 @@ from recipeparser.exceptions import (
     JobCancelledError,
     ModelCallError,
     UnsupportedGenerationParameterError,
+    ai_timeout_sentence,
 )
 from recipeparser.models import (
     MEASURE_FIELDS,
@@ -805,11 +806,6 @@ class VisionImage(NamedTuple):
     mime_type: str
     width: int
     height: int
-
-
-def ai_timeout_sentence(what: str) -> str:
-    """The job row's error_message when the AI service kept timing out (Cayenne F-426)."""
-    return f"The AI service took too long to read this {what}. Try again in a few minutes."
 
 
 def _is_deadline_error(exc: BaseException) -> bool:

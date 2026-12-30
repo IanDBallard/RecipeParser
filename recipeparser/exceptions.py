@@ -331,3 +331,8 @@ class AIServiceTimeoutError(RuntimeError):
     the readers that already let ``extract_text_via_vision``'s RuntimeError
     through pass this one through unchanged too.
     """
+
+
+def ai_timeout_sentence(what: str) -> str:
+    """The job row's error_message when the AI service kept timing out (Cayenne F-426)."""
+    return f"The AI service took too long to read this {what}. Try again in a few minutes."

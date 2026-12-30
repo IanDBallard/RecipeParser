@@ -31,7 +31,7 @@ from recipeparser import gemini  # noqa: E402
 from recipeparser.adapters import ingest_jobs  # noqa: E402
 from recipeparser.core import job_signal  # noqa: E402
 from recipeparser.core.job_signal import JobSignal  # noqa: E402
-from recipeparser.exceptions import AIServiceTimeoutError, JobCancelledError  # noqa: E402
+from recipeparser.exceptions import AIServiceTimeoutError, JobCancelledError, ai_timeout_sentence  # noqa: E402
 
 #: The job owner's language read is test_ingest_base_language.py's; here every owner's is English.
 pytestmark = pytest.mark.usefixtures("owner_reads_english")
@@ -204,7 +204,7 @@ def test_a_photo_that_keeps_timing_out_fails_with_the_cooks_sentence(monkeypatch
 
 def test_the_job_row_carries_the_timeout_sentence_alone():
 
-    exc = AIServiceTimeoutError(gemini.ai_timeout_sentence("photo"))
+    exc = AIServiceTimeoutError(ai_timeout_sentence("photo"))
     assert ingest_jobs.job_error_message("IMG_0339.jpg", exc) == (
         "The AI service took too long to read this photo. Try again in a few minutes."
     )

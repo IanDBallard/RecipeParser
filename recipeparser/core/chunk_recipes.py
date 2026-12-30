@@ -8,12 +8,12 @@ pipeline starts calls it too, and hands the result on as ``Chunk.carried``.
 from __future__ import annotations
 
 import logging
-from typing import Any, List, NamedTuple, Optional
+from typing import Any, Dict, List, NamedTuple, Optional
 
 from recipeparser.core.headings import is_bold_heading
 from recipeparser.core.language import ChunkLanguage, checking_convention
 from recipeparser.core.models import Chunk
-from recipeparser.core.post_recipe import is_same_dish, telling_words
+from recipeparser.core.post_recipe import telling_words
 from recipeparser.core.present_recipes import present_recipes
 from recipeparser.core.rate_limiter import GlobalRateLimiter
 from recipeparser.core.recipe_words import words_of
@@ -47,7 +47,7 @@ def chunk_recipes(
 
     Jina can return a page with its Directions section empty (2026-12-30). So where a recipe came without a
     method, or none came, the recipe the page states for itself is read too, and only what the text lacked is
-    taken from it.
+    taken from it (``_with_methods``).
     """
     taken = _recipes_in(chunk.text, chunk, said, base_language, client=client, limiter=limiter)
     if chunk.stated_recipe is None or (taken.recipes and all(map(_has_method, taken.recipes))):
@@ -55,7 +55,7 @@ def chunk_recipes(
     logger.warning("A recipe without a method in the text of %s: reading what the page states.", chunk.source_url)
     try:
         stated = _recipes_in(chunk.stated_recipe, chunk, said, base_language, client=client, limiter=limiter)
-    except (*MODEL_FAILURES, ExtractionParseError) as exc:  # a cancel or a spent quota gets out
+    except (*MODEL_FAILURES, ExtractionParseError, ValueError) as exc:  # a cancel or a spent quota gets out
         if not taken.recipes:
             raise
         logger.warning("What %s states could not be read (%s: %s).", chunk.source_url, type(exc).__name__, exc)
@@ -71,27 +71,48 @@ def _has_method(recipe: RecipeExtraction) -> bool:
 
 
 def _with_methods(recipes: List[RecipeExtraction], stated: List[RecipeExtraction]) -> List[RecipeExtraction]:
-    """``recipes``, each without a method replaced by the stated one of its dish. A stated one is used once, and
-    never when the text gave that dish whole."""
-    given = [recipe for recipe in recipes if _has_method(recipe)]
-    unused = [recipe for recipe in stated if not any(_one_dish(recipe, whole) for whole in given)]
+    """``recipes``, each without a method given that of the stated recipe of its dish; each stated one is used once.
+
+    The same dish has the same telling words in its name, so a variation never takes its base recipe's method.
+    Where the text and the page have one recipe each, the same ingredients are enough.
+    """
+    unused = list(stated)
+    alone = len(recipes) == len(stated) == 1
     result: List[RecipeExtraction] = []
     for recipe in recipes:
-        matches = [] if _has_method(recipe) else [other for other in unused if _one_dish(recipe, other)]
-        if matches:
-            words = set(telling_words(recipe.name))
-            recipe = max(matches, key=lambda other: set(telling_words(other.name)) == words)
-            unused = [other for other in unused if other is not recipe]
+        match = None
+        if not _has_method(recipe):
+            match = next((other for other in unused if _same_name(recipe, other)), None)
+            if match is None and alone and _same_ingredients(recipe, stated[0]):
+                match = stated[0]
+        if match is not None:
+            unused = [other for other in unused if other is not match]
+            recipe = _completed(recipe, match)
         result.append(recipe)
     return result
 
 
-def _one_dish(recipe: RecipeExtraction, other: RecipeExtraction) -> bool:
-    """Whether one's name holds the other's, and ``other``'s ingredients hold half of ``recipe``'s words or more."""
-    if not (is_same_dish(recipe.name, other.name) or is_same_dish(other.name, recipe.name)):
-        return False
-    words = words_of("\n".join(recipe.ingredients))
-    return bool(words) and 2 * len(words & words_of("\n".join(other.ingredients))) >= len(words)
+def _completed(recipe: RecipeExtraction, stated: RecipeExtraction) -> RecipeExtraction:
+    """``recipe`` with the stated method, and with the stated ingredients when the text lost some of them too."""
+    found: Dict[str, List[str]] = {"directions": stated.directions}
+    if len(_food_lines(stated)) > len(_food_lines(recipe)):
+        found["ingredients"] = stated.ingredients
+    return recipe.model_copy(update=found)
+
+
+def _food_lines(recipe: RecipeExtraction) -> List[str]:
+    return [line for line in recipe.ingredients if line.strip() and not is_bold_heading(line)]
+
+
+def _same_name(recipe: RecipeExtraction, other: RecipeExtraction) -> bool:
+    words = set(telling_words(recipe.name))
+    return bool(words) and words == set(telling_words(other.name))
+
+
+def _same_ingredients(recipe: RecipeExtraction, other: RecipeExtraction) -> bool:
+    """Whether ``other``'s ingredients hold three quarters of the words of ``recipe``'s, or more."""
+    words = words_of("\n".join(_food_lines(recipe)))
+    return bool(words) and 4 * len(words & words_of("\n".join(other.ingredients))) >= 3 * len(words)
 
 
 def _recipes_in(
