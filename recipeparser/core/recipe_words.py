@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from typing import Dict, FrozenSet, Optional
+from typing import Dict, FrozenSet, List, Optional
 
 _WORD = re.compile(r"[^\W\d_]+")
 
@@ -91,6 +91,11 @@ def fold(text: str) -> str:
     """``text`` in lower case, without accents, "ß" as "ss" and "œ" as "oe"."""
     bare = "".join(c for c in unicodedata.normalize("NFD", text.lower()) if not unicodedata.combining(c))
     return bare.replace("ß", "ss").replace("œ", "oe")
+
+
+def words_in(text: str) -> List[str]:
+    """The words of ``text`` in order, folded."""
+    return _WORD.findall(fold(text))
 
 
 def words_of(text: str) -> FrozenSet[str]:

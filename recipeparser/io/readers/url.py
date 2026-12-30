@@ -16,6 +16,9 @@ A page that comes back very short (``SHORT_PAGE_CHARS``) is read again after a
 pause, past Jina's stored copy, then directly, and the longest reading is kept
 (Cayenne F-914).
 
+A TikTok post is only ever read directly, for its own caption (``tiktok.py``): Jina
+gives the captions of the videos around it instead.
+
 With ``PAGE_FETCH_PROXY`` set, the direct fetch (never Jina's) goes through that
 HTTP proxy: in production the owner's Raspberry Pi, so the page is fetched from
 a home connection rather than the VM's Google Cloud address, which Dotdash
@@ -61,6 +64,7 @@ from recipeparser.io.readers import RecipeReader
 from recipeparser.io.readers._recipe_text import iso_duration_words
 from recipeparser.io.readers.guarded_fetch import page_get
 from recipeparser.io.readers.page_video import NodesById, embedded_video, named_video
+from recipeparser.io.readers.tiktok import is_tiktok, post_text
 
 log = logging.getLogger(__name__)
 
@@ -718,8 +722,9 @@ class UrlReader(RecipeReader):
             - ``stated_language``, ``stated_region``: what the page states, when it was read directly
 
         Raises:
-            UrlFetchError: Jina failed — a non-2xx status, a timeout, any other
-                network failure, a page with no text, or a bot-protection
+            UrlFetchError: a TikTok post did not show its caption; or Jina
+                failed — a non-2xx status, a timeout, any other network failure,
+                a page with no text, or a bot-protection
                 challenge page (Jina itself got challenged and rendered that
                 instead of the article) — and the direct fetch failed too. When
                 the site itself refused the direct fetch (``SiteRefusedError``),
@@ -731,6 +736,8 @@ class UrlReader(RecipeReader):
         """
         from recipeparser.exceptions import SiteRefusedError, UrlFetchError
 
+        if is_tiktok(source):
+            return [self._chunk(source, self._read_tiktok(source))]
         try:
             read = _Read(self._read_via_jina(source))
             if is_short_page(read.text):
@@ -753,16 +760,35 @@ class UrlReader(RecipeReader):
                 source, jina_error, len(read.text),
             )
 
-        return [
-            Chunk(
-                text=read.text,
-                input_type=InputType.URL,
-                source_url=source,
-                citation=web_citation(source),
-                stated_language=read.stated_language,
-                stated_region=read.stated_region,
+        return [self._chunk(source, read)]
+
+    @staticmethod
+    def _chunk(source: str, read: _Read) -> Chunk:
+        """What was read of ``source``, as the pipeline takes it."""
+        return Chunk(
+            text=read.text,
+            input_type=InputType.URL,
+            source_url=source,
+            citation=web_citation(source),
+            stated_language=read.stated_language,
+            stated_region=read.stated_region,
+        )
+
+    def _read_tiktok(self, source: str) -> _Read:
+        """A TikTok post's own caption, or a UrlFetchError asking for it to be pasted.
+
+        Never a ``SiteRefusedError`` for a page without one: a deleted post has none either, and that
+        error records the whole site as refusing. No language is stated: the page's is its menus'.
+        """
+        from recipeparser.exceptions import UrlFetchError
+
+        text = post_text(fetch_page_html(source, self.timeout, base_language=self.base_language))
+        if text is None:
+            raise UrlFetchError(
+                "did not show its caption. Open it in TikTok, copy the caption and paste it in place of the link."
             )
-        ]
+        log.info("UrlReader: read a caption of %d chars from %s", len(text), source)
+        return _Read(text)
 
     def _read_via_jina(self, source: str, *, fresh: bool = False) -> str:
         """The page as Jina renders it, or a UrlFetchError saying why not; ``fresh`` skips its stored copy."""
