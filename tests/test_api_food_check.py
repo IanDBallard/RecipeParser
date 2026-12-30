@@ -187,7 +187,7 @@ def test_a_refused_og_image_gives_way_to_the_pages_photo():
     upload = AsyncMock(side_effect=[Refused("an advert"), Stored("https://storage.test/dish.jpg")])
     with stack, \
          page_gets(return_value=_Resp()), \
-         patch.object(ingest_jobs, "fetch_page_meta",
+         patch.object(page_fetch_mod, "fetch_page_meta",
                       new=AsyncMock(return_value=PageMeta("https://cdn.site.test/suv-advert.jpg", None))), \
          patch.object(ingest_jobs, "upload_image_to_storage", new=upload), \
          TestClient(app, raise_server_exceptions=False) as tc:
@@ -205,7 +205,7 @@ def test_no_candidate_that_is_food_is_a_recipe_without_a_picture_not_a_failed_jo
     stack, _client, mock_pipeline_cls = _patch_pipeline_and_writer()
     with stack, \
          page_gets(return_value=_Resp()), \
-         patch.object(ingest_jobs, "fetch_page_meta", new=AsyncMock(return_value=PageMeta(None, None))), \
+         patch.object(page_fetch_mod, "fetch_page_meta", new=AsyncMock(return_value=PageMeta(None, None))), \
          patch.object(
              ingest_jobs, "upload_image_to_storage",
              new=AsyncMock(return_value=NotDownloaded("is not a picture", "not_a_picture"))
@@ -226,7 +226,7 @@ def test_a_storage_failure_keeps_the_url_recipe_and_counts_the_lost_picture():
     upload = AsyncMock(side_effect=ImageStoreError("bucket unreachable"))
     with stack, _losses_spy() as spy, \
          page_gets(return_value=_Resp()), \
-         patch.object(ingest_jobs, "fetch_page_meta",
+         patch.object(page_fetch_mod, "fetch_page_meta",
                       new=AsyncMock(return_value=PageMeta("https://cdn.site.test/dish.jpg", None))), \
          patch.object(ingest_jobs, "upload_image_to_storage", new=upload), \
          TestClient(app, raise_server_exceptions=False) as tc:
@@ -280,7 +280,7 @@ def _run_url_job(
     _writes_one_recipe(mock_pipeline_cls)
     with stack, \
          page_gets(return_value=jina or _Resp()), \
-         patch.object(ingest_jobs, "fetch_page_meta", new=AsyncMock(return_value=page_meta)), \
+         patch.object(page_fetch_mod, "fetch_page_meta", new=AsyncMock(return_value=page_meta)), \
          patch.object(page_fetch_mod, "page_get", new=page_get_answer or MagicMock()), \
          patch.object(page_fetch_mod, "SupabaseImageStore", MagicMock()), \
          patch.object(
@@ -375,7 +375,7 @@ def test_no_candidates_is_no_loss():
 
     with stack, \
          page_gets(return_value=_Bare()), \
-         patch.object(ingest_jobs, "fetch_page_meta", new=AsyncMock(return_value=PageMeta(None, None))), \
+         patch.object(page_fetch_mod, "fetch_page_meta", new=AsyncMock(return_value=PageMeta(None, None))), \
          patch.object(ingest_jobs, "upload_image_to_storage", new=upload), \
          TestClient(app, raise_server_exceptions=False) as tc:
         _drain(tc, {"url": "https://www.epicurious.test/recipes/duck"})

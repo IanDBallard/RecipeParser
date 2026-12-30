@@ -49,6 +49,7 @@ from recipeparser.adapters.ai_search.agent import (
     AgentFailed,
     AgentTimeout,
 )
+from recipeparser.core.sites import site_of
 
 logger = logging.getLogger(__name__)
 
@@ -197,14 +198,6 @@ def url_host(url: str) -> str:
         return (urlsplit(url.strip()).hostname or "").removeprefix("www.")
     except ValueError:
         return ""
-
-
-def site_of(host: str, sites: Iterable[str]) -> str | None:
-    """The cook's site ``host`` belongs to (itself or a subdomain of it), or None."""
-    for site in sites:
-        if host == site or host.endswith("." + site):
-            return site
-    return None
 
 
 def content_blocks(response: Any) -> list[dict[str, Any]]:

@@ -24,13 +24,13 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 from recipeparser.core import job_signal
+from recipeparser.core.chunk_recipes import chunk_recipes
 from recipeparser.core.citation import Citation, host_of, resolve_citation, source_citation
 from recipeparser.core.durations import Span, duration_columns
 from recipeparser.core.fsm import PipelineController
 from recipeparser.core.language import (
     UNDETERMINED,
     ChunkLanguage,
-    checking_convention,
     chunk_language,
     is_readable_language,
     reading_convention,
@@ -42,14 +42,12 @@ from recipeparser.core.models import Chunk, InputType, RestoreFields, SourceMeta
 from recipeparser.core.picture_check import AskFood
 from recipeparser.core.picture_loss import LostPicture
 from recipeparser.core.ports import CategorySource, ImageStore
-from recipeparser.core.present_recipes import present_recipes
 from recipeparser.core.rate_limiter import GlobalRateLimiter
 from recipeparser.core.recipe_pictures import RecipePictures, chunk_photo
 from recipeparser.core.roles import ROLE_KEYS, RoleAnswer, judge
 from recipeparser.core.servings import servings_for_restore
 from recipeparser.core.stages.assemble import assemble
 from recipeparser.core.stages.embed import embed
-from recipeparser.core.stages.extract import extract
 from recipeparser.core.stages.refine import refine
 from recipeparser.core.stages.tag import TAG_BATCH_SIZE, JudgeRun, RolesFn, TagFailure, judge_roles, tag_batch
 from recipeparser.core.video import StatedVideo
@@ -656,30 +654,17 @@ class RecipePipeline:
             return ChunkResult([result], [], losses=[[]])
 
         # ── Full pipeline: EXTRACT → REFINE → CATEGORIZE → EMBED → ASSEMBLE ──
-        plain_text = chunk.input_type.plain_text
         # Detected on the chunk's source text before EXTRACT, so an archive is read recipe by recipe.
         said = chunk_language(chunk)
 
         # EXTRACT
         self._enter_stage("EXTRACTING")
-        # extract() takes its own slot before each Gemini call it makes (up to three: the baker's
-        # table, the extraction, the number-guard retry), so none is taken for it here (F-012).
-        extraction = extract(
-            chunk_text=chunk.text,
-            client=self._client,
-            conv=checking_convention(said, base_language),
-            plain_text_mode=plain_text,
-            limiter=self._limiter,
-        )
-        skipped = [f"ingredient lines did not match the source: {title}" for title in extraction.rewritten]
-        skipped += [f"it was translated instead of copied: {title}" for title in extraction.translated]
-        recipes = extraction.recipes
-        found = len(extraction.recipes) + len(extraction.rewritten) + len(extraction.translated)
-        # Another app's entry is the cook's own record, kept however little it holds; anywhere else a
-        # title alone (a shared link's, a cross-reference's) is not a recipe (Cayenne F-951, #328).
-        if not plain_text:
-            recipes, missed = present_recipes(recipes, chunk.text)
-            skipped += missed
+        # A read that already took the recipes from this text is not asked again.
+        taken = chunk.carried
+        if taken is None:
+            taken = chunk_recipes(chunk, said, base_language, client=self._client, limiter=self._limiter)
+        recipes, found = taken.recipes, taken.found
+        skipped = list(taken.skipped)  # a copy: failures are added below, never to the carried reasons
         if not recipes:
             log.info("_process_chunk: no recipes kept from chunk — skipping.")
             return ChunkResult([], skipped)

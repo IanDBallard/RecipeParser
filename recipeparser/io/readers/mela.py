@@ -20,11 +20,11 @@ from typing import Iterator, List, Optional, Tuple
 
 from recipeparser.config import MAX_UPLOAD_BYTES
 from recipeparser.core.citation import source_citation
+from recipeparser.core.markdown_links import Link, replace_links
 from recipeparser.core.models import Chunk, InputType, RestoreFields, SourceMeta
 from recipeparser.exceptions import MelaExtractionError
 from recipeparser.io.readers import RecipeReader
 from recipeparser.io.readers._archive import KeptText, check_expanded, load_entry, open_zip
-from recipeparser.io.readers._markdown_links import Link, replace_links
 from recipeparser.io.readers._pictures import PictureBudget, decode_picture
 from recipeparser.io.readers._recipe_text import UNTITLED, entry_directions, is_web_link, recipe_text
 

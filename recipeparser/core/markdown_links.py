@@ -1,4 +1,4 @@
-"""_markdown_links.py — Markdown links and images, found in one pass.
+"""markdown_links.py — Markdown links and images, found in one pass.
 
 ``\\[([^\\]]*)\\]\\(…\\)`` scans to the end of the text from every ``[``, so a page of brackets costs the
 square of its length and holds the interpreter for hours. Here each ``](`` is found first and its
@@ -18,6 +18,10 @@ class Link(NamedTuple):
 
 
 _TO_FIRST_PAREN = re.compile(r"([^)]*)\)")
+#: A target whose address may hold balanced round brackets ("soup_(easy)"); any other ends at the first ")".
+BALANCED_TARGET: Pattern[str] = re.compile(
+    r"([^()\s]*+(?:\([^()\s]*+\)[^()\s]*+)*+(?:\s[^()]*+)?+(?=\))|[^)]*+)\)"
+)
 
 
 def links(text: str, opener: str = "[", target: Pattern[str] = _TO_FIRST_PAREN, min_label: int = 0) -> Iterator[Link]:

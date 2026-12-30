@@ -16,6 +16,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Tuple
 
@@ -31,13 +32,13 @@ from recipeparser.adapters.job_claim import claim_pending
 from recipeparser.adapters.job_records import JobRecords
 from recipeparser.adapters.job_sink import JobSink
 from recipeparser.adapters.page_fetch import (
+    ReadPage,
     Stored,
-    fetch_page_meta,
-    html_to_text,
     page_pictures,
+    read_page,
     upload_image_to_storage,
-    url_source_meta,
 )
+from recipeparser.adapters.post_follow import follow_post
 from recipeparser.adapters.profiles import read_base_language
 from recipeparser.adapters.variation_finder import VariationFinder
 from recipeparser.core import job_signal, quota_wait
@@ -54,6 +55,7 @@ from recipeparser.exceptions import (
     DailyQuotaExhaustedError,
     ImageStoreError,
     JobCancelledError,
+    PostLinkError,
     ProfileReadError,
     SiteRefusedError,
     UnreadableInputError,
@@ -63,7 +65,7 @@ from recipeparser.io import formats
 from recipeparser.io.category_sources.restore_paths import clean_path, ensure_category_paths, restore_grid
 from recipeparser.io.category_sources.supabase_source import SupabaseCategorySource
 from recipeparser.io.readers.guarded_fetch import resolve_share_link
-from recipeparser.io.readers.url import PASTE_INSTEAD, PageMeta, UrlReader, is_short_page
+from recipeparser.io.readers.url import PASTE_INSTEAD, is_short_page
 from recipeparser.io.writers.image_store import SupabaseImageStore
 from recipeparser.io.writers.supabase import _get_creds, write_recipe_to_supabase
 
@@ -84,11 +86,12 @@ def job_error_message(name: Optional[str], exc: BaseException) -> str:
     so the two join as a sentence. Anything else keeps the "<name>: <error>"
     shape. A pasted-text job has no name and reports the error alone.
     """
-    if isinstance(
-        exc, (AiRefusal, AIServiceTimeoutError, DailyQuotaExhaustedError, CategoryLoadError, ProfileReadError)
-    ):
+    if isinstance(exc, (
+        AiRefusal, AIServiceTimeoutError, DailyQuotaExhaustedError, CategoryLoadError, PostLinkError,
+        ProfileReadError,
+    )):
         # A sentence of its own, as the endpoint (or the vision OCR, or the quota stop, or the
-        # category source) worded it for the cook.
+        # category source, or a post's failed link) worded it for the cook.
         return str(exc)
     if not name:
         return str(exc)
@@ -320,90 +323,69 @@ class IngestJobs:
     ) -> JobRead:
         async def _read(base_language: str) -> Tuple[Any, List[Chunk]]:
             client = self._model_client()
-            source_text: str
-            source_url: Optional[str] = text_source_url
-            stored_image_url: Optional[str] = None
-
-            page_meta = PageMeta(None, None)
-            fetched_language: Optional[str] = None
-            fetched_region: Optional[str] = None
-            if url:
-                # The page's own address from here on, so the recipe names its site and not share.google.
-                source_url = page_url = await asyncio.to_thread(
-                    resolve_share_link, url, base_language=base_language
-                )
-                # UrlReader is the one place that decides what a fetched URL means: the Jina
-                # fetch, its timeout, and every refusal (an HTTP error, a timeout, a blank page,
-                # a bot-protection challenge) as a UrlFetchError. This endpoint kept its own copy
-                # until 2026-09-28, and #54's reader fix was dead code here until #55 copied it
-                # (RecipeParser#57, Fix Roadmap F-014). The reader is synchronous, so it runs in
-                # a thread.
-                [fetched] = await asyncio.to_thread(UrlReader(base_language).read, page_url)
-                markdown_text = fetched.text
-                fetched_language, fetched_region = fetched.stated_language, fetched.stated_region
-                # The page's own head first (og:image, the description), the
-                # scraper's markdown second: the markdown dropped both on the
-                # NYT page of 2026-09-12 and offered a logo instead.
-                page_meta = await fetch_page_meta(page_url, base_language=base_language)
-                # Tried in order, the first that is food stored (F-209): a page whose og:image
-                # is its logo or an advert falls through to the recipe's own photo.
-                recipe_id_for_img = str(uuid.uuid4())
-                ask_food = self._food_check_for(client)
-                candidates = page_pictures(page_meta, markdown_text, limit=MAX_PICTURE_CANDIDATES)
-                last_reason = ""
-                last_code: PictureLossCode = "other"  # the last refused or failed outcome's (F-1081)
-                for candidate in candidates:
-                    try:
-                        outcome = await upload_image_to_storage(
-                            candidate, recipe_id_for_img, ask_food, base_language=base_language
-                        )
-                    except ImageStoreError as exc:
-                        # Storage itself refused: the next candidate would fare no better. The
-                        # recipe goes without a picture and the job says so.
-                        logger.error("The page picture of %s could not be stored: %s", url, exc)
-                        # No label: the recipe is not yet extracted, so not yet named (F-1081).
-                        pictures_lost.append(LostPicture(None, "not_stored", f"the picture could not be stored: {exc}"))
-                        break
-                    if isinstance(outcome, Stored):
-                        stored_image_url = outcome.url
-                        break
-                    last_reason = outcome.reason
-                    last_code = outcome.code
-                else:
-                    # Every candidate tried, none stored: one loss, the last candidate's (design 1c).
-                    # A page that named no picture has no candidates and loses nothing. The
-                    # candidate's address stays in the fetch's log line, not in the record.
-                    if candidates:
-                        logger.info("No picture of %s was stored; the last tried was %s.", url, candidates[-1])
-                        pictures_lost.append(LostPicture(None, last_code, last_reason))
-                source_text = html_to_text(markdown_text)
-            else:
-                source_text = (text or "").strip()
-
-            # Build a single URL/text chunk for the pipeline.
-            # Both URL-scraped and raw-text paths use InputType.URL so the
-            # pipeline routes them through the full EXTRACT→REFINE→…→ASSEMBLE
-            # sequence.  source_url is None for raw-text submissions.
-            # A list of one, so IngestJobs.run takes the same shape here
-            # as it does from the file endpoint.
-            # The page's description is the page's own statement, so it rides
-            # SourceMeta and beats the model's reading, as a Paprika entry's does.
-            chunks = [
-                Chunk(
-                    text=source_text,
-                    input_type=InputType.URL,
-                    source_url=source_url,
-                    image_url=stored_image_url,
-                    citation=web_citation(source_url) if source_url else None,
-                    meta=url_source_meta(page_meta),
-                    # What the page states: its direct read's, else its head's (foreign-language D1).
-                    stated_language=fetched_language or page_meta.stated_language,
-                    stated_region=fetched_region if fetched_language else page_meta.stated_region,
-                )
-            ]
-            return client, chunks
+            if not url:
+                # A pasted text takes the same route through the pipeline as a page (InputType.URL):
+                # the full EXTRACT→REFINE→…→ASSEMBLE sequence.
+                return client, [
+                    Chunk(
+                        text=(text or "").strip(),
+                        input_type=InputType.URL,
+                        source_url=text_source_url,
+                        citation=web_citation(text_source_url) if text_source_url else None,
+                    )
+                ]
+            # The page's own address from here on, so the recipe names its site and not share.google.
+            page_url = await asyncio.to_thread(resolve_share_link, url, base_language=base_language)
+            page = await read_page(page_url, base_language=base_language)
+            # Before a picture is stored: a post that links to its recipe goes on as the linked page.
+            page = await follow_post(
+                page, client=client, base_language=base_language, note_refusal=self.note_refusal,
+            )
+            image_url = await self._store_page_picture(page, url, client, base_language, pictures_lost)
+            return client, [replace(page.chunk, image_url=image_url)]
 
         return _read
+
+    async def _store_page_picture(
+        self, page: ReadPage, url: str, client: Any, base_language: str, pictures_lost: List[LostPicture],
+    ) -> Optional[str]:
+        """Store the first of ``page``'s pictures that is food and return its address, or None for none.
+
+        A picture that is lost is appended to ``pictures_lost``. ``url`` is the submitted address, for
+        the log lines alone.
+        """
+        # The page's own head first (og:image), the scraper's markdown second: the markdown dropped
+        # it on the NYT page of 2026-09-12 and offered a logo instead. Tried in order, the first that
+        # is food stored (F-209): a page whose og:image is its logo or an advert falls through to the
+        # recipe's own photo.
+        recipe_id_for_img = str(uuid.uuid4())
+        ask_food = self._food_check_for(client)
+        candidates = page_pictures(page.meta, page.raw, limit=MAX_PICTURE_CANDIDATES)
+        last_reason = ""
+        last_code: PictureLossCode = "other"  # the last refused or failed outcome's (F-1081)
+        for candidate in candidates:
+            try:
+                outcome = await upload_image_to_storage(
+                    candidate, recipe_id_for_img, ask_food, base_language=base_language
+                )
+            except ImageStoreError as exc:
+                # Storage itself refused: the next candidate would fare no better. The
+                # recipe goes without a picture and the job says so.
+                logger.error("The page picture of %s could not be stored: %s", url, exc)
+                # No label: the recipe is not yet extracted, so not yet named (F-1081).
+                pictures_lost.append(LostPicture(None, "not_stored", f"the picture could not be stored: {exc}"))
+                return None
+            if isinstance(outcome, Stored):
+                return outcome.url
+            last_reason = outcome.reason
+            last_code = outcome.code
+        # Every candidate tried, none stored: one loss, the last candidate's (design 1c).
+        # A page that named no picture has no candidates and loses nothing. The
+        # candidate's address stays in the fetch's log line, not in the record.
+        if candidates:
+            logger.info("No picture of %s was stored; the last tried was %s.", url, candidates[-1])
+            pictures_lost.append(LostPicture(None, last_code, last_reason))
+        return None
 
     def _read_file(self, path: str, reader_tag: str) -> JobRead:
         async def _read(_base_language: str) -> Tuple[Any, List[Chunk]]:
@@ -495,8 +477,9 @@ class IngestJobs:
         while paused; one without them is covered by the pause but never by the cap.
 
         ``url_host`` is set only for a job that fetched a web address: a clean finish that wrote a
-        recipe clears that host from the refusal record, and a SiteRefusedError records it. A page
-        that came back very short and gave no recipe is an error, not a page without one (Cayenne
+        recipe clears that host from the refusal record, with the host of the recipe's own source (a
+        post's link may lead to another site), and a SiteRefusedError records the one that refused. A
+        page that came back very short and gave no recipe is an error, not a page without one (Cayenne
         F-914). A pasted text never sets it.
 
         ``pictures_lost`` is filled by ``read`` with each LostPicture it could not
@@ -606,7 +589,9 @@ class IngestJobs:
                     ended(sink.finalize_payload(True, cancelled=controller.cancel_requested or signal.cancelled)),
                 )
                 if url_host and sink.recipe_count > 0 and not stopped:
-                    await asyncio.to_thread(self.note_refusal, url_host, False)
+                    sources = [host_of(c.source_url) for c in chunks if c.source_url]
+                    for host in dict.fromkeys([url_host, *sources]):
+                        await asyncio.to_thread(self.note_refusal, host, False)
             except JobCancelledError:
                 # Stopped by its owner at a checkpoint (Cayenne F-426): not a failure. The row
                 # already reads 'cancelled' (the endpoint wrote it); this adds the counts, and

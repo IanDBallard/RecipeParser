@@ -36,6 +36,11 @@ recipeparser/
 │   ├── rate_limiter.py            # GlobalRateLimiter: the process-wide Gemini rate limit
 │   ├── models.py                  # Chunk, InputType, SourceMeta: the reader → pipeline contract
 │   ├── ports.py                   # The CategorySource and ImageStore ports
+│   ├── chunk_recipes.py           # The one way to take the recipes from a chunk's text: EXTRACT and its checks
+│   ├── markdown_links.py          # The links and images of a Markdown text, read in one pass
+│   ├── sites.py                   # Which listed site a host is on, and the social and video sites
+│   ├── post_links.py              # The links in a social post's own text, and which one is its recipe's
+│   ├── post_recipe.py             # Whether a recipe is complete, and which one on a linked page is the post's dish
 │   ├── engine.py                  # deduplicate_recipes only
 │   ├── regen.py                   # Pure helpers for regenerating derived recipe data
 │   ├── citation.py                # Where a recipe came from, as four citation columns
@@ -101,7 +106,7 @@ recipeparser/
 │   │   ├── json_ld.py             # JsonLdReader
 │   │   ├── book_images.py         # Carries a book's photographs onto its chunks
 │   │   ├── photo_check.py         # Whether a book image looks like a photograph of a dish
-│   │   ├── guarded_fetch.py       # The one way a page, a picture or a share link is fetched
+│   │   ├── guarded_fetch.py       # The one way a page, a picture or a share link is fetched, or a link followed to its end
 │   │   ├── fetch_watchdog.py      # Holds a guarded fetch to its wall-clock budget
 │   │   ├── _html_library.py       # What the zip-of-HTML readers share
 │   │   ├── _pictures.py           # The picture bounds every library reader shares
@@ -143,7 +148,8 @@ recipeparser/
 │   ├── ingest_liveness.py         # Keeps live ingest rows fresh; ends those whose process died
 │   ├── heavy_slot.py              # One heavy Gemini job at a time in this process
 │   ├── variation_finder.py        # After an import, suggests which of its recipes are variations (§17)
-│   ├── page_fetch.py              # What a URL import fetches beside the page's text
+│   ├── page_fetch.py              # Reads a page into a chunk for a URL import; its picture
+│   ├── post_follow.py             # Follows a social post's link to its recipe, for a URL import (§10)
 │   ├── refusing_hosts.py          # The record of websites that refuse automated imports
 │   │
 │   ├── recipe_images_api.py       # A recipe's own picture: store, remove, generate, take from its page
@@ -233,6 +239,8 @@ List[Chunk]
   TAG        over every five finished recipes, one axis per call (§8); handed to on_tags
 ```
 
+A chunk may bring its recipes with it (`Chunk.carried`): the read of a social post extracts them before the pipeline starts (§10). EXTRACT is still announced for such a chunk, and makes no model call. Either way the recipes come from `core/chunk_recipes.py`, which checks the figures, drops what the text does not hold and says why.
+
 TAG is not a per-chunk stage: it runs over recipes `on_result` has already received, so a tagging failure never costs a recipe.
 
 Before the axes, TAG has each recipe with ingredient lines judged Dish, Component or both (`core/roles.py`, `IngestResponse.roles`), for an account with no axes too, because a recipe that is a Component and not a Dish is not asked for Meal or Course. It judges only with a Decisions client (the API passes one when `GOOGLE_API_KEY` is set) and an account that has both Role rows, ten recipes to a request (`ROLES_BATCH_SIZE`); `on_tags` links them by key (`role.dish`, `role.component`), in a write of its own. A request that fails twice leaves its recipes' roles unset and is reported as a failed "Used as"; a 429 is not tried again, and the requests still to make for that batch are given up on with it. After three groups in a row have failed (`ROLES_STOP_AFTER`; a 429 counts as one, an answered group starts the count again) the judge is asked no more in that run (`JudgeRun`), and the recipes left are reported as failed "Used as" too. The Decisions client raises its own `DecisionsAPIError` for a spent quota, so that neither waits in `QuotaWait` nor stops the run.
@@ -310,7 +318,7 @@ class RecipeReader(ABC):
 |--------|-------|-------|-------|
 | `epub.py` | `EpubReader` | File path | Extracts text + images from EPUB spine |
 | `pdf.py` | `PdfReader` | File path | Extracts text + embedded images from PDF; leaves out running headers and page numbers (`running_heads.py`) and joins the pages into chunks of up to `MAX_CHUNK_CHARS` (`pdf_chunks.py`), cut at headings (`pdf_headings.py`) |
-| `url.py` | `UrlReader` | URL string | Fetches via `https://r.jina.ai/{url}`; when Jina fails, fetches the page directly, asking for it in the job owner's base language (`profiles.base_language`), and reads its schema.org Recipe JSON-LD, else its article text. A TikTok post is only read directly, for its own caption (`tiktok.py`). The page's pictures, video and stated details are fetched beside it (`adapters/page_fetch.py`) |
+| `url.py` | `UrlReader` | URL string | Fetches via `https://r.jina.ai/{url}`; when Jina fails, fetches the page directly, asking for it in the job owner's base language (`profiles.base_language`), and reads its schema.org Recipe JSON-LD, else its article text. A TikTok post is only read directly, for its own caption (`tiktok.py`). Instagram's login page is not read as a post: it is asked for once more past Jina's stored copy, and if it comes back the import fails with a message asking the cook to paste the caption. The page's pictures, video and stated details are fetched beside it (`adapters/page_fetch.py`), and a social post's link to its recipe is followed after it (`adapters/post_follow.py`, §10) |
 | `image.py` | `ImageReader` | File path | A JPEG or PNG photograph of a recipe, transcribed by vision OCR |
 | `paprika.py` | `PaprikaReader` | File path | Handles both Paprika and Cayenne `.paprikarecipes` formats |
 | `mela.py` | `MelaReader` | File path | Reads a Mela `.melarecipes` library (ZIP) or one `.melarecipe` (JSON); the API routes both by extension; the library is exempt from the upload ceiling, the single recipe keeps it |
@@ -450,6 +458,15 @@ IngestJobs.serve (the dispatcher, started by the lifespan)
 GET /jobs/{job_id}  →  { job_id, status }
 ```
 
+**A social post that links to its recipe.** In step 3 the read of an Instagram, Facebook, YouTube, Pinterest or TikTok address goes through `adapters/post_follow.py`, before any picture is stored:
+
+1. It finds the links in the author's own text (`core/post_links.py`). With none, the post goes on as any page does.
+2. It extracts the post. A complete recipe goes on, and no link is followed. A pin's text is extracted only if its link gives nothing.
+3. It follows up to ten links to the addresses they end at, and chooses one or none.
+4. It reads and extracts the chosen page. A recipe is taken only when it is complete and every telling word of its name is in the post (`core/post_recipe.py`).
+
+The linked page then goes on in the post's place, with the recipe it gave (`Chunk.carried`): the source, the citation, the picture and the stated details are that page's. Only a YouTube post's own video is kept, unless the page states one. When the link gives nothing, the post's own recipe goes on. When the post has none either, the job ends with a `PostLinkError`, whose sentence names the link. Every other address is read as before, with no further fetch or model call. The rules are in `docs/superpowers/specs/2026-12-29-social-post-links-design.md`.
+
 GET reads the caller's `ingestion_jobs` row; a missing row is 404; a paused controller in this process overlays `paused`, `pausing`, or `cancelling`.
 
 ## 11. Image Storage
@@ -502,7 +519,9 @@ Every queued job is a row in Cayenne's `ingestion_jobs` table: an import (`kind 
 | Waiting for the daily quota | `write_quota_wait` | `error_message` and `error_reason` (`quota_wait`), cleared when calls go through again |
 | Ended | `JobRecords.finalize`, with `JobSink.finalize_payload` | `status`, `stage`, `recipe_count`, `skipped_count`, `skipped`, `pictures_lost`, `error_message`, `error_reason` |
 
-A site that refuses automated readers ends the job with `error_reason` `{"code": "site_blocked", "host": ...}`, so the app can name the site.
+A site that refuses automated readers ends the job with `error_reason` `{"code": "site_blocked", "host": ...}`, so the app can name the site. Its host goes in the refusal record (`adapters/refusing_hosts.py`), and so does that of a linked site that refuses, which does not end the job by itself. A web address that gives a recipe clears its own host and that of the recipe's source, which differ when a post's link was followed (§10).
+
+A post that gave no recipe, and whose link gave none either, ends as an `error` with the link's sentence as the whole `error_message` and no `error_reason`.
 
 ### Cancel, and a process that dies
 

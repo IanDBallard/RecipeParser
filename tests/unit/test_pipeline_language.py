@@ -145,7 +145,7 @@ def test_an_undetermined_chunk_reads_under_the_base_language_and_says_und():
     with patch("recipeparser.core.stages.extract.extract_recipes", return_value=reply), \
          patch("recipeparser.core.pipeline.refine", side_effect=_refined) as refine, \
          patch("recipeparser.core.pipeline.embed", return_value=_EMBEDDING), \
-         patch("recipeparser.core.pipeline.extract", wraps=extract) as extracting:
+         patch("recipeparser.core.chunk_recipes.extract", wraps=extract) as extracting:
         out = _pipeline().run([Chunk(text=text, input_type=InputType.URL)], base_language="en")
     assert extracting.call_args.kwargs["conv"] == UNKNOWN  # extract's check takes both readings (D3)
     assert refine.call_args.kwargs["conv"] == Convention("en", None)

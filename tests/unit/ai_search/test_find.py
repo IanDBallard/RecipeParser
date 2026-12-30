@@ -1,6 +1,5 @@
 from recipeparser.adapters.ai_search.find import (
     SITES_MAX,
-    VIDEO_SOCIAL_HOSTS,
     WEB_MAX,
     Pick,
     row_note,
@@ -15,6 +14,7 @@ from recipeparser.adapters.ai_search.find import (
 )
 from recipeparser.adapters.ai_search.look import MAX_NOTE_CHARS, MAX_TITLE_CHARS, RawCandidate, normalise_url
 from recipeparser.adapters.brave import BraveResult
+from recipeparser.core.sites import VIDEO_SOCIAL_HOSTS
 
 
 def _r(url="https://a.com/r", title="Title", **kw):
