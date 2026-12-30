@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.83.4] — 2026-12-30
+
+A step that lost its words to "all" or "rest" gets them back.
+
+### 🐛 Fixed
+- **"Combine all, all and all in a bowl"** (Cayenne F-1163). The model sometimes writes a token's use where its words belong, `{{ing_01|all}}` for `{{ing_01|flour|all}}`. The step is now lined up with the recipe's own directions, and what they have there takes the token's place: "all ingredients", a food's name with its token, or nothing (`core/lost_words.py`). "The rest of the water" stays, since the recipe says so. A step that does not line up stays too, and the log says so.
+
+### ✨ Added
+- `scripts/backfill_lost_words.py` does the same, once, for stored recipes. It is a dry run unless told otherwise.
+
+---
+
 ## [9.83.3] — 2026-12-30
 
 The check on a full recipe's amounts no longer mixes up two recipes that write their numbers differently.
