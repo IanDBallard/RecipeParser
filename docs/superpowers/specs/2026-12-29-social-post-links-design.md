@@ -87,7 +87,7 @@ counts.
   of, for, in, on, with, to, is, my, our, your, this, it, i, you, so, or, at, from, by, no, easy, best, quick, simple,
   perfect, homemade, recipe, recipes, video, how, make.
 - Case, accents and styled letters are folded, and a word meets its plural.
-- A name of two or more telling words also also passes when a hashtag contains them all joined in order
+- A name of two or more telling words also passes when a hashtag contains them all joined in order
   (`#pecanpiecobbler`, `#bestpecanpiecobbler`).
 - Of several that pass, the one with the most telling words is taken; of equals, the first on the page.
 
