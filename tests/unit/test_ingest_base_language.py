@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, create_autospec
 import httpx
 import pytest
 
-from recipeparser.adapters import ingest_jobs
+from recipeparser.adapters import ingest_jobs, page_fetch
 from recipeparser.adapters.ingest_jobs import IngestJobs
 from recipeparser.adapters.page_fetch import NotDownloaded
 from recipeparser.core.models import Chunk, InputType
@@ -119,18 +119,18 @@ def test_a_url_import_fetches_and_parses_in_its_owners_base_language(
 ) -> None:
     page = Chunk(text="Mehl. " * 200, input_type=InputType.URL, source_url=PAGE)
     # Autospec: a stand-in refuses a call the real one would refuse.
-    reader = create_autospec(ingest_jobs.UrlReader)
+    reader = create_autospec(page_fetch.UrlReader)
     reader.return_value.read.return_value = [page]
     follow = create_autospec(ingest_jobs.resolve_share_link, return_value=PAGE)
     meta = create_autospec(
-        ingest_jobs.fetch_page_meta, return_value=PageMeta("https://example.de/brot.jpg", None)
+        page_fetch.fetch_page_meta, return_value=PageMeta("https://example.de/brot.jpg", None)
     )
     upload = create_autospec(
         ingest_jobs.upload_image_to_storage, return_value=NotDownloaded("is not a picture", "not_a_picture")
     )
-    monkeypatch.setattr(ingest_jobs, "UrlReader", reader)
+    monkeypatch.setattr(page_fetch, "UrlReader", reader)
     monkeypatch.setattr(ingest_jobs, "resolve_share_link", follow)
-    monkeypatch.setattr(ingest_jobs, "fetch_page_meta", meta)
+    monkeypatch.setattr(page_fetch, "fetch_page_meta", meta)
     monkeypatch.setattr(ingest_jobs, "upload_image_to_storage", upload)
     sb, rows = _Profiles([{"base_language": "de"}]), _Rows()
     _run(_jobs(sb, rows), {"url": PAGE})

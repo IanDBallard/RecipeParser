@@ -5,12 +5,50 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [9.82.1] — 2026-12-30
+## [9.83.3] — 2026-12-30
 
 The check on a full recipe's amounts no longer mixes up two recipes that write their numbers differently.
 
 ### 🐛 Fixed
 - **A step's amount is held to the ingredient list as that list is written.** A step may repeat an amount of the full recipe's own ingredient list. Each line of the list was read by both recipes' number conventions, so where one recipe writes "3,000 g" for three thousand and the other for three, a step that said "3 g" was not doubted. A line is now read by the convention that made it hold. Where a language has no known region, a decimal comma in the line itself ("1,250 l water and 1,5 l milk") now counts too, so a step that repeats "1.25 l" is no longer doubted and one that says "1250 l" is.
+
+---
+
+## [9.83.2] — 2026-12-30
+
+Two foods called by one word keep their amounts.
+
+### 🐛 Fixed
+- **"Melt the chocolate and chocolate" keeps its two amounts** (#336). 9.83.1 wrote every phrase that the model repeats for each ingredient once, also where the repeats stand for two foods, and the step lost their amounts. A phrase is now written once only when none of its repeats shows an amount, as in "all ingredients, ingredients, and ingredients", in any of the languages recipes come in.
+- **"Mix all and all" is left as it is.** There the model lost the step's words, and "Mix all" hid that.
+
+---
+
+## [9.83.1] — 2026-12-30
+
+A phrase that names every ingredient is written once, and a locked Patreon post says that it is locked.
+
+### 🐛 Fixed
+- **"Combine all ingredients, ingredients, ingredients, and ingredients"** (#336). The model wrapped the word once for each line of the recipe. A run of tokens with the same words is now written once, as plain words, unless the recipe's own directions repeat them (`core/fat_tokens.py`, `collapse_repeats`).
+- **A link to a Patreon post on its creator's own domain is followed to that post.** Such a domain sends a new visitor through a sign-in page on patreon.com. Where that page turned the importer away, the link was dropped as a shop's, and another of the post's links could be read in its place.
+- **A Patreon post for members only is reported as one.** The cook was told that no recipe was found there; now the message says that the page shows the rest only to its members, and to sign in or join there and paste the recipe's text.
+
+---
+
+## [9.83.0] — 2026-12-30
+
+A post that links to its recipe gives that recipe.
+
+### ✨ Added
+- **The link in a social post is followed** (`adapters/post_follow.py`), for Instagram, Facebook, YouTube, Pinterest and TikTok. When the post holds no complete recipe and its author links to one, that page's recipe is imported, with that page as its source and its picture. A YouTube post's video is kept, unless the page states its own. In a test of 40 public posts, 14 held a complete recipe and 12 more linked to theirs.
+- **A page is taken only for the post's own dish.** The recipe must be complete, and every telling word of its name must be in the post. Links in comments and suggested posts are ignored, and so are shops, link-in-bio pages, video sites and home pages. When it is not clear which link is the recipe's, none is followed, nor is another when the link labelled as the recipe cannot be used.
+- **A cook whose post gave nothing is told where the recipe is.** When the link fails too, the job ends with one sentence that names the address and asks for the recipe's text.
+
+### 🔧 Changed
+- An import from such a post can take longer: one more page read and usually one more extraction. A post that holds a complete recipe follows no link, and every other address is imported as before.
+- **Instagram's login page is not read as a post.** It is asked for once more past Jina's stored copy. If it comes back, the import fails with a message asking the cook to paste the caption; until now it ended as a post with no recipe.
+- An import that gives a recipe clears the refusal record of the recipe's own site as well as that of the address given.
+- **A redirect's body is no longer downloaded**, for every page fetch (`io/readers/guarded_fetch.py`), and a redirect whose address holds a raw accented letter is followed as a browser would. Until now such a redirect failed the fetch or led to a wrong address.
 
 ---
 

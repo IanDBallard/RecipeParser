@@ -553,7 +553,8 @@ def test_an_old_archive_without_an_embedding_makes_that_call_alone(live: None, t
     chunk = _read(tmp_path, [_old("2 (5-pound) chickens", 2, None, (5, "pound", False))], embedding=None)
     assert chunk_stages(chunk) == ["EMBED", "ASSEMBLE"]
     with patch("recipeparser.core.pipeline.embed", return_value=VECTOR) as embed, \
-         patch("recipeparser.core.pipeline.refine") as refine, patch("recipeparser.core.pipeline.extract") as extract:
+         patch("recipeparser.core.pipeline.refine") as refine, \
+         patch("recipeparser.core.chunk_recipes.extract") as extract:
         _, (row,) = _import(chunk)
     embed.assert_called_once()
     refine.assert_not_called()

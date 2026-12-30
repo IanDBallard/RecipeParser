@@ -17,6 +17,7 @@ from recipeparser.core.fat_tokens import (
     TEMP_PREFIX,
     TOKEN_RE,
     check_mentions,
+    collapse_repeats,
     is_special_id,
     is_temp_id,
     parse_temp_value,
@@ -628,6 +629,15 @@ def refine(
     result.title = title_case(_source_title(result.title, raw))
     _ensure_unique_ids(result)
     _normalise_headings(result)
+    # Which repeats show an amount is known once each token has its ingredient and each line its amount.
+    _repair_token_ids(result)
+    _reread_shifted_tokens(result)
+    _restore_dropped_counts(result)
+    result.tokenized_directions, repeats = collapse_repeats(
+        result.tokenized_directions, "\n".join(raw.directions), result.structured_ingredients
+    )
+    for line in repeats:
+        log.warning("refine(): '%s': words repeated for each ingredient written once: %r", result.title, line)
     _unwrap_heading_tokens(result)
     _clean_direction_headings(result)
     # R-B: strip a misplaced ",core" first, or _check_temperatures unwraps the whole token.
@@ -646,9 +656,6 @@ def refine(
         result.yield_checked, yield_warnings = None, []
     for line in yield_warnings:
         log.warning("refine(): '%s': %s", result.title, line)
-    _repair_token_ids(result)
-    _reread_shifted_tokens(result)
-    _restore_dropped_counts(result)
     summed = _sum_extra_amounts(result, conv)
     _validate_fat_tokens(result)
     _check_mentions(result)

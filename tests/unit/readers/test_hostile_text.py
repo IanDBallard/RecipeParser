@@ -9,7 +9,7 @@ from typing import Any, Callable
 import pytest
 
 from recipeparser.adapters.page_fetch import extract_image_url_from_markdown, html_to_text
-from recipeparser.io.readers._markdown_links import links, replace_links
+from recipeparser.core.markdown_links import links, replace_links
 from recipeparser.io.readers.mela import _LINK_URL, clean_text
 from recipeparser.io.readers.url import page_meta_from_html, stated_language_of_html
 

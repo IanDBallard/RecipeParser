@@ -13,6 +13,7 @@ from typing import Any, Optional
 from bs4 import BeautifulSoup  # type: ignore[import-untyped]
 
 from recipeparser.core.citation import host_of
+from recipeparser.core.sites import site_of
 
 _HOST = "tiktok.com"
 _DATA_ID = "__UNIVERSAL_DATA_FOR_REHYDRATION__"
@@ -21,8 +22,7 @@ _POST_PATH = ("__DEFAULT_SCOPE__", "webapp.video-detail", "itemInfo", "itemStruc
 
 def is_tiktok(url: str) -> bool:
     """Whether ``url`` is on TikTok, its short share links (vm.tiktok.com) included."""
-    host = host_of(url)
-    return host == _HOST or host.endswith(f".{_HOST}")
+    return site_of(host_of(url), (_HOST,)) is not None
 
 
 def post_text(html: str) -> Optional[str]:

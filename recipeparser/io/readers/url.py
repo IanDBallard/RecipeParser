@@ -17,7 +17,8 @@ pause, past Jina's stored copy, then directly, and the longest reading is kept
 (Cayenne F-914).
 
 A TikTok post is only ever read directly, for its own caption (``tiktok.py``): Jina
-gives the captions of the videos around it instead.
+gives the captions of the videos around it instead. An Instagram login page is read once
+more past Jina's stored copy, and is never taken for the post.
 
 With ``PAGE_FETCH_PROXY`` set, the direct fetch (never Jina's) goes through that
 HTTP proxy: in production the owner's Raspberry Pi, so the page is fetched from
@@ -59,6 +60,7 @@ from bs4 import BeautifulSoup  # type: ignore[import-untyped]
 from recipeparser.core.citation import host_of, web_citation
 from recipeparser.core.language import parse_language_tag
 from recipeparser.core.models import Chunk, InputType
+from recipeparser.core.sites import site_of
 from recipeparser.core.video import StatedVideo
 from recipeparser.io.readers import RecipeReader
 from recipeparser.io.readers._recipe_text import iso_duration_words
@@ -86,11 +88,20 @@ MAX_PAGE_BYTES = 10_000_000
 SHORT_PAGE_CHARS = 600
 SHORT_PAGE_PAUSE = 3.0  # seconds before the second read
 _SHORT_PAGE_LOG_CHARS = 400
+# The first line Jina gives Instagram's login page, which Instagram sometimes answers in place of a post.
+_INSTAGRAM_LOGIN_LINE = "Title: Login • Instagram"
 
 
 def is_short_page(text: str) -> bool:
     """True when a page's text is too short to be trusted as the whole page (Cayenne F-914)."""
     return len(text.strip()) < SHORT_PAGE_CHARS
+
+
+def _is_instagram_login(source: str, text: str) -> bool:
+    """True when ``source`` is on Instagram and Jina's ``text`` is its login page rather than the post."""
+    return text.partition("\n")[0].rstrip() == _INSTAGRAM_LOGIN_LINE and bool(
+        site_of(host_of(source), ("instagram.com",))
+    )
 
 
 def is_cloudflare_challenge(headers: Any) -> bool:
@@ -129,6 +140,9 @@ class PageMeta:
     # from, which says whose video it is on a page of several recipes (R7).
     video: Optional[StatedVideo] = None
     recipe_name: Optional[str] = None
+    # A Pinterest pin's title, and the address of the page it was saved from (social post links, rule 2).
+    og_title: Optional[str] = None
+    pin_source: Optional[str] = None
 
 
 class _Read(NamedTuple):
@@ -397,6 +411,7 @@ def page_text_from_html(html: str) -> str:
 
 _IMAGE_KEYS = ("og:image", "og:image:secure_url", "og:image:url", "twitter:image", "twitter:image:src")
 _DESCRIPTION_KEYS = ("description", "og:description", "twitter:description")
+_PIN_SOURCE_KEYS = ("pinterestapp:source", "og:see_also")
 
 
 class _HeadReader(HTMLParser):
@@ -460,18 +475,21 @@ def is_absolute_http(url: str) -> bool:
 def page_meta_from_html(html: str) -> PageMeta:
     """
     What a page states for itself: the picture and description of its <meta> tags, its JSON-LD Recipe's
-    pictures, times and name, its language and its video.
+    pictures, times and name, its language and its video, and a pin's title and source address.
 
     The scraper's markdown carries neither reliably — on 2026-09-12 an NYT page
     came back with no og:image line and, as its only image, the Edamam
     "Powered by" logo, while the page's own head named the real photograph.
-    An image that is not an absolute http(s) URL naming a host is treated as none.
+    An image or a pin's source that is not an absolute http(s) URL naming a host is treated as none.
     """
     tags = _meta_tags(html)
     image = next((tags[k] for k in _IMAGE_KEYS if k in tags), None)
     if image is not None and not is_absolute_http(image):
         image = None
     description = next((tags[k] for k in _DESCRIPTION_KEYS if k in tags), None)
+    pin_source = next((tags[k] for k in _PIN_SOURCE_KEYS if k in tags), None)
+    if pin_source is not None and not is_absolute_http(pin_source):
+        pin_source = None
     recipe = _page_recipe(html)
     prep, cook, total = json_ld_times(recipe)
     language, region = stated_language_of_html(html, recipe)
@@ -480,6 +498,7 @@ def page_meta_from_html(html: str) -> PageMeta:
         prep_time=prep, cook_time=cook, total_time=total,
         stated_language=language, stated_region=region,
         video=_page_video(html, recipe), recipe_name=_page_recipe_name(recipe),
+        og_title=tags.get("og:title"), pin_source=pin_source,
     )
 
 
@@ -722,7 +741,9 @@ class UrlReader(RecipeReader):
             - ``stated_language``, ``stated_region``: what the page states, when it was read directly
 
         Raises:
-            UrlFetchError: a TikTok post did not show its caption; or Jina
+            UrlFetchError: a TikTok post did not show its caption; Instagram
+                answered with its login page and the second read of the post
+                gave that page again or failed; or Jina
                 failed — a non-2xx status, a timeout, any other network failure,
                 a page with no text, or a bot-protection
                 challenge page (Jina itself got challenged and rendered that
@@ -740,7 +761,9 @@ class UrlReader(RecipeReader):
             return [self._chunk(source, self._read_tiktok(source))]
         try:
             read = _Read(self._read_via_jina(source))
-            if is_short_page(read.text):
+            # A login page is left to the check below: the short-page step may read directly, and that
+            # text has no title to tell a login page by.
+            if is_short_page(read.text) and not _is_instagram_login(source, read.text):
                 read = self._read_short_page_again(source, read)
         except UrlFetchError as jina_error:
             # Best effort: whatever goes wrong in the fallback — a refusal, or a bug in
@@ -759,6 +782,9 @@ class UrlReader(RecipeReader):
                 "UrlReader: Jina failed for %s (%s) — read %d chars from the page directly.",
                 source, jina_error, len(read.text),
             )
+        # After the fallback above, so that this error reaches the job instead of a direct read.
+        if _is_instagram_login(source, read.text):
+            read = self._read_past_instagram_login(source)
 
         return [self._chunk(source, read)]
 
@@ -789,6 +815,27 @@ class UrlReader(RecipeReader):
             )
         log.info("UrlReader: read a caption of %d chars from %s", len(text), source)
         return _Read(text)
+
+    def _read_past_instagram_login(self, source: str) -> _Read:
+        """The post read past Jina's stored copy, or a UrlFetchError asking for its caption to be pasted.
+
+        Never a ``SiteRefusedError``, whatever stopped the read: that records all of Instagram as refusing.
+        """
+        from recipeparser.exceptions import UrlFetchError
+
+        log.warning("UrlReader: Instagram answered with its login page for %s, reading it again.", source)
+        failure: Optional[UrlFetchError] = None
+        try:
+            text = self._read_via_jina(source, fresh=True)
+            if not _is_instagram_login(source, text):
+                return _Read(text)
+        except UrlFetchError as exc:
+            log.warning("UrlReader: reading %s past its login page failed: %s", source, exc)
+            failure = exc
+        raise UrlFetchError(
+            "answered with its login page. Open the post in Instagram, copy the caption and paste it "
+            "in place of the link."
+        ) from failure
 
     def _read_via_jina(self, source: str, *, fresh: bool = False) -> str:
         """The page as Jina renders it, or a UrlFetchError saying why not; ``fresh`` skips its stored copy."""
@@ -837,6 +884,8 @@ class UrlReader(RecipeReader):
     def _read_short_page_again(self, source: str, first: _Read) -> _Read:
         """The longest of ``first``, a fresh Jina read and the direct fetch, stopping at a full page.
 
+        A fresh read that is Instagram's login page is returned as it is, for ``read`` to deal with: a direct
+        read has no title to tell a login page by.
         The second read skips Jina's stored copy, which would be the same short page.
         A failed read is logged and ``first`` stands, since Jina did return it; a cancel or a spent
         quota passes through. The job decides what a short page with no recipe means.
@@ -854,7 +903,10 @@ class UrlReader(RecipeReader):
 
         for read in (fresh_jina, self._read_directly):
             try:
-                best = max(best, read(source), key=lambda r: len(r.text))
+                again = read(source)
+                if _is_instagram_login(source, again.text):
+                    return again
+                best = max(best, again, key=lambda r: len(r.text))
             except (UrlFetchError, requests.RequestException, ValueError) as exc:
                 log.warning("UrlReader: reading %s again failed: %r", source, exc)
             if not is_short_page(best.text):

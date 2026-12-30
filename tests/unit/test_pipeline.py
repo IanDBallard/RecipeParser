@@ -7,6 +7,7 @@ Gate command: pytest tests/unit/test_pipeline.py -v
 from __future__ import annotations
 
 import asyncio
+import copy
 import gzip
 import json
 import threading
@@ -20,6 +21,7 @@ import pytest
 
 from recipeparser.adapters.ingest_jobs import IngestJobs
 from recipeparser.core import job_signal
+from recipeparser.core.chunk_recipes import ChunkRecipes
 from recipeparser.core.citation import web_citation
 from recipeparser.core.fsm import PipelineController
 from recipeparser.core.models import Chunk, InputType, RestoreFields, SourceMeta
@@ -174,7 +176,7 @@ class TestGetStages:
 # ---------------------------------------------------------------------------
 
 # Patch targets for all stage functions used inside RecipePipeline._process_chunk
-_PATCH_EXTRACT = "recipeparser.core.pipeline.extract"
+_PATCH_EXTRACT = "recipeparser.core.chunk_recipes.extract"
 _PATCH_REFINE = "recipeparser.core.pipeline.refine"
 _PATCH_EMBED = "recipeparser.core.pipeline.embed"
 _PATCH_ASSEMBLE = "recipeparser.core.pipeline.assemble"
@@ -2273,6 +2275,63 @@ def test_one_pages_video_goes_to_one_of_its_recipes():
 ], ids=["rewritten", "translated", "empty"])
 def test_a_dropped_recipe_still_counts_against_the_video(extraction):
     assert _videos_of(extraction) == {"Cornbread": None}
+
+
+# ---------------------------------------------------------------------------
+# Test: a chunk whose recipes the read already took (Chunk.carried)
+# ---------------------------------------------------------------------------
+
+
+def _carried_chunk() -> Chunk:
+    """A page that held two recipes, read already: one kept, the page's own (with its video) dropped."""
+    return Chunk(
+        text="the page", input_type=InputType.URL, meta=_video_meta("Pie"),
+        carried=ChunkRecipes([_named("Lentil Soup", None)], ["Pie: dropped"], 2),
+    )
+
+
+def _run_carried(chunk: Chunk, refine) -> Tuple[List[IngestResponse], List[str], List[str]]:
+    """The recipes, skip reasons and announced stages of one run that may not call EXTRACT."""
+    skips: List[str] = []
+    controller = PipelineController()
+    with patch(_PATCH_EXTRACT, side_effect=AssertionError("extracted again")), \
+         patch(_PATCH_REFINE, side_effect=refine), \
+         patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING), \
+         patch.object(controller, "notify_stage_change") as notify:
+        results = _make_pipeline(controller).run(
+            [chunk], on_skip=lambda c, reason, index: skips.append(reason), base_language="en")
+    return results, skips, [call.args[0] for call in notify.call_args_list]
+
+
+def test_a_carried_result_is_used_and_the_text_is_not_extracted_again():
+    results, skips, stages = _run_carried(_carried_chunk(), lambda raw, **_: _make_refinement(raw.name))
+    assert [r.title for r in results] == ["Lentil Soup"]
+    assert skips == ["Pie: dropped"]
+    assert stages[:3] == ["EXTRACTING", "REFINING", "EMBEDDING"]
+    assert results[0].video_url is None  # the carried count says the page held two
+
+
+def test_a_carried_result_with_no_recipe_reports_its_reasons_and_writes_nothing():
+    """What the read found is final, an empty answer included: it is not a reason to ask again."""
+    chunk = Chunk(text="the page", input_type=InputType.URL, carried=ChunkRecipes([], ["Pie: dropped"], 1))
+    results, skips, _stages = _run_carried(chunk, AssertionError("nothing to refine"))
+    assert (results, skips) == ([], ["Pie: dropped"])
+
+
+def test_a_second_pass_over_a_carried_chunk_reports_its_skip_reasons_once():
+    """The first pass adds the recipe it lost to its own copy of the reasons, never to the carried ones."""
+    chunk = _carried_chunk()
+    before = copy.deepcopy(chunk.carried)
+
+    results, skips, _stages = _run_carried(chunk, _server_503())
+    assert results == []
+    assert skips[0] == "Pie: dropped" and len(skips) == 2 and skips[1].startswith("Lentil Soup: ServerError")
+    assert chunk.carried == before
+
+    results, skips, _stages = _run_carried(chunk, lambda raw, **_: _make_refinement(raw.name))
+    assert [r.title for r in results] == ["Lentil Soup"]
+    assert skips == ["Pie: dropped"]
+    assert chunk.carried == before
 
 
 def _video_columns(chunk: Chunk) -> Tuple[Optional[str], Optional[str]]:

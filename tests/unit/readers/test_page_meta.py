@@ -55,6 +55,27 @@ def test_the_first_occurrence_of_a_tag_wins():
     assert page_meta_from_html(html).image_url == "https://x.test/1.jpg"
 
 
+def test_a_pins_title_and_source_are_found_past_the_first_million_characters():
+    html = "<html><body>" + "x" * 1_200_000 + (
+        '<meta property="og:title" content="Lemon &amp; Lentil Soup">'
+        '<meta name="pinterestapp:source" content="https://example.com/lemon-lentil-soup">'
+    )
+    meta = page_meta_from_html(html)
+    assert (meta.og_title, meta.pin_source) == ("Lemon & Lentil Soup", "https://example.com/lemon-lentil-soup")
+
+
+def test_a_pins_source_falls_back_to_see_also_and_refuses_what_is_no_web_address():
+    see_also = '<meta property="og:see_also" content="https://example.com/see-also">'
+    source = '<meta name="pinterestapp:source" content="https://example.com/source">'
+    assert page_meta_from_html(see_also).pin_source == "https://example.com/see-also"
+    assert page_meta_from_html(see_also + source).pin_source == "https://example.com/source"
+    for bad in ("/pin/1", "example.com/soup", "ftp://example.com/soup", "http://[bad/soup", "https://"):
+        assert page_meta_from_html(f'<meta name="pinterestapp:source" content="{bad}">').pin_source is None, bad
+        assert page_meta_from_html(source.replace("https://example.com/source", bad) + see_also).pin_source is None, bad
+    bare = page_meta_from_html("<html><body>no head</body></html>")
+    assert (bare.og_title, bare.pin_source) == (None, None)
+
+
 class TestLooksLikeBadge:
     def test_the_edamam_badge_through_a_next_image_wrapper(self):
         assert looks_like_badge(

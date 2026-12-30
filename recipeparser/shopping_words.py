@@ -23,7 +23,8 @@ _LETTERS = str.maketrans({
 })
 
 
-def _words(text: str) -> List[str]:
+def plain_words(text: str) -> List[str]:
+    """The words of the text in lower case, without digits, accents or apostrophes."""
     plain = unicodedata.normalize("NFKD", text.casefold().translate(_LETTERS))
     return _WORD_RE.findall("".join(c for c in plain if not unicodedata.combining(c)))
 
@@ -42,25 +43,26 @@ def _forms(word: str) -> set[str]:
     return forms
 
 
-def _same_word(a: str, b: str) -> bool:
+def same_word(a: str, b: str) -> bool:
+    """True when two plain words are equal or one may be the plural of the other."""
     return not _forms(a).isdisjoint(_forms(b))
 
 
 def _share_a_compound(food: List[str], line: List[str]) -> bool:
     """"corn flour" beside "cornflour", either way round; never a word inside another ("egg", "eggplant")."""
-    if len(food) > 1 and any(_same_word("".join(food), w) for w in line):
+    if len(food) > 1 and any(same_word("".join(food), w) for w in line):
         return True
     pairs = ["".join(pair) for pair in zip(line, line[1:], strict=False)]
-    return any(_same_word(f, p) for f in food for p in pairs)
+    return any(same_word(f, p) for f in food for p in pairs)
 
 
 def shares_a_word(food: str, *texts: str) -> bool:
     """True when a word that names *food* is in one of *texts*: plurals, accents and compounds aside."""
-    food_words = _words(food)
+    food_words = plain_words(food)
     naming = [w for w in food_words if w not in _NOT_THE_FOOD]
     for text in texts:
-        line = _words(text)
-        if any(_same_word(f, w) for f in naming for w in line if w not in _NOT_THE_FOOD):
+        line = plain_words(text)
+        if any(same_word(f, w) for f in naming for w in line if w not in _NOT_THE_FOOD):
             return True
         if _share_a_compound(food_words, line):
             return True
@@ -69,8 +71,8 @@ def shares_a_word(food: str, *texts: str) -> bool:
 
 def same_food(a: str, b: str) -> bool:
     """True when two answers name one food, word for word, plurals and accents aside."""
-    one, two = _words(a), _words(b)
-    return bool(one) and len(one) == len(two) and all(_same_word(x, y) for x, y in zip(one, two, strict=True))
+    one, two = plain_words(a), plain_words(b)
+    return bool(one) and len(one) == len(two) and all(same_word(x, y) for x, y in zip(one, two, strict=True))
 
 
 def own_words(name: str) -> str:
