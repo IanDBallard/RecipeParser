@@ -387,6 +387,35 @@ def test_page_of_pictures(world):
     assert world.extracted == [POST]
 
 
+_LOCKED = (
+    "Title: Lemon Lentil Soup\n\n[Log in](https://www.patreon.com/login)\n\nJoin for free\n\n"
+    "# Lemon Lentil Soup\n\nLocked\n\nTo access this whole post, join Patreon today."
+)
+
+
+def test_a_page_for_members(world):
+    world.recipes = {POST: _took(), SOUP: _took()}
+    world.pages[SOUP] = _page(SOUP, raw=_LOCKED)
+    _fails(world, _instagram(), SOUP, "members_only")
+
+
+def test_a_page_for_members_that_shows_its_recipe(world):
+    world.recipes = {POST: _took(), SOUP: _took(_recipe())}
+    world.pages[SOUP] = _page(SOUP, raw=_LOCKED)
+    assert world.follow(_instagram()).chunk.source_url == SOUP
+
+
+def test_past_patreons_sign_in(world):
+    """A creator's own domain sends a new visitor through Patreon, which turns the importer away."""
+    world.ends[SOUP] = (
+        "https://www.patreon.com/login-sync-domains?ru=https%3A%2F%2Fexample.com%2Flemon-lentil-soup%3Fsynced%3D1")
+    end = f"{SOUP}?synced=1"
+    world.recipes = {POST: _took(), end: _took(_recipe())}
+    other = "https://example.org/lemon-books"
+    result = world.follow(_instagram(f"Lemon lentil soup\n{SOUP}\nMy book: {other}"))
+    assert (world.read, result.chunk.source_url) == ([end], end)
+
+
 # --- The post's own video ---
 
 
@@ -521,5 +550,8 @@ def test_the_sentences():
     assert str(PostLinkError(a, "no_recipe")) == (
         "This post links to https://example.com/soup, but no recipe for this dish was found there. "
         "If you can see one, open it and paste the recipe's text.")
+    assert str(PostLinkError(a, "members_only")) == (
+        "This post links to https://example.com/soup, but that page shows the rest only to its members. "
+        "Sign in or join there, then paste the recipe's text.")
     assert isinstance(PostLinkError(a, "unread"), RecipeParserError)
     assert not isinstance(PostLinkError(a, "unread"), UrlFetchError)

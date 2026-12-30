@@ -128,9 +128,9 @@ class SiteRefusedError(UrlFetchError):
         self.host = host
 
 
-#: Why the page a social post links to gave no recipe: it could not be read, the AI failed on it, or it held no
-#: recipe for the post's dish.
-LinkFailure = Literal["unread", "ai_failed", "no_recipe"]
+#: Why the page a social post links to gave no recipe: it could not be read, the AI failed on it, it held no
+#: recipe for the post's dish, or it shows the rest of itself to the site's members only.
+LinkFailure = Literal["unread", "ai_failed", "no_recipe", "members_only"]
 
 
 class PostLinkError(RecipeParserError):
@@ -153,6 +153,10 @@ class PostLinkError(RecipeParserError):
             "no_recipe": (
                 f"This post links to {address}, but no recipe for this dish was found there. "
                 "If you can see one, open it and paste the recipe's text."
+            ),
+            "members_only": (
+                f"This post links to {address}, but that page shows the rest only to its members. "
+                "Sign in or join there, then paste the recipe's text."
             ),
         }[cause])
         self.address = address

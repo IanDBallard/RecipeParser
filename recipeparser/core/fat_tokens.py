@@ -258,6 +258,49 @@ QUANTITY_JUST_BEFORE = re.compile(
 )
 
 
+# A token, then the same words again as another token, any number of times: "{{ing_01|ingredients|all}},
+# {{ing_02|ingredients|all}} and {{ing_03|ingredients|all}}". Between them stand marks, and "and" or "or" in one
+# of the languages recipes come in.
+_INGREDIENT_TOKEN = r"\{\{(?:(?!temp:|pan_|yield:)[^|{}]+)\|"
+_AND_OR = "and|or|et|ou|und|oder|y|e|ed|o|od|u|en|of|och|og|eller|i|lub|albo|и|или|と|や|和|或"
+_REPEATED_RE = re.compile(
+    _INGREDIENT_TOKEN + r"([^|{}]+)(?:\|[^|{}]*)?\}\}"
+    r"(?:[\s,;/&、，・]*(?:\b(?:" + _AND_OR + r")\b[\s,]*)?" + _INGREDIENT_TOKEN + r"\1(?:\|[^|{}]*)?\}\})+",
+    re.IGNORECASE,
+)
+
+
+def _word_run(text: str) -> str:
+    """The words of ``text`` in lower case, a space on each side of each, so that a run of them is a substring."""
+    return " " + " ".join(re.findall(r"\w+", text.lower())) + " "
+
+
+def collapse_repeats(
+    directions: Sequence[TokenizedDirection], source: str
+) -> Tuple[List[TokenizedDirection], List[str]]:
+    """
+    One phrase wrapped once for each ingredient it stands for, written once again (#336): the model turned
+    "Combine all ingredients in a blender" into "Combine all ingredients, ingredients, and ingredients in a
+    blender", a token for each line. The words then name no one ingredient, so they carry no token. A repeat that
+    ``source``, the recipe's own directions, writes stays as it is, and so do equal amounts, which are one for each
+    ingredient. Returns the directions and what was collapsed.
+    """
+    written = _word_run(source)
+    collapsed: List[str] = []
+
+    def once(match: "re.Match[str]") -> str:
+        said = strip_fat_tokens(match.group(0))
+        if _word_run(said) in written or is_quantity(match.group(1)):
+            return match.group(0)
+        collapsed.append(said)
+        return match.group(1)
+
+    out = [
+        TokenizedDirection(step=d.step, kind=d.kind, text=_REPEATED_RE.sub(once, d.text)) for d in directions
+    ]
+    return out, collapsed
+
+
 class _Mention(NamedTuple):
     step: int
     start: int

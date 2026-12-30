@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.83.1] — 2026-12-30
+
+A phrase that names every ingredient is written once, and a locked Patreon post says that it is locked.
+
+### 🐛 Fixed
+- **"Combine all ingredients, ingredients, ingredients, and ingredients"** (#336). The model wrapped the word once for each line of the recipe. A run of tokens with the same words is now written once, as plain words, unless the recipe's own directions repeat them (`core/fat_tokens.py`, `collapse_repeats`).
+- **A link to a Patreon post on its creator's own domain is followed to that post.** Such a domain sends a new visitor through a sign-in page on patreon.com. Where that page turned the importer away, the link was dropped as a shop's, and another of the post's links could be read in its place.
+- **A Patreon post for members only is reported as one.** The cook was told that no recipe was found there; now the message says that the page shows the rest only to its members, and to sign in or join there and paste the recipe's text.
+
+---
+
 ## [9.83.0] — 2026-12-30
 
 A post that links to its recipe gives that recipe.
