@@ -290,6 +290,13 @@ def _chunk(text: str) -> Chunk:
     return Chunk(text=text, input_type=InputType.URL, source_url="https://food52.com/x")
 
 
+def test_a_recipe_clears_the_address_given_and_its_own_source(monkeypatch):
+    async def read(_base_language):
+        return MagicMock(), [_chunk("Soup " * 200)]
+
+    assert _run(monkeypatch, read, "instagram.com") == [("instagram.com", False), ("food52.com", False)]
+
+
 def test_a_share_google_link_is_read_and_credited_as_the_page_it_points_to(monkeypatch):
     page = "https://food52.com/stew"
     read_urls: List[str] = []
@@ -354,7 +361,7 @@ def test_a_short_pasted_text_without_a_recipe_is_not_an_error(monkeypatch):
 
 def test_text_job_with_source_url_does_not_clear(monkeypatch):
     async def read(_base_language):
-        return MagicMock(), []
+        return MagicMock(), [_chunk("Soup " * 200)]
 
     assert _run(monkeypatch, read, None) == []
 

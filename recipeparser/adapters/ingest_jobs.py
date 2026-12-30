@@ -38,6 +38,7 @@ from recipeparser.adapters.page_fetch import (
     read_page,
     upload_image_to_storage,
 )
+from recipeparser.adapters.post_follow import follow_post
 from recipeparser.adapters.profiles import read_base_language
 from recipeparser.adapters.variation_finder import VariationFinder
 from recipeparser.core import job_signal, quota_wait
@@ -54,6 +55,7 @@ from recipeparser.exceptions import (
     DailyQuotaExhaustedError,
     ImageStoreError,
     JobCancelledError,
+    PostLinkError,
     ProfileReadError,
     SiteRefusedError,
     UnreadableInputError,
@@ -84,11 +86,12 @@ def job_error_message(name: Optional[str], exc: BaseException) -> str:
     so the two join as a sentence. Anything else keeps the "<name>: <error>"
     shape. A pasted-text job has no name and reports the error alone.
     """
-    if isinstance(
-        exc, (AiRefusal, AIServiceTimeoutError, DailyQuotaExhaustedError, CategoryLoadError, ProfileReadError)
-    ):
+    if isinstance(exc, (
+        AiRefusal, AIServiceTimeoutError, DailyQuotaExhaustedError, CategoryLoadError, PostLinkError,
+        ProfileReadError,
+    )):
         # A sentence of its own, as the endpoint (or the vision OCR, or the quota stop, or the
-        # category source) worded it for the cook.
+        # category source, or a post's failed link) worded it for the cook.
         return str(exc)
     if not name:
         return str(exc)
@@ -334,6 +337,10 @@ class IngestJobs:
             # The page's own address from here on, so the recipe names its site and not share.google.
             page_url = await asyncio.to_thread(resolve_share_link, url, base_language=base_language)
             page = await read_page(page_url, base_language=base_language)
+            # Before a picture is stored: a post that links to its recipe goes on as the linked page.
+            page = await follow_post(
+                page, client=client, base_language=base_language, note_refusal=self.note_refusal,
+            )
             image_url = await self._store_page_picture(page, url, client, base_language, pictures_lost)
             return client, [replace(page.chunk, image_url=image_url)]
 
@@ -470,8 +477,9 @@ class IngestJobs:
         while paused; one without them is covered by the pause but never by the cap.
 
         ``url_host`` is set only for a job that fetched a web address: a clean finish that wrote a
-        recipe clears that host from the refusal record, and a SiteRefusedError records it. A page
-        that came back very short and gave no recipe is an error, not a page without one (Cayenne
+        recipe clears that host from the refusal record, with the host of the recipe's own source (a
+        post's link may lead to another site), and a SiteRefusedError records the one that refused. A
+        page that came back very short and gave no recipe is an error, not a page without one (Cayenne
         F-914). A pasted text never sets it.
 
         ``pictures_lost`` is filled by ``read`` with each LostPicture it could not
@@ -581,7 +589,9 @@ class IngestJobs:
                     ended(sink.finalize_payload(True, cancelled=controller.cancel_requested or signal.cancelled)),
                 )
                 if url_host and sink.recipe_count > 0 and not stopped:
-                    await asyncio.to_thread(self.note_refusal, url_host, False)
+                    sources = [host_of(c.source_url) for c in chunks if c.source_url]
+                    for host in dict.fromkeys([url_host, *sources]):
+                        await asyncio.to_thread(self.note_refusal, host, False)
             except JobCancelledError:
                 # Stopped by its owner at a checkpoint (Cayenne F-426): not a failure. The row
                 # already reads 'cancelled' (the endpoint wrote it); this adds the counts, and
