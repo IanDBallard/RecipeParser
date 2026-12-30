@@ -14,9 +14,15 @@ SAID = "ingredients, ingredients, and ingredients"
 ONCE = "Combine all ingredients."
 
 
+def _line(rid: str, name: str, amount: Any = 1) -> Dict[str, Any]:
+    return {"id": rid, "kind": "ingredient", "amount": amount, "unit": "cup", "name": name, "fallback_string": name}
+
+
 def _row(text: str = REPEATED, steps: Any = (ONCE,), rid: str = "r1", **extra: Any) -> Dict[str, Any]:
     return {"id": rid, "title": "Lassi", "direction_steps": list(steps), "body_rev": 4, "derived_rev": 4,
-            "tokenized_directions": [{"step": 1, "text": text, "kind": "step"}], **extra}
+            "tokenized_directions": [{"step": 1, "text": text, "kind": "step"}],
+            "structured_ingredients": [_line("ing_01", "milk"), _line("ing_02", "mango"), _line("ing_03", "honey")],
+            **extra}
 
 
 class FakeDb:
@@ -90,6 +96,27 @@ def test_a_repeat_the_steps_write_stays_and_is_counted():
     assert (plan.status, plan.kept) == ("unchanged", 1)
 
 
+CHOCOLATE = "Melt the {{ing_01|chocolate|all}} and {{ing_02|chocolate|all}}."
+
+
+def test_a_repeat_that_shows_an_amount_stays_and_is_counted():
+    lines = [_line("ing_01", "dark chocolate"), _line("ing_02", "white chocolate")]
+    plan = script.plan_row(_row(CHOCOLATE, ["Melt the chocolate."], structured_ingredients=lines))
+    assert (plan.status, plan.amounts, plan.kept, plan.lost_words) == ("unchanged", 1, 0, 0)
+    bare = [_line("ing_01", "dark chocolate", None), _line("ing_02", "white chocolate", None)]
+    plan = script.plan_row(_row(CHOCOLATE, ["Melt the chocolate."], structured_ingredients=bare))
+    assert (plan.status, plan.amounts, plan.entries[0]["text"]) == ("change", 0, "Melt the chocolate.")
+
+
+def test_an_ingredient_changed_meanwhile_is_planned_afresh():
+    bare = [_line("ing_01", "dark chocolate", None), _line("ing_02", "white chocolate", None)]
+    read = _row(CHOCOLATE, ["Melt the chocolate."], structured_ingredients=bare)
+    given = [_line("ing_01", "dark chocolate", 2), _line("ing_02", "white chocolate", None)]
+    db = FakeDb([_row(CHOCOLATE, ["Melt the chocolate."], structured_ingredients=given, body_rev=5, derived_rev=5)])
+    assert script.write_planned(db, read, lambda row: None) == "unchanged"
+    assert db.writes == []
+
+
 def test_equal_amounts_stay():
     plan = script.plan_row(_row("Pound the {{ing_01|1 ounce|all}}, {{ing_02|1 ounce|all}}.", ["Pound."]))
     assert (plan.status, plan.kept) == ("unchanged", 0)
@@ -122,6 +149,8 @@ def test_a_stale_row_is_left_to_its_regeneration():
     {"tokenized_directions": [{"step": 1, "text": "Mix."}]},
     {"direction_steps": None},
     {"direction_steps": [1]},
+    {"structured_ingredients": None},
+    {"structured_ingredients": [{"id": "ing_01", "name": "milk"}]},
 ])
 def test_a_malformed_row_is_not_planned(broken):
     assert script.plan_row(_row() | broken).status == "malformed"

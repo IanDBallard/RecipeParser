@@ -4,18 +4,18 @@ RecipeParser #336).
 
 Until 9.83.1 the import could turn "Combine all ingredients in a blender" into "Combine all ingredients,
 ingredients, and ingredients in a blender", a token for each line. New imports are put right by
-``core.fat_tokens.collapse_repeats``; this runs the same function over every stored recipe's
-``tokenized_directions``, with the row's own ``direction_steps`` as the source. A repeat those steps
-write stays, and so do equal amounts side by side. No Gemini call.
-
-A step that repeats a bare "all", "rest" or "none" is left as it is and counted. There an old import put the
-token's use where its words belong, "{{ing_01|all}} and {{ing_02|all}}" for "cornmeal and masa harina", so the
-step has lost words, and "all" written once would hide that. It needs its source's words back, not this.
+``core.fat_tokens.collapse_repeats``; this runs the same function (9.83.2's, which needs the ingredients) over
+every stored recipe's ``tokenized_directions``, with the row's own ``direction_steps`` as the source and its
+``structured_ingredients``. No Gemini call. What that rule leaves alone is counted here: a repeat the steps
+write, one that shows an amount in the app ("chocolate and chocolate", 100 g and 50 g), and a bare "all",
+"rest" or "none", where an old import put the token's use in place of its words and the step has lost them.
 
 Only ``tokenized_directions`` is written, and only where it changes. No revision moves, so nothing is
 regenerated or embedded again; the database's own trigger moves ``updated_at``, and PowerSync sends the
 changed row to the app. Each write is guarded on the ``body_rev`` and ``derived_rev`` that were read, so a
-cook's edit mid-run wins; a row that moved is read again and planned afresh.
+cook's edit mid-run wins; a row that moved is read again and planned afresh. That covers the ingredients too:
+a cook's edit of a line or an amount moves ``body_rev`` and a regeneration ``derived_rev``. The facts worker
+moves neither, and fills in measure facts alone, which the rule does not read.
 
 A stale row (``derived_rev < body_rev``) is left alone and counted: its steps are newer than its tokens, so
 they cannot say which repeats are the recipe's own, and its regeneration applies the same rule.
@@ -36,7 +36,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import re
 import sys
 from collections import Counter
 from dataclasses import dataclass, field
@@ -47,8 +46,8 @@ from pydantic import ValidationError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from recipeparser.core.fat_tokens import collapse_repeats  # noqa: E402
-from recipeparser.models import TokenizedDirection  # noqa: E402
+from recipeparser.core.fat_tokens import _KEYWORDS, _REPEATED_RE, collapse_repeats  # noqa: E402
+from recipeparser.models import StructuredIngredient, TokenizedDirection  # noqa: E402
 from scripts.backfill_direction_headings import (  # noqa: E402
     MAX_ATTEMPTS,
     RECORD_HEADER,
@@ -60,9 +59,7 @@ from scripts.backfill_direction_headings import (  # noqa: E402
     write_row,
 )
 
-# "all, all and all": a repeat of one word that is a token's use, whatever joins it.
-_KEYWORD_REPEAT = re.compile(r"(all|rest|none)\W.*\b\1$", re.IGNORECASE | re.DOTALL)
-COLUMNS = "id,title,direction_steps,tokenized_directions,body_rev,derived_rev"
+COLUMNS = "id,title,direction_steps,tokenized_directions,structured_ingredients,body_rev,derived_rev"
 
 
 @dataclass
@@ -71,30 +68,34 @@ class RowPlan:
     entries: List[Dict[str, Any]] = field(default_factory=list)
     collapsed: List[str] = field(default_factory=list)  # each repeated phrase, as the kitchen shows it now
     kept: int = 0  # repeats that stay because direction_steps writes them
-    lost_words: int = 0  # steps that stay because their repeat is a use keyword where the words belong
+    amounts: int = 0  # repeats that stay because they show an amount
+    lost_words: int = 0  # steps that repeat a use keyword where the words belong, and stay
 
 
 def plan_row(row: Dict[str, Any]) -> RowPlan:
     """What one row would become, writing nothing."""
-    raw, steps = row.get("tokenized_directions"), row.get("direction_steps")
-    if not isinstance(raw, list) or not isinstance(steps, list) or not all(isinstance(s, str) for s in steps):
+    raw, steps, lines = (row.get(c) for c in ("tokenized_directions", "direction_steps", "structured_ingredients"))
+    if not (isinstance(raw, list) and isinstance(lines, list) and isinstance(steps, list)
+            and all(isinstance(s, str) for s in steps)):
         return RowPlan("malformed")
     try:
         directions = [TokenizedDirection.model_validate(e) for e in raw]
+        ingredients = [StructuredIngredient.model_validate(e) for e in lines]
     except ValidationError:
         return RowPlan("malformed")
     source = "\n".join(steps)
-    plan = RowPlan("unchanged")
-    for entry, direction in zip(raw, directions):
-        [once], collapsed = collapse_repeats([direction], source)
-        plan.kept += len(collapse_repeats([direction], "")[1]) - len(collapsed)
-        if any(_KEYWORD_REPEAT.match(said) for said in collapsed):
-            plan.lost_words += 1
-            plan.entries.append(entry)
-            continue
-        plan.collapsed += collapsed
-        plan.entries.append({**entry, "text": once.text})  # only the text, so any other key stays
-    if plan.collapsed:
+    out, collapsed = collapse_repeats(directions, source, ingredients)
+    plan = RowPlan(
+        "unchanged",
+        [{**e, "text": d.text} for e, d in zip(raw, out)],  # only the text, so any other key stays
+        collapsed,
+        kept=len(collapse_repeats(directions, "", ingredients)[1]) - len(collapsed),
+        amounts=len(collapse_repeats(directions, source, [])[1]) - len(collapsed),  # no ingredient, no amount
+        lost_words=sum(
+            any(m[1].strip().lower() in _KEYWORDS for m in _REPEATED_RE.finditer(d.text)) for d in directions
+        ),
+    )
+    if collapsed:
         plan.status = "stale" if (row.get("derived_rev") or 0) < (row.get("body_rev") or 0) else "change"
     return plan
 
@@ -135,6 +136,8 @@ def report(plans: List[RowPlan]) -> str:
         *lines,
         f"{sum(p.kept for p in plans)} repeats in {sum(p.kept > 0 for p in plans)} recipes stay: "
         "the recipe's own steps write them",
+        f"{sum(p.amounts for p in plans)} repeats in {sum(p.amounts > 0 for p in plans)} recipes stay: "
+        "they show an amount",
         f"{sum(p.lost_words for p in plans)} steps in {sum(p.lost_words > 0 for p in plans)} recipes stay: "
         "they repeat a bare all, rest or none, and have lost their words",
         f"{sum(p.status == 'stale' for p in plans)} stale recipes with a repeat left to their regeneration",
