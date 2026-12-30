@@ -14,14 +14,14 @@ Public posts, read on 2026-12-29. "Own" is the recipe in the post itself. A post
 | 7 | instagram: https://www.instagram.com/reel/DfZ0TjxRetm/ | none |  |
 | 8 | tiktok: https://www.tiktok.com/@brendanpang/video/7434170405566319888 | own recipe |  |
 | 9 | tiktok: https://www.tiktok.com/@thebetterbakerclub/video/7482914762146221355 | own recipe |  |
-| 10 | tiktok: https://www.tiktok.com/@fitwaffle/video/7327339693241142560 | own, partial | Partial: the only step is an oven temperature |
+| 10 | tiktok: https://www.tiktok.com/@fitwaffle/video/7327339693241142560 | own, partial | The only step is an oven temperature |
 | 11 | tiktok: https://www.tiktok.com/@panaceapalm/video/7437168463522663712 | own recipe | Complete by rule 5, though its steps only store and reheat |
 | 12 | tiktok: https://www.tiktok.com/@eatingwell/video/7560007317085834527 | own recipe |  |
 | 13 | tiktok: https://www.tiktok.com/@katclark/video/7428842588066680072 | none |  |
 | 14 | tiktok: https://www.tiktok.com/@butternutbakery/video/7321877936989146414 | none |  |
 | 15 | tiktok: https://www.tiktok.com/@bromabakery/video/7594841901484887309 | none |  |
 | 16 | youtube: https://www.youtube.com/shorts/1787taZ438c | own recipe |  |
-| 17 | youtube: https://www.youtube.com/shorts/y45PFu5wHXg | own, partial | Partial: ingredients, no steps |
+| 17 | youtube: https://www.youtube.com/shorts/y45PFu5wHXg | own, partial | Ingredients, no steps |
 | 18 | youtube: https://www.youtube.com/shorts/v5Ha4w9YVOM | own recipe |  |
 | 19 | youtube: https://www.youtube.com/shorts/1lAQuVHoEVw | from natashaskitchen.com/banana-bread-recipe-video |  |
 | 20 | youtube: https://www.youtube.com/shorts/4VhJHGhbBvU | none |  |
