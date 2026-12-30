@@ -24,6 +24,7 @@ _LETTERS = str.maketrans({
 
 
 def plain_words(text: str) -> List[str]:
+    """The words of the text in lower case, without digits, accents or apostrophes."""
     plain = unicodedata.normalize("NFKD", text.casefold().translate(_LETTERS))
     return _WORD_RE.findall("".join(c for c in plain if not unicodedata.combining(c)))
 
@@ -43,6 +44,7 @@ def _forms(word: str) -> set[str]:
 
 
 def same_word(a: str, b: str) -> bool:
+    """True when two plain words are equal or one may be the plural of the other."""
     return not _forms(a).isdisjoint(_forms(b))
 
 

@@ -380,6 +380,17 @@ MEASURE_G_EACH: tuple[float, float] = (0.01, 20000.0)
 MEASURE_LINE_CHARS: int = 2000
 
 # ---------------------------------------------------------------------------
+# Social posts that link to their recipe
+# ---------------------------------------------------------------------------
+
+# When a post's own recipe is complete (rule 5 of the social post links design): this many ingredients,
+# this share of them holding a digit or a fraction sign, and this many steps or one step of this many words.
+POST_MIN_INGREDIENTS: int = 3
+POST_MIN_MEASURED_SHARE: float = 1 / 3
+POST_MIN_STEPS: int = 2
+POST_MIN_STEP_WORDS: int = 20
+
+# ---------------------------------------------------------------------------
 # Live-write guard
 # ---------------------------------------------------------------------------
 #
