@@ -390,6 +390,13 @@ POST_MIN_MEASURED_SHARE: float = 1 / 3
 POST_MIN_STEPS: int = 2
 POST_MIN_STEP_WORDS: int = 20
 
+# Which of a post's links is followed (rule 4): at most this many are, each within its own seconds and all within
+# the total, and a link is judged by at most this many of the words before it.
+POST_LINKS_MAX: int = 10
+POST_LINK_TIMEOUT_S: int = 15
+POST_LINKS_TOTAL_S: int = 30
+POST_WORDS_BEFORE_LINK: int = 8
+
 # ---------------------------------------------------------------------------
 # Live-write guard
 # ---------------------------------------------------------------------------
