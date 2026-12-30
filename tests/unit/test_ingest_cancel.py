@@ -330,7 +330,7 @@ def test_a_cancel_between_chunks_keeps_what_was_written_and_skips_nothing():
         return extraction
 
     with job_signal.active(signal), \
-            patch("recipeparser.core.pipeline.extract", side_effect=_extract) as extract, \
+            patch("recipeparser.core.chunk_recipes.extract", side_effect=_extract) as extract, \
             patch("recipeparser.core.pipeline.refine", return_value=MagicMock()), \
             patch("recipeparser.core.pipeline.embed", return_value=[0.1]), \
             patch("recipeparser.core.pipeline.assemble", side_effect=lambda **k: MagicMock()):
@@ -354,7 +354,7 @@ def test_a_cancel_between_stages_stops_the_chunk_before_its_next_stage():
 
     skipped: List[Any] = []
     with job_signal.active(signal), \
-            patch("recipeparser.core.pipeline.extract", side_effect=_extract), \
+            patch("recipeparser.core.chunk_recipes.extract", side_effect=_extract), \
             patch("recipeparser.core.pipeline.refine") as refine:
         _pipeline().run([Chunk(text="t", input_type=InputType.URL)], on_skip=lambda *a: skipped.append(a),
             base_language="en")

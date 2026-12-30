@@ -20,6 +20,7 @@ from recipeparser.core.video import StatedVideo
 
 if TYPE_CHECKING:
     # Avoid circular imports at runtime; only used for type hints.
+    from recipeparser.core.chunk_recipes import ChunkRecipes
     from recipeparser.models import CayenneRecipe
 
 
@@ -228,6 +229,10 @@ class Chunk:
         The region the source states with that language (``de-CH`` gives ``CH``), as
         ISO 3166-1 alpha-2. None when it states none, and always None without a
         stated language.
+    carried:
+        What the read already took from this chunk's text (``chunk_recipes``). The
+        pipeline uses it and does not extract again, on a second pass too, and never
+        changes it. None when the read took nothing: the pipeline then extracts.
     """
 
     text: str
@@ -247,3 +252,4 @@ class Chunk:
     settled_picture_loss: Optional[LostPicture] = None
     stated_language: Optional[str] = None
     stated_region: Optional[str] = None
+    carried: Optional["ChunkRecipes"] = None
