@@ -18,19 +18,16 @@ from recipeparser.adapters.ai_search.look import (
     _emittable,
     _plain,
     normalise_url,
-    site_of,
     url_host,
 )
 from recipeparser.adapters.ai_search.recipe_pages import PageVerdict
 from recipeparser.adapters.ai_search.roundups import is_roundup_title
 from recipeparser.adapters.brave import BraveResult, fit_sites, links_query
+from recipeparser.core.sites import VIDEO_SOCIAL_HOSTS, site_of
 
 SITES_MAX = 3
 WEB_MAX = 5
 CHECKS_MAX = SITES_MAX + WEB_MAX  # pages fetched for one search
-VIDEO_SOCIAL_HOSTS: frozenset[str] = frozenset(
-    {"youtube.com", "tiktok.com", "instagram.com", "pinterest.com", "facebook.com", "x.com", "reddit.com"}
-)
 
 _ENDS_WITH_RECIPE = re.compile(r"recipes?$", re.IGNORECASE)
 _SEPARATORS = (" | ", " - ", " \u2013 ")

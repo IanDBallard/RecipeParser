@@ -16,6 +16,7 @@ import re
 from dataclasses import dataclass
 from typing import Iterator, List, Optional, Sequence, Tuple, Union
 
+from recipeparser.core.markdown_links import links, replace_links
 from recipeparser.core.models import SourceMeta
 from recipeparser.core.picture_check import (
     MAX_PICTURE_PIXELS,
@@ -27,7 +28,6 @@ from recipeparser.core.picture_check import (
 from recipeparser.core.picture_loss import PictureLossCode, code_for_status
 from recipeparser.exceptions import UrlFetchError
 from recipeparser.io.readers import _pictures
-from recipeparser.io.readers._markdown_links import links, replace_links
 from recipeparser.io.readers.guarded_fetch import page_get
 from recipeparser.io.readers.url import (
     MAX_PAGE_BYTES,

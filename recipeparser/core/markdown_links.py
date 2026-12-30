@@ -1,4 +1,4 @@
-"""_markdown_links.py — Markdown links and images, found in one pass.
+"""markdown_links.py — Markdown links and images, found in one pass.
 
 ``\\[([^\\]]*)\\]\\(…\\)`` scans to the end of the text from every ``[``, so a page of brackets costs the
 square of its length and holds the interpreter for hours. Here each ``](`` is found first and its

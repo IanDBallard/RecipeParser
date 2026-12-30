@@ -38,11 +38,11 @@ from recipeparser.adapters.ai_search.look import (
     fetch_key,
     is_unambiguous,
     run_look,
-    site_of,
     url_host,
 )
 from recipeparser.adapters.ai_search.look_prompt import look_request_text, look_system_blocks
 from recipeparser.config import AI_SEARCH_MODEL
+from recipeparser.core.sites import site_of
 
 MODEL = AI_SEARCH_MODEL
 DEFAULT_MEASURING = "metric, °C"
