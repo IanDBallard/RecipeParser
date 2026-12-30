@@ -2,6 +2,8 @@
 
 **Status:** v4, 2026-12-29. The owner approved the behaviour on 2026-12-29. Not built.
 
+**Adversarial review:** v4 — 2026-12-29, 4 reviewers on v3, cleared by the owner (repo @ 082e866e)
+
 **Builds on:** RecipeParser#332, merged (a TikTok post is read from its own caption; no made-up steps). Part of
 Cayenne F-1091.
 
