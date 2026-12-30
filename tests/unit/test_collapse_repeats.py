@@ -17,7 +17,7 @@ def _collapse(text, source):
     return direction.text, collapsed
 
 
-def _run(words, count, join=", ", last=", and ", use="all"):
+def _run(words, count, join=", ", last=", and ", use="none"):
     tokens = ["{{ing_%02d|%s|%s}}" % (n, words, use) for n in range(1, count + 1)]
     return join.join(tokens[:-1]) + last + tokens[-1]
 
@@ -40,13 +40,23 @@ def test_every_run_of_a_step_and_only_the_runs():
 
 
 def test_tokens_without_a_use():
-    text, _ = _collapse("Mix the {{ing_01|spices}} and {{ing_02|spices}}.", "Mix the spices.")
-    assert text == "Mix the spices."
+    # The app shows an amount on such a token by a rule of its own, but never on words like these.
+    text, _ = _collapse("Mix the {{ing_01|ingredients}} and {{ing_02|ingredients}}.", "Mix the ingredients.")
+    assert text == "Mix the ingredients."
 
 
 @pytest.mark.parametrize("text", [
     "Combine all {{ing_01|ingredients|none}} in a blender.",
-    "Mix the {{ing_01|flour|all}} and {{ing_02|flour mix|all}}.",
+    "Mix the {{ing_01|flour|none}} and {{ing_02|flour mix|none}}.",
+    # An amount on any of them tells two foods apart.
+    "Melt the {{ing_01|chocolate|all}} and {{ing_02|chocolate|all}}.",
+    "Soak the {{ing_01|chiles|none}}, {{ing_02|chiles|all}} and {{ing_03|chiles|none}}.",
+    "Add the {{ing_01|sugar|none}} and {{ing_02|sugar|rest}}.",
+    "Mix the {{ing_01|spices}} and {{ing_02|spices}}.",
+    # A use where the words belong: the step has lost them, and one "all" would hide it.
+    "Mix {{ing_01|all}} and {{ing_02|all}}.",
+    "Mix {{ing_01|All|none}} and {{ing_02|all|none}}.",
+    "Add {{ing_01|rest|none}}, {{ing_02|rest|none}}.",
     "Beat the {{ing_01|eggs|1}}, then the {{ing_02|eggs|1}}.",
     "Bake at {{temp:180C,oven|180}} or {{temp:180C,oven|180}}.",
     "Cut into {{yield:16|16}} and {{yield:16|16}}.",
@@ -61,10 +71,15 @@ def test_a_repeat_the_source_writes_stays():
     assert _collapse(text, "Layer noodles, sauce,\nnoodles; noodles.") == (text, [])
 
 
-def test_refine_applies_it():
+@pytest.mark.parametrize("names,words,step,wanted", [
+    (["yogurt", "water", "mango"], "ingredients", "Combine all {} in a blender.",
+     "Combine all ingredients in a blender."),
+    (["dark chocolate", "milk chocolate"], "chocolate", "Melt the {}.",
+     "Melt the {{ing_01|chocolate|all}}, and {{ing_02|chocolate|all}}."),
+])
+def test_refine_applies_it_once_it_knows_which_words_show_an_amount(names, words, step, wanted):
     from recipeparser.core.stages.refine import refine
 
-    names = ["yogurt", "water", "mango"]
     refinement = CayenneRefinement(
         title="Lassi", base_servings=2,
         structured_ingredients=[
@@ -73,10 +88,10 @@ def test_refine_applies_it():
             for n, name in enumerate(names, 1)
         ],
         tokenized_directions=[
-            TokenizedDirection(step=1, kind="step", text=f"Combine all {_run('ingredients', 3)} in a blender.")],
+            TokenizedDirection(step=1, kind="step", text=step.format(_run(words, len(names), use="all")))],
     )
     raw = RecipeExtraction(name="Lassi", ingredients=[f"1 cup {name}" for name in names],
-                           directions=["Combine all ingredients in a blender."])
+                           directions=[step.format(words)])
     with patch("recipeparser.core.stages.refine.refine_recipe_for_cayenne", return_value=refinement):
         result = refine(raw, client=MagicMock(), conv=Convention(DEFAULT_BASE_LANGUAGE, None))
-    assert [d.text for d in result.tokenized_directions] == ["Combine all ingredients in a blender."]
+    assert [d.text for d in result.tokenized_directions] == [wanted]

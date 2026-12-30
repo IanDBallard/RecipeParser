@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.83.2] — 2026-12-30
+
+Two foods called by one word keep their amounts.
+
+### 🐛 Fixed
+- **"Melt the chocolate and chocolate" keeps its two amounts** (#336). 9.83.1 wrote every phrase that the model repeats for each ingredient once, also where the repeats stand for two foods, and the step lost their amounts. A phrase is now written once only when none of its repeats shows an amount, as in "all ingredients, ingredients, and ingredients".
+- **"Mix all and all" is left as it is.** There the model lost the step's words, and "Mix all" hid that.
+
+---
+
 ## [9.83.1] — 2026-12-30
 
 A phrase that names every ingredient is written once, and a locked Patreon post says that it is locked.
