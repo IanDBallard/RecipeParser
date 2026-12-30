@@ -46,7 +46,7 @@ Put `GOOGLE_API_KEY=...` in a `.env` file in the project root, or in `%APPDATA%\
 
 A reader turns the source into chunks. `RecipePipeline` runs each chunk through EXTRACT, REFINE, EMBED and ASSEMBLE, in parallel and under one rate limiter, and TAG files the finished recipes in batches of five. A Cayenne archive skips the stages it already has answers for.
 
-A social post that holds no complete recipe but links to one is imported as the page it links to (`adapters/post_follow.py`). That happens in the read, before the pipeline starts, and the recipes found there travel on the chunk, so EXTRACT does not ask again. The page's recipe is taken only when it is the post's dish.
+A social post that holds no complete recipe but links to one is imported as the page it links to (`adapters/post_follow.py`). That happens in the read, before the pipeline starts, and the recipes found there travel on the chunk, so EXTRACT does not ask again. The page's recipe is taken only when it is the post's dish. When the link gives nothing, the post's own partial recipe is imported; with none either, the job ends in an error whose sentence names the link and asks for the recipe's text.
 
 The API never answers with a stored recipe. `POST /jobs` stores a pending `ingestion_jobs` row and answers `202 { job_id }`; a dispatcher claims the row, runs the pipeline, writes each recipe to Supabase as it finishes, and ends the row `done`, `error` or `cancelled`. The app follows the row and receives the recipes by sync.
 

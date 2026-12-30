@@ -11,13 +11,14 @@ A post that links to its recipe gives that recipe.
 
 ### ✨ Added
 - **The link in a social post is followed** (`adapters/post_follow.py`), for Instagram, Facebook, YouTube, Pinterest and TikTok. When the post holds no complete recipe and its author links to one, that page's recipe is imported, with that page as its source and its picture. A YouTube post's video is kept, unless the page states its own. In a test of 40 public posts, 14 held a complete recipe and 12 more linked to theirs.
-- **A page is taken only for the post's own dish.** The recipe must be complete, and every telling word of its name must be in the post. Links in comments and suggested posts are ignored, and so are shops, link-in-bio pages, video sites and home pages. When it is not clear which link is the recipe's, none is followed.
+- **A page is taken only for the post's own dish.** The recipe must be complete, and every telling word of its name must be in the post. Links in comments and suggested posts are ignored, and so are shops, link-in-bio pages, video sites and home pages. When it is not clear which link is the recipe's, none is followed, nor is another when the link labelled as the recipe cannot be used.
 - **A cook whose post gave nothing is told where the recipe is.** When the link fails too, the job ends with one sentence that names the address and asks for the recipe's text.
 
 ### 🔧 Changed
 - An import from such a post can take longer: one more page read and usually one more extraction. A post that holds a complete recipe follows no link, and every other address is imported as before.
 - **Instagram's login page is not read as a post.** It is asked for once more past Jina's stored copy. If it comes back, the import fails with a message asking the cook to paste the caption; until now it ended as a post with no recipe.
 - An import that gives a recipe clears the refusal record of the recipe's own site as well as that of the address given.
+- **A redirect's body is no longer downloaded**, for every page fetch (`io/readers/guarded_fetch.py`), and a redirect whose address holds a raw accented letter is followed as a browser would. Until now such a redirect failed the fetch or led to a wrong address.
 
 ---
 
