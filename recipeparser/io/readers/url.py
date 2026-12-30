@@ -760,7 +760,9 @@ class UrlReader(RecipeReader):
             return [self._chunk(source, self._read_tiktok(source))]
         try:
             read = _Read(self._read_via_jina(source))
-            if is_short_page(read.text):
+            # A login page is left to the check below: the short-page step may read directly, and that
+            # text has no title to tell a login page by.
+            if is_short_page(read.text) and not _is_instagram_login(source, read.text):
                 read = self._read_short_page_again(source, read)
         except UrlFetchError as jina_error:
             # Best effort: whatever goes wrong in the fallback — a refusal, or a bug in

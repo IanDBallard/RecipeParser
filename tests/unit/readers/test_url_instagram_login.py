@@ -6,19 +6,23 @@ more past Jina's stored copy, and then the cook is asked to paste the caption.
 """
 from __future__ import annotations
 
+import io
 from typing import Any, Dict
 from unittest.mock import MagicMock
 
 import pytest
 import requests
+import urllib3
 
 from recipeparser.exceptions import SiteRefusedError, UrlFetchError
+from recipeparser.io.readers import guarded_fetch
 from recipeparser.io.readers.url import SHORT_PAGE_CHARS, UrlReader
 from tests.page_gets import page_gets
 
 SOURCE = "https://www.instagram.com/p/x/"
 LOGIN = "Title: Login • Instagram\n\nURL Source: https://www.instagram.com/p/x/\n\n" + "Log in. " * 200
 POST = "Title: A Cook on Instagram\n\n" + "Fry the onion, add the orzo and simmer. " * 40
+SHORT_LOGIN = LOGIN[:200]
 CHALLENGE = "Title: Just a moment...\n\nRay ID: 0123456789abcdef"
 
 
@@ -37,12 +41,13 @@ SECOND: Dict[str, Any] = {
 }
 
 
-def test_the_fixtures_are_not_short_pages() -> None:
-    assert min(len(LOGIN), len(POST)) > SHORT_PAGE_CHARS  # else the short-page re-read would answer first
+def test_the_fixtures_stand_on_their_sides_of_the_short_page_limit() -> None:
+    assert len(SHORT_LOGIN) < SHORT_PAGE_CHARS < min(len(LOGIN), len(POST))
 
 
-def test_a_login_page_is_read_once_more_past_the_stored_copy() -> None:
-    with page_gets(side_effect=[_jina(LOGIN), _jina(POST)]) as get:
+@pytest.mark.parametrize("login", [LOGIN, SHORT_LOGIN], ids=["long", "short"])
+def test_a_login_page_is_read_once_more_past_the_stored_copy(login: str) -> None:
+    with page_gets(side_effect=[_jina(login), _jina(POST)]) as get:
         [chunk] = UrlReader("en").read(SOURCE)
     assert chunk.text == POST
     assert chunk.source_url == SOURCE
@@ -58,6 +63,20 @@ def test_a_second_login_page_or_a_failed_read_asks_for_the_caption(second: str) 
             UrlReader("en").read(SOURCE)
     assert not isinstance(failed.value, SiteRefusedError)  # it would record all of Instagram as refusing
     assert get.call_count == 2
+
+
+def test_a_short_login_page_is_never_read_directly(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A direct read has no title to tell the login page by, and a longer one would pass as the post."""
+    monkeypatch.setattr(guarded_fetch, "_resolves_to_public", lambda host: True)
+    monkeypatch.delenv(guarded_fetch.PAGE_FETCH_PROXY_ENV, raising=False)
+    html = "<html><body><p>" + "Log in to see photos and videos. " * 40 + "</p></body></html>"
+    raw = urllib3.HTTPResponse(io.BytesIO(html.encode()), preload_content=False)
+    direct = MagicMock(status_code=200, text=html, headers={"content-type": "text/html"}, url=SOURCE, raw=raw)
+    with page_gets(side_effect=[_jina(SHORT_LOGIN), _jina(SHORT_LOGIN), direct]) as get:
+        with pytest.raises(UrlFetchError, match="copy the caption and paste it") as failed:
+            UrlReader("en").read(SOURCE)
+    assert not isinstance(failed.value, SiteRefusedError)
+    assert [call.args[0] for call in get.call_args_list] == [f"https://r.jina.ai/{SOURCE}"] * 2
 
 
 @pytest.mark.parametrize("source", ["https://example.com/p/x/", "https://notinstagram.com/p/x/"])
