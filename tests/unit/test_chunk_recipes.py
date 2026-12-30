@@ -1,7 +1,7 @@
 """chunk_recipes: the one way to take a chunk's recipes from its text. EXTRACT is faked throughout."""
 from __future__ import annotations
 
-from typing import List, Optional, Tuple
+from typing import Any, List, Optional, Sequence, Tuple
 from unittest.mock import patch
 
 import pytest
@@ -10,6 +10,7 @@ from recipeparser.core.chunk_recipes import ChunkRecipes, chunk_recipes
 from recipeparser.core.language import ChunkLanguage
 from recipeparser.core.models import Chunk, InputType
 from recipeparser.core.stages.extract import Extraction
+from recipeparser.exceptions import DailyQuotaExhaustedError, ExtractionParseError, JobCancelledError
 from recipeparser.models import RecipeExtraction
 
 _SOUP_TEXT = "Lentil Soup\n200 g red lentils\n1 onion\nSimmer the lentils with the onion until soft."
@@ -59,13 +60,20 @@ def test_another_apps_entry_keeps_a_recipe_that_is_only_a_title():
     assert (taken.found, taken.skipped) == (1, [])
 
 
-# --- The page's own Recipe, when its text came without a method ---
+# --- The recipe a page states, when its text came without a method ---
 
 _STATED = "# Lentil Soup\n\nIngredients\n\n- 200 g red lentils\n- 1 onion\n\nDirections\n\n1. Simmer until soft."
-_NO_METHOD = RecipeExtraction(name="Lentil Soup", ingredients=["200 g red lentils"], directions=[])
 
 
-def _read_with(stated: Optional[str], *answers: Extraction) -> Tuple[ChunkRecipes, List[str]]:
+def _recipe(name: str, *ingredients: str, steps: Sequence[str] = ()) -> RecipeExtraction:
+    return RecipeExtraction(name=name, ingredients=list(ingredients), directions=list(steps))
+
+
+_NO_METHOD = _recipe("Lentil Soup", "200 g red lentils")
+_STEW = _recipe("Lamb Stew", "1 kg lamb", "2 carrots", steps=["Brown the lamb.", "Stew it."])
+
+
+def _read_with(stated: Optional[str], *answers: Any) -> Tuple[ChunkRecipes, List[str]]:
     """What is taken from a page stating ``stated``, and each text EXTRACT was given."""
     chunk = Chunk(text=_SOUP_TEXT, input_type=InputType.URL, stated_recipe=stated)
     with patch("recipeparser.core.chunk_recipes.extract", side_effect=answers) as asked:
@@ -74,22 +82,69 @@ def _read_with(stated: Optional[str], *answers: Extraction) -> Tuple[ChunkRecipe
 
 
 @pytest.mark.parametrize("first", [
-    Extraction([_NO_METHOD], []),
-    Extraction([RecipeExtraction(name="Lentil Soup", ingredients=["1 onion"], directions=[" "])], []),
-    Extraction([_title_only("Lentil Soup")], []),
-    Extraction([], []),
-    Extraction([], ["Lentil Soup"]),
-], ids=["no steps", "a blank step", "a title alone", "no recipe", "dropped as rewritten"])
-def test_a_page_whose_text_has_no_method_is_read_from_the_recipe_it_states(first):
-    taken, texts = _read_with(_STATED, first, Extraction([_soup()], []))
+    _NO_METHOD,
+    _recipe("Lentil Soup", "1 onion", steps=[" "]),
+    _recipe("Lentil Soup", "1 onion", steps=["**For the soup**"]),
+    _recipe("Easy Lentil Soup Recipe", "1 onion"),
+    _recipe("Gran's Red Lentil Soup", "1 onion"),
+], ids=["no steps", "a blank step", "a heading alone", "filler in its name", "a longer name"])
+def test_a_recipe_without_a_method_is_taken_as_the_page_states_it(first):
+    taken, texts = _read_with(_STATED, Extraction([first], []), Extraction([_soup()], []))
     assert texts == [_SOUP_TEXT, _STATED]
     assert taken == ChunkRecipes([_soup()], [], 1)
 
 
-def test_a_page_whose_text_holds_a_method_is_read_once():
-    taken, texts = _read_with(_STATED, Extraction([_NO_METHOD, _soup()], []))
+@pytest.mark.parametrize("first", [
+    Extraction([], []), Extraction([_title_only("Lentil Soup")], []), Extraction([], ["Lentil Soup"]),
+], ids=["no recipe", "a title alone", "dropped as rewritten"])
+def test_a_page_whose_text_gave_nothing_gives_what_it_states(first):
+    taken, texts = _read_with(_STATED, first, Extraction([_soup(), _STEW], []))
+    assert texts == [_SOUP_TEXT, _STATED]
+    assert taken == ChunkRecipes([_soup(), _STEW], [], 2)
+
+
+@pytest.mark.parametrize("stated", [
+    _STEW,
+    _recipe("Lentil Soup Dumplings", "300 g flour", "2 eggs", steps=["Fold them."]),
+    _recipe("Lentil Soup", "200 g red lentils", "1 onion"),
+], ids=["another dish", "a like name, other ingredients", "no method either"])
+def test_what_the_text_gave_stands_when_the_page_states_no_method_for_that_dish(stated):
+    taken, _ = _read_with(_STATED, Extraction([_NO_METHOD], []), Extraction([stated], []))
+    assert taken == ChunkRecipes([_NO_METHOD], [], 1)
+
+
+def test_only_the_recipe_that_lost_its_method_changes():
+    salad = _recipe("Side Salad", "1 lettuce")
+    taken, _ = _read_with(
+        _STATED, Extraction([_STEW, _NO_METHOD, salad], ["Pie"]), Extraction([_recipe("Lamb Stew", "x"), _soup()], []),
+    )
+    assert taken.recipes == [_STEW, _soup(), salad]
+    assert (taken.found, taken.skipped) == (4, ["ingredient lines did not match the source: Pie"])
+
+
+def test_one_stated_recipe_stands_in_for_one_of_the_texts_only():
+    taken, _ = _read_with(_STATED, Extraction([_NO_METHOD, _NO_METHOD], []), Extraction([_soup()], []))
+    assert taken.recipes == [_soup(), _NO_METHOD]
+
+
+def test_a_recipe_the_text_gave_whole_is_never_given_twice():
+    topping = _recipe("Lentil Soup Topping", "1 onion")
+    taken, _ = _read_with(_STATED, Extraction([_soup(), topping], []), Extraction([_soup()], []))
+    assert taken.recipes == [_soup(), topping]
+
+
+def test_of_two_stated_dishes_that_fit_the_one_of_its_own_name_is_taken():
+    red = _recipe("Red Lentil Soup", "200 g red lentils", "1 onion", steps=["Blend it."])
+    taken, _ = _read_with(
+        _STATED, Extraction([_recipe("Red Lentil Soup", "1 onion")], []), Extraction([_soup(), red], []),
+    )
+    assert taken.recipes == [red]
+
+
+def test_a_page_whose_recipes_all_have_a_method_is_read_once():
+    taken, texts = _read_with(_STATED, Extraction([_soup(), _STEW], []))
     assert texts == [_SOUP_TEXT]
-    assert taken.recipes == [_NO_METHOD, _soup()]
+    assert taken.recipes == [_soup(), _STEW]
 
 
 def test_a_page_that_states_no_recipe_keeps_what_its_text_gave():
@@ -98,7 +153,17 @@ def test_a_page_that_states_no_recipe_keeps_what_its_text_gave():
     assert taken.recipes == [_NO_METHOD]
 
 
-def test_what_the_text_gave_stands_when_the_stated_recipe_gives_no_method_either():
-    taken, texts = _read_with(_STATED, Extraction([_NO_METHOD], []), Extraction([], ["Lentil Soup"]))
-    assert texts == [_SOUP_TEXT, _STATED]
+def test_what_the_text_gave_stands_when_the_second_reading_fails(caplog):
+    taken, _ = _read_with(_STATED, Extraction([_NO_METHOD], []), ExtractionParseError("bad"))
     assert taken == ChunkRecipes([_NO_METHOD], [], 1)
+    assert "could not be read" in caplog.text
+
+
+@pytest.mark.parametrize("first, error", [
+    (Extraction([_NO_METHOD], []), JobCancelledError("stop")),
+    (Extraction([_NO_METHOD], []), DailyQuotaExhaustedError()),
+    (Extraction([], []), ExtractionParseError("bad")),
+], ids=["a cancel", "a spent quota", "nothing to fall back on"])
+def test_a_failure_of_the_second_reading_gets_out(first, error):
+    with pytest.raises(type(error)):
+        _read_with(_STATED, first, error)

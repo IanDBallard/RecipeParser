@@ -623,13 +623,20 @@ def _page_recipe(html: str) -> Optional[Dict[str, Any]]:
 
 
 def _stated_recipe(recipes: List[Dict[str, Any]]) -> Optional[str]:
-    """The whole ones of a page's Recipes as text, each once; None without one or for one that cannot be read."""
+    """The whole ones of a page's Recipes as text, each once; None for one that cannot be read, or when the first
+    is not whole: the page's video, times and pictures are that one's, and would go on another dish."""
+    whole: Dict[Tuple[str, ...], str] = {}
     try:
-        texts = [recipe_json_ld_to_text(recipe) for recipe in recipes if is_whole_recipe(recipe)]
+        for recipe in filter(is_whole_recipe, recipes):
+            stated = (recipe_name(recipe), *_recipe_ingredients(recipe))
+            if stated not in whole:
+                whole[stated] = recipe_json_ld_to_text(recipe)
+        if not any(name == recipe_name(recipes[0]) for name, *_ in whole):
+            return None
     except ValueError:  # an entity that cannot be decoded
         log.warning("Could not read the page's stated recipe.", exc_info=True)
         return None
-    return "\n\n".join(dict.fromkeys(texts)) or None
+    return "\n\n".join(whole.values())
 
 
 def _page_video(html: str, recipe: Optional[Dict[str, Any]]) -> Optional[StatedVideo]:

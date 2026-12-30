@@ -34,10 +34,27 @@ def test_a_page_that_states_no_whole_recipe_gives_none(html):
     assert page_meta_from_html(html).stated_recipe is None
 
 
-def test_every_whole_recipe_is_given_once_in_the_pages_order():
-    text = page_meta_from_html(_page(SOUP, {"@graph": [BREAD, SOUP]}, {**SOUP, "recipeInstructions": []})).stated_recipe
-    assert text is not None
-    assert [line for line in text.splitlines() if line.startswith("# ")] == ["# Lentil Soup", "# Flatbread"]
+def _names(html: str) -> list:
+    return [line for line in (page_meta_from_html(html).stated_recipe or "").splitlines() if line.startswith("# ")]
+
+
+def test_each_recipe_is_given_once_in_the_pages_order_however_often_it_is_stated():
+    again = {**SOUP, "description": "A soup.", "recipeYield": "4"}
+    assert _names(_page(SOUP, {"@graph": [BREAD, again]})) == ["# Lentil Soup", "# Flatbread"]
+
+
+def test_of_one_recipe_stated_twice_the_whole_one_is_given():
+    text = page_meta_from_html(_page({**SOUP, "recipeInstructions": []}, SOUP)).stated_recipe
+    assert text is not None and text.count("# Lentil Soup") == 1 and "Simmer until soft." in text
+
+
+def test_a_later_recipe_that_is_not_whole_is_left_out():
+    assert _names(_page(SOUP, {**BREAD, "recipeInstructions": []})) == ["# Lentil Soup"]
+
+
+def test_a_page_whose_first_recipe_is_not_whole_gives_none():
+    """Its video, times and pictures are its first Recipe's, and would go on the other dish."""
+    assert _names(_page({**BREAD, "recipeInstructions": []}, SOUP)) == []
 
 
 def test_one_that_cannot_be_read_costs_the_page_nothing_else(caplog):

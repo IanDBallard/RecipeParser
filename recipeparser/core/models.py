@@ -231,8 +231,8 @@ class Chunk:
         stated language.
     stated_recipe:
         The whole recipes a web page states in its JSON-LD, as text. ``chunk_recipes``
-        reads it only when ``text`` gave no recipe with a method: the page reader can
-        drop a page's steps without a word. None when the page states none.
+        reads it only when ``text`` gave a recipe without a method, or none: the page
+        reader can drop a page's steps without a word. None when the page states none.
     carried:
         What the read already took from this chunk's text (``chunk_recipes``). The
         pipeline uses it and does not extract again, on a second pass too, and never
