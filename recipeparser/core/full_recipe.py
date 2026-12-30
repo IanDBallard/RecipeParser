@@ -11,7 +11,8 @@ no steps where a recipe has some, raises ``FullRecipeUnusable``.
 C1 is stricter than its words in the design: an ingredient that only a step names is a check too, because the
 cook would not find it in the list. C2 is stricter too: an ingredient that names no source is a check whatever its
 figures, because nothing says where it came from. A step may also give an amount of the full recipe's own
-ingredient list, unless that line is a check itself: "melt the 3/4 Tb butter" names only steps.
+ingredient list, unless that line is a check itself: "melt the 3/4 Tb butter" names only steps. That line is read by
+the convention that made it hold: "1,500 g" gives a step 1500 or 1.5, and both only where it holds as either.
 A section header ("For the sauce") stands among the ingredients and is held to the same rules: a guess from its words
 could take a lost ingredient for a header and hide it.
 
@@ -171,20 +172,45 @@ def read_factor(written: str) -> float | None:
         return None
 
 
-def _figures_hold(text: str, sums: Sequence[float], original: _Reading, variation: _Reading) -> bool:
+def _among(value: float, values: Sequence[float]) -> bool:
+    return any(math.isclose(value, v) for v in values)
+
+
+@dataclass(frozen=True)
+class _Listed:
+    """An ingredient line of the draft that holds, and a reading that made it hold: a step may repeat its figures."""
+
+    text: str
+    reading: _Reading
+
+    def figures(self) -> list[float]:
+        return self.reading.figures(self.text, near=self.text)
+
+    def repeats(self, token: str) -> bool:
+        """Whether ``token``, read as this line is read, gives figures of this line."""
+        own = self.figures()
+        return all(_among(value, own) for value in self.reading.figures(token, near=self.text))
+
+
+def _held_by(
+    text: str, original: _Reading, variation: _Reading, sums: Sequence[float] = (), listed: Sequence[_Listed] = (),
+) -> list[_Reading]:
     """
-    C2: whether, read under one of the two conventions, every figure of ``text`` is written by either recipe or is
-    one of ``sums``. The conventions are asked one after the other and never mixed: where they split a figure
-    differently, what one finds missing says nothing about the other's figures.
+    C2: the readings of the two recipes under which every figure of ``text`` is written by either recipe, is one
+    of ``sums`` or is one of the ``listed`` lines'. None is a failure. The conventions are asked one after the other
+    and never mixed: where they split a figure differently, what one finds missing says nothing about the other's
+    figures. Only a figure repeated from a listed line may be read as that line is.
     """
-    return any(
-        all(
-            other.writes(token, value) or any(math.isclose(value, s) for s in sums)
-            for token in unmatched_numbers(own.text, [text], own.conv)
-            for value in own.figures(token, near=text)
-        )
+    given = [*sums, *(value for line in listed for value in line.figures())]
+    return [
+        own
         for own, other in ((original, variation), (variation, original))
-    )
+        if all(
+            all(other.writes(token, value) or _among(value, given) for value in own.figures(token, near=text))
+            or any(line.repeats(token) for line in listed)
+            for token in unmatched_numbers(own.text, [text], own.conv)
+        )
+    ]
 
 
 def check_draft(raw: RawDraft, original: SourceRecipe, variation: SourceRecipe) -> dict[str, Any]:
@@ -201,11 +227,15 @@ def check_draft(raw: RawDraft, original: SourceRecipe, variation: SourceRecipe) 
             raise FullRecipeUnusable(f"the answer has no {part} and a recipe has one")
     used: set[str] = set()
     amounts: list[str] = []
-    listed: list[float] = []  # what the draft's own ingredient lines give, once they are read: a step may repeat it
+    held: list[_Listed] = []  # the draft's ingredient lines, by each reading that made them hold
+    listed: list[_Listed] = []  # those of them a step may repeat, once every ingredient line is read
 
-    def check_amount(text: str, sums: Sequence[float] = ()) -> None:
-        if not _figures_hold(text, sums, readings["original"], readings["variation"]):
+    # The servings and the times are given no ``listed``: they are not amounts of an ingredient.
+    def check_amount(text: str, sums: Sequence[float] = (), listed: Sequence[_Listed] = ()) -> list[_Reading]:
+        held_by = _held_by(text, readings["original"], readings["variation"], sums, listed)
+        if not held_by:
             amounts.append(text)
+        return held_by
 
     def source(id_: str, where: str) -> _Source:
         if id_ not in sources:
@@ -225,6 +255,8 @@ def check_draft(raw: RawDraft, original: SourceRecipe, variation: SourceRecipe) 
                 raise FullRecipeUnusable(f"{where} is marked same and does not name one {part} of the original")
             if factor != 1:
                 amounts.append(originals[0].text)  # the answer says both "as it was" and "multiplied"
+            if part == "ingredient":
+                held.append(_Listed(originals[0].text, readings["original"]))
             return {"text": originals[0].text, "mark": "same", "was": ""}
         if not line.text.strip():
             raise FullRecipeUnusable(f"{where} is marked {line.mark} and has no text")
@@ -232,7 +264,9 @@ def check_draft(raw: RawDraft, original: SourceRecipe, variation: SourceRecipe) 
             amounts.append(line.text)
         else:
             sums = [v * factor for s in named.values() for v in readings[s.recipe].figures(s.text)]
-            check_amount(line.text, sums + listed)
+            held_by = check_amount(line.text, sums, listed)
+            if part == "ingredient":
+                held.extend(_Listed(line.text, reading) for reading in held_by)
         # Added and changed are told apart by what the line was, not by the model's mark: one that replaces a line of
         # the original is changed, so the cook sees what went. A new step that names an ingredient replaces nothing.
         # A multiplied line was all that it multiplies, the variation's lines too: the cook sees the sum's start.
@@ -241,8 +275,8 @@ def check_draft(raw: RawDraft, original: SourceRecipe, variation: SourceRecipe) 
         return {"text": line.text, "mark": "changed" if was else "added", "was": was}
 
     ingredients = [checked_line(line, "ingredient", n) for n, line in enumerate(raw.ingredients, start=1)]
-    held = [line["text"] for line in ingredients if line["text"] not in amounts]
-    listed.extend(v for text in held for reading in readings.values() for v in reading.figures(text))
+    # Told apart by its words: a line written as a doubted one is adds no figure either, which can only add a doubt.
+    listed.extend(line for line in held if line.text not in amounts)
     steps = [checked_line(line, "step", n) for n, line in enumerate(raw.steps, start=1)]
     left_out = []
     for n, item in enumerate(raw.left_out, start=1):

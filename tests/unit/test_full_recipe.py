@@ -190,6 +190,108 @@ def test_an_ingredient_line_explains_no_other_ingredient_line():
     assert _amount_checks(original, _recipe(), ingredients=lines, steps=[_same("OS1")]) == [oil]
 
 
+def _steps_doubted(original, variation, ingredients, *steps):
+    """The amount checks of steps that name no source, beside ingredient lines that must all hold."""
+    return _amount_checks(original, variation, ingredients=ingredients, steps=[_line(s, mark="added") for s in steps])
+
+
+@pytest.mark.parametrize("swapped", [False, True])
+@pytest.mark.parametrize(
+    "listed, letter, factor, right, wrong",
+    [
+        ("3,000 g flour", "O", "2", "Sift the 3000 g flour.", "Sift the 3 g flour."),
+        ("1,500 g flour", "O", "1", "Sift the 1500 g flour.", "Sift the 1.5 g flour."),
+        ("2,500 kg potatoes", "V", "2", "Peel the 2.5 kg potatoes.", "Peel the 2500 kg potatoes."),
+        ("1,250 kg potatoes", "V", "1", "Peel the 1.25 kg potatoes.", "Peel the 1250 kg potatoes."),
+    ],
+)
+def test_a_step_repeats_a_listed_amount_as_the_convention_that_made_it_hold_reads_it(
+    listed, letter, factor, right, wrong, swapped,
+):
+    """A thousand under one recipe's convention is a one under the other's: the list gives one of them alone."""
+    pair = [_recipe(["1,500 g flour"]), _recipe(["1,250 kg potatoes"], conv=_DE)]
+    if swapped:
+        pair.reverse()
+        letter = {"O": "V", "V": "O"}[letter]
+    lines = [_line(listed, [f"{letter}I1"], factor=factor)]
+    assert _steps_doubted(*pair, lines, right) == []
+    assert _steps_doubted(*pair, lines, wrong) == [wrong]
+
+
+def test_a_same_line_gives_a_step_its_amount_by_the_originals_convention_alone():
+    original, variation = _recipe(["1,500 g flour"]), _recipe(["2 Eier"], conv=_DE)
+    right, wrong = "Sift the 1500 g flour.", "Sift the 1.5 g flour."
+    assert _steps_doubted(original, variation, [_same("OI1")], right, wrong) == [wrong]
+
+
+def test_a_step_may_repeat_a_same_line_beside_an_amount_of_the_variation():
+    """No one convention reads both figures, so the step holds only because the line kept as it was is listed."""
+    original, variation = _recipe(["1,500 g flour"]), _recipe(steps=["Mix in 1,250 kg potatoes."], conv=_DE)
+    right = "Mix the 1,500 g flour with the 1,250 kg potatoes."
+    wrong = "Mix the 1,750 g flour with the 1,250 kg potatoes."
+    assert _steps_doubted(original, variation, [_same("OI1")], right, wrong) == [wrong]
+
+
+def test_a_listed_line_that_holds_under_both_conventions_gives_both_its_readings():
+    original, variation = _recipe(["1,500 g flour"]), _recipe(["1,500 kg potatoes"], conv=_DE)
+    both = [_line("3,000 g flour, or as many kg potatoes", ["OI1", "VI1"], factor="2")]
+    wrong = "Weigh out 30 g."
+    assert _steps_doubted(original, variation, both, "Weigh out 3000 g.", "Weigh out 3 kg.", wrong) == [wrong]
+
+
+@pytest.mark.parametrize("swapped", [False, True])
+@pytest.mark.parametrize("factor, flour, potatoes", [("1", "1,500", "1,250"), ("2", "3,000", "2,500")])
+def test_a_step_may_repeat_two_listed_lines_of_two_conventions(factor, flour, potatoes, swapped):
+    """Each figure is read as the line it repeats is, for no one convention reads both."""
+    pair, ids = [_recipe(["1,500 g flour"]), _recipe(["1,250 kg potatoes"], conv=_DE)], ["OI1", "VI1"]
+    if swapped:
+        pair.reverse()
+        ids.reverse()
+    lines = [
+        _line(f"{flour} g flour", [ids[0]], factor=factor),
+        _line(f"{potatoes} kg potatoes", [ids[1]], factor=factor),
+    ]
+    assert _steps_doubted(*pair, lines, f"Mix the {flour} g flour with the {potatoes} kg potatoes.") == []
+    wrong = f"Mix the {flour} g flour with the 9,750 kg potatoes."
+    assert _steps_doubted(*pair, lines, wrong) == [wrong]
+
+
+def test_a_step_may_write_a_listed_amount_in_the_other_recipes_way():
+    original, variation = _recipe(["1,500 g flour"]), _recipe(["2 Eier"], conv=_DE)
+    lines = [_line("3,000 g flour", ["OI1"], factor="2")]
+    wrong = "Sift the 4.000 g flour."
+    assert _steps_doubted(original, variation, lines, "Sift the 3.000 g flour.", wrong) == [wrong]
+
+
+@pytest.mark.parametrize("step, passes", [
+    ("Boil the 1.25 l water.", True),
+    ("Boil the 1,250 l water.", True),  # word for word, though the step alone writes no decimal comma
+    ("Boil the 1250 l water.", False),
+])
+def test_a_decimal_comma_in_a_listed_line_settles_what_a_step_may_repeat(step, passes):
+    """With no region, "1,250" beside "1,5" is one and a quarter, in the list as in the line's own check."""
+    original = _recipe(["2.5 l water and 3 l milk"], conv=Convention("en", None))
+    lines = [_line("1,250 l water and 1,5 l milk", ["OI1"], factor="1/2")]
+    assert _steps_doubted(original, _recipe(), lines, step) == ([] if passes else [step])
+
+
+def test_a_listed_line_written_as_a_check_is_explains_no_step():
+    """Lines are told apart by their words: one doubted line takes its twin with it, which can add a doubt only."""
+    original = _recipe(["1 1/2 Tb butter", "1 Tb butter"])
+    butter, step = "3/4 Tb butter", "Melt the 3/4 Tb butter."
+    lines = [_line(butter, ["OI1"], factor="1/2"), _line(butter, ["OI2"])]
+    assert _steps_doubted(original, _recipe(), lines[:1], step) == []
+    assert _steps_doubted(original, _recipe(), lines, step) == [butter, step]
+    assert _steps_doubted(original, _recipe(), lines[::-1], step) == [butter, step]
+
+
+def test_servings_and_times_do_not_repeat_the_ingredient_list():
+    original = _recipe(["4 eggs"], servings="6")
+    doubled = [_line("8 eggs", ["OI1"], factor="2")]
+    wrong = {"servings": "8", "prep_time": "8 minutes", "cook_time": "8 hours"}
+    assert _amount_checks(original, _recipe(), ingredients=doubled, **wrong) == ["8", "8 minutes", "8 hours"]
+
+
 def test_servings_and_times_are_checked_against_both_recipes():
     original, variation = _recipe(servings="4", cook_time="35 minutes"), _recipe(prep_time="10 minutes")
     good = {"servings": "4", "prep_time": "10 minutes", "cook_time": "35 minutes"}
