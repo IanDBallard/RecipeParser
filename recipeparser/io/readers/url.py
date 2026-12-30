@@ -17,7 +17,8 @@ pause, past Jina's stored copy, then directly, and the longest reading is kept
 (Cayenne F-914).
 
 A TikTok post is only ever read directly, for its own caption (``tiktok.py``): Jina
-gives the captions of the videos around it instead.
+gives the captions of the videos around it instead. An Instagram login page is read once
+more past Jina's stored copy, and is never taken for the post.
 
 With ``PAGE_FETCH_PROXY`` set, the direct fetch (never Jina's) goes through that
 HTTP proxy: in production the owner's Raspberry Pi, so the page is fetched from
@@ -59,6 +60,7 @@ from bs4 import BeautifulSoup  # type: ignore[import-untyped]
 from recipeparser.core.citation import host_of, web_citation
 from recipeparser.core.language import parse_language_tag
 from recipeparser.core.models import Chunk, InputType
+from recipeparser.core.sites import site_of
 from recipeparser.core.video import StatedVideo
 from recipeparser.io.readers import RecipeReader
 from recipeparser.io.readers._recipe_text import iso_duration_words
@@ -86,11 +88,20 @@ MAX_PAGE_BYTES = 10_000_000
 SHORT_PAGE_CHARS = 600
 SHORT_PAGE_PAUSE = 3.0  # seconds before the second read
 _SHORT_PAGE_LOG_CHARS = 400
+# The first line Jina gives Instagram's login page, which Instagram sometimes answers in place of a post.
+_INSTAGRAM_LOGIN_LINE = "Title: Login • Instagram"
 
 
 def is_short_page(text: str) -> bool:
     """True when a page's text is too short to be trusted as the whole page (Cayenne F-914)."""
     return len(text.strip()) < SHORT_PAGE_CHARS
+
+
+def _is_instagram_login(source: str, text: str) -> bool:
+    """True when ``source`` is on Instagram and Jina's ``text`` is its login page rather than the post."""
+    return text.partition("\n")[0].rstrip() == _INSTAGRAM_LOGIN_LINE and bool(
+        site_of(host_of(source), ("instagram.com",))
+    )
 
 
 def is_cloudflare_challenge(headers: Any) -> bool:
@@ -730,7 +741,8 @@ class UrlReader(RecipeReader):
             - ``stated_language``, ``stated_region``: what the page states, when it was read directly
 
         Raises:
-            UrlFetchError: a TikTok post did not show its caption; or Jina
+            UrlFetchError: a TikTok post did not show its caption; Instagram
+                answered with its login page twice; or Jina
                 failed — a non-2xx status, a timeout, any other network failure,
                 a page with no text, or a bot-protection
                 challenge page (Jina itself got challenged and rendered that
@@ -767,6 +779,9 @@ class UrlReader(RecipeReader):
                 "UrlReader: Jina failed for %s (%s) — read %d chars from the page directly.",
                 source, jina_error, len(read.text),
             )
+        # After the fallback above, so that this error reaches the job instead of a direct read.
+        if _is_instagram_login(source, read.text):
+            read = self._read_past_instagram_login(source)
 
         return [self._chunk(source, read)]
 
@@ -797,6 +812,27 @@ class UrlReader(RecipeReader):
             )
         log.info("UrlReader: read a caption of %d chars from %s", len(text), source)
         return _Read(text)
+
+    def _read_past_instagram_login(self, source: str) -> _Read:
+        """The post read past Jina's stored copy, or a UrlFetchError asking for its caption to be pasted.
+
+        Never a ``SiteRefusedError``, whatever stopped the read: that records all of Instagram as refusing.
+        """
+        from recipeparser.exceptions import UrlFetchError
+
+        log.warning("UrlReader: Instagram answered with its login page for %s, reading it again.", source)
+        failure: Optional[UrlFetchError] = None
+        try:
+            text = self._read_via_jina(source, fresh=True)
+            if not _is_instagram_login(source, text):
+                return _Read(text)
+        except UrlFetchError as exc:
+            log.warning("UrlReader: reading %s past its login page failed: %s", source, exc)
+            failure = exc
+        raise UrlFetchError(
+            "answered with its login page. Open the post in Instagram, copy the caption and paste it "
+            "in place of the link."
+        ) from failure
 
     def _read_via_jina(self, source: str, *, fresh: bool = False) -> str:
         """The page as Jina renders it, or a UrlFetchError saying why not; ``fresh`` skips its stored copy."""
