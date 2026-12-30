@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** written 2026-12-29, not started.
+**Status:** Tasks 1 to 9 built 2026-12-29; Task 10, steps 1 to 3 done 2026-12-30.
 
 **Goal:** When an imported social post has no complete recipe but its author links to one, import that recipe.
 

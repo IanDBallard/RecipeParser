@@ -44,3 +44,21 @@ Public posts, read on 2026-12-29. "Own" is the recipe in the post itself. A post
 | 37 | pinterest: https://www.pinterest.com/pin/253679391507607626/ | from rachelphipps.com (bacon and lentil soup) |  |
 | 38 | pinterest: https://www.pinterest.com/pin/859835753888956385/ | none | Links to an expired site: nothing |
 | 39 | pinterest: https://www.pinterest.com/pin/21532904460126747/ | from foodnetwork.com (lentil soup in bread bowls) |  |
+
+## Release run
+
+2026-12-30, paid AI, at `7d8ffe96`: each post read, its link followed and its recipe extracted by the shipped code; no
+job, database or picture store. **Passed.**
+
+| Posts | Result |
+|---|---|
+| 12 that link to their recipe | 12 right: 10 in the full run, posts 32 and 39 on a slower repeat |
+| 14 with their own complete recipe | 13 with the same ingredient lines and method words as before; post 1 not read |
+| 2 with a partial recipe (10, 17) | the same partial recipe |
+| 12 with none | no recipe; post 0 not read; post 38 ended with the sentence for an expired page |
+
+- No wrong dish.
+- Posts 32 and 39 failed in the full run because ten posts were read at once and Jina answered HTTP 429, its limit per
+  address. Both gave the right recipe when read twelve seconds apart.
+- Posts 0 and 1: Instagram answered with its login page in every run, and the job asked for the caption.
+- 50 extractions in all, the trial and the repeats included.

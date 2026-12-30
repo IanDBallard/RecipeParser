@@ -1,6 +1,6 @@
 # Import the recipe a social post links to
 
-**Status:** v4, 2026-12-29. The owner approved the behaviour on 2026-12-29. Not built.
+**Status:** v4, 2026-12-29. The owner approved the behaviour on 2026-12-29. Built 2026-12-29; the release run passed 2026-12-30.
 
 **Adversarial review:** v4 — 2026-12-29, 4 reviewers on v3, cleared by the owner (repo @ 082e866e)
 
