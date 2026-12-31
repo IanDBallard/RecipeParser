@@ -69,8 +69,9 @@ from recipeparser.adapters.search_api import build_router as _build_search_route
 from recipeparser.adapters.shares_api import RecipientCheckLimiter
 from recipeparser.adapters.shares_api import build_router as _build_share_router
 from recipeparser.adapters.shopping_api import build_router as _build_shopping_router
+from recipeparser.adapters.suggestion_finder import SuggestionFinder
 from recipeparser.adapters.translate_api import build_router as _build_translate_router
-from recipeparser.adapters.variation_finder import VariationFinder
+from recipeparser.adapters.variation_finder import VARIATIONS
 from recipeparser.config import (
     AI_SEARCH_MODEL,
     HELP_EFFORT,
@@ -545,11 +546,12 @@ def _picture_source() -> Any:
     return BucketPictures(os.environ.get("SUPABASE_URL", ""), client)
 
 
-def _variation_finder() -> Optional[VariationFinder]:
+def _variation_finder() -> Optional[SuggestionFinder]:
     """The finder an import is followed by, or None where VARIATION_FINDER_ENABLED is off."""
     if not _variation_finder_enabled(os.environ):
         return None
-    return VariationFinder(
+    return SuggestionFinder(
+        passes=(VARIATIONS,),
         service_client=lambda: _get_supabase_service_client(once_within=VARIATIONS_DB_TIMEOUT_SECS),
         decisions_client=lambda: _role_judge_client(),
         ai_allowed=_ai_gate.ai_allowed,

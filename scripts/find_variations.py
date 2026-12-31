@@ -60,7 +60,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from recipeparser.adapters import error_log  # noqa: E402
 from recipeparser.adapters.ai_gate import AiGate, NoAllowanceError  # noqa: E402
-from recipeparser.adapters.variation_finder import insert_suggestion, is_usable, to_ask  # noqa: E402
+from recipeparser.adapters.suggestion_finder import is_usable, to_ask  # noqa: E402
+from recipeparser.adapters.variation_finder import insert_suggestion  # noqa: E402
 from recipeparser.config import VARIATIONS_TIMEOUT_SECS, VARIATIONS_WORKERS  # noqa: E402
 from recipeparser.core.stages.categorize import chunked  # noqa: E402
 from recipeparser.core.variations import VARIATIONS_BATCH_SIZE, candidates, judge, pick  # noqa: E402

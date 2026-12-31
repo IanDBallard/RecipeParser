@@ -149,7 +149,9 @@ recipeparser/
 │   ├── job_sink.py                # Per-job bookkeeping: what was written, skipped, refused or lost
 │   ├── ingest_liveness.py         # Keeps live ingest rows fresh; ends those whose process died
 │   ├── heavy_slot.py              # One heavy Gemini job at a time in this process
-│   ├── variation_finder.py        # After an import, suggests which of its recipes are variations (§17)
+│   ├── suggestion_finder.py       # After an import, asks about its recipes, one pass after another (§17)
+│   ├── suggestion_run.py          # What the passes share: the time, the threads, the reads, the writing thread
+│   ├── variation_finder.py        # The pass that suggests which recipes are variations (§17)
 │   ├── page_fetch.py              # Reads a page into a chunk for a URL import; its picture
 │   ├── post_follow.py             # Follows a social post's link to its recipe, for a URL import (§10)
 │   ├── refusing_hosts.py          # The record of websites that refuse automated imports
@@ -628,7 +630,7 @@ The body is `{original_id, ingredients, directions}`, the lines being the variat
 
 `core/variations.py` asks the Decisions API two questions: is this recipe written as changes to another (`judge`, ten to a request), and for a yes, of which one (`pick`), from at most 60 recipes of the same cook and source: the 30 whose titles best match its wording and the 30 imported nearest to it. They are listed in import order, usually the book's own, each with its place before or after the variation, so that "the preceding recipe" and "the master recipe" can be told. The wording is that of a trial; changing it needs a new one.
 
-**After an import.** With `VARIATION_FINDER_ENABLED` set, `IngestJobs` hands the ids of the recipes a job imported to `VariationFinder.run` once the job's row is finished, however it ended. Recipes restored from a backup are not among them. It still holds `heavy_slot`, so the next import waits, and the run ends after `VARIATIONS_TIME_SECS` (60 s), or up to about 20 s later when the database hangs. A source whose recipes cannot be read is not tried again in that run. It asks nothing while AI is not allowed for the account, and nothing about a recipe with no source or no ingredients, or one received from another cook. It inserts a `recipe_variations` row in state `suggested`, only where the recipe has none, so a suggestion never replaces an answer. A failure is logged and not tried again.
+**After an import.** With `VARIATION_FINDER_ENABLED` set, `IngestJobs` hands the ids of the recipes a job imported to `SuggestionFinder.run` once the job's row is finished, however it ended. Recipes restored from a backup are not among them. It still holds `heavy_slot`, so the next import waits, and the run ends after `VARIATIONS_TIME_SECS` (60 s), or up to about 20 s later when the database hangs. A source whose recipes cannot be read is not tried again in that run. It asks nothing while AI is not allowed for the account, and nothing about a recipe with no source or no ingredients, or one received from another cook. It inserts a `recipe_variations` row in state `suggested`, only where the recipe has none, so a suggestion never replaces an answer. A failure is logged and not tried again.
 
 **Over existing libraries.** `scripts/find_variations.py` asks the same questions about every recipe with no row that the finder would ask about, in the accounts for which AI is allowed. `plan` writes a CSV, `apply` inserts what it holds, and `undo` takes back the suggestions nobody has answered. Its results file (`scripts/results_file.py`, shared with `judge_roles.py`) lets a stopped run go on; its first line names the command, so an apply refuses an undo's file and an undo an apply's as its own. A plan that another program has open does not end the run: `PLAN.csv.part` beside it holds the whole.
 

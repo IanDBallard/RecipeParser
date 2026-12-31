@@ -34,7 +34,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from recipeparser.adapters.error_log import error_name as database_error_name  # noqa: E402
-from recipeparser.adapters.variation_finder import is_usable, to_ask  # noqa: E402
+from recipeparser.adapters.suggestion_finder import is_usable, to_ask  # noqa: E402
 from recipeparser.config import VARIATIONS_TIMEOUT_SECS  # noqa: E402
 from recipeparser.core.stages.categorize import chunked  # noqa: E402
 from recipeparser.core.variations import VARIATIONS_BATCH_SIZE, candidates, judge, pick  # noqa: E402

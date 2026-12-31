@@ -40,7 +40,7 @@ from recipeparser.adapters.page_fetch import (
 )
 from recipeparser.adapters.post_follow import follow_post
 from recipeparser.adapters.profiles import read_base_language
-from recipeparser.adapters.variation_finder import VariationFinder
+from recipeparser.adapters.suggestion_finder import SuggestionFinder
 from recipeparser.core import job_signal, quota_wait
 from recipeparser.core.citation import host_of, web_citation
 from recipeparser.core.clock import utc_timestamp
@@ -259,7 +259,7 @@ class IngestJobs:
         food_check_for: Callable[[Any], AskFood],
         model_client: Optional[Callable[[], Any]] = None,
         decisions_client: Callable[[], Optional[Any]] = lambda: None,
-        variation_finder: Callable[[], Optional[VariationFinder]] = lambda: None,
+        variation_finder: Callable[[], Optional[SuggestionFinder]] = lambda: None,
     ) -> None:
         """``service_client`` returns the service-role client or None; ``ai_gate`` returns the AI gate;
         ``picture_source`` returns the bucket-picture source a restore copies pictures with, or None;

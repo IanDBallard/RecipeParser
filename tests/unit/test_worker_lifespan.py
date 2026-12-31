@@ -396,13 +396,15 @@ def test_the_session_does_not_inherit_a_developer_variation_flag():
 
 
 def test_the_import_jobs_get_a_finder_only_when_the_flag_is_on(monkeypatch):
-    from recipeparser.adapters.variation_finder import VariationFinder
+    from recipeparser.adapters.suggestion_finder import SuggestionFinder
+    from recipeparser.adapters.variation_finder import VARIATIONS
     from recipeparser.config import VARIATIONS_DB_TIMEOUT_SECS
 
     assert api._ingest._variation_finder() is None
     monkeypatch.setenv("VARIATION_FINDER_ENABLED", "1")
     finder = api._ingest._variation_finder()
-    assert isinstance(finder, VariationFinder)
+    assert isinstance(finder, SuggestionFinder)
+    assert finder._passes == (VARIATIONS,)
     # A hanging database may hold the next import only briefly: a short timeout, and no second try.
     made = []
     monkeypatch.setattr("supabase.create_client", lambda _url, _key, options=None: made.append(options))
