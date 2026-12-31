@@ -31,6 +31,10 @@ class _Record(NamedTuple):
     recipe_id: str
     state: str
 
+    @property
+    def key(self) -> str:
+        return self.recipe_id
+
 
 def _parse(entry: Mapping[str, Any]) -> _Record:
     record = _Record(entry["recipe_id"], entry["state"])
