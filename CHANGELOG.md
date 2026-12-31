@@ -5,7 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [9.84.5] — 2026-12-31
+## [9.85.1] — 2026-12-31
 
 An ingredient that came without its amount is given the one the page states.
 
@@ -13,6 +13,22 @@ An ingredient that came without its amount is given the one the page states.
 - **A lost amount is put back when the recipe still names the food** (`core/lost_ingredients.py`) (Cayenne F-1164, in part). The first real import of the page that 9.84.3 was written for became two recipes, the tapioca pearls and the pudding. Extraction took the pearls' name from a step, so both named them without "1 cup", and 9.84.3 counts a food that is named as not lost. A line that names a food and no amount is now replaced by the page's own line for it. It is done only when one stated line names that food, that line names no other, it says all that the recipe's line does, the page's text has no such line, and no other recipe of the page has an amount of that food. Where a recipe names the food twice, or two parts of one dish both name it, the page does not say whose the amount is, and nothing changes. No model is asked.
 - A recipe that is part of the one a page states ("How to Cook Tapioca Pearls", of "… and Tapioca Pudding") is given its amounts too, when at least half of the amounts it has are the page's.
 - Checked on the lists that 37 pages of one library state: of 496 amounts taken out one at a time, 86% came back as the page writes them, and none came back wrong. None of the 73 recipes saved from those pages and compared would change.
+
+---
+
+## [9.85.0] — 2026-12-31
+
+The region step holds what it finds for the cook and writes a change only once the cook has kept it (slice 4a).
+
+This release ships in one window with the migration of Cayenne's slice 4a (`20270102120000_region_step_held.sql`, [Cayenne#951](https://github.com/IanDBallard/Cayenne/pull/951)): `REGION_STEP` is set to `off`, the migration is applied, this release is deployed, and the API then returns to `shadow`. It does not work against the database without that migration.
+
+### ✨ Added
+- **`POST /region/answers`** (`adapters/region_answers_api.py`). A Keep names a held review and the changes the cook kept, and writes those and every note; a dismiss clears a held question or failure. Its results are `written`, `changed`, `unconfirmed`, `adjusted`, `gone`, `invalid` and `dismissed`. It answers 409 `off` unless `REGION_STEP` is `on`, and asks no model.
+
+### 🔄 Changed
+- **The region step holds a question or a review for the cook instead of writing** (`adapters/region_worker.py`). A result of notes alone is still written without a review. In `shadow` nothing is held, as before.
+- **"Adjust for <country>" has new answers** (`adapters/adjust_api.py`): 200 `question`, `review`, `unchanged` or `written`; 409 `off`, `no_country`, `adjusted`, `changed`, `not_ready` or `pending`; 404, 429 and 503 as before.
+- **`region_step_runs.evidence` is no longer written.** A question's reasons are kept in the held question alone.
 
 ---
 

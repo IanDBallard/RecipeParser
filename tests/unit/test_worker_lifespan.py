@@ -331,7 +331,8 @@ def test_lifespan_no_region_worker_by_default(monkeypatch):
         ("shadow", "1", logging.INFO, "REGION_STEP is shadow"),
         ("on", None, logging.WARNING, "without REGEN_WORKER_ENABLED"),
         ("on", "1", logging.INFO,
-         "REGION_STEP is on: the region step writes each new recipe whose country the cook set."),
+         "REGION_STEP is on: the region step holds a question or a review for the cook, and writes only notes or "
+         "what the cook kept."),
     ],
     ids=["off", "shadow-no-workers", "shadow", "on-no-workers", "on"],
 )

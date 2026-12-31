@@ -490,3 +490,16 @@ def test_an_original_without_the_key_has_no_record(
         body = _restore(tmp_path, original=original)
     assert body["p_archive"]["region_adjustment"] is None
     assert "region_adjustment" not in caplog.text
+
+
+# A question the region step holds for the cook (slice 4a). It is never restored.
+PENDING: Dict[str, Any] = {
+    "id": "0d0d0d0d-0000-4000-8000-000000000001", "kind": "question", "country": "GB",
+    "at": "2026-12-30T10:00:00+00:00", "proposal": "US", "basis": "text", "evidence": None,
+}
+
+
+def test_an_original_s_region_pending_is_not_sent(live: None, tmp_path) -> None:
+    body = _restore(tmp_path, original={**ROW, "region_pending": PENDING})
+    assert body["p_archive"] == {k: ROW[k] for k in KEPT}
+    assert "region_pending" not in body["p_archive"]
