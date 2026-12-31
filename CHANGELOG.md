@@ -17,6 +17,17 @@ The API and its image name the contract number they speak, so that the app and C
 
 ---
 
+## [9.85.1] — 2026-12-31
+
+An ingredient that came without its amount is given the one the page states.
+
+### 🐛 Fixed
+- **A lost amount is put back when the recipe still names the food** (`core/lost_ingredients.py`) (Cayenne F-1164, in part). The first real import of the page that 9.84.3 was written for became two recipes, the tapioca pearls and the pudding. Extraction took the pearls' name from a step, so both named them without "1 cup", and 9.84.3 counts a food that is named as not lost. A line that names a food and no amount is now replaced by the page's own line for it. It is done only when one stated line names that food, that line names no other, it says all that the recipe's line does, the page's text has no such line, and no other recipe of the page has an amount of that food. Where a recipe names the food twice, or two parts of one dish both name it, the page does not say whose the amount is, and nothing changes. No model is asked.
+- A recipe that is part of the one a page states ("How to Cook Tapioca Pearls", of "… and Tapioca Pudding") is given its amounts too, when at least half of the amounts it has are the page's.
+- Checked on the lists that 37 pages of one library state: of 496 amounts taken out one at a time, 86% came back as the page writes them, and none came back wrong. None of the 73 recipes saved from those pages and compared would change.
+
+---
+
 ## [9.85.0] — 2026-12-31
 
 The region step holds what it finds for the cook and writes a change only once the cook has kept it (slice 4a).
