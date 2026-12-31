@@ -18,7 +18,19 @@ An ingredient line that names another recipe by its place ("the preceding ragout
 ### 🔄 Changed
 - The variation finder's time limit, threads, reads and writing are now shared by both kinds of suggestion (`adapters/suggestion_finder.py`, `adapters/suggestion_run.py`), and so are the two operator scripts' `plan`, `apply` and `undo` (`scripts/suggestion_pass.py`). The variation questions are what they were, and a results file written before this release is still read. Both scripts now refuse to write a plan inside a git checkout, since it holds recipe text.
 
-**Deploy notes:** Cayenne's `20270103120000_recipe_uses_suggested.sql` (Cayenne#953) must be live first, and has been since 2026-12-31. Without it no such suggestion can be stored; imports and deliveries are not affected. Leave `PLACE_REFERENCES_ENABLED` unset until Cayenne shows the suggestions. The paid check has not been run: run it, and have it pass, before the switch is set.
+**Deploy notes:** Cayenne's `20270103120000_recipe_uses_suggested.sql` (Cayenne#953) must be live first, and has been since 2026-12-31. Without it no such suggestion can be stored; imports and deliveries are not affected. Leave `PLACE_REFERENCES_ENABLED` unset until Cayenne shows the suggestions. The paid check passed on 2026-12-31: 28 of the 29 lines whose recipe stands close by got the right one, 41 of 44 suggestions were right, and none of the 100 other recipes got a wrong one.
+
+---
+
+## [9.85.2] — 2026-12-31
+
+A held value of any kind is for the cook's country (the owner's ruling of 2026-12-31 on slice 4a).
+
+This release goes with Cayenne's migration `20270103130000_region_hold_cook_country.sql`, in which `hold_region_step` answers `unconfirmed` to a question, a running value or a failed value whose country is not the cook's, as it already did for a review. Either may merge first: in `shadow` nothing is held, and Adjust is not reachable from the app until slice 4b.
+
+### 🔄 Changed
+- **The region step takes `unconfirmed` from any hold as a refusal** (`adapters/region_worker.py`). A question or failed value refused for another country clears what the run holds and ends it; a first run records `refused` with that answer. A review or a write answering `unconfirmed` is still asked again for the cook's country now.
+- **"Adjust for <country>" answers 409 `pending`** (`adapters/adjust_api.py`) where a hold is refused `unconfirmed`, the cook's country having changed since Adjust read it; until now that was a 503.
 
 ---
 
