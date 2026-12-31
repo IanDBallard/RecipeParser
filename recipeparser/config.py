@@ -280,6 +280,11 @@ VARIATIONS_TIME_SECS: float = 60.0
 VARIATIONS_DB_TIMEOUT_SECS: float = 10.0
 # How many recipes it asks about at once.
 VARIATIONS_WORKERS: int = 8
+# The bound on the questions about place references after a poll that delivered translations, in seconds, shared by
+# the poll's cooks. The next import waits for them, and so does every other background worker, the copying of shared
+# recipes included. As above, a database call under way is waited for, and the gate's pause check has the usual,
+# longer timeout.
+REFERENCES_AFTER_DELIVERY_SECS: float = 30.0
 
 
 # The Brave Search key behind a look's plain links (Cayenne AI search §11), read when first used.

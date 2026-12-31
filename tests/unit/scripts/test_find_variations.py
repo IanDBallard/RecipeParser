@@ -17,11 +17,16 @@ from postgrest.exceptions import APIError
 
 from recipeparser.core.derived_id import derived_id
 from recipeparser.decisions import DecisionsAPIError
-from scripts import find_variations, variation_plan
+from scripts import find_variations, results_file, suggestion_pass
 from scripts.results_file import fold, write_csv
-from scripts.variation_plan import PLAN_COLUMNS, Answer, Live, PlanLine, decide, decide_undo, read_plan, read_results
+from scripts.suggestion_rules import Answer, Live, decide, decide_undo
+from scripts.variation_plan import PLAN_COLUMNS, PlanLine, Record, parse_record, read_plan
 from tests.unit.scripts.fake_supabase import FakeSupabase
 from tests.unit.variation_fakes import VariationDecisions
+
+
+def read_results(path: str, command: str) -> List[Record]:
+    return results_file.read_results(path, parse_record, command)
 
 
 class Killed(BaseException):
@@ -58,10 +63,10 @@ class World:
         self.db.tables.update(recipe_variations=[], ai_settings=[{"id": True, "paused": False}], ai_allowance=[])
         self.pauses: List[float] = []
         self._patch = monkeypatch
-        monkeypatch.setattr(find_variations, "sleep", self.pauses.append)
-        monkeypatch.setattr(find_variations, "supabase_client", lambda: self.db)
-        monkeypatch.setattr(find_variations, "DecisionsClient", lambda key: self.model)
-        monkeypatch.setattr(find_variations, "VARIATIONS_WORKERS", 1)  # so the calls come in order
+        monkeypatch.setattr(suggestion_pass, "sleep", self.pauses.append)
+        monkeypatch.setattr(suggestion_pass, "supabase_client", lambda: self.db)
+        monkeypatch.setattr(suggestion_pass, "DecisionsClient", lambda key: self.model)
+        monkeypatch.setattr(suggestion_pass, "VARIATIONS_WORKERS", 1)  # so the calls come in order
         monkeypatch.setenv("GOOGLE_API_KEY", "test")
 
     def path(self, name: str) -> str:
@@ -112,13 +117,13 @@ class World:
                     raise Killed
                 patch.setattr(self.db, "about_to_write", die)
             else:
-                record = variation_plan.Results.record
+                record = results_file.Results.record
 
                 def die_at_done(results, entry):
                     if entry.state == "done":
                         raise Killed
                     record(results, entry)
-                patch.setattr(variation_plan.Results, "record", die_at_done)
+                patch.setattr(results_file.Results, "record", die_at_done)
             command()
 
     def run(self, command: str, *args: str, who: Tuple[str, ...] = ("--all-users",)) -> int:
@@ -427,7 +432,7 @@ class TestTheModelFails:
         w.model.errors = [error] if question == "whether" else [None, error]
         assert w.plan() == 0
         assert w.pairs() == [("r00", "a")] and len(w.model.calls) == 3
-        assert w.pauses == ([find_variations.RETRY_PAUSE_SECS] if waits else [])
+        assert w.pauses == ([suggestion_pass.RETRY_PAUSE_SECS] if waits else [])
 
     def test_ten_that_fail_twice_are_listed_and_the_next_are_asked(self, w, caplog):
         self._library(w)
@@ -717,7 +722,7 @@ class TestUndo:
             with monkeypatch.context() as patch, pytest.raises(Killed):
                 def die(*_args):
                     raise Killed
-                patch.setattr(find_variations, "mark_undone", die)
+                patch.setattr(suggestion_pass, "mark_undone", die)
                 w.undo()
         else:
             w.killed(w.undo, killed)
@@ -812,6 +817,44 @@ class TestTheFiles:
     def test_a_source_that_is_not_there_is_a_message(self, w, missing):
         with pytest.raises(SystemExit, match=missing):
             w.apply() if missing == "plan.csv" else w.undo()
+
+
+#: The apply's file of the pass of 2026-12-30, with other ids: its form to the byte, and a run killed at ``c``.
+DECEMBER_RESULTS = (
+    b'{"command": "apply"}\n'
+    b'{"recipe_id": "b", "user_id": "u1", "state": "begun", "original_id": "a"}\n'
+    b'{"recipe_id": "b", "user_id": "u1", "state": "done", "original_id": "a"}\n'
+    b'{"recipe_id": "e", "user_id": "u1", "state": "skipped", "original_id": "a"}\n'
+    b'{"recipe_id": "c", "user_id": "u1", "state": "begun", "original_id": "a"}\n'
+)
+
+
+def test_the_december_results_file_is_read_resumed_and_undone(w):
+    """That pass may still have to be undone, from the file it left. Do not change this test to make it pass."""
+    w.ready("b", "e", "c", "d")
+    w.db.tables["recipe_variations"] += [_row("b"), _row("c"), _row("e", state="none")]
+    plan, results, undo = (w.tmp / name for name in ("plan.csv", "results.jsonl", "undo.jsonl"))
+    results.write_bytes(DECEMBER_RESULTS)
+
+    assert find_variations.main(["--all-users", "apply", "--plan", str(plan), "--results", str(results)]) == 0
+    applied = DECEMBER_RESULTS + (
+        b'{"recipe_id": "c", "user_id": "u1", "state": "done", "original_id": "a"}\n'
+        b'{"recipe_id": "d", "user_id": "u1", "state": "begun", "original_id": "a"}\n'
+        b'{"recipe_id": "d", "user_id": "u1", "state": "done", "original_id": "a"}\n'
+    )
+    assert results.read_bytes() == applied
+    assert w.answers() == {**{rid: ("a", "suggested") for rid in "bcd"}, "e": ("a", "none")}
+
+    undoing = ["--all-users", "undo", "--results", str(results), "--out", str(undo)]
+    assert find_variations.main([*undoing, "--new"]) == 0
+    assert w.answers() == {"e": ("a", "none")}
+    mark = json.dumps({"state": "undone", "undo": str(undo.resolve())}).encode()
+    assert results.read_bytes() == applied + mark + b"\n"
+    undone = b'{"command": "undo"}\n' + b"".join(
+        b'{"recipe_id": "%s", "user_id": "u1", "state": "%s", "original_id": "a"}\n' % (rid, state)
+        for rid in (b"b", b"c", b"d") for state in (b"begun", b"done"))
+    assert undo.read_bytes() == undone
+    assert find_variations.main(undoing) == 0 and undo.read_bytes() == undone
 
 
 def test_the_plans_help_says_what_is_asked_again_and_that_ai_must_be_on(capsys):

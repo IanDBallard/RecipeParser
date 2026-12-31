@@ -5,7 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [9.86.0] — 2026-12-31
+## [9.87.0] — 2026-12-31
 
 The API and its image name the contract number they speak, so that the app and Cayenne's deploy can read it. No call is refused for it.
 
@@ -14,6 +14,35 @@ The API and its image name the contract number they speak, so that the app and C
 - **`/health` also reports `contract` and `version`.**
 - **A browser may send `Cayenne-Contract` and `Cayenne-Build`, and read the two answer headers.** Nothing reads the two request headers yet.
 - **The image is labelled `cayenne.contract`.** Its build now needs `--build-arg API_CONTRACT=<number>`, the number `scripts/ci/contract_number.py` prints, and fails without it or with another. `docker-compose.yml` passes it.
+
+---
+
+## [9.86.0] — 2026-12-31
+
+An ingredient line that names another recipe by its place ("the preceding ragout") can be given a suggested link to that recipe.
+
+### ✨ Added
+- **The place references** (`core/place_references.py`, `adapters/place_finder.py`), off unless `PLACE_REFERENCES_ENABLED` is set. The Decisions API is asked whether a recipe has such a line, which line it is, and which recipe of the same cook and source it means. Each answer is stored as a suggestion for the cook, whose answers it never touches. The switch is apart from `VARIATION_FINDER_ENABLED`: either works without the other.
+- **They are asked for after an import**, once the variations are done, in what is left of the same 60 seconds: the limit on the next import's wait is what it was. A recipe still to be translated is left out, and is asked about once its translation has landed. That takes about 30 seconds, in which imports and the other background workers wait. Neither can change the result of the import or the delivery.
+- **`scripts/find_references.py`** makes the same suggestions for the libraries as they are, line by line: `plan`, `apply` and `undo`.
+- **A paid check, run by hand:** `scripts/place_goldens.py` asks about the recipes of the trial, with 96 labelled lines and 100 recipes taken at random, and holds the suggestions to three marks.
+
+### 🔄 Changed
+- The variation finder's time limit, threads, reads and writing are now shared by both kinds of suggestion (`adapters/suggestion_finder.py`, `adapters/suggestion_run.py`), and so are the two operator scripts' `plan`, `apply` and `undo` (`scripts/suggestion_pass.py`). The variation questions are what they were, and a results file written before this release is still read. Both scripts now refuse to write a plan inside a git checkout, since it holds recipe text.
+
+**Deploy notes:** Cayenne's `20270103120000_recipe_uses_suggested.sql` (Cayenne#953) must be live first, and has been since 2026-12-31. Without it no such suggestion can be stored; imports and deliveries are not affected. Leave `PLACE_REFERENCES_ENABLED` unset until Cayenne shows the suggestions. The paid check passed on 2026-12-31: 28 of the 29 lines whose recipe stands close by got the right one, 41 of 44 suggestions were right, and none of the 100 other recipes got a wrong one.
+
+---
+
+## [9.85.2] — 2026-12-31
+
+A held value of any kind is for the cook's country (the owner's ruling of 2026-12-31 on slice 4a).
+
+This release goes with Cayenne's migration `20270103130000_region_hold_cook_country.sql`, in which `hold_region_step` answers `unconfirmed` to a question, a running value or a failed value whose country is not the cook's, as it already did for a review. Either may merge first: in `shadow` nothing is held, and Adjust is not reachable from the app until slice 4b.
+
+### 🔄 Changed
+- **The region step takes `unconfirmed` from any hold as a refusal** (`adapters/region_worker.py`). A question or failed value refused for another country clears what the run holds and ends it; a first run records `refused` with that answer. A review or a write answering `unconfirmed` is still asked again for the cook's country now.
+- **"Adjust for <country>" answers 409 `pending`** (`adapters/adjust_api.py`) where a hold is refused `unconfirmed`, the cook's country having changed since Adjust read it; until now that was a 503.
 
 ---
 

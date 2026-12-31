@@ -426,7 +426,7 @@ def test_the_pending_probe_runs_off_the_event_loop_thread():
     assert seen["probe"] != seen["loop"]
 
 
-# ── the variation finder, after the run ──────────────────────────────────────
+# ── the finder of suggested links, after the run ──────────────────────────────────────
 
 
 class _Finder:
@@ -448,7 +448,7 @@ def _serve_one(monkeypatch, tmp_path, written, finder):
     jobs = IngestJobs(
         service_client=lambda: _Sb([[{"id": "job-1"}]]), ai_gate=lambda: None, job_rows=_Finalized(),
         picture_source=lambda: None, food_check_for=lambda _client: None, model_client=lambda: "client",
-        variation_finder=finder,
+        import_finder=finder,
     )
     stop = asyncio.Event()
 
@@ -483,7 +483,7 @@ def test_with_the_finder_switched_off_the_import_just_ends(monkeypatch, tmp_path
 
 
 def test_import_jobs_have_no_finder_by_default():
-    assert _jobs(None, [])._variation_finder() is None
+    assert _jobs(None, [])._import_finder() is None
 
 
 def test_the_finder_runs_off_the_event_loop_thread(monkeypatch, tmp_path):

@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from recipeparser import usage
+from recipeparser.config import GEMINI_DECISION_MODEL
 from recipeparser.core.variations import candidates, judge, pick
 from recipeparser.decisions import DecisionsAPIError
 from tests.unit.variation_fakes import VariationDecisions
@@ -73,6 +74,67 @@ def recorded(monkeypatch):
     calls = []
     monkeypatch.setattr(usage, "record_interaction", lambda step, model, reply_usage: calls.append(step))
     return calls
+
+
+# ── the requests, whole ──────────────────────────────────────────────────────
+
+
+def test_the_variation_requests_are_unchanged(recorded):
+    """Everything the client is given for two recipes, byte for byte: a new request needs a new trial."""
+    sent = []
+
+    class Recording:
+        def create(self, **kwargs):
+            sent.append(kwargs)
+            return {"answers": {key: {"choice": next(iter(question["criteria"])), "confidence": 0.9}
+                                for key, question in kwargs["questions"].items()}}
+
+    plain = {
+        "id": "a", "title": "Plain Loaf", "ingredient_lines": ["1 cup flour", "1 egg"],
+        "direction_steps": ["Mix.", "Bake."], "notes": None, "created_at": "2026-01-01T00:00:00+00:00",
+    }
+    seeded = {
+        "id": "b", "title": "Pain \"aux graines\" br\u00fbl\u00e9", "ingredient_lines": ["2 tbsp seeds"],
+        "direction_steps": ["Follow the preceding recipe, but add the seeds."], "notes": "Keeps a week.",
+        "created_at": "2026-01-01T00:01:00+00:00",
+    }
+    judge(Recording(), [plain, seeded], timeout=7)
+    pick(Recording(), seeded, [plain], [plain, seeded], timeout=8)
+
+    plain_json = (
+        '{"title": "Plain Loaf", "ingredients": ["1 cup flour", "1 egg"], "directions": ["Mix.", "Bake."], '
+        '"notes": null}'
+    )
+    seeded_json = (
+        '{"title": "Pain \\"aux graines\\" br\u00fbl\u00e9", "ingredients": ["2 tbsp seeds"], '
+        '"directions": ["Follow the preceding recipe, but add the seeds."], "notes": "Keeps a week."}'
+    )
+    expected = [
+        {
+            "model": GEMINI_DECISION_MODEL,
+            "input": INPUT,
+            "questions": {
+                "q0": {"type": "choice", "instructions": VARIATION_QUESTION + "\nRecipe: " + plain_json,
+                       "criteria": {"yes": "Yes", "no": "No"}},
+                "q1": {"type": "choice", "instructions": VARIATION_QUESTION + "\nRecipe: " + seeded_json,
+                       "criteria": {"yes": "Yes", "no": "No"}},
+            },
+            "timeout": 7,
+        },
+        {
+            "model": GEMINI_DECISION_MODEL,
+            "input": INPUT,
+            "questions": {
+                "q0": {"type": "choice", "instructions": ORIGINAL_QUESTION + "\nRecipe: " + seeded_json,
+                       "criteria": {"c0": "[1 before] Plain Loaf \u2014 1 cup flour; 1 egg", "none": "None of these"}},
+            },
+            "timeout": 8,
+        },
+    ]
+    assert sent == expected
+    # Equal dicts may differ in order, and the order of the options is part of the request.
+    assert json.dumps([call["questions"] for call in sent]) == json.dumps([call["questions"] for call in expected])
+    assert recorded == ["variation", "variation_original"]
 
 
 # ── judge ────────────────────────────────────────────────────────────────────

@@ -7,7 +7,7 @@ import copy
 import datetime
 import logging
 import time
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Sequence
 from unittest.mock import create_autospec
 
 import httpx
@@ -15,12 +15,14 @@ import pytest
 from postgrest.exceptions import APIError
 
 from recipeparser import usage
-from recipeparser.adapters import delivery_worker
+from recipeparser.adapters import api, delivery_worker
 from recipeparser.adapters.ai_gate import AiGate, Allowance
 from recipeparser.adapters.delivery_worker import CLAIM_USABLE_SECONDS, DeliveryWorker
+from recipeparser.adapters.heavy_slot import heavy_slot
 from recipeparser.adapters.regen_worker import run_workers
 from recipeparser.config import HTTP_TIMEOUT_SECS
 from recipeparser.core.numbers_check import read_side
+from recipeparser.core.place_references import reference_id
 from recipeparser.core.translation import translate_recipe
 from recipeparser.exceptions import (
     AiPaymentRequiredError,
@@ -31,6 +33,8 @@ from recipeparser.exceptions import (
     TranslationShapeError,
 )
 from tests.unit.delivery_fakes import SOURCE_COLUMNS, FakeDeliveryDb, api_error
+from tests.unit.scripts.fake_supabase import FakeSupabase
+from tests.unit.variation_fakes import VariationDecisions
 
 SECRET = "zafferanone"
 ITALIAN = {"title": f"Risotto allo {SECRET}", "ingredient_lines": ["320 g di riso", "1,5 dl di vino"],
@@ -531,6 +535,186 @@ def test_one_rows_error_never_stops_the_others(concurrency: int) -> None:
         _worker(db, _translate(translate), concurrency=concurrency).run_once()
     assert _state(db, "r1") == ("pending", None, 1)
     assert [_state(db, r)[0] for r in ("r2", "r3", "r4", "r5")] == ["done"] * 4
+
+
+# ── once a translation has landed ────────────────────────────────────────
+
+
+class _Landed:
+    """The callback ``landed``: keeps what it is handed, then does ``then()``."""
+
+    def __init__(self, then: Callable[[], None] = lambda: None) -> None:
+        self.calls: List[tuple[str, List[str], float]] = []
+        self._then = then
+
+    def __call__(self, user_id: str, recipe_ids: Sequence[str], seconds: float) -> None:
+        self.calls.append((user_id, list(recipe_ids), seconds))
+        self._then()
+
+
+def _changed_before_the_claim(db: FakeDeliveryDb) -> None:
+    db.edit("r1", title="My risotto")
+    db.regenerated("r1")
+
+
+@pytest.mark.parametrize("prepare, state", [
+    (_changed_before_the_claim, ("done", "master_changed", 0)),
+    (lambda db: db.before.update(deliver_recipe=lambda: db.edit("r1", title="Mine")), ("done", "master_changed", 0)),
+    (lambda db: db.before.update(deliver_recipe=lambda: db.edit("r1", source_region="CH")), ("pending", None, 0)),
+    (lambda db: db.before.update(deliver_recipe=lambda: db.slots.update(u1=0)), ("stopped", "no_allowance", 0)),
+], ids=["master_changed-unasked", "master_changed", "lost", "no_allowance"])
+def test_only_a_recipe_answered_done_is_handed_on(
+    prepare: Callable[[FakeDeliveryDb], None], state: tuple[Any, ...],
+) -> None:
+    db, landed = _db("r1"), _Landed()
+    db.add("r2", ITALIAN, free=True)
+    prepare(db)
+    assert _worker(db, concurrency=1, landed=landed).run_once() == 2
+    assert _state(db) == state
+    assert landed.calls == [("u1", ["r2"], 30.0)]
+
+
+def test_a_delivery_whose_reply_was_lost_is_not_handed_on() -> None:
+    db, landed = _db(), _Landed()
+    db.reply_lost["deliver_recipe"] = httpx.ReadTimeout("too slow")
+    assert _worker(db, landed=landed).run_once() == 1
+    assert _state(db) == ("done", None, 0)
+    assert landed.calls == []
+
+
+def test_a_poll_that_lands_nothing_hands_nothing_on() -> None:
+    landed = _Landed()
+    assert _worker(FakeDeliveryDb(), landed=landed).run_once() == 0
+    assert _worker(_db(), _translate(ModelCallError("ReadTimeout")), landed=landed).run_once() == 1
+    assert _worker(_db(language="pt"), landed=landed).run_once() == 1
+    assert landed.calls == []
+
+
+def _two_cooks() -> FakeDeliveryDb:
+    """Three recipes in the order of the claim, the second another cook's."""
+    db = _db("r1")
+    db.slots["u2"] = 3
+    db.add("r2", ITALIAN, owner="u2")
+    db.add("r3", ITALIAN)
+    return db
+
+
+def test_two_cooks_recipes_in_one_poll_share_the_seconds() -> None:
+    now = [100.0]
+
+    def translate(text: Dict[str, Any], *_: Any, **__: Any) -> Dict[str, Any]:
+        now[0] += 15.0  # the deliveries' own time does not come off the questions'
+        return _english(text)
+
+    landed = _Landed(lambda: now.__setitem__(0, now[0] + 12.0))
+    worker = _worker(_two_cooks(), _translate(translate), concurrency=1, clock=lambda: now[0], landed=landed)
+    assert worker.run_once() == 3
+    assert landed.calls == [("u1", ["r1", "r3"], 30.0), ("u2", ["r2"], 18.0)]
+
+
+def test_no_cook_is_begun_with_no_seconds_left(caplog: pytest.LogCaptureFixture) -> None:
+    now = [0.0]
+    landed = _Landed(lambda: now.__setitem__(0, now[0] + 5.0))
+    worker = _worker(_two_cooks(), clock=lambda: now[0], landed=landed, landed_seconds=5.0)
+    with caplog.at_level(logging.INFO):
+        assert worker.run_once() == 3
+    assert landed.calls == [("u1", ["r1", "r3"], 5.0)]
+    assert any("r2" in m and "u2" in m and "no time" in m for m in caplog.messages)
+
+
+@pytest.mark.parametrize("error", [KeyError("a bug"), DailyQuotaExhaustedError(3600)])
+def test_it_is_asked_after_every_row_is_settled_and_before_the_poll_s_error(error: Exception) -> None:
+    db = _db("r1", "r2")
+    db.originals["r2"]["title"] = "the bad one"
+
+    def translate(text: Dict[str, Any], *_: Any, **__: Any) -> Dict[str, Any]:
+        if text["title"] == "the bad one":
+            time.sleep(0.05)  # r1 has landed long before
+            raise error
+        return _english(text)
+
+    seen: List[Any] = []
+    landed = _Landed(lambda: seen.append((_state(db)[0], db.originals["r2"]["claimed_at"], heavy_slot.locked())))
+    with pytest.raises(type(error)) as raised:
+        _worker(db, _translate(translate), landed=landed).run_once()
+    assert raised.value is error
+    assert landed.calls == [("u1", ["r1"], 30.0)]
+    assert seen == [("done", None, True)]
+
+
+def test_a_recipe_that_has_landed_is_asked_about_as_translated_and_one_whose_delivery_stopped_is_not(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The worker, what the API joins to it and the finder with its real pass, over one set of rows."""
+    line = "The preceding risotto"
+    book = {"source_key": "book:rice", "created_at": "2026-12-28T10:00:00+00:00"}
+    text = {"title": "Corona", "ingredient_lines": ["Il risotto precedente"], "direction_steps": ["Servire."]}
+    db = FakeDeliveryDb()
+    db.slots["u1"] = 3
+    db.add("landed", text)
+    db.add("stopped", {**text, "title": "Coroa", "ingredient_lines": [line]}, language="pt")
+    risotto = {**db.recipes["landed"], "id": "risotto", "title": "Risotto", "ingredient_lines": ["Rice"]}
+    rows = [risotto, *db.recipes.values()]
+    for row in rows:
+        row.update(book)
+    # The same row objects behind the delivery's functions and the finder's queries.
+    tables = FakeSupabase(rows, list(db.originals.values()))
+    tables.tables.update(recipe_uses_suggested=[], ai_usage=[])
+    model = VariationDecisions(references={title: {line: "Risotto"} for title in ("Ring", "Coroa")})
+    monkeypatch.setenv("PLACE_REFERENCES_ENABLED", "1")
+    monkeypatch.setattr(api, "_get_supabase_service_client", lambda **_: tables)
+    monkeypatch.setattr(api, "_role_judge_client", lambda: model)
+    monkeypatch.setattr(api._ai_gate, "ai_allowed", lambda _user: True)
+
+    def translate(original: Dict[str, Any], *_: Any, **__: Any) -> Dict[str, Any]:
+        return {**original, "title": "Ring", "ingredient_lines": [line], "direction_steps": ["Serve."]}
+
+    assert _worker(db, _translate(translate), landed=api._asking_after_delivery()).run_once() == 2
+    assert (_state(db, "landed")[0], _state(db, "stopped")[0]) == ("done", "stopped")
+    assert model.asked == [("uses_judge", ["Ring"]), ("uses_lines", [line]), ("uses_recipe", [line])]
+    assert tables.tables["recipe_uses_suggested"] == [{
+        "id": reference_id("u1", "landed", line), "user_id": "u1", "recipe_id": "landed", "line_text": line,
+        "target_id": "risotto",
+    }]
+
+
+@pytest.mark.parametrize("fault", [
+    RuntimeError(f"cannot read {SECRET}"), api_error("23514", f"refused: {SECRET}"),
+    DailyQuotaExhaustedError(3600), JobCancelledError("x"),
+], ids=lambda e: type(e).__name__)
+@pytest.mark.parametrize("own_error", [None, KeyError("a bug")], ids=["poll-ends", "poll-raises"])
+def test_a_fault_in_the_questions_changes_nothing(
+    fault: Exception, own_error: Optional[Exception], caplog: pytest.LogCaptureFixture,
+) -> None:
+    def poll(**over: Any) -> tuple[Any, ...]:
+        db = _two_cooks()
+        db.originals["r3"]["title"] = "the last one"
+
+        def translate(text: Dict[str, Any], *_: Any, **__: Any) -> Dict[str, Any]:
+            if own_error is not None and text["title"] == "the last one":
+                raise own_error
+            return _english(text)
+
+        ended: Any
+        try:
+            ended = _worker(db, _translate(translate), concurrency=1, **over).run_once()
+        except KeyError as exc:
+            assert exc.__context__ is None
+            ended = exc
+        return ended, db.calls, db.originals, db.recipes, db.slots
+
+    def fail() -> None:
+        raise fault
+
+    landed = _Landed(fail)
+    without = poll()
+    with caplog.at_level(logging.DEBUG):
+        assert poll(landed=landed) == without
+    assert without[0] == (own_error or 3)
+    assert [user for user, _, _ in landed.calls] == ["u1", "u2"]  # one cook's fault does not cost the next
+    faults = [r.getMessage() for r in caplog.records if type(fault).__name__ in r.getMessage()]
+    assert len(faults) == 2 and "u1" in faults[0] and "u2" in faults[1]
+    assert SECRET not in _everything_logged(caplog)
 
 
 # ── the logs ─────────────────────────────────────────────────────────────

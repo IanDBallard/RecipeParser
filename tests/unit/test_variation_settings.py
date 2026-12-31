@@ -1,4 +1,4 @@
-"""recipeparser/config.py - the settings of recipe variations and the full recipe, and their two overrides."""
+"""recipeparser/config.py - the settings of variations, place references and the full recipe, and two overrides."""
 
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ def test_the_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings["VARIATIONS_TIMEOUT_SECS"] == 30.0
     assert settings["VARIATIONS_TIME_SECS"] == 60.0
     assert settings["VARIATIONS_WORKERS"] == 8
+    assert settings["REFERENCES_AFTER_DELIVERY_SECS"] == 30.0
 
 
 def test_the_environment_overrides_the_model_and_the_finders_timeout(monkeypatch: pytest.MonkeyPatch) -> None:

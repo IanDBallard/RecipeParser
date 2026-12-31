@@ -42,7 +42,7 @@ import logging
 import os
 import threading
 from contextlib import asynccontextmanager
-from typing import Any, Dict, Literal, Mapping, Optional
+from typing import Any, Callable, Dict, Literal, Mapping, Optional, Sequence
 
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -71,19 +71,24 @@ from recipeparser.adapters.ingest_api import build_router as _build_ingest_route
 from recipeparser.adapters.ingest_jobs import IngestJobs
 from recipeparser.adapters.job_records import JobRecords
 from recipeparser.adapters.jobs_api import build_router as _build_jobs_router
+from recipeparser.adapters.place_finder import PLACE_REFERENCES
 from recipeparser.adapters.recipe_images_api import build_router as _build_recipe_images_router
 from recipeparser.adapters.region_answers_api import build_router as _build_region_answers_router
 from recipeparser.adapters.search_api import build_router as _build_search_router
 from recipeparser.adapters.shares_api import RecipientCheckLimiter
 from recipeparser.adapters.shares_api import build_router as _build_share_router
 from recipeparser.adapters.shopping_api import build_router as _build_shopping_router
+from recipeparser.adapters.suggestion_finder import SuggestionFinder
+from recipeparser.adapters.suggestion_run import Pass
 from recipeparser.adapters.translate_api import build_router as _build_translate_router
-from recipeparser.adapters.variation_finder import VariationFinder
+from recipeparser.adapters.variation_finder import VARIATIONS
 from recipeparser.config import (
     AI_SEARCH_MODEL,
     HELP_EFFORT,
     HELP_MODEL,
+    REFERENCES_AFTER_DELIVERY_SECS,
     VARIATIONS_DB_TIMEOUT_SECS,
+    VARIATIONS_TIME_SECS,
     ai_search_secrets,
     anthropic_secret,
     brave_secret,
@@ -178,6 +183,25 @@ def _log_variation_state(env: Mapping[str, str]) -> None:
         logger.info("VARIATION_FINDER_ENABLED is set: variations are suggested after an import.")
     else:
         logger.warning("VARIATION_FINDER_ENABLED is not set: no variation is suggested after an import.")
+
+
+def _place_references_enabled(env: Mapping[str, str]) -> bool:
+    """
+    PLACE_REFERENCES_ENABLED gates the questions, after an import and after a translation lands, about ingredient
+    lines that name another recipe by its place ("the preceding risotto"). Off until Cayenne shows a suggestion.
+    It needs no VARIATION_FINDER_ENABLED, and after an import no REGEN_WORKER_ENABLED; only the DeliveryWorker
+    lands a translation.
+    """
+    return env.get("PLACE_REFERENCES_ENABLED", "").strip().lower() in TRUTHY
+
+
+def _log_place_state(env: Mapping[str, str]) -> None:
+    """Says once, at start-up, whether an import or a delivery is followed by the questions about place references."""
+    if _place_references_enabled(env):
+        logger.info("PLACE_REFERENCES_ENABLED is set: links for place references are suggested after an import and, "
+                    "where the delivery worker runs, after a translation lands.")
+    else:
+        logger.warning("PLACE_REFERENCES_ENABLED is not set: no link for a place reference is suggested.")
 
 
 # What the lifespan actually did, published by /health. "disabled" until a
@@ -284,6 +308,7 @@ async def _lifespan(_app: FastAPI):
                 ai_allowed=_ai_gate.ai_allowed,
                 allowance=_ai_gate.allowance,
                 usage_client=lambda: _get_supabase_service_client(),
+                landed=_asking_after_delivery(),
             ))
         if region_step != "off":
             workers.append(RegionWorker(
@@ -305,6 +330,7 @@ async def _lifespan(_app: FastAPI):
     _log_delivery_state(os.environ, workers_run=task is not None)
     _log_region_state(os.environ, workers_run=task is not None)
     _log_variation_state(os.environ)
+    _log_place_state(os.environ)
     # Ingest liveness runs whatever the regen flag says: a dead import blocks every device and
     # every api deploy either way (Cayenne F-001). It needs only the service client.
     liveness: Optional[asyncio.Task] = None
@@ -439,7 +465,8 @@ def _get_decisions_client() -> Any:
 
 
 def _role_judge_client() -> Optional[Any]:
-    """The Decisions client an import's Role judge and variation finder ask, or None without GOOGLE_API_KEY."""
+    """The Decisions client that an import's Role judge, the variation finder and the place references ask, or None
+    without GOOGLE_API_KEY."""
     return _get_decisions_client() if os.environ.get("GOOGLE_API_KEY") else None
 
 
@@ -558,15 +585,34 @@ def _picture_source() -> Any:
     return BucketPictures(os.environ.get("SUPABASE_URL", ""), client)
 
 
-def _variation_finder() -> Optional[VariationFinder]:
-    """The finder an import is followed by, or None where VARIATION_FINDER_ENABLED is off."""
-    if not _variation_finder_enabled(os.environ):
-        return None
-    return VariationFinder(
+def _suggestion_finder(passes: Sequence[Pass], seconds: float) -> SuggestionFinder:
+    """A finder of *passes*, run in that order, with *seconds* for all of them together."""
+    return SuggestionFinder(
+        passes=passes,
         service_client=lambda: _get_supabase_service_client(once_within=VARIATIONS_DB_TIMEOUT_SECS),
         decisions_client=lambda: _role_judge_client(),
         ai_allowed=_ai_gate.ai_allowed,
+        seconds=seconds,
     )
+
+
+def _import_finder() -> Optional[SuggestionFinder]:
+    """The finder an import is followed by, or None where neither of its switches is on."""
+    passes: list[Pass] = []
+    if _variation_finder_enabled(os.environ):
+        passes.append(VARIATIONS)
+    if _place_references_enabled(os.environ):
+        passes.append(PLACE_REFERENCES)  # last, so that a run cut short loses these and not the variations
+    return _suggestion_finder(passes, VARIATIONS_TIME_SECS) if passes else None
+
+
+def _asking_after_delivery() -> Optional[Callable[[str, Sequence[str], float], None]]:
+    """What asks about the recipes a poll delivered to a cook, or None where its switch is off. The variations are
+    not asked about: the import did that."""
+    if not _place_references_enabled(os.environ):
+        return None
+    finder = _suggestion_finder([PLACE_REFERENCES], REFERENCES_AFTER_DELIVERY_SECS)
+    return lambda user_id, recipe_ids, seconds: finder.run(user_id, None, recipe_ids, seconds=seconds)
 
 
 # The writes to this process's ingest job rows; the lambdas are looked up per call, so a test
@@ -584,7 +630,7 @@ _ingest = IngestJobs(
     food_check_for=lambda client: _food_check_for(client),
     model_client=lambda: _get_client(),
     decisions_client=lambda: _role_judge_client(),
-    variation_finder=lambda: _variation_finder(),
+    import_finder=lambda: _import_finder(),
 )
 _active_jobs = _ingest.active_jobs
 _job_signals = _ingest.job_signals

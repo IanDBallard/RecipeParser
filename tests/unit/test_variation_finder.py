@@ -11,8 +11,9 @@ import pytest
 from postgrest.exceptions import APIError
 
 from recipeparser import config
-from recipeparser.adapters import variation_finder
-from recipeparser.adapters.variation_finder import VariationFinder, insert_suggestion
+from recipeparser.adapters import suggestion_run
+from recipeparser.adapters.suggestion_finder import SuggestionFinder
+from recipeparser.adapters.variation_finder import VARIATIONS, insert_suggestion
 from recipeparser.core.derived_id import derived_id
 from recipeparser.decisions import DecisionsAPIError
 from tests.unit.scripts.fake_supabase import FakeSupabase
@@ -37,9 +38,10 @@ def _db(*recipes: Dict[str, Any]) -> FakeSupabase:
     return db
 
 
-def _finder(db: Any, model: Any, *, allowed: bool = True, **kwargs: Any) -> VariationFinder:
-    return VariationFinder(
-        service_client=lambda: db, decisions_client=lambda: model, ai_allowed=lambda _user: allowed, **kwargs,
+def _finder(db: Any, model: Any, *, allowed: bool = True, **kwargs: Any) -> SuggestionFinder:
+    return SuggestionFinder(
+        passes=(VARIATIONS,), service_client=lambda: db, decisions_client=lambda: model,
+        ai_allowed=lambda _user: allowed, **kwargs,
     )
 
 
@@ -280,7 +282,7 @@ def test_a_slow_read_of_one_source_does_not_hold_another() -> None:
 def test_a_failed_batch_costs_its_ten_and_is_not_asked_again(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture, error: Exception,
 ) -> None:
-    monkeypatch.setattr(variation_finder, "VARIATIONS_WORKERS", 1)  # so the first ten are the first call
+    monkeypatch.setattr(suggestion_run, "VARIATIONS_WORKERS", 1)  # so the first ten are the first call
     ids = [f"r{n:02}" for n in range(15)]
     db = _db(_recipe("a", "Lamb Stew"), *(_recipe(rid, f"Dish {rid}") for rid in ids))
     model = VariationDecisions({f"Dish {rid}": "Lamb Stew" for rid in ids}, errors=[error])
@@ -327,7 +329,7 @@ class _Blocked(VariationDecisions):
         """Release every blocked call and wait for the finder's threads to end."""
         self.release.set()
         for thread in threading.enumerate():
-            if thread.name.startswith(variation_finder.WORKER_NAME):
+            if thread.name.startswith(suggestion_run.WORKER_NAME):
                 thread.join(30)
                 assert not thread.is_alive()
 
@@ -455,7 +457,7 @@ def test_a_thread_that_waited_past_the_time_for_a_source_does_not_read_it() -> N
         def __exit__(self, *_exc: object) -> None:
             pass
 
-    same_source = variation_finder._SameSource(lambda: db, COOK, lambda: left[0])
+    same_source = suggestion_run.SameSource(lambda: db, COOK, lambda: left[0])
     same_source._locks["book:stews"] = _HeldUntilTheTimeIsUp()  # type: ignore[assignment]
     assert same_source.of("book:stews") is None
 

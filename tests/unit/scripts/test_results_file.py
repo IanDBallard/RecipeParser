@@ -1,6 +1,6 @@
 """The file code the operator scripts share (scripts/results_file.py), with a record of the test's own.
 
-test_role_plan.py and test_find_variations.py cover it with the two real records.
+test_role_plan.py, test_find_variations.py and test_find_references.py cover it with the real records.
 """
 from __future__ import annotations
 
@@ -30,6 +30,10 @@ from scripts.results_file import (
 class _Record(NamedTuple):
     recipe_id: str
     state: str
+
+    @property
+    def key(self) -> str:
+        return self.recipe_id
 
 
 def _parse(entry: Mapping[str, Any]) -> _Record:
