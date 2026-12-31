@@ -17,7 +17,7 @@ SOURCE_TEXT = (
     "title", "ingredient_lines", "direction_steps", "notes", "description",
     "prep_note", "cook_note", "servings_note", "nutritional_info", "difficulty",
 )
-ORIGINAL_COLUMNS = {"id", "user_id", "language", *SOURCE_TEXT, "prep_time", "cook_time"}
+ORIGINAL_COLUMNS = {"id", "user_id", "language", *SOURCE_TEXT, "prep_time", "cook_time", "delivery"}
 RECIPE_COLUMNS = {
     "id", "user_id", "title", "rating", "base_servings", "prep_time", "cook_time",
     "prep_min_minutes", "prep_max_minutes", "cook_min_minutes", "cook_max_minutes",
@@ -31,6 +31,7 @@ PROFILE_COLUMNS = {"id", "base_language"}
 LINK_COLUMNS = {"id", "user_id", "recipe_id", "category_id"}
 CATEGORY_COLUMNS = {"id", "user_id", "parent_id", "name", "key"}
 VARIATION_COLUMNS = {"id", "user_id", "recipe_id", "original_id", "state", "created_at", "updated_at"}
+SUGGESTED_USE_COLUMNS = {"id", "user_id", "recipe_id", "line_text", "target_id", "created_at"}
 USAGE_COLUMNS = {
     "user_id", "action", "step", "job_id", "recipe_id", "model", "calls",
     "prompt_tokens", "output_tokens", "thought_tokens",
@@ -200,7 +201,8 @@ class FakeSupabase:
     def check_columns(self, table: str, cols: List[str]) -> None:
         known = {"recipe_originals": ORIGINAL_COLUMNS, "profiles": PROFILE_COLUMNS,
                  "recipe_categories": LINK_COLUMNS, "categories": CATEGORY_COLUMNS,
-                 "recipe_variations": VARIATION_COLUMNS, "ai_usage": USAGE_COLUMNS,
+                 "recipe_variations": VARIATION_COLUMNS, "recipe_uses_suggested": SUGGESTED_USE_COLUMNS,
+                 "ai_usage": USAGE_COLUMNS,
                  "ai_allowance": ALLOWANCE_COLUMNS, "ai_settings": AI_SETTINGS_COLUMNS}.get(table, RECIPE_COLUMNS)
         unknown = sorted(set(cols) - known)
         if unknown:

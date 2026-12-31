@@ -177,18 +177,23 @@ class SuggestionRun:
         self._left = left
         #: Set once no thread's answer is waited for any more.
         self._ended = threading.Event()
-        self._same_source = SameSource(service_client, user_id, self._left_to_threads)
+        self._same_source = SameSource(service_client, user_id, self.time_left)
 
-    def _left_to_threads(self) -> float:
-        # The wait in ``ask`` can end a few milliseconds early: a thread must not take those for time left.
+    def time_left(self) -> float:
+        """The seconds left, 0 once the run has ended. The wait in ``ask`` can end a few milliseconds early: those
+        must not be taken for time left."""
         return 0.0 if self._ended.is_set() else self._left()
 
     def ask(self, questions: Pass, recipes: Sequence[Row]) -> Counter[str]:
         """Ask about ten recipes at a time, several tens at once, and write each suggestion as it is found.
 
-        Returns the counts "yes", "suggested", "failed" and "not reached", once all are asked about or the time is
-        up. A request still under way then is left to end by itself, and its answer is dropped. Asks nothing after
-        a pass that did not end whole. A fault in a thread is raised.
+        Returns once all are asked about or the time is up. "yes", "failed" and "not reached" count recipes, and
+        the last two never the same one; "suggested" counts rows added. A finding that comes with its recipe's
+        settling and is not written makes the recipe "failed" or "not reached". One of a recipe still being asked
+        about is counted as "not written", whatever kept it out: its recipe is counted when it is settled.
+
+        A request still under way when the time is up is left to end by itself, and its answer is dropped. Asks
+        nothing after a pass that did not end whole. A fault in a thread is raised.
         """
         tally: Counter[str] = Counter()
         if self._ended.is_set():
@@ -196,7 +201,7 @@ class SuggestionRun:
             return tally
         # A queue for each pass: a late answer of one is never read by the next.
         answers: _Answers = queue.SimpleQueue()
-        asking = Asking(self._model, self._job, self._same_source, self._left_to_threads, answers.put)
+        asking = Asking(self._model, self._job, self._same_source, self.time_left, answers.put)
         batches = [recipes[i:i + VARIATIONS_BATCH_SIZE] for i in range(0, len(recipes), VARIATIONS_BATCH_SIZE)]
         under_way, settled, whole = len(batches), 0, False
         # Not a ``with`` block: leaving one waits for every thread.
@@ -217,7 +222,7 @@ class SuggestionRun:
                 tally["yes"] += answer.yes
                 tally["failed"] += answer.failed
                 if answer.found is not None:
-                    self._write(questions, answer.found, tally)
+                    self._write(questions, answer.found, tally, settles=answer.recipes > 0)
             whole = settled == len(recipes)
         except queue.Empty:
             log.info("%s: %s: the time is up, %d ten(s) not finished.", self._job, questions.name, under_way)
@@ -233,15 +238,16 @@ class SuggestionRun:
         and writes its own."""
         self._ended.set()
 
-    def _write(self, questions: Pass, found: Tuple[str, ...], tally: Counter[str]) -> None:
-        """Insert one suggestion. One row at a time: a recipe deleted meanwhile would refuse a whole batch."""
+    def _write(self, questions: Pass, found: Tuple[str, ...], tally: Counter[str], *, settles: bool) -> None:
+        """Insert one suggestion. One row at a time: a recipe deleted meanwhile would refuse a whole batch.
+        *settles* says whether the finding came with its recipe's settling, and so decides its count."""
         if self._left() <= 0:
-            tally["not reached"] += 1
+            tally["not reached" if settles else "not written"] += 1
             return
         try:
             tally["suggested"] += questions.insert(self._sb, self._user_id, *found)
         except DATABASE_ERRORS as exc:
-            tally["failed"] += 1
+            tally["failed" if settles else "not written"] += 1
             log.warning("%s: %s: the suggestion for recipe %s was not written: %s", self._job, questions.name,
                         found[0], error_log.error_name(exc))
 

@@ -8,6 +8,7 @@ import logging
 import threading
 from typing import Any, Callable, Dict, List, Mapping, Sequence, Tuple
 
+import httpx
 import pytest
 
 from recipeparser import usage
@@ -161,14 +162,22 @@ def test_a_fault_in_one_pass_is_raised_and_the_threads_are_told() -> None:
 
 
 def test_a_request_that_outlives_the_run_still_has_its_usage_written() -> None:
-    db, release = _db(_recipe("a")), threading.Event()
+    ids = [f"r{n:02}" for n in range(11)]
+    db, now = _db(*map(_recipe, ids)), [0.0]
+    under_way, release = threading.Event(), threading.Event()
 
-    def _late(_asking: Asking, _ten: Sequence[Row]) -> None:
+    def _late(asking: Asking, ten: Sequence[Row]) -> None:
+        if len(ten) == 1:  # the eleventh recipe's: the time runs out here, and the finding wakes the run
+            assert under_way.wait(30)
+            now[0] = 61.0
+            asking.put(Settled(1))
+            return
+        under_way.set()
         assert release.wait(30)
         usage.record_interaction("late", "a model", None)
 
-    _finder(db, _pass("first", _late), seconds=0.05).run(COOK, JOB, ["a"])
-    assert db.tables["ai_usage"] == []
+    _finder(db, _pass("first", _late), clock=lambda: now[0]).run(COOK, JOB, ids)
+    assert not release.is_set() and db.tables["ai_usage"] == []
     release.set()
     _let_threads_end()
     assert [(u["user_id"], u["action"], u["job_id"], u["step"]) for u in db.tables["ai_usage"]] == [
@@ -197,7 +206,48 @@ def test_a_found_line_of_a_recipe_still_being_asked_about_is_written_at_once() -
     assert (tally["yes"], tally["suggested"], tally["not reached"]) == (1, 1, 0)
 
 
+def test_a_recipe_of_several_lines_is_counted_once_though_one_is_not_written() -> None:
+    def _insert(_sb: Any, _user: str, _recipe_id: str, line: str) -> bool:
+        if line == "second":
+            raise httpx.ReadTimeout("slow")
+        return True
+
+    def _ask_ten(asking: Asking, _ten: Sequence[Row]) -> None:
+        for line in ("first", "second", "third"):
+            asking.put(Settled(0, found=("a", line)))
+        asking.put(Settled(1, yes=1))
+
+    tally = _run(_db()).ask(_pass("lines", _ask_ten, _insert), [_recipe("a")])
+    assert +tally == {"yes": 1, "suggested": 2, "not written": 1}
+
+
+def test_a_recipe_whose_time_ran_out_after_some_of_its_lines_is_not_reached_once() -> None:
+    left = [60.0]
+
+    def _insert(_sb: Any, *_found: str) -> bool:
+        left[0] = 0.0  # the first write uses up the time
+        return True
+
+    def _ask_ten(asking: Asking, _ten: Sequence[Row]) -> None:
+        for line in ("first", "second", "third"):
+            asking.put(Settled(0, found=("a", line)))
+
+    tally = _run(_db(), lambda: left[0]).ask(_pass("lines", _ask_ten, _insert), [_recipe("a")])
+    assert (tally["suggested"], tally["not reached"], tally["failed"], tally["yes"]) == (1, 1, 0, 0)
+
+
 # ── the finder over several passes ───────────────────────────────────────────
+
+
+def test_a_fault_in_a_later_pass_does_not_cost_the_summary_of_the_earlier(caplog: pytest.LogCaptureFixture) -> None:
+    def _faulty(_asking: Asking, _ten: Sequence[Row]) -> None:
+        raise KeyError("bug")
+
+    finder = _finder(_db(_recipe("a")), _pass("first", _settle_all), _pass("second", _faulty), clock=lambda: 0.0)
+    with caplog.at_level(logging.INFO), pytest.raises(KeyError):
+        finder.run(COOK, JOB, ["a"])
+    assert [r.getMessage() for r in caplog.records] == [
+        f"Job {JOB}: first: 1 to ask, 0 said yes to first, 0 suggested, 0 not reached, 0 failed, 0 s."]
 
 
 def test_each_pass_has_its_own_recipes_and_its_own_summary(caplog: pytest.LogCaptureFixture) -> None:

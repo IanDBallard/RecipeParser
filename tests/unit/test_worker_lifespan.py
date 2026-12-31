@@ -395,6 +395,61 @@ def test_the_session_does_not_inherit_a_developer_variation_flag():
     assert not api._variation_finder_enabled(os.environ)
 
 
+# ---------------------------------------------------------------------------
+# PLACE_REFERENCES_ENABLED: links to recipes a line names by their place
+# ---------------------------------------------------------------------------
+
+
+def test_place_references_enabled_parsing():
+    for on in ("1", "true", "yes", " TRUE "):
+        assert api._place_references_enabled({"PLACE_REFERENCES_ENABLED": on})
+    for off in ("0", "", "false", "no"):
+        assert not api._place_references_enabled({"PLACE_REFERENCES_ENABLED": off})
+    assert not api._place_references_enabled({"VARIATION_FINDER_ENABLED": "1"})
+
+
+@pytest.mark.parametrize(
+    "value,level,says",
+    [
+        (None, logging.WARNING, "is not set"),
+        ("0", logging.WARNING, "is not set"),
+        ("1", logging.INFO, "is set"),
+    ],
+    ids=["unset", "off", "on"],
+)
+def test_the_place_references_state_is_logged_once_at_start_up(monkeypatch, caplog, value, level, says):
+    if value is None:
+        monkeypatch.delenv("PLACE_REFERENCES_ENABLED", raising=False)
+    else:
+        monkeypatch.setenv("PLACE_REFERENCES_ENABLED", value)
+    with caplog.at_level(logging.INFO, logger=api.logger.name):
+        with TestClient(api.app):
+            pass
+    (line,) = [r for r in caplog.records if "PLACE_REFERENCES_ENABLED" in r.getMessage()]
+    assert says in line.getMessage() and line.levelno == level
+
+
+def test_the_session_does_not_inherit_a_developer_place_references_flag():
+    assert not api._place_references_enabled(os.environ)
+
+
+@pytest.mark.parametrize("variations", ["", "1"], ids=["no variations", "variations"])
+@pytest.mark.parametrize("places", ["", "1"], ids=["no places", "places"])
+def test_an_import_is_followed_by_the_passes_whose_switch_is_on(monkeypatch, variations, places):
+    from recipeparser.adapters.place_finder import PLACE_REFERENCES
+    from recipeparser.adapters.variation_finder import VARIATIONS
+
+    monkeypatch.setenv("VARIATION_FINDER_ENABLED", variations)
+    monkeypatch.setenv("PLACE_REFERENCES_ENABLED", places)
+    finder = api._ingest._variation_finder()
+    expected = ((VARIATIONS,) if variations else ()) + ((PLACE_REFERENCES,) if places else ())
+    if not expected:
+        assert finder is None
+    else:
+        assert finder._passes == expected  # the variations first: a run cut short loses the places
+        assert finder._seconds == 60.0
+
+
 def test_the_import_jobs_get_a_finder_only_when_the_flag_is_on(monkeypatch):
     from recipeparser.adapters.suggestion_finder import SuggestionFinder
     from recipeparser.adapters.variation_finder import VARIATIONS

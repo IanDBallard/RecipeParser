@@ -1,10 +1,11 @@
 """
 recipeparser/adapters/suggestion_finder.py — asks about the recipes of an import, and suggests links between them.
 
-It is given its passes, each one kind of suggestion (adapters/variation_finder.py has the variations'), and reads
-the recipes, chooses which each pass asks about, and says in the log what came of it. ``IngestJobs`` runs it once
-the import's row is finished, while it still holds ``heavy_slot``: nothing here can change the import's result, but
-the next import waits, so the run ends at ``VARIATIONS_TIME_SECS``, however many passes it has.
+It is given its passes, each one kind of suggestion (adapters/variation_finder.py has the variations',
+adapters/place_finder.py the one for lines that name a recipe by its place). It reads the recipes, chooses which each
+pass asks about, and says in the log what came of it. ``IngestJobs`` runs it once the import's row is finished, while
+it still holds ``heavy_slot``: nothing here can change the import's result, but the next import waits, so the run ends
+at ``VARIATIONS_TIME_SECS``, however many passes it has.
 
 A failure is logged and not tried again. A recipe the run did not reach has no row, and the operator's pass over the
 library asks about it.
@@ -16,7 +17,7 @@ from __future__ import annotations
 import logging
 import time
 from collections import Counter
-from typing import Any, Callable, List, Optional, Sequence, Tuple
+from typing import Any, Callable, List, Optional, Sequence, Set, Tuple
 
 from recipeparser import usage
 from recipeparser.adapters import error_log
@@ -42,6 +43,18 @@ def to_ask(row: Row) -> bool:
         and is_usable(row, "ingredient_lines", "direction_steps")
         and has_ingredients(row)
     )
+
+
+def untranslated(sb: Any, user_id: str, recipe_ids: Sequence[str]) -> Set[str]:
+    """Which of *recipe_ids*, a hundred at most, still wait for their translation, which replaces every line.
+
+    One read; raises the database's own error.
+    """
+    rows = (
+        sb.table("recipe_originals").select("id").eq("user_id", user_id).eq("delivery", "pending")
+        .in_("id", list(recipe_ids)).execute().data or []
+    )
+    return {row["id"] for row in rows}
 
 
 class SuggestionFinder:
@@ -106,19 +119,46 @@ class SuggestionFinder:
                 try:
                     for questions in self._passes:
                         recipes = [row for row in rows if questions.to_ask(row)]
+                        unsure: Counter[str] = Counter()
+                        if questions.skip_untranslated:
+                            recipes, unsure = self._translated(
+                                sb, user_id, f"{job}: {questions.name}", recipes, run.time_left)
                         tally = run.ask(questions, recipes)
-                        tally.update(unread)
-                        ended.append((questions, len(recipes), tally))
+                        tally.update(unread + unsure)
+                        ended.append((questions, len(recipes) + unsure.total(), tally))
                 finally:
                     run.end()
         finally:
             # A fault in a pass does not cost the summary of those before it.
             for questions, asked, tally in ended:
+                not_written = f", {tally['not written']} not written" if tally["not written"] else ""
                 log.info(
-                    "%s: %s: %d to ask, %d %s, %d suggested, %d not reached, %d failed, %.0f s.",
-                    job, questions.name, asked, tally["yes"], questions.step_yes, tally["suggested"],
+                    "%s: %s: %d to ask, %d %s, %d suggested%s, %d not reached, %d failed, %.0f s.",
+                    job, questions.name, asked, tally["yes"], questions.step_yes, tally["suggested"], not_written,
                     tally["not reached"], tally["failed"], self._clock() - started,
                 )
+
+    def _translated(
+        self, sb: Any, user_id: str, about: str, recipes: Sequence[Row], left: Callable[[], float],
+    ) -> Tuple[List[Row], Counter[str]]:
+        """The *recipes* that do not wait for a translation, and how many were "failed" or "not reached" because
+        that is not known. A read that fails costs the recipes it was about."""
+        translated: List[Row] = []
+        unsure: Counter[str] = Counter()
+        for start in range(0, len(recipes), _IDS_PER_READ):
+            some = recipes[start:start + _IDS_PER_READ]
+            if left() <= 0:
+                unsure["not reached"] += len(recipes) - start
+                break
+            try:
+                waiting = untranslated(sb, user_id, [recipe["id"] for recipe in some])
+            except DATABASE_ERRORS as exc:
+                unsure["failed"] += len(some)
+                log.warning("%s: whether %d recipe(s) are translated could not be read: %s", about, len(some),
+                            error_log.error_name(exc))
+                continue
+            translated += [recipe for recipe in some if recipe["id"] not in waiting]
+        return translated, unsure
 
     def _read(
         self, sb: Any, user_id: str, about: str, recipe_ids: Sequence[str], left: Callable[[], float],
