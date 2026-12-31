@@ -58,6 +58,10 @@ AdjustResult = Literal["question", "unchanged", "review", "written"]
 # A hold's refusals, each the 409 of its name; ``not_found`` is a 404.
 _REFUSALS: frozenset[str] = frozenset({"pending", "changed", "adjusted"})
 
+# A refusal answered as another: ``unconfirmed``, a value for a country no longer the cook's (Cayenne's
+# 20270103120000, owner 2026-12-31), is the 409 ``pending`` of any value in the way; the cook presses again.
+_ANSWERED_AS: Dict[str, str] = {"unconfirmed": "pending"}
+
 # The run's exits that answer 200, with the result each answers.
 _EXIT_RESULTS: Dict[str, AdjustResult] = {"held": "review", "written": "written", "unsupported": "unchanged",
                                           "asked": "question"}
@@ -90,6 +94,8 @@ def _refused(answer: Any, function: str) -> NoReturn:
     the client was told to expect."""
     if answer == "not_found":
         _not_found()
+    if isinstance(answer, str) and answer in _ANSWERED_AS:
+        _conflict(_ANSWERED_AS[answer])
     if isinstance(answer, str) and answer in _REFUSALS:
         _conflict(answer)
     log.error("%s answered something that is not one of its answers (%s).", function, type(answer).__name__)
@@ -223,6 +229,6 @@ def build_router(
             _conflict("not_ready")
         if exit_ == "not_found":
             _not_found()
-        _conflict(exit_)  # no_country, changed, adjusted or pending
+        _conflict(_ANSWERED_AS.get(exit_, exit_))  # no_country, changed, adjusted, pending, or unconfirmed as pending
 
     return router

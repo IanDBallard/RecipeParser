@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.85.1] — 2026-12-31
+
+A held value of any kind is for the cook's country (the owner's ruling of 2026-12-31 on slice 4a).
+
+This release goes with Cayenne's migration `20270103120000_region_hold_cook_country.sql`, in which `hold_region_step` answers `unconfirmed` to a question, a running value or a failed value whose country is not the cook's, as it already did for a review. Either may merge first: in `shadow` nothing is held, and Adjust is not reachable from the app until slice 4b.
+
+### 🔄 Changed
+- **The region step takes `unconfirmed` from any hold as a refusal** (`adapters/region_worker.py`). A question or failed value refused for another country clears what the run holds and ends it; a first run records `refused` with that answer. A review or a write answering `unconfirmed` is still asked again for the cook's country now.
+- **"Adjust for <country>" answers 409 `pending`** (`adapters/adjust_api.py`) where a hold is refused `unconfirmed`, the cook's country having changed since Adjust read it; until now that was a 503.
+
 ## [9.85.0] — 2026-12-31
 
 The region step holds what it finds for the cook and writes a change only once the cook has kept it (slice 4a).

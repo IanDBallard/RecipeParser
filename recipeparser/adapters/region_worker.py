@@ -169,10 +169,12 @@ def clear(sb: Any, recipe_id: str, expect: str) -> Any:
 
 
 Exit = Literal["held", "written", "unsupported", "mismatch", "asked", "no_country", "changed", "adjusted",
-               "not_found", "pending"]
+               "not_found", "pending", "unconfirmed"]
 
 # The answers that end a run with what the call refused: R is cleared, the value no longer being the run's to keep.
-_REFUSALS = ("changed", "adjusted", "not_found")
+# ``unconfirmed`` from a question or a failed value: the cook's country is not the one the run read (Cayenne's
+# 20270103120000, owner 2026-12-31). From a review or adjust_recipe it is asked again instead (cook_set_exit).
+_REFUSALS = ("changed", "adjusted", "not_found", "unconfirmed")
 
 
 def _refused(sb: Any, recipe_id: str, holding: str | None, answer: Any) -> Exit:
@@ -202,9 +204,10 @@ def cook_set_exit(sb: Any, row: Mapping[str, Any], result: RegionResult, holding
 
     A change to the text is held as a ``review``; notes alone, or no entry, are written through ``adjust_recipe``.
     A source country the table lacks, or a ``TextMismatch``, holds ``failed`` where the run holds a value; that hold
-    answering ``changed``, ``adjusted`` or ``not_found`` clears R and is the exit. An
-    ``unconfirmed`` answer re-reads the recipe and holds a fresh question for the cook's country now (nothing where
-    the cook has none). ``ValueError`` on an answer the run does not know.
+    answering ``changed``, ``adjusted``, ``not_found`` or ``unconfirmed`` clears R and is the exit. An
+    ``unconfirmed`` answer to the review or the write re-reads the recipe and holds a fresh question for the cook's
+    country now (nothing where the cook has none); that question refused ``unconfirmed`` clears R and is the exit.
+    ``ValueError`` on an answer the run does not know.
     """
     rid, country, source = row["id"], row["country"], row["source_region"]
     if result.source.country is None:
