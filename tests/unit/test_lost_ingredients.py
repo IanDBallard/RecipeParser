@@ -192,3 +192,68 @@ def test_what_was_added_is_logged(caplog):
     with caplog.at_level("WARNING"):
         _after(PUDDING[2:], PUDDING)
     assert "2 ingredient" in caplog.text
+
+
+SOUP = ["200 g red lentils", "2 onions", "1 tsp salt"]
+
+
+@pytest.mark.parametrize("bare, stated", [
+    ("coconut milk", "400 ml coconut milk"), ("Butter", "50 g butter"), ("water", "8 cups water"),
+    ("fresh coriander", "1 bunch fresh coriander, chopped"), ("tomatoes", "3 tomatoes"),
+])
+def test_a_food_that_came_without_its_amount_is_given_the_line_the_page_states(bare, stated):
+    assert _after([*SOUP, bare], [*SOUP, stated]) == [*SOUP, stated]
+    assert _after([bare, *SOUP], [*SOUP, stated]) == [stated, *SOUP]
+
+
+@pytest.mark.parametrize("lines, stated", [
+    ([*SOUP, "water"], [*SOUP, "1 cup water", "3 cups water"]),
+    ([*SOUP, "water"], [*SOUP, "water"]),
+    ([*SOUP, "2 cups stock", "stock"], [*SOUP, "2 cups stock"]),
+    ([*SOUP, "cooked rice"], [*SOUP, "1 cup rice"]),
+    ([*SOUP, "rice"], [*SOUP, "1 cup rice vinegar"]),
+    ([*SOUP, "cream, optional"], [*SOUP, "100 ml cream"]),
+    ([*SOUP, "**Stock**", "1 carrot"], [*SOUP, "1 litre stock", "1 carrot"]),
+    ([*SOUP, "3 cups stock"], [*SOUP, "2 cups stock"]),
+], ids=["two amounts for it", "the page gives none", "it is there with its amount", "the food made ready",
+        "another food", "a note the page's line lacks", "a heading", "an amount of its own"])
+def test_a_line_that_the_page_does_not_settle_keeps_its_words(lines, stated):
+    assert [line for line in _after(lines, stated) if line in lines] == lines
+
+
+def _of_two(part: str, lines: Sequence[str], dish_lines: Sequence[str] = tuple(PUDDING[2:])) -> List[List[str]]:
+    """What a part and its dish hold after, where the page states one list, the dish's."""
+    name = "How to Cook Tapioca Pearls and Milk Pudding"
+    recipes = [_recipe(lines, part), _recipe(dish_lines, name)]
+    stated = [StatedIngredients(name, tuple(PUDDING))]
+    return [recipe.ingredients for recipe in _given(recipes, stated, only_one=False)]
+
+
+def test_a_part_the_page_does_not_state_apart_is_given_its_amount_from_the_dish():
+    """The real import of 2026-12-31: one stated recipe, taken as two, and neither had the pearls' amount."""
+    dish = [*PUDDING[2:], "cooked large tapioca pearls"]
+    part = ["large tapioca pearls", "8 cups of water", "1 tablespoon of sugar (optional, for storage)"]
+    assert _of_two("How to Cook Tapioca Pearls", part, dish) == [[PUDDING[0], *part[1:]], dish]
+
+
+@pytest.mark.parametrize("name, lines, dish", [
+    ("Mango Salad", ["large tapioca pearls", "8 cups water"], PUDDING[2:]),
+    ("Tapioca Pearls", ["large tapioca pearls", "3 cups water", "2 tbsp syrup"], PUDDING[2:]),
+    ("Tapioca Pearls", ["large tapioca pearls", "8 cups water"], PUDDING),
+    ("Tapioca Pearls", ["large tapioca pearls"], PUDDING[2:]),
+], ids=["another dish", "other amounts", "the dish has that amount", "nothing to tell it by"])
+def test_a_recipe_that_may_not_be_part_of_the_dish_is_given_no_amount(name, lines, dish):
+    assert _of_two(name, lines, dish)[0] == lines
+
+
+def test_when_the_dish_and_its_part_both_lack_the_amount_the_dish_is_given_it():
+    part, dish = _of_two("Tapioca Pearls", ["large tapioca pearls", "8 cups water"],
+                         [*PUDDING[2:], "large tapioca pearls"])
+    assert part == ["large tapioca pearls", "8 cups water"]
+    assert dish == [*PUDDING[2:], PUDDING[0]]
+
+
+def test_an_amount_given_back_is_logged(caplog):
+    with caplog.at_level("WARNING"):
+        _after([*SOUP, "coconut milk"], [*SOUP, "400 ml coconut milk"])
+    assert "1 amount" in caplog.text

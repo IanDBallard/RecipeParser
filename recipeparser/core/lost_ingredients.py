@@ -7,7 +7,10 @@ gives each line as it is written, so a lost one is copied from there: no model i
 
 A wrong or doubled ingredient is worse than a missing one, so a line is lost only when three things hold: the text has
 no such line (one it has was left out by extraction: a tool, a note, another recipe's), the recipe has nothing like it,
-and the lists agree on the rest. Pure: no I/O.
+and the lists agree on the rest.
+
+An amount can be lost alone: the list lost the line, and extraction took the food's name from a step. A line without an
+amount is given the one the page states for that food (``_with_amounts``). Pure: no I/O.
 """
 from __future__ import annotations
 
@@ -56,6 +59,13 @@ def with_lost_ingredients(
     dropped, so a lone one here is not the page's only one.
     """
     alone = only_one and len(recipes) == 1
+    recipes = list(recipes)
+    lists = [_list_of(recipe, recipes, stated, alone) for recipe in recipes]
+    # A dish before its parts: an amount it takes is no longer theirs.
+    for at in sorted(range(len(recipes)), key=lambda at: not lists[at]):
+        others = [line for other in recipes if other is not recipes[at] for line in other.ingredients]
+        lines = lists[at] or _list_of_the_whole(recipes[at], stated, conv)
+        recipes[at] = _with_amounts(recipes[at], lines, others, text, conv)
     result = []
     for recipe in recipes:
         others = [line for other in recipes if other is not recipe for line in other.ingredients]
@@ -86,12 +96,70 @@ def _list_of(
     named = [one for one in stated if same_name(recipe.name, one.name)]
     if not named and alone:
         named = list(stated)
-    if len(named) != 1 or sum(same_name(recipe.name, one.name) for one in recipes) > 1:
-        return ()
-    if len(named[0].lines) > _MAX_LINES or sum(map(len, named[0].lines)) > _MAX_CHARACTERS:
-        logger.info("The page states %d ingredient lines for %r: not compared.", len(named[0].lines), recipe.name)
+    if len(named) != 1 or sum(same_name(recipe.name, one.name) for one in recipes) > 1 or _too_long(named[0]):
         return ()
     return named[0].lines if same_ingredients(recipe.ingredients, named[0].lines) else ()
+
+
+def _list_of_the_whole(
+    recipe: RecipeExtraction, stated: Sequence[StatedIngredients], conv: Convention
+) -> Tuple[str, ...]:
+    """The lines of the one stated dish that ``recipe`` is a part of, by its name and its amounts; else none.
+
+    A page can state one recipe that is taken as two: how to cook the pearls, and the pudding made of them.
+    """
+    words = set(telling_words(recipe.name))
+    wholes = [one for one in stated if words and words < set(telling_words(one.name))]
+    if len(wholes) != 1 or _too_long(wholes[0]):
+        return ()
+    says = [_read(line, conv) for line in wholes[0].lines]
+    measured = [line for line in (_read(line, conv) for line in recipe.ingredients) if line.foods and line.amounts]
+    same = sum(any(_shared(line.foods, one.foods) and _agree(line, one) for one in says) for line in measured)
+    return wholes[0].lines if measured and 2 * same >= len(measured) else ()
+
+
+def _too_long(stated: StatedIngredients) -> bool:
+    if len(stated.lines) <= _MAX_LINES and sum(map(len, stated.lines)) <= _MAX_CHARACTERS:
+        return False
+    logger.info("The page states %d ingredient lines for %r: not compared.", len(stated.lines), stated.name)
+    return True
+
+
+def _with_amounts(
+    recipe: RecipeExtraction, stated: Sequence[str], others: Sequence[str], text: str, conv: Convention
+) -> RecipeExtraction:
+    """``recipe``, a line that names a food and no amount replaced by the page's line for it, where the text lost that.
+
+    Only where one stated line names the food, it names no other, and it says all that the recipe's line does. An
+    amount that a line of ``others`` has, the page's other recipes, is theirs.
+    """
+    says = [_read(line, conv) for line in stated]
+    has = [_NOTHING if is_bold_heading(line) else _read(line, conv) for line in recipe.ingredients]
+    found: Dict[int, int] = {}
+    for place, bare in enumerate(has):
+        if not bare.foods or bare.amounts:
+            continue
+        naming = [at for at, line in enumerate(says) if _all_in(bare.foods, line.foods)]
+        if len(naming) != 1:
+            continue
+        [at] = naming
+        said = frozenset(plain_words(stated[at]))
+        if (says[at].amounts and _all_in(says[at].foods, bare.foods)
+                and _all_in(frozenset(plain_words(recipe.ingredients[place])), said)
+                and not any(line.amounts and _all_in(bare.foods, line.foods) for line in has)):
+            found[place] = at
+            has[place] = says[at]
+    if not found:
+        return recipe
+    theirs = [_read(line, conv) for line in others]
+    rows = _rows(text, conv)
+    found = {place: at for place, at in found.items() if not _holds(rows, says[at], apart=True) and not any(
+        _all_in(says[at].foods, line.foods) and says[at].amounts <= line.amounts for line in theirs)}
+    if not found:
+        return recipe
+    logger.warning("The text of %r lacked %d amount(s) its page states: they were added.", recipe.name, len(found))
+    lines = [stated[found[place]] if place in found else line for place, line in enumerate(recipe.ingredients)]
+    return recipe.model_copy(update={"ingredients": lines})
 
 
 def _completed(
@@ -182,18 +250,19 @@ def _rows(text: str, conv: Convention) -> List[_Line]:
     return [line for line in read if line.words or line.amounts]
 
 
-def _holds(rows: Sequence[_Line], line: _Line) -> bool:
+def _holds(rows: Sequence[_Line], line: _Line, *, apart: bool = False) -> bool:
     """Whether a line of the text is ``line``, or up to three in a row: some pages part amount, unit and food.
 
-    A step that tells what to do with it is longer, and is not.
+    A step that tells what to do with it is longer, and is not. ``apart``: rows in a row that name another food are
+    not it either, so the 1 of "1 tsp salt" is not the amount of the "coriander" below it.
     """
     row: List[_Line] = []
     for shown in rows:
         row = [shown, *row[:2]]
         joined = _NOTHING
-        for part in row:
+        for back, part in enumerate(row):
             joined = _Line(joined.foods | part.foods, joined.amounts | part.amounts, joined.words + part.words)
-            if joined.words > 2 * line.words + 4:
+            if joined.words > 2 * line.words + 4 or (apart and back and not _all_in(joined.foods, line.foods)):
                 break
             if _all_in(line.foods, joined.foods) and line.amounts <= joined.amounts:
                 return True
