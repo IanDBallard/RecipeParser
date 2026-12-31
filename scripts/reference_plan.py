@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Mapping, NamedTuple
 
 from recipeparser.core.place_references import MAX_LINE_CHARS, reference_id
 from scripts.results_file import RefusedError, read_csv
-from scripts.suggestion_pass import STATES
+from scripts.suggestion_rules import STATES
 
 PLAN_COLUMNS = ["user_id", "recipe_id", "title", "line", "target_id", "target_title", "p_recipe", "p_line", "p_target"]
 

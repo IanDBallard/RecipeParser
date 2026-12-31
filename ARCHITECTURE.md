@@ -645,7 +645,7 @@ Spec: Cayenne's references by place design (`docs/superpowers/specs/2026-12-31-r
 
 **When it runs.** With `PLACE_REFERENCES_ENABLED` set, it is the second pass after an import, in what is left of `VARIATIONS_TIME_SECS`, so a run cut short loses these and not the variations. A recipe whose original is still `pending` is left out, since its translation replaces every line. Once that has landed, `DeliveryWorker` has the recipes of its poll asked about, one cook after another, in `REFERENCES_AFTER_DELIVERY_SECS` (30 s) for all of them; it still holds `heavy_slot`, so an import and the other workers wait.
 
-**Over existing libraries.** `scripts/find_references.py` works line by line: it asks about each line with no row, so also about one that failed, was not reached or was reworded. Its `plan`, `apply` and `undo` are `find_variations.py`'s (`scripts/suggestion_pass.py`). `undo` deletes only the rows its own apply added, by id and target.
+**Over existing libraries.** `scripts/find_references.py` works line by line: it asks about each line with no row, so also about one that failed, was not reached or was reworded. Its `plan`, `apply` and `undo` are `find_variations.py`'s (`scripts/suggestion_pass.py`), but `apply` also passes over a line the recipe no longer holds. `undo` deletes only the rows its own apply added, by id and target.
 
 ### The paid checks
 

@@ -18,7 +18,7 @@ from postgrest.exceptions import APIError
 
 from recipeparser.core.place_references import MAX_LINE_CHARS, reference_id
 from recipeparser.decisions import DecisionsAPIError
-from scripts import find_references, find_variations, results_file, suggestion_pass
+from scripts import category_links, find_references, find_variations, results_file, suggestion_pass
 from scripts.reference_plan import PLAN_COLUMNS, PlanLine, parse_record, read_plan
 from scripts.results_file import fold, write_csv
 from tests.unit.scripts.test_find_variations import World as VariationWorld
@@ -90,6 +90,10 @@ class World(VariationWorld):
 
     def replace(self, row: Dict[str, Any]) -> None:
         self.rows[:] = [r for r in self.rows if r["id"] != row["id"]] + [row]
+
+    def edit(self, *lines: str) -> None:
+        """The cook edits the fish's ingredients."""
+        next(r for r in self.db.tables["recipes"] if r["id"] == "b")["ingredient_lines"] = list(lines)
 
     def delete_recipe(self, rid: str) -> None:
         self.db.tables["recipes"][:] = [r for r in self.db.tables["recipes"] if r["id"] != rid]
@@ -184,6 +188,15 @@ class TestPlan:
         assert w.plan() == 1
         assert {rid for rid, _, _ in w.pairs()} == {"bu2"} and "account u1 skipped" in caplog.text
         assert "sauce" not in caplog.text
+
+    def test_the_rows_already_there_are_read_past_one_page(self, w, monkeypatch):
+        monkeypatch.setattr(category_links, "PAGE", 2)
+        w.db.max_rows = 2
+        texts = sorted((f"The preceding sauce {n}" for n in range(5)), key=lambda text: reference_id("u1", "b", text))
+        w.library(ingredient_lines=[*texts, RICE])
+        w.suggest(*(_row(text) for text in texts))
+        assert w.plan() == 0
+        assert w.asked("uses_lines") == [[RICE]] and w.pairs() == [("b", RICE, "r")]
 
     def test_the_same_line_twice_is_one_plan_line(self, w):
         w.library(ingredient_lines=[SAUCE, FISH, SAUCE])
@@ -330,6 +343,46 @@ class TestApply:
         assert w.apply() == 0
         assert w.rows == [] and w.states() == {S: "gone"}
 
+    @pytest.mark.parametrize("now", [
+        "The sauce of page 12", "2 cups of the preceding sauce", None], ids=["reworded", "another amount", "removed"])
+    def test_a_line_the_recipe_no_longer_holds_is_gone(self, w, now):
+        w.ready()
+        w.edit(FISH, *([now] if now else []), RICE)
+        assert w.apply() == 0
+        assert w.rows == [_row(RICE, "r")] and w.states() == {S: "gone", R: "done"}
+        assert w.undo() == 0 and w.rows == [] and w.states("undo.jsonl") == {R: "done"}
+
+    def test_a_line_altered_in_the_plan_is_gone(self, w):
+        w.library()
+        w.write_plan(_line(SAUCE + " "), _line(RICE, "r"))
+        assert w.apply() == 0
+        assert w.rows == [_row(RICE, "r")]
+        assert w.states() == {reference_id("u1", "b", SAUCE + " "): "gone", R: "done"}
+
+    def test_a_line_whose_accents_alone_are_composed_otherwise_is_still_there(self, w):
+        planned = unicodedata.normalize("NFC", "The preceding cr\u00e8me")
+        w.library(ingredient_lines=[unicodedata.normalize("NFD", planned)])
+        w.write_plan(_line(planned))
+        assert w.apply() == 0 and w.rows == [_row(planned)]
+
+    @pytest.mark.parametrize("at", ["before the write", "after the write"])
+    def test_a_line_edited_after_a_kill_is_done_where_its_row_was_written_and_can_be_undone(self, w, at):
+        w.ready()
+        w.killed(w.apply, at)
+        w.edit(FISH, RICE)
+        assert w.apply() == 0
+        written = at == "after the write"
+        assert w.states() == {S: "done" if written else "gone", R: "done"}
+        assert w.rows == [*([_row(SAUCE, "a")] if written else []), _row(RICE, "r")]
+        assert w.undo() == 0 and w.rows == []
+
+    def test_a_recipe_whose_ingredients_are_no_list_any_more_holds_no_line(self, w, caplog):
+        w.library()
+        w.write_plan(_line())
+        next(r for r in w.db.tables["recipes"] if r["id"] == "b")["ingredient_lines"] = json.dumps([SAUCE])
+        assert w.apply() == 0 and w.rows == [] and w.states() == {S: "gone"}
+        assert "sauce" not in caplog.text
+
     @pytest.mark.parametrize("target", ["a", "z"])
     def test_a_row_that_appeared_since_the_plan_is_skipped(self, w, target):
         w.ready()
@@ -385,9 +438,9 @@ class TestApply:
     def test_a_results_file_of_another_plan_is_refused(self, w, stranger):
         w.ready()
         w.write_results(stranger)
-        with pytest.raises(SystemExit, match="another run"):
+        with pytest.raises(SystemExit, match="another run") as refused:
             w.apply()
-        assert w.rows == []
+        assert w.rows == [] and f"recipe b, id {json.loads(stranger)['id']}" in str(refused.value)
 
     def test_user_id_applies_and_undoes_one_accounts_lines(self, w):
         w.library()
@@ -444,6 +497,12 @@ class TestUndo:
         w.write_results(_json_line(S, "skipped"), _json_line(R, "gone", "r"))
         assert w.undo() == 0
         assert len(w.rows) == 2 and w.states("undo.jsonl") == {}
+
+    def test_the_row_of_a_line_edited_since_is_deleted(self, w):
+        w.applied()
+        w.edit(FISH)
+        assert w.undo() == 0
+        assert w.rows == [] and w.states("undo.jsonl") == {S: "done", R: "done"}
 
     def test_an_apply_that_was_undone_does_not_resume(self, w):
         w.ready()
@@ -503,6 +562,14 @@ class TestTheFiles:
         line = _line('He said "=1+1", \r\nthen\n\u00fc, ')
         w.write_plan(line)
         assert read_plan(w.path("plan.csv")) == [line]
+
+
+def test_the_help_says_that_a_changed_line_is_passed_over(capsys):
+    with pytest.raises(SystemExit):
+        find_references.main(["--help"])
+    text = " ".join(capsys.readouterr().out.split())
+    assert "Passes over a line that the recipe no longer holds, even if only its amount has changed" in text
+    assert "the next plan picks it up" in text
 
 
 def test_the_plans_help_says_what_is_asked_again(capsys):

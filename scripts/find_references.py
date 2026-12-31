@@ -26,16 +26,19 @@ again at the next run, and so is one whose recipe was not found, one whose quest
 reworded.
 
 ``apply`` reads both recipes and the line's row again just before writing, and inserts only where both are still
-the same cook's and there is still no row: the database does not check whose recipes they are. ``apply`` and
-``undo`` may be killed at any point: run the same command again without ``--new`` to finish. Each line's state is
-on disk, in the results file, before the write it announces. ``--new`` starts a results or undo file, so that a
-mistyped name is refused and not taken for a first run. The first line of each says whose it is, so this script and
+the same cook's, the recipe still holds the line and there is still no row: the database does not check whose
+recipes they are. A line that has been changed since the plan, if only in its amount, or altered in the plan's
+CSV is ``gone``, and the next ``plan`` picks up what the recipe holds then. ``apply`` and ``undo`` may be killed
+at any point: run the same command again without ``--new`` to finish. Each line's state is on disk, in the
+results file, before the write it announces. ``--new`` starts a results or undo file, so that a mistyped name is
+refused and not taken for a first run. The first line of each says whose it is, so this script and
 find_variations.py refuse each other's.
 
 ``undo`` deletes only what that apply added: the delete names the row's id, its account and its target, so a row
-that another run has put there since stands. The cooks' answers are in ``recipe_uses``, which this script never
-touches. ``undo`` first adds one line to the results file, naming its own file: an apply that has been undone does
-not resume, and it is undone with that one file only.
+that another run has put there since stands. The row of a line edited since is deleted like the others. The
+cooks' answers are in ``recipe_uses``, which this script never touches. ``undo`` first adds one line to the
+results file, naming its own file: an apply that has been undone does not resume, and it is undone with that one
+file only.
 
 Titles and lines go only into the plan's CSV: most recipes belong to other households, so what is logged, and what
 the results file holds, is ids, counts and error names.
@@ -74,11 +77,9 @@ from scripts.reference_plan import (  # noqa: E402
 )
 from scripts.suggestion_pass import (  # noqa: E402
     FAILED,
-    Answer,
     Found,
     Kind,
     Library,
-    Live,
     Recipe,
     in_two_tries,
     judge_ten,
@@ -86,6 +87,7 @@ from scripts.suggestion_pass import (  # noqa: E402
     read_recipes,
     run,
 )
+from scripts.suggestion_rules import Answer, Live  # noqa: E402
 
 #: The most ids ``untranslated`` takes in one read.
 _IDS_PER_READ = 100
@@ -167,13 +169,19 @@ def _ask_ten(client: Any, ten: Sequence[Recipe], library: Library) -> Found[Plan
 # ---------------------------------------------------------------------------
 
 def _read_again(sb: Any, wanted: Record) -> Live:
-    recipes = (sb.table("recipes").select("id,user_id").in_("id", [wanted.recipe_id, wanted.target_id])
+    recipes = (sb.table("recipes").select("id,user_id,ingredient_lines").in_("id", [wanted.recipe_id, wanted.target_id])
                .execute().data or [])
     rows = (sb.table("recipe_uses_suggested").select("target_id").eq("user_id", wanted.user_id).eq("id", wanted.id)
             .execute().data or [])
-    own = {r["id"] for r in recipes if r["user_id"] == wanted.user_id}
-    return Live(own == {wanted.recipe_id, wanted.target_id},
-                Answer(rows[0]["target_id"], "suggested") if rows else None)
+    own = {r["id"]: r["ingredient_lines"] for r in recipes if r["user_id"] == wanted.user_id}
+    lines = own.get(wanted.recipe_id)
+    return Live(
+        set(own) == {wanted.recipe_id, wanted.target_id},
+        Answer(rows[0]["target_id"], "suggested") if rows else None,
+        # By the id, so lines are compared as the table tells them apart. A column that is no list holds no line.
+        line_there=isinstance(lines, list) and any(
+            reference_id(wanted.user_id, wanted.recipe_id, line) == wanted.id for line in lines),
+    )
 
 
 def _insert(sb: Any, line: PlanLine) -> bool:
@@ -194,6 +202,10 @@ REFERENCES = Kind(
         "Find the lines and the recipes they mean, and write them into a plan. Writes no data. A line judged not a "
         "reference leaves no row and is asked about again at the next run, and so is a line whose recipe was not "
         "found. It asks nothing about an account for which AI is off, and counts it."
+    ),
+    apply_help=(
+        "Write a plan's suggestions. Asks no model. Passes over a line that the recipe no longer holds, even if only "
+        "its amount has changed: the next plan picks it up."
     ),
     undo_help="Delete what an apply added. The cooks' answers are elsewhere and stay.",
     file_of={"apply": "apply references", "undo": "undo references"},

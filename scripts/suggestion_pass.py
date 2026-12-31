@@ -58,13 +58,12 @@ from scripts.results_file import (
     unless_in_use,
     write_csv,
 )
+from scripts.suggestion_rules import STATES, Action, Live, decide, decide_undo
 
 log = logging.getLogger("suggestion-pass")
 
 #: Before the second try after an error that may pass by itself.
 RETRY_PAUSE_SECS = 5.0
-#: ``begun`` comes before a write, and the next run settles it; the others are settled.
-STATES = ("begun", "done", "skipped", "gone")
 #: What ``Kind.passed_over`` answers for a recipe that cannot be read: it is listed, and the run has failed.
 FAILED = "failed"
 
@@ -76,48 +75,6 @@ _RECIPE_COLUMNS = (
 Command = Literal["apply", "undo"]
 Recipe = Mapping[str, Any]
 T = TypeVar("T")
-
-
-# ---------------------------------------------------------------------------
-# The rules
-# ---------------------------------------------------------------------------
-
-class Answer(NamedTuple):
-    """A suggestion's row as the database has it: a suggestion, or what the cook answered where the same table
-    keeps the answers. Where another table does, ``state`` is always "suggested"."""
-    other_id: str
-    state: str
-
-
-class Live(NamedTuple):
-    """What the database says of one suggestion now."""
-    both_there: bool  # the recipe and the one suggested for it, both the account's own
-    answer: Optional[Answer]
-
-
-Action = Literal["write", "done", "skipped", "gone"]  # "write", or the state to record without writing
-
-
-def decide(other_id: str, live: Live, *, begun: bool) -> Action:
-    """What applying one plan line does. ``begun``: an earlier run was stopped at this suggestion."""
-    if not live.both_there:
-        return "gone"
-    if live.answer is None:
-        return "write"
-    if begun and live.answer == (other_id, "suggested"):
-        return "done"  # that run's own row: written, not yet recorded
-    return "skipped"
-
-
-def decide_undo(other_id: str, live: Live, *, begun: bool) -> Action:
-    """What undoing one applied line does. Only a suggestion that nobody has answered is taken back."""
-    if not live.both_there:
-        return "gone"
-    if live.answer == (other_id, "suggested"):
-        return "write"
-    if begun and live.answer is None:
-        return "done"  # an earlier run of this undo deleted it, and did not record it
-    return "skipped"
 
 
 # ---------------------------------------------------------------------------
@@ -183,6 +140,7 @@ class Kind(Generic[L, R]):
 
     description: str
     plan_help: str
+    apply_help: str
     undo_help: str
     #: The first line of an apply's and an undo's results file, by which another script's is refused.
     file_of: Mapping[Command, str]
@@ -376,10 +334,10 @@ def open_results(kind: Kind[L, R], path: str, new: bool, command: Command, known
                  source: str) -> Results[R]:
     """The results file, refused where it holds a suggestion that is not one of ``known``, all of them ``begun``."""
     results = Results(path, new=new, parse=kind.parse, dump=kind.dump, command=kind.file_of[command])
-    strangers = [r.recipe_id for r in results.last.values() if r._replace(state="begun") not in known]
+    strangers = [r for r in results.last.values() if r._replace(state="begun") not in known]
     if strangers:
         raise RefusedError(f"{path} belongs to another run: {source} does not hold {len(strangers)} of its "
-                           f"suggestions, recipe {strangers[0]}'s among them.")
+                           f"suggestions, {_named(strangers[0])}'s among them.")
     return results
 
 
@@ -423,7 +381,7 @@ def _parser(kind: Kind[L, R]) -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     plan = commands.add_parser("plan", help=kind.plan_help, description=kind.plan_help)
     plan.add_argument("--out", required=True, help="The plan CSV to write.")
-    apply = commands.add_parser("apply", help="Write a plan's suggestions. Asks no model.")
+    apply = commands.add_parser("apply", help=kind.apply_help)
     apply.add_argument("--plan", required=True, help="The plan CSV.")
     apply.add_argument("--results", required=True,
                        help="Where each suggestion's state is kept; give the same file again.")

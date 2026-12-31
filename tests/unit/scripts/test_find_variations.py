@@ -19,7 +19,7 @@ from recipeparser.core.derived_id import derived_id
 from recipeparser.decisions import DecisionsAPIError
 from scripts import find_variations, results_file, suggestion_pass
 from scripts.results_file import fold, write_csv
-from scripts.suggestion_pass import Answer, Live, decide, decide_undo
+from scripts.suggestion_rules import Answer, Live, decide, decide_undo
 from scripts.variation_plan import PLAN_COLUMNS, PlanLine, Record, parse_record, read_plan
 from tests.unit.scripts.fake_supabase import FakeSupabase
 from tests.unit.variation_fakes import VariationDecisions

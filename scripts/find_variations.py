@@ -58,11 +58,9 @@ from recipeparser.decisions import error_name  # noqa: E402
 from scripts.category_links import paged  # noqa: E402
 from scripts.suggestion_pass import (  # noqa: E402
     FAILED,
-    Answer,
     Found,
     Kind,
     Library,
-    Live,
     Recipe,
     in_two_tries,
     judge_ten,
@@ -70,6 +68,7 @@ from scripts.suggestion_pass import (  # noqa: E402
     read_recipes,
     run,
 )
+from scripts.suggestion_rules import Answer, Live  # noqa: E402
 from scripts.variation_plan import (  # noqa: E402
     PLAN_COLUMNS,
     PlanLine,
@@ -156,6 +155,7 @@ VARIATIONS = Kind(
         "row and is asked about again next time, and so is a variation whose original was not found. It "
         "asks nothing about an account for which AI is off, and counts it."
     ),
+    apply_help="Write a plan's suggestions. Asks no model.",
     undo_help="Delete what an apply added, where no cook has answered it.",
     file_of={"apply": "apply", "undo": "undo"},  # older than the other passes: its files on disk say no more
     plan_columns=PLAN_COLUMNS,

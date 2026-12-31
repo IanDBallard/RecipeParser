@@ -8,7 +8,7 @@ from dataclasses import astuple, dataclass
 from typing import Any, Dict, List, Mapping, NamedTuple
 
 from scripts.results_file import RefusedError, read_csv
-from scripts.suggestion_pass import STATES
+from scripts.suggestion_rules import STATES
 
 PLAN_COLUMNS = ["user_id", "recipe_id", "title", "original_id", "original_title", "p_variation", "p_original"]
 
