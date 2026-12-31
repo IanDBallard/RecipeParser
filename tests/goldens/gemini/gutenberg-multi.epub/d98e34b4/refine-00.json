@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "1b6b3f5320b061249e8998354f9449dc542e3bf4340efac4b5df745845279177",
+  "response_text": "{\n  \"title\": \"CITRON\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CITRON FRUIT\",\n      \"fallback_string\": \"CITRON FRUIT\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SILER\",\n      \"fallback_string\": \"SILER\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SILPHIUM\",\n      \"fallback_string\": \"SILPHIUM\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"DRY MINT\",\n      \"fallback_string\": \"DRY MINT\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"VINEGAR\",\n      \"fallback_string\": \"VINEGAR\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\",\n      \"line_index\": 5\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"FOR THE PREPARATION OF {{ing_01|CITRON FRUIT|all}} WE TAKE {{ing_02|SILER|all}} FROM THE MOUNTAINS, {{ing_03|SILPHIUM|all}}, {{ing_04|DRY MINT|all}}, {{ing_05|VINEGAR|all}} AND {{ing_06|BROTH|all}}.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+}

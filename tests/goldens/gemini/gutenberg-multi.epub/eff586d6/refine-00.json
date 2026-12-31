@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "0c314d67a506e0d42d1b6b2ee31f7077dd2402a5a57b304dc8e42017d473a270",
+  "response_text": "{\n  \"title\": \"A DISH OF SORB-APPLE, HOT OR COLD\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"medlars\",\n      \"fallback_string\": \"medlars\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"cooked [calf’s or pork] brains\",\n      \"fallback_string\": \"cooked [calf’s or pork] brains\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"amount\": 8.0,\n      \"unit\": \"scruples\",\n      \"name\": \"pepper\",\n      \"fallback_string\": \"pepper (8 scruples)\",\n      \"state\": \"solid\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"stock\",\n      \"fallback_string\": \"stock\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"medlar pulp\",\n      \"fallback_string\": \"medlar pulp\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"amount\": 8.0,\n      \"name\": \"eggs\",\n      \"fallback_string\": \"eggs (8)\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"broth\",\n      \"fallback_string\": \"broth\",\n      \"line_index\": 6\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Take {{ing_01|medlars|all}}, clean them; crush them in the mortar and strain through colander.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"4 {{ing_02|cooked [calf’s or pork] brains|all}}, skinned and freed from stringy parts, put in the mortar with {{ing_03|8 scruples of pepper|8 scruples}}, dilute with {{ing_04|stock|all}} and crush, adding the {{ing_05|medlar pulp|all}} and combine all.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"Now break {{ing_06|8 eggs|all}} and add a small glass of {{ing_07|broth|all}}.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 4,\n      \"text\": \"Oil a clean pan and place it in the hot bath or in the hot ashes; after you have filled it with the preparation, make sure that the pan gets enough heat from below; let it congeal, and when done sprinkle with a little fine {{ing_03|pepper|none}} and serve.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"bake_type\": \"custard\",\n  \"bake_step\": 3,\n  \"yield_spec\": {\n    \"kind\": \"servings\"\n  }\n}"
+}

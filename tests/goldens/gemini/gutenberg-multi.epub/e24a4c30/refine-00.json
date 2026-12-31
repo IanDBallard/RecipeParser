@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "089ba2192027324422a0f69a788594b4a3f7048e1280caab64ca63d54fd2cc6b",
+  "response_text": "{\n  \"title\": \"Custard (Tyropatinam)\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"milk\",\n      \"fallback_string\": \"Milk\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"honey\",\n      \"fallback_string\": \"honey\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"eggs\",\n      \"fallback_string\": \"eggs\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"pepper\",\n      \"fallback_string\": \"pepper\",\n      \"line_index\": 3\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Estimate the amount of {{ing_01|milk|all}} necessary for this dish and sweeten it with {{ing_02|honey|all}} to taste; to a pint of fluid take 5 {{ing_03|eggs|none}}; for half a pint dissolve 3 {{ing_03|eggs|none}} in {{ing_01|milk|none}} and beat well to incorporate thoroughly, strain through a colander into an earthen dish and cook on a slow fire in hot water bath in {{temp:150C,oven|oven}}.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"When congealed sprinkle with {{ing_04|pepper|all}} and serve.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"bake_type\": \"custard\",\n  \"bake_step\": 0,\n  \"yield_spec\": {\n    \"kind\": \"servings\"\n  }\n}"
+}

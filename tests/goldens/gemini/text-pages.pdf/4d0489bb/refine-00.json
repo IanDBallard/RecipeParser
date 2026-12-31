@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "c3ef4acecb3c66c9286d95c1525fab135654a8bbec3fea6517d89edfbfc4ea69",
+  "response_text": "{\n  \"title\": \"TRUFFLES TUBERA\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"TRUFFLES\",\n      \"fallback_string\": \"TRUFFLES\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SALT\",\n      \"fallback_string\": \"SALT\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"OIL\",\n      \"fallback_string\": \"OIL\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"REDUCED WINE\",\n      \"fallback_string\": \"REDUCED WINE\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"WINE\",\n      \"fallback_string\": \"WINE\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"HONEY\",\n      \"fallback_string\": \"HONEY\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"ROUX\",\n      \"fallback_string\": \"ROUX\",\n      \"line_index\": 8\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"SCRAPE [brush] THE {{ing_01|TRUFFLES|all}}, PARBOIL, SPRINKLE WITH {{ing_02|SALT|all}}, PUT SEVERAL OF THEM ON A SKEWER, HALF FRY THEM; THEN PLACE THEM IN A SAUCE PAN WITH {{ing_03|OIL|all}}, {{ing_04|BROTH|all}}, {{ing_05|REDUCED WINE|all}}, {{ing_06|WINE|all}}, {{ing_07|PEPPER|all}}, AND {{ing_08|HONEY|all}}.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"WHEN DONE [retire the truffles] BIND [the liquor] WITH {{ing_09|ROUX|all}}, DECORATE THE {{ing_01|TRUFFLES|none}} NICELY AND SERVE\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": {\n    \"kind\": \"servings\"\n  }\n}"
+}

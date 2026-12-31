@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "9d5951b6d236d23c8d15f8d82f9b5a297d5cd0a4bc1965271a356d3484d69f81",
+  "response_text": "{\n  \"title\": \"LIGHTS OF HARE, ANOTHER WAY (ALITER)\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"HARE’S LIVER\",\n      \"fallback_string\": \"HARE’S LIVER\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BLOOD\",\n      \"fallback_string\": \"BLOOD\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"HONEY\",\n      \"fallback_string\": \"HONEY\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"HARE’S OWN GRAVY\",\n      \"fallback_string\": \"HARE’S OWN GRAVY\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"VINEGAR\",\n      \"fallback_string\": \"VINEGAR\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"LUNGS\",\n      \"fallback_string\": \"LUNGS\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"ROUX\",\n      \"fallback_string\": \"ROUX\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\",\n      \"line_index\": 7\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"TO THE {{ing_01|HARE’S LIVER|all}} ADD THE {{ing_02|BLOOD|all}} AND POUND IT WITH {{ing_03|HONEY|all}} AND SOME OF THE {{ing_04|HARE’S OWN GRAVY|all}}; ADD {{ing_05|VINEGAR|none}} TO TASTE AND PUT IN A SAUCE PAN, ADD THE {{ing_06|LUNGS|all}} CHOPPED FINE, MAKE IT BOIL: WHEN DONE BIND WITH {{ing_07|ROUX|all}}, SPRINKLE WITH {{ing_08|PEPPER|all}} AND SERVE.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": {\n    \"kind\": \"servings\"\n  }\n}"
+}

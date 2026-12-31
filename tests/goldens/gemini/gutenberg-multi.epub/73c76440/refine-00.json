@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "5bdc6600ac2718b0ce29fac87ec986aa172d7d5a2c8abfb9cfb279cf9d47faeb",
+  "response_text": "{\n  \"title\": \"TIDBITS ANOTHER WAY\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\"\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\"\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"WATER\",\n      \"fallback_string\": \"WATER\"\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"VINEGAR\",\n      \"fallback_string\": \"VINEGAR\"\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"OIL\",\n      \"fallback_string\": \"OIL\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"THE BALLS OR CUTLETS ARE PROPERLY FRIED IN THE PAN, NEARLY DONE.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"ONE WHOLE GLASS {{ing_02|BROTH|all}}, A GLASS OF {{ing_03|WATER|all}}, A GLASS OF {{ing_04|VINEGAR|all}} AND A GLASS OF {{ing_05|OIL|all}}, PROPERLY MIXED; PUT THIS IN AN EARTHEN BAKING DISH, FINISH ON THE FIRE AND SERVE.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+}

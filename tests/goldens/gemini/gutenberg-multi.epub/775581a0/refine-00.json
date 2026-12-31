@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "8eeda149eb740cb5a3fbe03dd42d94805862f15e6ca6f77c54b52db09309dfe5",
+  "response_text": "{\n  \"title\": \"ANOTHER KIND OF KROMESKIS (ALITER ISICIA OMENTATA)\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"FINELY CUT PULP of pork\",\n      \"fallback_string\": \"FINELY CUT PULP of pork\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"HEARTS of winter wheat\",\n      \"fallback_string\": \"HEARTS of winter wheat\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"WINE\",\n      \"fallback_string\": \"WINE\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"MYRTLE BERRIES\",\n      \"fallback_string\": \"MYRTLE BERRIES\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"NUTS\",\n      \"fallback_string\": \"NUTS\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CAUL\",\n      \"fallback_string\": \"CAUL\",\n      \"line_index\": 7\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_01|FINELY CUT PULP of pork|all}} IS GROUND WITH THE {{ing_02|HEARTS of Winter Wheat|all}} AND DILUTED WITH {{ing_03|WINE|all}}.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"FLAVOR LIGHTLY WITH {{ing_04|PEPPER|all}} AND {{ing_05|BROTH|all}} AND IF YOU LIKE ADD A MODERATE QUANTITY OF {{ing_06|myrtle BERRIES|all}} ALSO CRUSHED, AND AFTER YOU HAVE ADDED CRUSHED {{ing_07|NUTS|all}} AND {{ing_04|PEPPER|none}} SHAPE THE FORCEMEAT INTO SMALL ROLLS, WRAP THESE IN {{ing_08|CAUL|all}}, FRY, AND SERVE WITH WINE GRAVY.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"yield_spec\": {\n    \"kind\": \"pieces\",\n    \"pieces\": {\n      \"noun\": \"roll\",\n      \"diameter_mm\": null\n    }\n  }\n}"
+}

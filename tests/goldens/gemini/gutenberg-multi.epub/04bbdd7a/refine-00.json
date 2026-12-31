@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "6870ebcea2503bc9c28f7f4bd3fc52a86175046728691f52b9c1a9b4a2b3e7e6",
+  "response_text": "{\n  \"title\": \"TO PRESERVE FRESH FIGS, APPLES, PLUMS, PEARS AND CHERRIES\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"FRESH FIGS, APPLES, PLUMS, PEARS AND CHERRIES\",\n      \"fallback_string\": \"FRESH FIGS, APPLES, PLUMS, PEARS AND CHERRIES\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"HONEY\",\n      \"fallback_string\": \"HONEY\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"SELECT {{ing_01|THEM|all}} ALL VERY CAREFULLY WITH THE STEMS ON AND PLACE {{ing_01|THEM|none}} IN {{ing_02|HONEY|all}} SO {{ing_01|THEY|none}} DO NOT TOUCH EACH OTHER.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+}

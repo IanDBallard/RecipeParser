@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "def06b12d0be30eeb8785b01ab4084ff6e0b08766b6379ba7a5c82e7aae188d9",
+  "response_text": "{\n  \"title\": \"TO KEEP OYSTERS\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"oysters\",\n      \"fallback_string\": \"oysters\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"vinegar\",\n      \"fallback_string\": \"vinegar\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Fumigate a {{ing_02|vinegar|all}} barrel with pitch, wash it out with {{ing_02|vinegar|none}} and stack the {{ing_01|oysters|all}} in it.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "91531871c6f272df8b6901c732b8c0c3fb88db01273127631b4d22ac33e1d38d",
+  "response_text": "{\n  \"title\": \"TO KEEP MULBERRIES\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"MULBERRIES\",\n      \"fallback_string\": \"MULBERRIES\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"OWN JUICE\",\n      \"fallback_string\": \"OWN JUICE\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"NEW WINE\",\n      \"fallback_string\": \"NEW WINE\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_01|MULBERRIES}}, IN ORDER TO KEEP THEM, MUST BE LAID INTO THEIR {{ing_02|OWN JUICE|all}} MIXED WITH {{ing_03|NEW WINE|all}} [boiled down to one half] IN A GLASS VESSEL AND MUST BE WATCHED ALL THE TIME [so that they do not spoil].\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

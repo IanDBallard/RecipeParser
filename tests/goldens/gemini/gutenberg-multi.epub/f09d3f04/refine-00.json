@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "eb2aa744d8e55cf36b38e02c6640c1f28336c75aa711977766ebb6b5667e9632",
+  "response_text": "{\n  \"title\": \"ROSE PIE, ROSE CUSTARD OR PUDDING (PATINA DE ROSIS)\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"ROSES\",\n      \"fallback_string\": \"ROSES\"\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\"\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"amount\": 4,\n      \"name\": \"COOKED CALF’S BRAINS\",\n      \"fallback_string\": \"4 COOKED CALF’S BRAINS\"\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"amount\": 8,\n      \"unit\": \"SCRUPLES\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"8 SCRUPLES OF PEPPER\",\n      \"state\": \"solid\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"amount\": 8,\n      \"name\": \"EGGS\",\n      \"fallback_string\": \"8 EGGS\"\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"amount\": 1,\n      \"unit\": \"GLASS\",\n      \"name\": \"WINE\",\n      \"fallback_string\": \"1 GLASS OF WINE\",\n      \"state\": \"liquid\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"amount\": 1,\n      \"unit\": \"GLASS\",\n      \"name\": \"RAISIN WINE\",\n      \"fallback_string\": \"1 GLASS OF RAISIN WINE\",\n      \"state\": \"liquid\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"A LITTLE OIL\",\n      \"fallback_string\": \"A LITTLE OIL\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"TAKE {{ing_01|ROSES|all}} FRESH FROM THE FLOWER BED, STRIP OFF THE LEAVES, REMOVE THE WHITE FROM THE PETALS AND PUT THEM IN THE MORTAR; POUR OVER SOME {{ing_02|BROTH|all}} AND RUB FINE.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"ADD A GLASS OF {{ing_02|BROTH|none}} AND STRAIN THE JUICE THROUGH THE COLANDER.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"TAKE {{ing_03|4 COOKED CALF’S BRAINS|all}}, SKIN THEM AND REMOVE THE NERVES; CRUSH {{ing_04|8 SCRUPLES OF PEPPER|all}} MOISTENED WITH THE JUICE AND RUB WITH THE BRAINS; THEREUPON BREAK {{ing_05|8 EGGS|all}}, ADD {{ing_06|1 GLASS OF WINE|all}}, {{ing_07|1 GLASS OF RAISIN WINE|all}} AND {{ing_08|A LITTLE OIL|all}}.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 4,\n      \"text\": \"MEANWHILE GREASE A PAN, PLACE IT ON THE HOT ASHES OR IN THE HOT BATH IN WHICH POUR THE ABOVE DESCRIBED MATERIAL; WHEN THE MIXTURE IS COOKED IN THE BAIN MARIS SPRINKLE IT WITH PULVERIZED PEPPER AND SERVE.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"bake_type\": \"custard\",\n  \"bake_step\": 3\n}"
+}

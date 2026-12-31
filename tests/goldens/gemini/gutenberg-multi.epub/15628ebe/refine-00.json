@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "efade3a6768932617ae3b7ec5fd8c395fbf8dd24375c89de8a1497e7b692dd3b",
+  "response_text": "{\n  \"title\": \"Milk-fed pig\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"amount\": 1,\n      \"unit\": \"ounce\",\n      \"name\": \"pepper\",\n      \"fallback_string\": \"1 ounce of pepper\",\n      \"state\": \"solid\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"amount\": 1,\n      \"unit\": \"pint\",\n      \"name\": \"wine\",\n      \"fallback_string\": \"1 pint of wine\",\n      \"state\": \"liquid\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"amount\": 1,\n      \"unit\": \"glass\",\n      \"name\": \"oil\",\n      \"fallback_string\": \"a rather large glass of the best oil\",\n      \"state\": \"liquid\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"amount\": 1,\n      \"unit\": \"glass\",\n      \"name\": \"broth\",\n      \"fallback_string\": \"a glass of broth\",\n      \"state\": \"liquid\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"amount\": 0.8,\n      \"unit\": \"glass\",\n      \"name\": \"vinegar\",\n      \"fallback_string\": \"rather less than a glass of vinegar\",\n      \"state\": \"liquid\",\n      \"line_index\": 4\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"One {{ing_01|ounce|all}} of {{ing_01|pepper|all}}, a {{ing_02|pint|all}} of {{ing_02|wine|all}}, a {{ing_03|rather large glass|all}} of the best {{ing_03|oil|all}}, a {{ing_04|glass|all}} of {{ing_04|broth|all}}, and {{ing_05|rather less than a glass|all}} of {{ing_05|vinegar|all}}.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"source_uom_system_detected\": \"Imperial\",\n  \"source_uom_system_evidence\": \"1 pint\"\n}"
+}

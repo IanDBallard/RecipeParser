@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "1b8eb283d4f28d7d1ee5eeb6a6e3cdf6dc5ed27f94b472403d49a92a4af0d2a1",
+  "response_text": "{\n  \"title\": \"Braised hare\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"hare\",\n      \"fallback_string\": \"hare\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"water\",\n      \"fallback_string\": \"water\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"oil\",\n      \"fallback_string\": \"oil\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"pepper\",\n      \"fallback_string\": \"pepper\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"satury\",\n      \"fallback_string\": \"satury\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"onion\",\n      \"fallback_string\": \"onion\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"rue\",\n      \"fallback_string\": \"rue\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"celery seed\",\n      \"fallback_string\": \"celery seed\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"broth\",\n      \"fallback_string\": \"broth\",\n      \"line_index\": 8\n    },\n    {\n      \"id\": \"ing_10\",\n      \"kind\": \"ingredient\",\n      \"name\": \"laser\",\n      \"fallback_string\": \"laser\",\n      \"line_index\": 9\n    },\n    {\n      \"id\": \"ing_11\",\n      \"kind\": \"ingredient\",\n      \"name\": \"wine\",\n      \"fallback_string\": \"wine\",\n      \"line_index\": 10\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Is parboiled a little in {{ing_02|water|all}}, thereupon place it on a roasting pan with {{ing_03|oil|all}}, to be roasted in the oven.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"And when properly done, with a change of {{ing_03|oil|all}}, immerse it in the following gravy: crush {{ing_04|pepper|all}}, {{ing_05|satury|all}}, {{ing_06|onion|all}}, {{ing_07|rue|all}}, {{ing_08|celery seed|all}}; moisten with {{ing_09|broth|all}}, {{ing_10|laser|all}}, {{ing_11|wine|all}}, and a little {{ing_03|oil|none}}.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"While the roasting of the {{ing_01|hare|all}} is being completed it is several times basted with the gravy.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"bake_type\": null,\n  \"bake_step\": null\n}"
+}

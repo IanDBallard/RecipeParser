@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "c57d9ca8b781eef793cc9e1e572d1119f4d8bfe91fff1b3141afb93c9fe165a4",
+  "response_text": "{\n  \"title\": \"ANOTHER WAY\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SALT SEA URCHINS\",\n      \"fallback_string\": \"SALT SEA URCHINS\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"TAKE {{ing_01|SALT SEA URCHINS|all}}, ADD THE BEST {{ing_02|BROTH|all}} AND TREAT THEM IN A MANNER AS TO LOOK LIKE FRESH THAT HAVE JUST COME OUT OF THE WATER.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+}

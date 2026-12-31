@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "f6801fb4d90daa9d3a1431a964aff438a6eeeddde1ced5800dd534f370278073",
+  "response_text": "{\n  \"title\": \"A DISH OF FIELD VEGETABLES (PATINA EX RUSTICIS)\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"FIELD VEGETABLES (OR THYME, OR GREEN PEPPERS, OR CUCUMBERS, OR SMALL TENDER SPROUTS, OR BONELESS PIECES OF FISH, OR CHICKEN)\",\n      \"fallback_string\": \"FIELD VEGETABLES (OR THYME, OR GREEN PEPPERS, OR CUCUMBERS, OR SMALL TENDER SPROUTS, OR BONELESS PIECES OF FISH, OR CHICKEN)\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"BY FOLLOWING THE ABOVE INSTRUCTIONS YOU MAY MAKE A PIE OF {{ing_01|FIELD VEGETABLES (OR THYME, OR GREEN PEPPERS, OR CUCUMBERS, OR SMALL TENDER SPROUTS, OR BONELESS PIECES OF FISH, OR CHICKEN)|none}} SAME AS ABOVE, OR, IF YOU LIKE, MAKE ONE UNDERLAID WITH BONELESS PIECES OF FISH OR OF CHICKEN.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"bake_type\": \"pie-savoury\"\n}"
+}

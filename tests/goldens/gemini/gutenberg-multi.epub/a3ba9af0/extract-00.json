@@ -1,0 +1,17 @@
+{
+  "stage": "extract",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "max_output_tokens": 16384,
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "db03085dcc581babe0572d3a8362d98601befc62e9095db6605ac22fef634200",
+  "response_text": "{\n  \"recipes\": [\n    {\n      \"name\": \"Conditi Paradoxi compositio\",\n      \"ingredients\": [\n        \"15 partes mellis\",\n        \"2 sextarii uinum\",\n        \"4 unciae piperis\",\n        \"3 scrupuli masticis\",\n        \"1 dragma folii\",\n        \"1 dragma croci\",\n        \"5 ossa dactilorum torridis\",\n        \"dactili uino mollitis\",\n        \"18 sextarii uini lenis\",\n        \"2000 carbones\"\n      ],\n      \"directions\": [\n        \"In aeneum uas mittuntur in praemissis inde sextariis duobus ut in cocturam mellis uinum decoques.\",\n        \"Quod igni lento: & aridis lignis calefactum comotum ferula dum coquitur.\",\n        \"Si efferuere coeperit uini rore compescitur preter quod subtracto igni in se redit.\",\n        \"Cum perfrixerit rursus accenditur. Hoc secundo ac tertio fiet ac tum demum remotum a foco postridie despumatur.\",\n        \"Cum piperis unciis iiii. iam triti masticis scrupulo. iii. folii & croci dragmae singulae.\",\n        \"Dactilorum ossibus torridis quinque hisdem dactilis uino mollitis intercedente prius suffusione uini de suo modo ac numero: ut tritura lenis habeatur.\",\n        \"His omnibus paratis supermittes uini lenis sextaria. xviii. carbones perfecto addere duo milia.\"\n      ]\n    },\n    {\n      \"name\": \"Conditum meliromum\",\n      \"ingredients\": [\n        \"pp (piper)\",\n        \"mel despumatum\",\n        \"uinum\"\n      ],\n      \"directions\": [\n        \"Tritum cum melle despumato in cupellam mittis conditi loco.\",\n        \"Ad mouendum quantum sit bibendum tantum aut mellis proferas: aut uinum inferas: sed suaserit non nihil uini meliromo mittas adiiciendum propter exitum solutiorem.\"\n      ]\n    },\n    {\n      \"name\": \"Absynthium romanum\",\n      \"ingredients\": [\n        \"absynthi ponthici purgati terembitique uncia\",\n        \"masticis folii. iii. scrupuli senos\",\n        \"croci scrupuli. iii.\",\n        \"uini eiusmodi sextarii. xviii.\"\n      ],\n      \"directions\": [\n        \"Conditi camerini praeceptis utique pro absynthio cessante: in cuius uicem absynthi ponthici purgati terembitique unciam thebaicam dabis.\",\n        \"Masticis folii. iii. scrupulos senos. croci scrupulos. iii. uini eiusmodi sextarios. xviii. carbones amaritudo non exigit.\"\n      ]\n    }\n  ]\n}"
+}

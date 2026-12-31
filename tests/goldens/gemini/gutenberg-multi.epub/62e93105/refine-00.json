@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "630333b6f1309cb913a0857da1d59841d6ee38afa3b8142a642c6acb72cb5ee7",
+  "response_text": "{\n  \"title\": \"FINE RAGOUT OF BRAINS AND BACON (PATINA EX LARIDIS ET CEREBELLIS)\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"hard boiled eggs\",\n      \"fallback_string\": \"hard boiled eggs\"\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"parboiled brains calf’s or pig’s\",\n      \"fallback_string\": \"parboiled brains calf’s or pig’s\"\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"cooked chicken giblets\",\n      \"fallback_string\": \"cooked chicken giblets\"\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"bacon\",\n      \"fallback_string\": \"bacon\"\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"pepper\",\n      \"fallback_string\": \"pepper\"\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"lovage\",\n      \"fallback_string\": \"lovage\"\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"mead\",\n      \"fallback_string\": \"mead\"\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"rue whip\",\n      \"fallback_string\": \"rue whip\"\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"roux\",\n      \"fallback_string\": \"roux\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Strain or chop fine {{ing_01|hard boiled eggs|all}} with {{ing_02|parboiled brains calf’s or pig’s|all}} the skin and nerves of which have been removed; also cook {{ing_03|chicken giblets|all}}, all in proportion to the fish put this aforesaid mixture in a saucepan, place the {{ing_04|cooked bacon|all}} in the center, grind {{ing_05|pepper|all}} and {{ing_06|lovage|all}} and to sweeten add a dash of {{ing_07|mead|all}}, heat, when hot stir briskly with a {{ing_08|rue whip|all}} and bind with {{ing_09|roux|all}}.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"pans\": [],\n  \"bake_type\": null,\n  \"bake_step\": null\n}"
+}

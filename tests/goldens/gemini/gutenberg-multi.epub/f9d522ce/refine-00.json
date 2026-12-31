@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "6f35b0aeb9d4c01bd2057124341918a608ac809ab1435c8a0054888d6a9aa829",
+  "response_text": "{\n  \"title\": \"BOILED PUMPKIN\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"PUMPKIN\",\n      \"fallback_string\": \"PUMPKIN\"\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\"\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PURE OIL\",\n      \"fallback_string\": \"PURE OIL\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Stewed in {{ing_02|BROTH|all}} with {{ing_03|PURE OIL|all}}.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+}

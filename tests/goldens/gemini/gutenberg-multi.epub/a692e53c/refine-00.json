@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "767453b94f2cfda07f1dc6f71dba5d99fe1fcae770fb6f2dbd7ac5e8eb2e70aa",
+  "response_text": "{\n  \"title\": \"CHICKEN AND DASHEENS\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"CHICKEN\",\n      \"fallback_string\": \"CHICKEN\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"DASHEENS\",\n      \"fallback_string\": \"DASHEENS\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"GREEN OLIVES\",\n      \"fallback_string\": \"GREEN OLIVES\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"STUFF THE {{ing_01|CHICKEN|all}} WITH {{ing_02|DASHEENS|all}} AND {{ing_03|GREEN OLIVES|all}}, THOUGH NOT TOO MUCH SO THAT THE DRESSING MAY HAVE ROOM FOR EXPANSION, TO PREVENT BURSTING WHILE THE CHICKEN IS BEING COOKED IN THE POT.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"HOLD IT DOWN WITH A SMALL BASKET, LIFT IT UP FREQUENTLY AND HANDLE CAREFULLY SO THAT THE CHICKEN DOES NOT BURST.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": {\n    \"kind\": \"servings\"\n  }\n}"
+}

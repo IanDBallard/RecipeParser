@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "739739dffe77fdb6b0cf16789486f8f8217129d0333ab2f798ac86a8c832f073",
+  "response_text": "{\n  \"title\": \"OXYPORUM\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"amount\": 2.0,\n      \"unit\": \"OZS.\",\n      \"name\": \"CUMIN\",\n      \"fallback_string\": \"2 OZS. OF CUMIN\",\n      \"state\": \"solid\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"amount\": 1.0,\n      \"unit\": \"OZ.\",\n      \"name\": \"GINGER\",\n      \"fallback_string\": \"1 OZ. OF GINGER\",\n      \"state\": \"solid\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"amount\": 6.0,\n      \"unit\": \"SCRUPLES\",\n      \"name\": \"SALTPETER\",\n      \"fallback_string\": \"6 SCRUPLES OF SALTPETER\",\n      \"state\": \"solid\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"amount\": 12.0,\n      \"unit\": \"SCRUPLES\",\n      \"name\": \"PLUMP DATES\",\n      \"fallback_string\": \"A DOZEN SCRUPLES OF PLUMP DATES\",\n      \"state\": \"solid\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"amount\": 1.0,\n      \"unit\": \"OZ.\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"1 OZ. OF PEPPER\",\n      \"state\": \"solid\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"amount\": 11.0,\n      \"unit\": \"OZS.\",\n      \"name\": \"HONEY\",\n      \"fallback_string\": \"11 OZS. OF HONEY\",\n      \"state\": \"liquid\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"VINEGAR\",\n      \"fallback_string\": \"VINEGAR\",\n      \"line_index\": 6\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"THE {{ing_01|CUMIN|all}} MAY BE EITHER ÆTHIOPIAN, SYRIAN OR LYBIAN, MUST BE FIRST SOAKED IN {{ing_07|VINEGAR|all}}, BOILED DOWN DRY AND POUNDED.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"AFTERWARDS ADD YOUR {{ing_06|HONEY|all}}. THIS COMPOUND, AS NEEDED, IS USED AS OXYPORUM.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+}

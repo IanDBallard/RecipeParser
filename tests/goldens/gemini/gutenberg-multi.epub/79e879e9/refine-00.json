@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "74db80123e9e82d593fad53c830400b9e9ed0f983c3582dc1d2e599709a06c1d",
+  "response_text": "{\n  \"title\": \"ALL KINDS OF BIVALVES\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"SHELLFISH\",\n      \"fallback_string\": \"SHELLFISH\"\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\"\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"LOVAGE\",\n      \"fallback_string\": \"LOVAGE\"\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PARSLEY\",\n      \"fallback_string\": \"PARSLEY\"\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"DRY MINT\",\n      \"fallback_string\": \"DRY MINT\"\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CUMIN\",\n      \"fallback_string\": \"CUMIN\"\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"HONEY\",\n      \"fallback_string\": \"HONEY\"\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\"\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"LEAVES\",\n      \"fallback_string\": \"LEAVES\"\n    },\n    {\n      \"id\": \"ing_10\",\n      \"kind\": \"ingredient\",\n      \"name\": \"MALOBATHRON\",\n      \"fallback_string\": \"MALOBATHRON\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"FOR ALL KINDS OF SHELLFISH USE {{ing_02|PEPPER|all}}, {{ing_03|LOVAGE|all}}, {{ing_04|PARSLEY|all}}, {{ing_05|DRY MINT|all}}, A LITTLE MORE OF {{ing_06|CUMIN|all}}, {{ing_07|HONEY|all}}, AND {{ing_08|BROTH|all}}; IF YOU WISH, ADD {{ing_09|LEAVES|all}} AND {{ing_10|MALOBATHRON|all}}.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "cd30ebcd9cb50e4838c165c4edc89d6907280cb36bbf761e1ab158755960fe44",
+  "response_text": "{\n  \"title\": \"A still better way (Aliter)\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Milk\",\n      \"fallback_string\": \"Milk\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"preparation similar to the above\",\n      \"fallback_string\": \"preparation similar to the above\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Is to prepare this with {{ing_01|milk|none}} instead of water.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+}

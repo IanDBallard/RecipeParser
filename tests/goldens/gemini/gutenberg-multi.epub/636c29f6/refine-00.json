@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "7854b127fb17d42fd5b16ae641179c0fe4447c75d3aff02653256251513e331e",
+  "response_text": "{\n  \"title\": \"CUCUMBERS\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEELED CUCUMBERS\",\n      \"fallback_string\": \"PEELED CUCUMBERS\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH OR WINE SAUCE\",\n      \"fallback_string\": \"BROTH OR WINE SAUCE\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Stew the {{ing_01|PEELED CUCUMBERS|all}} either in {{ing_02|BROTH OR IN A WINE SAUCE|all}}; and you will find them to be tender and not causing indigestion.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+}

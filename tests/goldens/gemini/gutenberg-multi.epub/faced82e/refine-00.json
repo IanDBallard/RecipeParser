@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "8867e12609d36250a6df4f508a20dfa3f551962d8972ee3454627d882741b66a",
+  "response_text": "{\n  \"title\": \"Another sweetmeat (Aliter dulcia)\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Fresh Aphros\",\n      \"fallback_string\": \"Fresh Aphros\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"milk\",\n      \"fallback_string\": \"milk\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"honey\",\n      \"fallback_string\": \"honey\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"pepper\",\n      \"fallback_string\": \"pepper\",\n      \"line_index\": 3\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Grate some very best {{ing_01|Fresh Aphros|all}} and immerse in {{ing_02|milk|all}}.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"When saturated place in the oven to heat but not to dry out; when thoroughly hot retire from oven, pour over some {{ing_03|honey|all}}, stipple the fruit so that the {{ing_03|honey|none}} may penetrate, sprinkle with {{ing_04|pepper|all}} and serve.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"bake_type\": null,\n  \"bake_step\": null\n}"
+}

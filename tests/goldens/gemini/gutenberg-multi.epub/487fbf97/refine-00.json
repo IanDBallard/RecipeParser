@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "00040eb72a9998578372b816119d31cb990a2a6d4ff5cd660171f2e27aaac06d",
+  "response_text": "{\n  \"title\": \"TO KEEP GREEN OLIVES\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"GREEN OLIVES\",\n      \"fallback_string\": \"GREEN OLIVES\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BRINE\",\n      \"fallback_string\": \"BRINE\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"TO KEEP {{ing_01|OLIVES|all}}, FRESH FROM THE TREE, IN A MANNER ENABLING YOU TO MAKE OIL FROM THEM ANY TIME YOU DESIRE JUST PLACE THEM [in {{ing_02|brine|all}}].\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"HAVING BEEN KEPT THUS FOR SOME TIME THE OLIVES MAY BE USED AS IF THEY HAD JUST COME OFF THE TREE FRESH IF YOU DESIRE TO MAKE GREEN OIL OF THEM.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+}

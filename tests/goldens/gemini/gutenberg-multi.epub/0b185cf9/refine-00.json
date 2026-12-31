@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "f0c051fae2b0415c000c1c0c99dafa5e51b42f1b0a0ac27760932f05ccfd4baa",
+  "response_text": "{\n  \"title\": \"[Baked Picnic] Ham [Pork Shoulder, fresh or cured] (Pernam)\",\n  \"base_servings\": 6,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Ham\",\n      \"fallback_string\": \"Ham\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"figs\",\n      \"fallback_string\": \"figs\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"laurel leaves\",\n      \"fallback_string\": \"laurel leaves\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"honey\",\n      \"fallback_string\": \"honey\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"flour\",\n      \"fallback_string\": \"flour\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"oil\",\n      \"fallback_string\": \"oil\",\n      \"line_index\": 5\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"The {{ing_01|ham|all}} should be braised with a good number of {{ing_02|figs|all}} and some three {{ing_03|laurel leaves|all}}; the skin is then pulled off and cut into square pieces; these are macerated with {{ing_04|honey|all}}.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Thereupon make dough crumbs of {{ing_05|flour|all}} and {{ing_06|oil|all}} lay the dough over or around the ham, stud the top with the pieces of the skin so that they will be baked with the dough and when done, retire from the oven and serve.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"bake_type\": \"pie-savoury\",\n  \"bake_step\": 1,\n  \"yield_spec\": {\n    \"kind\": \"servings\",\n    \"container\": {\n      \"pastry\": \"shortcrust\",\n      \"base\": false,\n      \"sides\": \"none\",\n      \"top\": \"full\",\n      \"thickness\": \"standard\",\n      \"component_lines\": [\n        5,\n        6\n      ]\n    }\n  }\n}"
+}

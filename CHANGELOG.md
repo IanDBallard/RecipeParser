@@ -15,6 +15,8 @@ The recipes of a long chapter or PDF are no longer cut in two, whatever the book
 
 ### 🔧 Changed
 - A long chapter or PDF takes about twice as many tokens to extract, since the text around each cut is read twice. One that fits in one part is read as before.
+- A recipe that stands in two places of a long text (a preserving tip given twice, say) can be given twice: neither part can tell which place is meant, and one given twice is seen where one lost is not.
+- The replies recorded for `gutenberg-multi.epub` and `text-pages.pdf` were made again for the new parts, and their stage goldens now take a chunk's recipes as the pipeline does (`chunk_recipes`).
 
 ---
 
