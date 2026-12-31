@@ -13,7 +13,7 @@ The API and its image name the contract number they speak, so that the app and C
 - **Answers carry `Cayenne-Contract` and `Cayenne-Api-Version`** (`adapters/contract.py`), except an unhandled 500 and a CORS preflight. The number is 1.
 - **`/health` also reports `contract` and `version`.**
 - **A browser may send `Cayenne-Contract` and `Cayenne-Build`, and read the two answer headers.** Nothing reads the two request headers yet.
-- **The image is labelled `cayenne.contract`.** Its build now needs `--build-arg API_CONTRACT=<number>`, the number `scripts/ci/contract_number.py` prints, and fails without it or with another.
+- **The image is labelled `cayenne.contract`.** Its build now needs `--build-arg API_CONTRACT=<number>`, the number `scripts/ci/contract_number.py` prints, and fails without it or with another. `docker-compose.yml` passes it.
 
 ---
 

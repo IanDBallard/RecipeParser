@@ -1,6 +1,11 @@
 services:
   ingestion-api:
-    build: .
+    build:
+      context: .
+      args:
+        # Raised with API_CONTRACT in recipeparser/adapters/contract.py; the Dockerfile's check
+        # fails the build if it is not.
+        API_CONTRACT: "1"
     ports:
       - '8000:8000'
     env_file:

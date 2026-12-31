@@ -234,7 +234,8 @@ The app and this API each hold the contract number, one positive integer: here `
 built for the old number would misbehave against the new server: a request field or endpoint removed
 or renamed; a response field removed, renamed or changed in meaning; a new request field the server
 requires. An added endpoint, an added optional request field or an added response field does not
-raise it. A raise merges the app first, then RecipeParser.
+raise it. A raise merges the app first, then RecipeParser. Here it also changes the `API_CONTRACT`
+build argument in `docker-compose.yml`.
 
 ## Post-merge
 
