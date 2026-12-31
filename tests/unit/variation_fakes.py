@@ -42,4 +42,5 @@ class VariationDecisions:
         original = self.originals.get(title)
         if original is None:
             return "none"
-        return next((key for key, text in criteria.items() if text.startswith(f"{original} \u2014 ")), "none")
+        # An option reads "[2 before] Title \u2014 ingredients".
+        return next((key for key, text in criteria.items() if f"] {original} \u2014 " in text), "none")

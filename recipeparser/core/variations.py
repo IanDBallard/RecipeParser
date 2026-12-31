@@ -6,8 +6,10 @@ the rest. The Decisions API is asked twice: whether a recipe is written that way
 is, which recipe of the same cook and the same source it starts from. This module asks and writes
 nothing: what a suggestion becomes is the caller's business.
 
-The wording, the options and the scoring of titles are those of the trial of 2026-12-28, which found
-all 11 known variations with the right original. Changing any of them needs a new trial.
+The first question and the scoring of titles are those of the trial of 2026-12-28. The second question
+and its options are those of the trial of 2026-12-30, which gave each option its place in the import
+order: the right answer for 138 of 145 variations, against 134 without. Changing any of them needs a new
+trial.
 """
 from __future__ import annotations
 
@@ -46,7 +48,11 @@ _YES_NO = {"yes": "Yes", "no": "No"}
 _WHICH_ORIGINAL = (
     "This recipe is written as changes to another recipe from the same book. Which one of these is that other "
     "recipe: the complete one it starts from? Go by names it mentions, the kind of dish, and whether its "
-    "ingredients and steps fit the changes. Choose none when no candidate fits.\nRecipe: "
+    "ingredients and steps fit the changes. The candidates are listed in the order they were imported, usually "
+    "the book's own, and each says how many recipes before or after this one it comes. An original nearly always "
+    "comes before its variations: \"the preceding recipe\" is usually the nearest one before, and \"the master "
+    "recipe\" is the complete one that opens the run of variations, often with other short variations in between. "
+    "Choose none when no candidate fits.\nRecipe: "
 )
 _NONE = "none"
 
@@ -139,21 +145,45 @@ def candidates(variation: Mapping[str, Any], same_source: Sequence[Mapping[str, 
     return list({r["id"]: r for r in offered}.values())
 
 
-def _option(recipe: Mapping[str, Any]) -> str:
+def _import_order(recipe: Mapping[str, Any]) -> Tuple[datetime, str]:
+    return datetime.fromisoformat(recipe["created_at"]), recipe["id"]
+
+
+def _places(variation: Mapping[str, Any], same_source: Sequence[Mapping[str, Any]]) -> Dict[str, int]:
+    """How many recipes after *variation* each other one was imported, by id: -1 is the one just before it."""
+    others = sorted(
+        (r for r in same_source if r["id"] != variation["id"] and has_ingredients(r)), key=_import_order
+    )
+    before = sum(_import_order(r) < _import_order(variation) for r in others)
+    return {r["id"]: i - before if i < before else i - before + 1 for i, r in enumerate(others)}
+
+
+def _option(recipe: Mapping[str, Any], place: int) -> str:
     lines = "; ".join(raw_body_column(recipe, "ingredient_lines")[:8])[:260]
-    return f"{_title(recipe)} \u2014 {lines}"
+    side = "before" if place < 0 else "after"
+    return f"[{abs(place)} {side}] {_title(recipe)} \u2014 {lines}"
 
 
 def pick(
-    client: Any, variation: Mapping[str, Any], offered: Sequence[Mapping[str, Any]], *, timeout: float
+    client: Any,
+    variation: Mapping[str, Any],
+    offered: Sequence[Mapping[str, Any]],
+    same_source: Sequence[Mapping[str, Any]],
+    *,
+    timeout: float,
 ) -> Tuple[Optional[str], float]:
     """The id of the recipe in *offered* that *variation* starts from, or None, with the confidence in it.
+
+    *offered* is what ``candidates`` chose from *same_source*. The question lists it in import order, each
+    recipe with its place before or after *variation* among those of *same_source* that have ingredients.
 
     One request, and none when nothing is offered: ``(None, 0.0)``. Raises as ``judge`` does.
     """
     if not offered:
         return None, 0.0
-    criteria: Dict[str, str] = {f"c{i}": _option(recipe) for i, recipe in enumerate(offered)}
+    places = _places(variation, same_source)
+    in_order = sorted(offered, key=lambda r: places[r["id"]])
+    criteria: Dict[str, str] = {f"c{i}": _option(r, places[r["id"]]) for i, r in enumerate(in_order)}
     criteria[_NONE] = "None of these"
     [(choice, confidence)] = ask(
         client,
@@ -162,4 +192,4 @@ def pick(
         timeout=timeout,
         step="variation_original",
     )
-    return (None if choice == _NONE else offered[int(choice[1:])]["id"]), confidence
+    return (None if choice == _NONE else in_order[int(choice[1:])]["id"]), confidence
