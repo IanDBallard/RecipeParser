@@ -5,6 +5,22 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.85.0] — 2026-12-31
+
+The region step holds what it finds for the cook and writes a change only once the cook has kept it (slice 4a).
+
+This release ships in one window with the migration of Cayenne's slice 4a (`20270102120000_region_step_held.sql`, [Cayenne#951](https://github.com/IanDBallard/Cayenne/pull/951)): `REGION_STEP` is set to `off`, the migration is applied, this release is deployed, and the API then returns to `shadow`. It does not work against the database without that migration.
+
+### ✨ Added
+- **`POST /region/answers`** (`adapters/region_answers_api.py`). A Keep names a held review and the changes the cook kept, and writes those and every note; a dismiss clears a held question or failure. Its results are `written`, `changed`, `unconfirmed`, `adjusted`, `gone`, `invalid` and `dismissed`. It answers 409 `off` unless `REGION_STEP` is `on`, and asks no model.
+
+### 🔄 Changed
+- **The region step holds a question or a review for the cook instead of writing** (`adapters/region_worker.py`). A result of notes alone is still written without a review. In `shadow` nothing is held, as before.
+- **"Adjust for <country>" has new answers** (`adapters/adjust_api.py`): 200 `question`, `review`, `unchanged` or `written`; 409 `off`, `no_country`, `adjusted`, `changed`, `not_ready` or `pending`; 404, 429 and 503 as before.
+- **`region_step_runs.evidence` is no longer written.** A question's reasons are kept in the held question alone.
+
+---
+
 ## [9.84.4] — 2026-12-31
 
 A full recipe is no longer refused because an unchanged step also names an ingredient line.
