@@ -16,6 +16,7 @@ import json
 import unicodedata
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from recipeparser.core.derived_id import derived_id
 from recipeparser.core.regen import raw_body_column
 from recipeparser.core.variations import INPUT, candidates, judge, pick, recipe_json, yes_no
 
@@ -48,11 +49,16 @@ def _quoted(line: str) -> str:
     return json.dumps(line, ensure_ascii=False)
 
 
+def reference_id(user_id: str, recipe_id: str, line_text: str) -> str:
+    """The ``id`` of the suggestion for a line of a recipe, exactly as stored. The table repeats the rule."""
+    return derived_id(user_id, f"{recipe_id}\n{line_text}")
+
+
 def askable_lines(recipe: Mapping[str, Any]) -> List[str]:
     """The ingredient lines a suggestion can be about, as stored: not blank, not too long, each once.
 
     Lines that differ only in how an accent is composed are one, the first: a suggestion's ``id`` is made
-    from the composed form (``derived_id``).
+    from the composed form (``reference_id``).
 
     Raises ``TypeError`` for a column that is not a list (its message quotes the column: never log it).
     """

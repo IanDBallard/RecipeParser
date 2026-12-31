@@ -156,6 +156,7 @@ VARIATIONS = Kind(
         "row and is asked about again next time, and so is a variation whose original was not found. It "
         "asks nothing about an account for which AI is off, and counts it."
     ),
+    undo_help="Delete what an apply added, where no cook has answered it.",
     file_of={"apply": "apply", "undo": "undo"},  # older than the other passes: its files on disk say no more
     plan_columns=PLAN_COLUMNS,
     read_plan=read_plan,

@@ -1,7 +1,7 @@
 """
 scripts/suggestion_pass.py -- what the operator passes that suggest something over existing libraries share
-(find_variations.py): planning account by account, applying a plan, undoing it, and the command line. What
-differs between them is one ``Kind``.
+(find_variations.py and find_references.py): planning account by account, applying a plan, undoing it, and the
+command line. What differs between them is one ``Kind``.
 
 A pass asks the questions its finder asks after an import, and suggests nothing where there is a row already.
 Each suggestion has a ``key``, the same in every run, by which its state is kept. Its state is on disk before
@@ -183,6 +183,7 @@ class Kind(Generic[L, R]):
 
     description: str
     plan_help: str
+    undo_help: str
     #: The first line of an apply's and an undo's results file, by which another script's is refused.
     file_of: Mapping[Command, str]
     plan_columns: Sequence[str]
@@ -427,7 +428,7 @@ def _parser(kind: Kind[L, R]) -> argparse.ArgumentParser:
     apply.add_argument("--results", required=True,
                        help="Where each suggestion's state is kept; give the same file again.")
     apply.add_argument("--new", action="store_true", help="Start the results file. Without it, go on with it.")
-    undo = commands.add_parser("undo", help="Delete what an apply added, where no cook has answered it.")
+    undo = commands.add_parser("undo", help=kind.undo_help)
     undo.add_argument("--results", required=True, help="The apply's results file. That apply will not resume.")
     undo.add_argument("--out", required=True, help="Where the undo keeps its own states.")
     undo.add_argument("--new", action="store_true", help="Start the --out file. Without it, go on with it.")

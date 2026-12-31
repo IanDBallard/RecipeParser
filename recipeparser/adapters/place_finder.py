@@ -21,8 +21,13 @@ from recipeparser.adapters import error_log
 from recipeparser.adapters.suggestion_finder import to_ask
 from recipeparser.adapters.suggestion_run import DATABASE_ERRORS, MODEL_ERRORS, Asking, Pass, Row, Settled
 from recipeparser.config import VARIATIONS_TIMEOUT_SECS
-from recipeparser.core.derived_id import derived_id
-from recipeparser.core.place_references import askable_lines, judge_references, pick_reference, result_lines
+from recipeparser.core.place_references import (
+    askable_lines,
+    judge_references,
+    pick_reference,
+    reference_id,
+    result_lines,
+)
 
 log = logging.getLogger(__name__)
 
@@ -34,7 +39,7 @@ def insert_reference(sb: Any, user_id: str, recipe_id: str, line_text: str, targ
     database does not check it. Raises the database's own error, as for a recipe deleted meanwhile.
     """
     row = {
-        "id": derived_id(user_id, f"{recipe_id}\n{line_text}"),
+        "id": reference_id(user_id, recipe_id, line_text),
         "user_id": user_id,
         "recipe_id": recipe_id,
         "line_text": line_text,
