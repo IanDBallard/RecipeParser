@@ -14,6 +14,7 @@ Endpoints (canonical — Phase 6):
   POST /recipes/{recipe_id}/image/page — the picked page picture in JPEG (200 + bytes, stores nothing)
   POST /recipes/{recipe_id}/full-recipe — a variation written out in full, a draft as an NDJSON stream (stores nothing)
   POST /recipes/{recipe_id}/adjust-region — Adjust for <country>: the region step on one recipe (200 + { result })
+  POST /region/answers — the cook's Keep or Don't adjust (200 + { results })
   POST /embed             — generate a 1536-dim embedding (returns 200 + {embedding})
   POST /shopping/classify — label a Generate's ingredients (200 + {items})
   POST /shopping/aisles   — sort typed shopping foods into aisles (200 + {items})
@@ -63,6 +64,7 @@ from recipeparser.adapters.ingest_jobs import IngestJobs
 from recipeparser.adapters.job_records import JobRecords
 from recipeparser.adapters.jobs_api import build_router as _build_jobs_router
 from recipeparser.adapters.recipe_images_api import build_router as _build_recipe_images_router
+from recipeparser.adapters.region_answers_api import build_router as _build_region_answers_router
 from recipeparser.adapters.search_api import build_router as _build_search_router
 from recipeparser.adapters.shares_api import RecipientCheckLimiter
 from recipeparser.adapters.shares_api import build_router as _build_share_router
@@ -126,8 +128,8 @@ def _region_step(env: Mapping[str, str]) -> Literal["off", "shadow", "on"]:
     """
     REGION_STEP says whether the RegionWorker, which runs only beside the others (REGEN_WORKER_ENABLED), is
     built, and in which mode: "off" (the default); "shadow", which records what the region step would change
-    and changes no recipe; or "on", which writes each new recipe whose country the cook set and asks the cook
-    about the rest. Any other value raises, so a misspelt one never leaves the step silently off.
+    and changes no recipe; or "on", which holds a question or a review for the cook and writes only notes or
+    what the cook kept. Any other value raises, so a misspelt one never leaves the step silently off.
     """
     value = env.get("REGION_STEP", "")
     step = value.strip().lower()
@@ -148,7 +150,8 @@ def _log_region_state(env: Mapping[str, str], workers_run: bool) -> None:
     elif not workers_run:
         logger.warning("REGION_STEP is %s, but without REGEN_WORKER_ENABLED the region step runs on no recipe.", step)
     elif step == "on":
-        logger.info("REGION_STEP is on: the region step writes each new recipe whose country the cook set.")
+        logger.info("REGION_STEP is on: the region step holds a question or a review for the cook, and writes only "
+                    "notes or what the cook kept.")
     else:
         logger.info("REGION_STEP is shadow: the region step runs on new recipes and changes none.")
 
@@ -803,6 +806,15 @@ app.include_router(_build_translate_router(
 app.include_router(_build_adjust_router(
     verify_supabase_jwt, _ai_gate, lambda: _get_supabase_service_client(), lambda: _role_judge_client(),
     mode=lambda: _region_step(os.environ),
+))
+
+# ---------------------------------------------------------------------------
+# The cook's Keep or Don't adjust — POST /region/answers (Cayenne's regional ingredients slice 4a)
+# ---------------------------------------------------------------------------
+# The endpoint lives in region_answers_api.py. It answers only while REGION_STEP is on, read on each call; it calls
+# no model, so it takes no gate and no Decisions client.
+app.include_router(_build_region_answers_router(
+    verify_supabase_jwt, lambda: _get_supabase_service_client(), mode=lambda: _region_step(os.environ),
 ))
 
 # ---------------------------------------------------------------------------
