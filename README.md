@@ -256,8 +256,12 @@ The launcher runs the verifying configuration — the same one the Cayenne clien
 expects in production. `GET /health` reports, for example:
 
 ```json
-{"status":"ok","auth_mode":"verifying","regen_workers":"started","worker_polls":{"RegenWorker":"2026-09-30T19:05:28.123456+00:00","RecatWorker":"2026-09-30T19:05:31.004211+00:00"}}
+{"status":"ok","contract":1,"version":"9.86.0","auth_mode":"verifying","regen_workers":"started","worker_polls":{"RegenWorker":"2026-09-30T19:05:28.123456+00:00","RecatWorker":"2026-09-30T19:05:31.004211+00:00"}}
 ```
+
+`contract` is the contract number this API speaks and `version` is its release. Answers carry the
+same two in the `Cayenne-Contract` and `Cayenne-Api-Version` headers, except an unhandled 500 and a
+CORS preflight.
 
 `auth_mode` is `verifying` or `bypassed` (*Auth bypass*, below). `regen_workers` is `disabled` when
 `REGEN_WORKER_ENABLED` is unset and `started` when the workers are running; it is fixed at boot.

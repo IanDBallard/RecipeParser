@@ -5,6 +5,18 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.86.0] — 2026-12-31
+
+The API and its image name the contract number they speak, so that the app and Cayenne's deploy can read it. No call is refused for it.
+
+### ✨ Added
+- **Answers carry `Cayenne-Contract` and `Cayenne-Api-Version`** (`adapters/contract.py`), except an unhandled 500 and a CORS preflight. The number is 1.
+- **`/health` also reports `contract` and `version`.**
+- **A browser may send `Cayenne-Contract` and `Cayenne-Build`, and read the two answer headers.** Nothing reads the two request headers yet.
+- **The image is labelled `cayenne.contract`.** Its build now needs `--build-arg API_CONTRACT=<number>`, the number `scripts/ci/contract_number.py` prints, and fails without it or with another.
+
+---
+
 ## [9.85.0] — 2026-12-31
 
 The region step holds what it finds for the cook and writes a change only once the cook has kept it (slice 4a).

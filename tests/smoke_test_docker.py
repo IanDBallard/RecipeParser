@@ -13,6 +13,7 @@ Exit codes:
     0  — build passed
     1  — Docker unavailable, build failed, or timeout
 """
+import runpy
 import shutil
 import subprocess
 import sys
@@ -30,9 +31,12 @@ def main() -> int:
     image_name = "recipeparser-smoke-test"
     print(f"\n=== Smoke test: Docker build ({image_name}) ===\n")
 
+    contract_number = runpy.run_path(str(project_root / "scripts" / "ci" / "contract_number.py"))["contract_number"]
+    number = contract_number(project_root / "recipeparser" / "adapters" / "contract.py")
+
     try:
         result = subprocess.run(
-            ["docker", "build", "-t", image_name, "."],
+            ["docker", "build", "--build-arg", f"API_CONTRACT={number}", "-t", image_name, "."],
             capture_output=True,
             text=True,
             encoding="utf-8",

@@ -228,6 +228,14 @@ shares the recipe models. A spec that cites it uses the prefix `cy:` for paths i
 repository and quotes the rule it relies on, so the spec stays complete on its own.
 Cayenne's specs cite this repository with the prefix `rp:`.
 
+The app and this API each hold the contract number, one positive integer: here `API_CONTRACT` in
+`recipeparser/adapters/contract.py`, in the app the constant in
+`cy:cayenne-web/src/lib/services/apiContract.ts`. It rises by one, in both repositories, when an app
+built for the old number would misbehave against the new server: a request field or endpoint removed
+or renamed; a response field removed, renamed or changed in meaning; a new request field the server
+requires. An added endpoint, an added optional request field or an added response field does not
+raise it. A raise merges the app first, then RecipeParser.
+
 ## Post-merge
 
 Host values read by the arch-compliance plugin's `post-merge-housekeeping`. The default
