@@ -11,7 +11,7 @@ An ingredient line that names another recipe by its place ("the preceding ragout
 
 ### ✨ Added
 - **The place references** (`core/place_references.py`, `adapters/place_finder.py`), off unless `PLACE_REFERENCES_ENABLED` is set. The Decisions API is asked whether a recipe has such a line, which line it is, and which recipe of the same cook and source it means. Each answer is stored as a suggestion for the cook, whose answers it never touches. The switch is apart from `VARIATION_FINDER_ENABLED`: either works without the other.
-- **They are asked for after an import**, once the variations are done, in what is left of the same 60 seconds, so the next import waits no longer than before. A recipe still to be translated is left out, and is asked about once its translation has landed. That takes 30 seconds at most, in which imports and the other background workers wait. Neither can change the result of the import or the delivery.
+- **They are asked for after an import**, once the variations are done, in what is left of the same 60 seconds, so the next import waits no longer than before. A recipe still to be translated is left out, and is asked about once its translation has landed. That takes about 30 seconds, in which imports and the other background workers wait. Neither can change the result of the import or the delivery.
 - **`scripts/find_references.py`** makes the same suggestions for the libraries as they are, line by line: `plan`, `apply` and `undo`.
 - **A paid check, run by hand:** `scripts/place_goldens.py` asks about the recipes of the trial, with 96 labelled lines and 100 recipes taken at random, and holds the suggestions to three marks.
 

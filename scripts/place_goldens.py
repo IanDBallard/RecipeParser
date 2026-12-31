@@ -17,7 +17,7 @@ recipes taken at random, and the suggestions on other lines that were judged rig
 - at most 2 of the 100 others get a wrong one.
 
 A labelled recipe the finder passes over (one has no source) is not asked about here either, where nothing would be
-right for it. Any other stops the run.
+right for it; the report names its lines. Any other stops the run, and so does a run with no recipe left to ask about.
 
 --only takes a line's id and asks about its recipe alone, held to the same proportions.
 
@@ -70,6 +70,9 @@ GOLDENS = Path(__file__).with_name("place_goldens.yaml")
 _COLUMNS = (
     "id,title,ingredient_lines,direction_steps,notes,created_at,source_key,copied_from_recipe_id,short_version"
 )
+
+#: What ``to_ask`` reads beside the text. A file of frozen texts need not hold it.
+_TO_ASK_COLUMNS = {"created_at", "source_key", "copied_from_recipe_id"}
 
 _KEYS = {"lines": {"id", "recipe_id", "at", "kind", "near", "targets"},
          "also_right": {"id", "recipe_id", "at", "targets"}}
@@ -169,6 +172,8 @@ def _narrowed(goldens: Goldens, only: Optional[str]) -> Goldens:
 def _at_its_place(label: Label, recipe: Row) -> bool:
     """Whether the recipe has a line there that can be asked about, and one that may be the labelled one."""
     lines = recipe["ingredient_lines"]
+    if not isinstance(lines, list):  # askable_lines would raise, and its message quotes the column
+        return False
     if label.at >= len(lines) or lines[label.at] not in askable_lines(recipe):
         return False
     if lines.index(lines[label.at]) != label.at:  # the first of equal lines is the one asked about
@@ -182,6 +187,25 @@ def _check_places(goldens: Goldens, rows: Mapping[str, Row]) -> None:
              if label.recipe_id in rows and not _at_its_place(label, rows[label.recipe_id])]
     if moved:
         raise SystemExit(f"The line is not at its place in the recipe's list: {' '.join(moved)}")
+
+
+def _left_out(goldens: Goldens, ids: Sequence[str], rows: Mapping[str, Row]) -> List[str]:
+    """Those of ``ids`` the finder does not ask about, as far as ``rows`` says. Stops the run where one is needed for
+    the marks, or where none would be left to ask about."""
+    left_out = [id_ for id_ in ids if id_ in rows and _TO_ASK_COLUMNS <= rows[id_].keys() and not to_ask(rows[id_])]
+    needed = goldens.others | {label.recipe_id for label in [*goldens.lines, *goldens.also_right] if label.targets}
+    if needed.intersection(left_out):
+        raise SystemExit(f"The finder does not ask about these (no source or ingredients, or received from another "
+                         f"cook): {' '.join(id_ for id_ in left_out if id_ in needed)}")
+    if len(left_out) == len(ids):
+        raise SystemExit(f"Nothing to ask. {_not_asked(goldens, left_out)}")
+    return left_out
+
+
+def _not_asked(goldens: Goldens, left_out: Collection[str]) -> str:
+    """The labelled lines of the recipes left out, in words; empty where there are none."""
+    slugs = [line.id for line in goldens.lines if line.recipe_id in left_out]
+    return f"Not asked about, as the finder would not: {' '.join(slugs)}." if slugs else ""
 
 
 # ---------------------------------------------------------------------------
@@ -289,22 +313,24 @@ def _why_missed(line: Label, asked: Asked) -> str:
 
 
 def render_report(goldens: Goldens, asked: Asked, result: Score, rows: Mapping[str, Row],
-                  by_source: Mapping[str, List[Row]]) -> str:
+                  by_source: Mapping[str, List[Row]], left_out: Collection[str]) -> str:
     def where(recipe_id: str, at: int) -> str:
         return f"{rows[recipe_id]['title']}: {rows[recipe_id]['ingredient_lines'][at]}"
 
-    slugs = {(label.recipe_id, label.at): label.id for label in [*goldens.lines, *goldens.also_right]}
+    labels = {(label.recipe_id, label.at): f"{label.id} ({label.kind})"
+              for label in [*goldens.lines, *goldens.also_right]}
     titles = {row["id"]: row["title"] for source in by_source.values() for row in source}
     allowed = _allowed(goldens)
     out = ["# Place reference goldens", ""]
     out += [f"- {'met' if met else 'MISSED'}: {words}" for words, met in result.marks()]
+    out += ["", f"{len(rows) - len(left_out)} recipes were asked about. {_not_asked(goldens, left_out)}".rstrip()]
     if asked.failed:
         out += ["", f"{len(asked.failed)} recipe(s) NOT ASKED TO THE END, so the marks do not count:", ""]
         out += [f"- {id_}, {rows[id_]['title']}: {error}" for id_, error in asked.failed.items()]
     out += ["", "## Suggestions", ""]
     for s in asked.suggestions:
         said = "right" if _is_right(allowed, s) else "WRONG"
-        out.append(f"- {said}, {slugs.get(s[:2], 'no label')}, {where(*s[:2])} -> {titles[s.target_id]}")
+        out.append(f"- {said}, {labels.get(s[:2], 'no label')}, {where(*s[:2])} -> {titles[s.target_id]}")
     out += ["", "## Result lines with no suggestion", ""]
     suggested = {s[:2] for s in asked.suggestions}
     for line in goldens.lines:
@@ -321,21 +347,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     _check_places(goldens, frozen)
     ids = sorted({line.recipe_id for line in goldens.lines} | goldens.others)
     if not args.yes:
-        print(f"Would ask about {len(ids)} recipes of {args.user}, {len(goldens.lines)} labelled lines and "
-              f"{len(goldens.others)} other recipes among them, with {len(frozen)} frozen texts, and write {args.out}. "
-              f"Nothing was read from the library or asked. Pass --yes to go ahead: it costs a little.",
-              file=sys.stderr)
+        left_out = _left_out(goldens, ids, frozen)
+        print(f"Would ask about {len(ids) - len(left_out)} recipes of {args.user}, {len(goldens.others)} of them the "
+              f"others, for {len(goldens.lines)} labelled lines, with {len(frozen)} frozen texts, and write "
+              f"{args.out}. {_not_asked(goldens, left_out)} Nothing was read from the library or asked. Pass --yes to "
+              f"go ahead: it costs a little.", file=sys.stderr)
         return 2
 
     sb, client = supabase_client(), model_client()
     rows = read_recipes(sb, args.user, ids, ids, _COLUMNS, frozen)
-    passed_over = [id_ for id_ in ids if not to_ask(rows[id_])]
-    needed = goldens.others | {label.recipe_id for label in [*goldens.lines, *goldens.also_right] if label.targets}
-    if needed.intersection(passed_over):
-        raise SystemExit(f"The finder does not ask about these (no source or ingredients, or received from another "
-                         f"cook): {' '.join(id_ for id_ in passed_over if id_ in needed)}")
+    left_out = _left_out(goldens, ids, rows)
     _check_places(goldens, rows)
-    to_judge = [rows[id_] for id_ in ids if id_ not in passed_over]
+    to_judge = [rows[id_] for id_ in ids if id_ not in left_out]
     by_source = {key: read_source(sb, args.user, key, _COLUMNS, frozen)
                  for key in sorted({row["source_key"] for row in to_judge})}
     offered = {key: {row["id"] for row in source} for key, source in by_source.items()}
@@ -348,8 +371,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     for ten in chunked(to_judge, VARIATIONS_BATCH_SIZE):
         _ask_ten(client, ten, by_source, asked)
     result = score(goldens, asked.suggestions, asked.failed)
-    args.out.write_text(render_report(goldens, asked, result, rows, by_source), encoding="utf-8")
-    for id_ in passed_over:
+    args.out.write_text(render_report(goldens, asked, result, rows, by_source, left_out), encoding="utf-8")
+    for id_ in left_out:
         log.info("%s: not asked about, as the finder would not", id_)
     for id_, error in asked.failed.items():
         log.error("%s: not asked to the end (%s)", id_, error)

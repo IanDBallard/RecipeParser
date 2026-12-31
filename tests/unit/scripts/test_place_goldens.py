@@ -294,6 +294,14 @@ def test_a_wrong_suggestion_on_another_recipe_is_counted_there(world: World) -> 
     assert "0 of 1 other recipes" in world.report
 
 
+def test_the_report_shows_the_kind_of_a_suggestions_label(world: World) -> None:
+    """So that a line for which none would be right too can be told apart."""
+    references = RIGHT | {"Leek pie": {"The preceding soup": "Onion soup"}}
+    world.goldens.lines[0] = Label("line-01", RING, 1, "either", True, frozenset({STEW}))
+    world.run(VariationDecisions(references=references))
+    assert "- right, line-01 (either), " in world.report and "- WRONG, no label, " in world.report
+
+
 def test_only_asks_about_the_one_lines_recipe(world: World) -> None:
     client = VariationDecisions(references=RIGHT)
     assert world.run(client, "--only", "line-01") == 0
@@ -352,6 +360,49 @@ def test_one_for_which_nothing_would_be_right_is_passed_over_as_the_finder_does(
     client = VariationDecisions(references=RIGHT)
     assert world.run(client) == 0
     assert client.asked[0] == ("uses_judge", ["Lentil ring", "Leek pie"])
+    assert "2 recipes were asked about" in world.report
+    assert "Not asked about, as the finder would not: line-02" in world.report
+
+
+def test_the_dry_run_says_how_many_the_finder_would_ask_about(world: World, capsys: pytest.CaptureFixture[str]) -> None:
+    world.frozen = world.rows
+    assert world.run(VariationDecisions(), yes=False) == 2
+    assert "Would ask about 3 recipes" in capsys.readouterr().err
+    world.rows[2]["source_key"] = None
+    assert world.run(VariationDecisions(), yes=False) == 2
+    said = capsys.readouterr().err
+    assert "Would ask about 2 recipes" in said and "Not asked about, as the finder would not: line-02" in said
+
+
+def test_the_dry_run_takes_frozen_texts_that_do_not_say_whether_the_finder_would_ask(
+    world: World, capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Only the text must be in the file; the source and the rest may be read live."""
+    keys = ("id", "title", "ingredient_lines", "direction_steps", "notes")
+    world.frozen = [{key: row[key] for key in keys} for row in world.rows]
+    assert world.run(VariationDecisions(), yes=False) == 2
+    assert "Would ask about 3 recipes" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("frozen", [False, True])
+def test_a_run_that_would_ask_nothing_is_stopped_and_not_passed(world: World, frozen: bool) -> None:
+    world.rows[2]["source_key"] = None
+    world.frozen = world.rows if frozen else None
+    client = VariationDecisions()
+    for yes in (True, False) if frozen else (True,):
+        with pytest.raises(SystemExit, match="Nothing to ask.*line-02") as refused:
+            world.run(client, "--only", "line-02", yes=yes)
+        assert refused.value.code not in (0, None)
+    assert not client.calls and not world.report
+
+
+@pytest.mark.parametrize("column", [None, "[\"The preceding ragout\"]"])
+def test_an_ingredient_column_that_is_no_list_is_a_line_not_at_its_place(world: World, column: str | None) -> None:
+    world.rows[1]["ingredient_lines"] = column
+    world.frozen = world.rows
+    with pytest.raises(SystemExit, match="not at its place.*line-01") as refused:
+        world.run(VariationDecisions())
+    assert "ragout" not in str(refused.value)
 
 
 def test_the_frozen_texts_may_be_a_list_and_stand_over_the_live_ones(world: World) -> None:

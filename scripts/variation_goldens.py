@@ -154,11 +154,11 @@ def frozen_over(row: Row, frozen: Mapping[str, Row]) -> Row:
     return row | {column: value for column, value in frozen.get(row["id"], {}).items() if column in row}
 
 
-def read_recipes(sb: Any, user_id: str, goldens: Sequence[str], ids: Collection[str], columns: str,
+def read_recipes(sb: Any, user_id: str, short_ids: Sequence[str], ids: Collection[str], columns: str,
                  frozen: Mapping[str, Row]) -> Dict[str, Row]:
     """The cook's recipes by id, ``columns`` of them, with the frozen text over the live. ``columns`` holds
-    ``id`` and ``short_version``; ``goldens`` are those of ``ids`` the check is about. Stops the run where a recipe
-    is missing, or a golden is no longer the short recipe."""
+    ``id`` and ``short_version``; ``short_ids`` are those of ``ids`` that must still be the short recipe. Stops the
+    run where one of them is not, or a recipe is missing."""
     try:
         rows = [row for some in chunked(sorted(ids), _IDS_PER_READ) for row in
                 sb.table("recipes").select(columns).eq("user_id", user_id).in_("id", some).execute().data or []]
@@ -168,7 +168,7 @@ def read_recipes(sb: Any, user_id: str, goldens: Sequence[str], ids: Collection[
     missing = sorted(set(ids) - set(live))
     if missing:
         raise SystemExit(f"Not recipes of {user_id}: {' '.join(missing)}")
-    replaced = [id_ for id_ in goldens if live[id_]["short_version"] and id_ not in frozen]
+    replaced = [id_ for id_ in short_ids if live[id_]["short_version"] and id_ not in frozen]
     if replaced:
         raise SystemExit(f"A full recipe stands in the place of these; give their text with --recipes: "
                          f"{' '.join(replaced)}")
