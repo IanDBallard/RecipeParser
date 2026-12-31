@@ -212,7 +212,8 @@ def test_a_failure_of_the_second_reading_gets_out(first, error):
 def test_a_lost_ingredient_is_taken_from_the_page_without_another_reading():
     first = _soup().model_copy(update={"ingredients": ["200 g red lentils"]})
     stated = (StatedIngredients("Lentil Soup", ("200 g red lentils", "1 onion")),)
-    chunk = Chunk(text=_SOUP_TEXT, input_type=InputType.URL, second_text=_STATED, stated_ingredients=stated)
+    text = "Lentil Soup\n200 g red lentils\nSimmer the lentils with the onion until soft."
+    chunk = Chunk(text=text, input_type=InputType.URL, second_text=_STATED, stated_ingredients=stated)
     with patch("recipeparser.core.chunk_recipes.extract", return_value=Extraction([first], [])) as asked:
         taken = chunk_recipes(chunk, ChunkLanguage("en", None), "en", client=None, limiter=None)
     assert asked.call_count == 1
@@ -222,7 +223,8 @@ def test_a_lost_ingredient_is_taken_from_the_page_without_another_reading():
 def test_a_dropped_recipe_counts_when_the_page_states_one_under_another_name():
     first = _soup().model_copy(update={"ingredients": ["200 g red lentils"]})
     stated = (StatedIngredients("Gran's Red Dal", ("200 g red lentils", "1 onion")),)
-    chunk = Chunk(text=_SOUP_TEXT, input_type=InputType.URL, stated_ingredients=stated)
+    text = "Lentil Soup\n200 g red lentils\nSimmer the lentils with the onion until soft."
+    chunk = Chunk(text=text, input_type=InputType.URL, stated_ingredients=stated)
     with patch("recipeparser.core.chunk_recipes.extract", return_value=Extraction([first], ["Dal"])):
         taken = chunk_recipes(chunk, ChunkLanguage("en", None), "en", client=None, limiter=None)
     assert taken.recipes == [first]

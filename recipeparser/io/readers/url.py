@@ -63,7 +63,7 @@ from recipeparser.core.models import Chunk, InputType, StatedIngredients
 from recipeparser.core.sites import site_of
 from recipeparser.core.video import StatedVideo
 from recipeparser.io.readers import RecipeReader
-from recipeparser.io.readers._recipe_text import iso_duration_words
+from recipeparser.io.readers._recipe_text import iso_duration_words, readable_lines
 from recipeparser.io.readers.guarded_fetch import page_get
 from recipeparser.io.readers.page_video import NodesById, embedded_video, named_video
 from recipeparser.io.readers.tiktok import is_tiktok, post_text
@@ -643,7 +643,7 @@ def _stated_recipes(recipes: List[Dict[str, Any]]) -> Tuple[Optional[str], Tuple
     except ValueError:  # an entity that cannot be decoded
         log.warning("Could not read the page's stated recipe.", exc_info=True)
         return None, ()
-    lists = tuple(StatedIngredients(name, tuple(lines)) for name, *lines in whole)
+    lists = tuple(StatedIngredients(name, readable_lines(lines)) for name, *lines in whole)
     return "\n\n".join(whole.values()), lists
 
 

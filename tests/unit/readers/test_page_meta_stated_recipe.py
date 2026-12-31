@@ -50,6 +50,12 @@ def test_the_ingredients_of_each_are_given_as_the_page_writes_them():
     )
 
 
+def test_an_ingredient_line_is_given_as_a_cook_can_read_it_and_the_database_can_hold_it():
+    lines = ["1 &amp;frac12; cups sugar", "2 eggs &amp;amp; 1 yolk", "1 cup milk \ud83c"]
+    [stated] = page_meta_from_html(_page({**SOUP, "recipeIngredient": lines})).stated_ingredients
+    assert stated.lines == ("1 ½ cups sugar", "2 eggs & 1 yolk", "1 cup milk")
+
+
 def test_of_one_recipe_stated_twice_the_whole_one_is_given():
     text = page_meta_from_html(_page({**SOUP, "recipeInstructions": []}, SOUP)).stated_recipe
     assert text is not None and text.count("# Lentil Soup") == 1 and "Simmer until soft." in text

@@ -51,7 +51,10 @@ def chunk_recipes(
     without are put back too, without a reading (``with_lost_ingredients``).
     """
     taken = _with_the_method(chunk, said, base_language, client=client, limiter=limiter)
-    recipes = with_lost_ingredients(taken.recipes, chunk.stated_ingredients, only_one=taken.found == 1)
+    recipes = with_lost_ingredients(
+        taken.recipes, chunk.stated_ingredients, chunk.text, checking_convention(said, base_language),
+        only_one=taken.found == 1,
+    )
     return taken._replace(recipes=recipes)
 
 
