@@ -46,6 +46,7 @@ from recipeparser.exceptions import (
     JobCancelledError,
     ModelCallError,
     UnsupportedGenerationParameterError,
+    ai_timeout_sentence,
 )
 from recipeparser.models import (
     MEASURE_FIELDS,
@@ -126,6 +127,10 @@ def schema_without_client_fields(schema: dict) -> dict:
             return [strip(i) for i in obj]
         return obj
     return strip(schema)
+
+
+#: What a model call that failed raises: the service's own answer, or a connection that broke.
+MODEL_FAILURES = (genai_errors.APIError, httpx.HTTPError)
 
 
 def _is_rate_limit_error(exc: Exception) -> bool:
@@ -313,7 +318,7 @@ def call_once(client, model: str, contents: str, config: dict, *, what: str) -> 
     """
     try:
         return _call_with_retry(client, model=model, contents=contents, config=config, what=what, max_retries=0)
-    except (genai_errors.APIError, httpx.HTTPError) as exc:
+    except MODEL_FAILURES as exc:
         raise ModelCallError(type(exc).__name__) from exc
 
 
@@ -801,11 +806,6 @@ class VisionImage(NamedTuple):
     mime_type: str
     width: int
     height: int
-
-
-def ai_timeout_sentence(what: str) -> str:
-    """The job row's error_message when the AI service kept timing out (Cayenne F-426)."""
-    return f"The AI service took too long to read this {what}. Try again in a few minutes."
 
 
 def _is_deadline_error(exc: BaseException) -> bool:

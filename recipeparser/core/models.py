@@ -229,6 +229,10 @@ class Chunk:
         The region the source states with that language (``de-CH`` gives ``CH``), as
         ISO 3166-1 alpha-2. None when it states none, and always None without a
         stated language.
+    stated_recipe:
+        The whole recipes a web page states in its JSON-LD, as text. ``chunk_recipes``
+        reads it only when ``text`` gave a recipe without a method, or none: the page
+        reader can drop a page's steps without a word. None when the page states none.
     carried:
         What the read already took from this chunk's text (``chunk_recipes``). The
         pipeline uses it and does not extract again, on a second pass too, and never
@@ -248,6 +252,7 @@ class Chunk:
     label: Optional[str] = None
     meta: Optional[SourceMeta] = None
     skip_reason: Optional[str] = None
+    stated_recipe: Optional[str] = None
     restore: Optional[RestoreFields] = None
     settled_picture_loss: Optional[LostPicture] = None
     stated_language: Optional[str] = None

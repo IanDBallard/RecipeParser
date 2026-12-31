@@ -240,7 +240,7 @@ List[Chunk]
   TAG        over every five finished recipes, one axis per call (§8); handed to on_tags
 ```
 
-A chunk may bring its recipes with it (`Chunk.carried`): the read of a social post extracts them before the pipeline starts (§10). EXTRACT is still announced for such a chunk, and makes no model call. Either way the recipes come from `core/chunk_recipes.py`, which checks the figures, drops what the text does not hold and says why.
+A chunk may bring its recipes with it (`Chunk.carried`): the read of a social post extracts them before the pipeline starts (§10). EXTRACT is still announced for such a chunk, and makes no model call. Either way the recipes come from `core/chunk_recipes.py`, which checks the figures, drops what the text does not hold and says why. Where a web page's text gives a recipe without a method, or none, it also reads the recipe the page states in its JSON-LD (`Chunk.stated_recipe`) and gives that dish the method the page states.
 
 TAG is not a per-chunk stage: it runs over recipes `on_result` has already received, so a tagging failure never costs a recipe.
 
