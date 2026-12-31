@@ -228,3 +228,23 @@ def test_a_dropped_recipe_counts_when_the_page_states_one_under_another_name():
     with patch("recipeparser.core.chunk_recipes.extract", return_value=Extraction([first], ["Dal"])):
         taken = chunk_recipes(chunk, ChunkLanguage("en", None), "en", client=None, limiter=None)
     assert taken.recipes == [first]
+
+
+@pytest.mark.parametrize("first", [Extraction([], []), Extraction([_NO_METHOD], [])], ids=["no recipe", "no method"])
+def test_a_line_the_second_reading_left_out_is_not_added(first):
+    """The page's own text holds every line it states, so extraction read this one and left it out: a tool."""
+    stated = (StatedIngredients("Lentil Soup", ("200 g red lentils", "1 onion", "1 12-inch pan")),)
+    chunk = Chunk(text="Lentil Soup\n200 g red lentils", input_type=InputType.URL, second_text=_STATED,
+                  stated_ingredients=stated)
+    with patch("recipeparser.core.chunk_recipes.extract", side_effect=[first, Extraction([_soup()], [])]):
+        taken = chunk_recipes(chunk, ChunkLanguage("en", None), "en", client=None, limiter=None)
+    assert taken.recipes == [_soup()]
+
+
+def test_a_lost_ingredient_comes_back_when_the_second_reading_fails():
+    stated = (StatedIngredients("Lentil Soup", ("200 g red lentils", "1 onion")),)
+    chunk = Chunk(text="Lentil Soup\n200 g red lentils", input_type=InputType.URL, second_text=_STATED,
+                  stated_ingredients=stated)
+    with patch("recipeparser.core.chunk_recipes.extract", side_effect=[Extraction([_NO_METHOD], []), ValueError("x")]):
+        taken = chunk_recipes(chunk, ChunkLanguage("en", None), "en", client=None, limiter=None)
+    assert taken.recipes == [_recipe("Lentil Soup", "200 g red lentils", "1 onion")]

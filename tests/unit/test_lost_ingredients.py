@@ -72,10 +72,16 @@ def test_a_list_that_lost_nothing_is_the_same_recipe():
      ["90 g butter", "3 plums", "1½ cups sugar", "2 tbsp sugar, for sprinkling"]),
     (["90 g butter", "3 plums", "1 1/2 cups plus 1 tbsp sugar"],
      ["90 g butter", "3 plums", "1 tbsp sugar", "1.5 cups sugar"]),
+    (["200 g lentils", "1 onion", "Salt and pepper"],
+     ["200 g lentils", "1 onion", "1 tsp salt", "1/2 tsp black pepper"]),
+    (["200 g lentils", "1 onion", "Water"], ["200 g lentils", "1 onion", "1 cup water", "3 cups water"]),
+    (["200 g lentils", "1 onion", "Zest and juice of 1 lemon"],
+     ["200 g lentils", "1 onion", "1 tsp lemon zest", "2 tbsp lemon juice"]),
 ], ids=["one line holds two", "one amount for two", "a heading", "both measures stated", "plurals", "empty lines",
         "the whole list again in the other measure", "a total and its portions", "a whole egg and its parts",
         "a whole lemon and its parts", "another word for it", "a plural that is not English",
-        "a fraction written as one sign", "a fraction written as a decimal"])
+        "a fraction written as one sign", "a fraction written as a decimal",
+        "one line without an amount for two foods", "a food without an amount", "one figure of two units"])
 def test_a_line_the_recipe_already_has_in_other_words_is_not_added(lines, stated):
     assert _after(lines, stated) == lines
 
@@ -83,10 +89,11 @@ def test_a_line_the_recipe_already_has_in_other_words_is_not_added(lines, stated
 @pytest.mark.parametrize("line", [
     "1 9-inch springform pan", "12 cupcake liners", "For the sauce (makes 2 cups)", "or 2 tbsp coconut aminos",
 ])
-@pytest.mark.parametrize("mark", ["{}", "*   {}", "| {} |", "- [ ] **{}**", "split"])
+@pytest.mark.parametrize("mark", ["{}", "*   {}", "| {} |", "- [ ] **{}**", "split", "split in three"])
 def test_a_stated_line_that_the_text_held_was_not_lost(line, mark):
     """Extraction read it and left it out: a tool, a heading, a note, or another recipe's line."""
-    written = "\n\n".join(line.rsplit(" ", 1)) if mark == "split" else mark.format(line)
+    parts = {"split": 1, "split in three": 2}
+    written = "\n\n".join(line.split(" ", parts[mark])) if mark in parts else mark.format(line)
     text = "\n".join([*PUDDING, written])
     assert _after(PUDDING, [*PUDDING, line], text) == PUDDING
 
@@ -103,6 +110,8 @@ def test_a_part_kept_as_a_recipe_of_its_own_is_not_added_to_the_dish():
     recipes = [_recipe(cake, "Chocolate Cake"), _recipe(frosting, "Buttercream")]
     stated = [StatedIngredients("Chocolate Cake", tuple(cake + frosting))]
     assert _given(recipes, stated, only_one=False) == recipes
+    us = StatedIngredients("Chocolate Cake", (*cake, "2 sticks butter", "600 g icing sugar"))
+    assert _given(recipes, [us], only_one=False) == recipes
 
 
 def test_a_lost_line_that_a_step_repeats_is_still_lost():

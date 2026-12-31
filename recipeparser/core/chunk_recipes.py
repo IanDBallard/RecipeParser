@@ -48,22 +48,16 @@ def chunk_recipes(
     Jina can return a page with its Directions section empty, or its cookie notice alone (2026-12-30). So where a
     recipe came without a method, or none came, the page's own text (``Chunk.second_text``) is read too, and only
     what the text lacked is taken from it (``_with_methods``). Ingredient lines the page states and the text came
-    without are put back too, without a reading (``with_lost_ingredients``).
+    without are put back without a reading (``with_lost_ingredients``). Not after the second one: it was shown them
+    all, so one it left out was no ingredient.
     """
-    taken = _with_the_method(chunk, said, base_language, client=client, limiter=limiter)
-    recipes = with_lost_ingredients(
+    taken = _recipes_in(chunk.text, chunk, said, base_language, client=client, limiter=limiter)
+    restored = with_lost_ingredients(
         taken.recipes, chunk.stated_ingredients, chunk.text, checking_convention(said, base_language),
         only_one=taken.found == 1,
     )
-    return taken._replace(recipes=recipes)
-
-
-def _with_the_method(
-    chunk: Chunk, said: ChunkLanguage, base_language: str, *, client: Any, limiter: Optional[GlobalRateLimiter]
-) -> ChunkRecipes:
-    taken = _recipes_in(chunk.text, chunk, said, base_language, client=client, limiter=limiter)
     if chunk.second_text is None or (taken.recipes and all(map(_has_method, taken.recipes))):
-        return taken
+        return taken._replace(recipes=restored)
     logger.warning("A recipe without a method in the text of %s: reading the page's own.", chunk.source_url)
     try:
         stated = _recipes_in(chunk.second_text, chunk, said, base_language, client=client, limiter=limiter)
@@ -71,7 +65,7 @@ def _with_the_method(
         if not taken.recipes:
             raise
         logger.warning("The own text of %s could not be read (%s: %s).", chunk.source_url, type(exc).__name__, exc)
-        return taken
+        return taken._replace(recipes=restored)
     whole = [recipe for recipe in stated.recipes if _has_method(recipe)]
     if not taken.recipes:
         return ChunkRecipes(whole, stated.skipped, stated.found) if whole else taken

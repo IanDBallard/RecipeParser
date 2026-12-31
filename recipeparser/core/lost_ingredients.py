@@ -56,7 +56,11 @@ def with_lost_ingredients(
     dropped, so a lone one here is not the page's only one.
     """
     alone = only_one and len(recipes) == 1
-    return [_completed(recipe, _list_of(recipe, recipes, stated, alone), text, conv) for recipe in recipes]
+    result = []
+    for recipe in recipes:
+        others = [line for other in recipes if other is not recipe for line in other.ingredients]
+        result.append(_completed(recipe, _list_of(recipe, recipes, stated, alone), others, text, conv))
+    return result
 
 
 def food_lines(lines: Iterable[str]) -> List[str]:
@@ -90,14 +94,20 @@ def _list_of(
     return named[0].lines if same_ingredients(recipe.ingredients, named[0].lines) else ()
 
 
-def _completed(recipe: RecipeExtraction, stated: Sequence[str], text: str, conv: Convention) -> RecipeExtraction:
+def _completed(
+    recipe: RecipeExtraction, stated: Sequence[str], others: Sequence[str], text: str, conv: Convention
+) -> RecipeExtraction:
     if not stated:
         return recipe
     has = [_NOTHING if _is_heading(line) else _read(line, conv) for line in recipe.ingredients]
     says = [_NOTHING if _is_heading(line) else _read(line, conv) for line in stated]
     pairs = _pairs(says, has)
     lost = _lost(says, has, pairs)
-    lost = {at for at in lost if not _holds(text, says[at], conv)} if lost else lost
+    if lost:  # what another recipe of the page has is its own: a frosting beside its cake
+        elsewhere = [_read(line, conv).foods for line in others]
+        rows = _rows(text, conv)
+        lost = {at for at in lost if not any(_all_in(says[at].foods, foods) for foods in elsewhere)
+                and not _holds(rows, says[at])}
     # A page may state its tools among its ingredients: few of those have a figure.
     if not lost or sum(bool(says[at].amounts) for at in lost) < config.POST_MIN_MEASURED_SHARE * len(lost):
         return recipe
@@ -121,6 +131,8 @@ def _lost(says: Sequence[_Line], has: Sequence[_Line], pairs: Dict[int, int]) ->
     if any(line.foods and line.amounts and place not in of for place, line in enumerate(has)):
         return set()  # the page may state that line too, in words of its own: "4 green onions", "4 Tomate(n)"
     unlike = [line for place, line in enumerate(has) if place in of and not _agree(line, says[of[place]])]
+    # What a line names beyond the stated one it is: "Salt & pepper", beside a stated "Salt" and a "Pepper".
+    beyond = [_without(line.foods, says[of[place]].foods) for place, line in enumerate(has) if place in of]
     unpaired = [at for at, line in enumerate(says) if line.foods and at not in pairs]
     again = [at for at in unpaired if any(_all_in(says[at].foods, line.foods) for line in has)]
     if 2 * len(again) >= len(pairs):  # the list in both measures, not a food or two used twice
@@ -128,8 +140,8 @@ def _lost(says: Sequence[_Line], has: Sequence[_Line], pairs: Dict[int, int]) ->
     lost = set()
     for at in unpaired:
         line = says[at]
-        # A line that holds two ("Salt & pepper"), a total and its portions, an egg and its parts.
-        if any(_shared(line.foods, other.foods) for other in unlike):
+        # A total and its portions, an egg and its parts.
+        if any(_shared(line.foods, other.foods) for other in unlike) or any(_shared(line.foods, b) for b in beyond):
             continue
         if any(_all_in(line.foods, other.foods) and line.amounts <= other.amounts for other in has):
             continue
@@ -140,6 +152,8 @@ def _lost(says: Sequence[_Line], has: Sequence[_Line], pairs: Dict[int, int]) ->
 def _agree(line: _Line, other: _Line) -> bool:
     """Whether two lines say the same, though one may say more: "1 onion" and "1 large onion (see note 2)"."""
     foods = _all_in(other.foods, line.foods) or _all_in(line.foods, other.foods)
+    if bool(line.amounts) != bool(other.amounts):
+        return False
     return foods and (line.amounts <= other.amounts or other.amounts <= line.amounts)
 
 
@@ -162,21 +176,27 @@ def _pairs(says: Sequence[_Line], has: Sequence[_Line]) -> Dict[int, int]:
     return pairs
 
 
-def _holds(text: str, line: _Line, conv: Convention) -> bool:
-    """Whether a line of ``text`` is ``line``, or two that follow each other: some pages part the amount from the food.
+def _rows(text: str, conv: Convention) -> List[_Line]:
+    """The lines of ``text`` that say anything. A link can stand against the word before it: "1 tsp[vanilla](…)"."""
+    read = (_read(replace_links(line, lambda link: f" {link.label} "), conv) for line in text.splitlines())
+    return [line for line in read if line.words or line.amounts]
 
-    A step that tells what to do with it is longer, and is not. A link can stand against the word before it.
+
+def _holds(rows: Sequence[_Line], line: _Line) -> bool:
+    """Whether a line of the text is ``line``, or up to three in a row: some pages part amount, unit and food.
+
+    A step that tells what to do with it is longer, and is not.
     """
-    before = _NOTHING
-    for written in text.splitlines():
-        shown = _read(replace_links(written, lambda link: f" {link.label} "), conv)
-        if not shown.words and not shown.amounts:
-            continue
-        both = _Line(before.foods | shown.foods, before.amounts | shown.amounts, before.words + shown.words)
-        if any(one.words <= 2 * line.words + 4 and _all_in(line.foods, one.foods) and line.amounts <= one.amounts
-               for one in (shown, both)):
-            return True
-        before = shown
+    row: List[_Line] = []
+    for shown in rows:
+        row = [shown, *row[:2]]
+        joined = _NOTHING
+        for part in row:
+            joined = _Line(joined.foods | part.foods, joined.amounts | part.amounts, joined.words + part.words)
+            if joined.words > 2 * line.words + 4:
+                break
+            if _all_in(line.foods, joined.foods) and line.amounts <= joined.amounts:
+                return True
     return False
 
 
@@ -195,6 +215,10 @@ _NOTHING = _Line(frozenset(), frozenset(), 0)
 
 def _shared(words: FrozenSet[str], others: FrozenSet[str]) -> bool:
     return any(_in(word, others) for word in words)
+
+
+def _without(words: FrozenSet[str], others: FrozenSet[str]) -> FrozenSet[str]:
+    return frozenset(word for word in words if not _in(word, others))
 
 
 def _all_in(words: FrozenSet[str], others: FrozenSet[str]) -> bool:
