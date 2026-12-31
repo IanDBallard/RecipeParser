@@ -9,7 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 The region step holds what it finds for the cook and writes a change only once the cook has kept it (slice 4a).
 
-This release ships in one window with the migration of Cayenne's slice 4a (`20270102120000_region_step_held.sql`, pull request A): `REGION_STEP` is set to `off`, the migration is applied, this release is deployed, and the API then returns to `shadow`. It does not work against the database without that migration.
+This release ships in one window with the migration of Cayenne's slice 4a (`20270102120000_region_step_held.sql`, [Cayenne#951](https://github.com/IanDBallard/Cayenne/pull/951)): `REGION_STEP` is set to `off`, the migration is applied, this release is deployed, and the API then returns to `shadow`. It does not work against the database without that migration.
 
 ### ✨ Added
 - **`POST /region/answers`** (`adapters/region_answers_api.py`). A Keep names a held review and the changes the cook kept, and writes those and every note; a dismiss clears a held question or failure. Its results are `written`, `changed`, `unconfirmed`, `adjusted`, `gone`, `invalid` and `dismissed`. It answers 409 `off` unless `REGION_STEP` is `on`, and asks no model.
