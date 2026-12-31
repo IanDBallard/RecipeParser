@@ -42,7 +42,7 @@ import logging
 import os
 import threading
 from contextlib import asynccontextmanager
-from typing import Any, Dict, Literal, Mapping, Optional, Sequence
+from typing import Any, Callable, Dict, Literal, Mapping, Optional, Sequence
 
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -78,6 +78,7 @@ from recipeparser.config import (
     AI_SEARCH_MODEL,
     HELP_EFFORT,
     HELP_MODEL,
+    REFERENCES_AFTER_DELIVERY_SECS,
     VARIATIONS_DB_TIMEOUT_SECS,
     VARIATIONS_TIME_SECS,
     ai_search_secrets,
@@ -178,17 +179,19 @@ def _log_variation_state(env: Mapping[str, str]) -> None:
 
 def _place_references_enabled(env: Mapping[str, str]) -> bool:
     """
-    PLACE_REFERENCES_ENABLED gates the questions, after an import, about ingredient lines that name another recipe
-    by its place ("the preceding risotto"). Off until Cayenne shows a suggestion. It needs neither
-    VARIATION_FINDER_ENABLED nor REGEN_WORKER_ENABLED.
+    PLACE_REFERENCES_ENABLED gates the questions, after an import and after a translation lands, about ingredient
+    lines that name another recipe by its place ("the preceding risotto"). Off until Cayenne shows a suggestion.
+    It needs no VARIATION_FINDER_ENABLED, and after an import no REGEN_WORKER_ENABLED; only the DeliveryWorker
+    lands a translation.
     """
     return env.get("PLACE_REFERENCES_ENABLED", "").strip().lower() in TRUTHY
 
 
 def _log_place_state(env: Mapping[str, str]) -> None:
-    """Says once, at start-up, whether an import is followed by the questions about place references."""
+    """Says once, at start-up, whether an import or a delivery is followed by the questions about place references."""
     if _place_references_enabled(env):
-        logger.info("PLACE_REFERENCES_ENABLED is set: links for place references are suggested after an import.")
+        logger.info("PLACE_REFERENCES_ENABLED is set: links for place references are suggested after an import and, "
+                    "where the delivery worker runs, after a translation lands.")
     else:
         logger.warning("PLACE_REFERENCES_ENABLED is not set: no link for a place reference is suggested.")
 
@@ -297,6 +300,7 @@ async def _lifespan(_app: FastAPI):
                 ai_allowed=_ai_gate.ai_allowed,
                 allowance=_ai_gate.allowance,
                 usage_client=lambda: _get_supabase_service_client(),
+                landed=_asking_after_delivery(),
             ))
         if region_step != "off":
             workers.append(RegionWorker(
@@ -586,6 +590,15 @@ def _import_finder() -> Optional[SuggestionFinder]:
     if _place_references_enabled(os.environ):
         passes.append(PLACE_REFERENCES)  # last, so that a run cut short loses these and not the variations
     return _suggestion_finder(passes, VARIATIONS_TIME_SECS) if passes else None
+
+
+def _asking_after_delivery() -> Optional[Callable[[str, Sequence[str], float], None]]:
+    """What asks about the recipes a poll delivered to a cook, or None where its switch is off. The variations are
+    not asked about: the import did that."""
+    if not _place_references_enabled(os.environ):
+        return None
+    finder = _suggestion_finder([PLACE_REFERENCES], REFERENCES_AFTER_DELIVERY_SECS)
+    return lambda user_id, recipe_ids, seconds: finder.run(user_id, None, recipe_ids, seconds=seconds)
 
 
 # The writes to this process's ingest job rows; the lambdas are looked up per call, so a test

@@ -450,6 +450,51 @@ def test_an_import_is_followed_by_the_passes_whose_switch_is_on(monkeypatch, var
         assert finder._seconds == 60.0
 
 
+def _delivery_worker_and_finders(monkeypatch, delivery, places):
+    """The DeliveryWorker the lifespan makes (None without one), and the mock that saw each finder made."""
+    monkeypatch.setenv("REGEN_WORKER_ENABLED", "1")
+    monkeypatch.setenv("VARIATION_FINDER_ENABLED", "1")  # its pass is never asked after a delivery
+    monkeypatch.setenv("DELIVERY_WORKER_ENABLED", delivery)
+    monkeypatch.setenv("PLACE_REFERENCES_ENABLED", places)
+    run = AsyncMock()
+    with patch("recipeparser.adapters.regen_worker.run_workers", new=run), \
+         patch.object(api, "_get_supabase_service_client", return_value=MagicMock()), \
+         patch.object(api, "_get_client", return_value=MagicMock()), \
+         patch.object(api, "SuggestionFinder", wraps=api.SuggestionFinder) as made:
+        with TestClient(api.app):
+            pass
+    found = [w for w in run.await_args.args[0] if type(w).__name__ == "DeliveryWorker"]
+    return (found[0] if found else None), made
+
+
+@pytest.mark.parametrize("delivery, places", [("1", ""), ("", "1"), ("", "")])
+def test_no_finder_is_made_for_deliveries_unless_both_switches_are_on(monkeypatch, delivery, places):
+    worker, made = _delivery_worker_and_finders(monkeypatch, delivery, places)
+    made.assert_not_called()
+    assert (worker is not None) == bool(delivery)
+    if worker is not None:
+        assert worker._landed is None
+
+
+def test_a_delivery_is_followed_by_the_place_references_alone(monkeypatch):
+    from recipeparser.adapters.place_finder import PLACE_REFERENCES
+    from recipeparser.adapters.suggestion_finder import SuggestionFinder
+    from recipeparser.config import VARIATIONS_DB_TIMEOUT_SECS
+
+    worker, made = _delivery_worker_and_finders(monkeypatch, "1", "1")
+    made.assert_called_once()
+    assert tuple(made.call_args.kwargs["passes"]) == (PLACE_REFERENCES,)
+    assert worker._landed_seconds == 30.0
+    with patch.object(SuggestionFinder, "run", autospec=True) as run:
+        worker._landed("u1", ["r1", "r2"], 12.5)
+    (_finder, *asked), options = run.call_args
+    assert (asked, options) == (["u1", None, ["r1", "r2"]], {"seconds": 12.5})
+    # The finder's own database client, tried once and briefly, and not the worker's.
+    with patch.object(api, "_get_supabase_service_client") as client:
+        made.call_args.kwargs["service_client"]()
+    client.assert_called_once_with(once_within=VARIATIONS_DB_TIMEOUT_SECS)
+
+
 def test_the_import_jobs_get_a_finder_only_when_the_flag_is_on(monkeypatch):
     from recipeparser.adapters.suggestion_finder import SuggestionFinder
     from recipeparser.adapters.variation_finder import VARIATIONS
