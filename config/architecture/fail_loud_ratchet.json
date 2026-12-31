@@ -7,6 +7,7 @@
     "recipeparser/adapters/api.py": 2,
     "recipeparser/adapters/auth.py": 1,
     "recipeparser/adapters/cli.py": 2,
+    "recipeparser/adapters/delivery_worker.py": 1,
     "recipeparser/adapters/embed_worker.py": 3,
     "recipeparser/adapters/facts_worker.py": 3,
     "recipeparser/adapters/full_recipe_api.py": 1,

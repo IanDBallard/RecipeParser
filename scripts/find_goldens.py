@@ -33,23 +33,22 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 # root, so `recipeparser` would not import. Make the root importable either way.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from recipeparser.adapters.error_log import error_name as database_error_name  # noqa: E402
-from recipeparser.adapters.variation_finder import is_usable, to_ask  # noqa: E402
+from recipeparser.adapters.suggestion_finder import to_ask  # noqa: E402
+from recipeparser.adapters.suggestion_run import MODEL_ERRORS  # noqa: E402
 from recipeparser.config import VARIATIONS_TIMEOUT_SECS  # noqa: E402
 from recipeparser.core.stages.categorize import chunked  # noqa: E402
 from recipeparser.core.variations import VARIATIONS_BATCH_SIZE, candidates, judge, pick  # noqa: E402
 from recipeparser.decisions import DecisionsClient, error_name  # noqa: E402
-from scripts.category_links import paged, supabase_client  # noqa: E402
-from scripts.find_variations import DATABASE_ERRORS, MODEL_ERRORS  # noqa: E402
+from scripts.category_links import supabase_client  # noqa: E402
 from scripts.variation_goldens import (  # noqa: E402
     Golden,
     Row,
     arguments,
     chosen,
-    frozen_over,
     load_goldens,
     read_frozen,
     read_recipes,
+    read_source,
 )
 
 log = logging.getLogger("find-goldens")
@@ -88,15 +87,6 @@ class Found:
         if self.golden.original_id is not None:
             which = "the right original, " if self.right else "the wrong original, "
         return f"judged a variation ({self.chance:.2f}) of {which}{self.original_id} ({self.original_chance:.2f})"
-
-
-def _same_source(sb: Any, user_id: str, source_key: str, frozen: Mapping[str, Row]) -> List[Row]:
-    """Every recipe of the source that can be offered as an original."""
-    try:
-        rows = paged(lambda: sb.table("recipes").select(_COLUMNS).eq("user_id", user_id).eq("source_key", source_key))
-    except DATABASE_ERRORS as exc:
-        raise SystemExit(f"The recipes of a source could not be read: {database_error_name(exc)}") from None
-    return [row for row in (frozen_over(r, frozen) for r in rows) if is_usable(row, "ingredient_lines")]
 
 
 def _ask_ten(client: Any, ten: Sequence[Found], rows: Mapping[str, Row], by_source: Mapping[str, List[Row]]) -> None:
@@ -156,13 +146,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 2
 
     sb, client = supabase_client(), model_client()
-    rows = read_recipes(sb, args.user, goldens, {g.recipe_id for g in goldens}, _COLUMNS, frozen)
+    ids = [g.recipe_id for g in goldens]
+    rows = read_recipes(sb, args.user, ids, ids, _COLUMNS, frozen)
     unasked = [id_ for id_, row in rows.items() if not to_ask(row)]
     if unasked:
         raise SystemExit(f"The finder does not ask about these (no source or ingredients, or received from another "
                          f"cook): {' '.join(unasked)}")
     by_source: Dict[str, List[Row]] = {
-        key: _same_source(sb, args.user, key, frozen) for key in sorted({row["source_key"] for row in rows.values()})}
+        key: read_source(sb, args.user, key, _COLUMNS, frozen)
+        for key in sorted({row["source_key"] for row in rows.values()})}
 
     results = [Found(golden, rows[golden.recipe_id]["title"]) for golden in goldens]
     for ten in chunked(results, VARIATIONS_BATCH_SIZE):

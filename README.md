@@ -26,6 +26,7 @@ Every default is in `recipeparser/config.py`, and each can be changed with the e
 | Answers from Cayenne's help guide (`POST /assist/ask`) | Anthropic | `claude-haiku-5-5` | `HELP_MODEL` |
 | A variation written out in full (`POST /recipes/{id}/full-recipe`) | Anthropic | `claude-opus-5-5` | `FULL_RECIPE_MODEL` |
 | Which imported recipes are variations of another, and of which (Google's Decisions API; off by default) | Google | `gemini-decision-1` | `GEMINI_DECISION_MODEL` |
+| Which ingredient lines mean another recipe, named by its place, and which one (Google's Decisions API; off by default) | Google | `gemini-decision-1` | `GEMINI_DECISION_MODEL` |
 
 The Google calls use `GOOGLE_API_KEY` and the Anthropic calls `ANTHROPIC_API_KEY`. Keep extraction off `gemini-3.5-flash-lite`: it returned no usable refinement in 42 of 42 runs.
 
@@ -288,7 +289,8 @@ stops advancing is a stuck worker. Cayenne's deploy requires `"auth_mode":"verif
 >   without it every import and restore fails.
 >
 > `20261231120000_recipe_variations.sql` stops no import, but without it `POST /recipes/{id}/full-recipe`
-> answers 503 and the variation finder can suggest nothing.
+> answers 503 and the variation finder can suggest nothing. `20270103120000_recipe_uses_suggested.sql`
+> stops none either, but without it no place reference can be suggested.
 >
 > [ARCHITECTURE.md](ARCHITECTURE.md) §13 has the detail.
 
@@ -317,7 +319,8 @@ stops advancing is a stuck worker. Cayenne's deploy requires `"auth_mode":"verif
 | `DELIVERY_WORKER_ENABLED` | `0` | Set to `1`, beside `REGEN_WORKER_ENABLED`, to run the delivery worker, which translates a recipe found or received in another language into its cook's. Off by default; the start-up log says which it is. Set it only once Cayenne shows a translated recipe: every delivery left pending since 9.70.0 is then translated, and charged a slot where it is not free. |
 | `REGION_STEP` | `off` | `off` or `shadow`; any other value stops start-up. `shadow` runs the region step on each new recipe (one created in the last 7 days, once its lines are settled in its cook's language) and records what it would change in Cayenne's `region_step_runs`; it changes no recipe and costs the cook nothing. It needs `REGEN_WORKER_ENABLED` and Cayenne migration `20261224120000_region_step_runs.sql`. The owner's AI pause stops it, and the start-up log says which state it is in. |
 | `VARIATION_FINDER_ENABLED` | `0` | Set to `1` to have each finished import followed by the variation finder, which suggests which of its recipes are variations of another. Off by default; the start-up log says which it is. Set it only once Cayenne shows a suggestion. It needs `GOOGLE_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and Cayenne migration `20261231120000_recipe_variations.sql`, not `REGEN_WORKER_ENABLED`. It asks nothing about an account for which AI is paused. |
-| `VARIATIONS_TIMEOUT_SECS` | `30` | The longest the finder waits for one answer. Its whole run after an import is held to about 60 seconds, which is not a setting. |
+| `PLACE_REFERENCES_ENABLED` | `0` | Set to `1` to have the place references suggested: for an ingredient line such as "the preceding ragout", the recipe it means. They are asked for after each import, once the variations are done, and after a translation lands (which needs `DELIVERY_WORKER_ENABLED`). Off by default, and apart from `VARIATION_FINDER_ENABLED`; the start-up log says which it is. Set it only once Cayenne shows the suggestions. It needs `GOOGLE_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and Cayenne migration `20270103120000_recipe_uses_suggested.sql`. It asks nothing about an account for which AI is paused. |
+| `VARIATIONS_TIMEOUT_SECS` | `30` | The longest either of these two waits for one answer. Their run after an import is held to about 60 seconds in all, and the one after a translation to about 30, which are not settings. |
 | `PAGE_FETCH_PROXY` | unset | HTTP proxy for recipe-page fetches only (`UrlReader`'s direct fetch and the page-meta GET), e.g. `http://proxy.example:8888`. Jina, Gemini and Supabase never use it; an unreachable proxy is skipped. See CHANGELOG 9.35.0. |
 | `CORS_ORIGINS` | the local dev servers (`http://localhost:5173`, `:4173`, `:4174`) | Comma-separated browser origins allowed to call the API. A deployment whose app is served from another origin must set it. Never a wildcard. |
 | `LOG_LEVEL` | `INFO` | The level of the package's own loggers. uvicorn's `--log-level` sets only uvicorn's. The lines of httpx and hpack stay off at every level: they hold whole addresses, and so user ids. |
@@ -496,7 +499,7 @@ recipeparser/
 ├── models.py          Pydantic models
 └── paths.py           User-writable paths (app data, categories, output)
 
-scripts/               Operator scripts, run by hand; each one's docstring says how. judge_roles.py judges which recipes are a Dish, a Component or both; find_variations.py suggests which are variations of another
+scripts/               Operator scripts, run by hand; each one's docstring says how. judge_roles.py judges which recipes are a Dish, a Component or both; find_variations.py suggests which are variations of another; find_references.py suggests which recipe a line such as "the preceding ragout" means
 tests/                 pytest suite, golden files and post-build smoke tests
 recipeparser.spec      PyInstaller build spec
 installer.iss          Inno Setup installer script

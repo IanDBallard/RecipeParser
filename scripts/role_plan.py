@@ -61,6 +61,10 @@ class Record(NamedTuple):
     found: Optional[Roles]
     wrote: Optional[Roles]
 
+    @property
+    def key(self) -> str:
+        return self.recipe_id
+
 
 class Decision(NamedTuple):
     action: str  # "write", or the state to record without writing

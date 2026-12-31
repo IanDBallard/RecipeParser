@@ -3,9 +3,10 @@ scripts/results_file.py -- the files of an operator script that plans, writes an
 a paid run's report, and the results file that lets a killed run go on. No database, no model, and no rule of
 any one script.
 
-A results file holds one JSON line for each state a recipe reaches. The script that owns it says what a
-line holds: ``parse`` turns one into its record and raises ValueError for one that is not its own, and
-``dump`` gives the line back, with ``recipe_id`` first, since a torn line is known by how it begins.
+A results file holds one JSON line for each state that what a run works on, a recipe or a suggestion, reaches:
+its record's ``key`` says which one it is. The script that owns the file says what a line holds: ``parse``
+turns one into its record and raises ValueError for one that is not its own, and ``dump`` gives the line back,
+with ``recipe_id`` first, since a torn line is known by how it begins.
 
 A script may name the ``command`` a results file is kept for. The file's first line then says it, and a file
 that says another, or none, is refused: an undo's file would otherwise pass for an apply's.
@@ -53,13 +54,19 @@ class InUseError(RefusedError):
     """A finished file could not take its place, because another program holds the old one open."""
 
 
-class HasRecipe(Protocol):
+class HasKey(Protocol):
     @property
-    def recipe_id(self) -> str: ...
+    def key(self) -> str: ...
 
 
-R = TypeVar("R", bound=HasRecipe)
+R = TypeVar("R", bound=HasKey)
 Parse = Callable[[Mapping[str, Any]], R]
+
+
+def outside_git(path: Path, holds: str) -> None:
+    """Refuse a path inside any git checkout, this one, another worktree or another repository."""
+    if any((folder / ".git").exists() for folder in path.resolve().parents):
+        raise SystemExit(f"{path} is in a git checkout, and {holds} a cookbook's text; name a file outside.")
 
 
 def read_csv(path: str, columns: Sequence[str], *, exact: bool = True) -> List[Dict[str, str]]:
@@ -138,7 +145,7 @@ def _read(path: str, parse: Parse[R], command: Optional[str]) -> Tuple[List[R], 
     first = 1
     if command is not None and whole:
         if whole.pop(0) != _command_line(command):
-            raise RefusedError(f"The first line of {path} does not say that it is an {command}'s file; it may be "
+            raise RefusedError(f"The first line of {path} does not name the command '{command}'; it may be "
                                "another command's. It is left as it is.")
         first = 2
     elif command is not None:
@@ -166,8 +173,8 @@ def undone_by(path: str, parse: Parse[R], command: Optional[str] = None) -> Opti
 
 
 def fold(records: Iterable[R]) -> Dict[str, R]:
-    """Each recipe's last record, which is its state."""
-    return {record.recipe_id: record for record in records}
+    """Each key's last record, which is its state."""
+    return {record.key: record for record in records}
 
 
 def _open_to_append(path: str) -> BinaryIO:
@@ -195,7 +202,7 @@ class Results(Generic[R]):
     """A results file being added to. ``record`` returns once the line is on disk.
 
     ``new`` says whether the operator means to start one: a mistyped name would otherwise start an
-    empty file, and every recipe already settled would be weighed again.
+    empty file, and everything already settled would be weighed again.
     """
 
     def __init__(self, path: str, *, new: bool, parse: Parse[R], dump: Callable[[R], Mapping[str, Any]],
@@ -224,4 +231,4 @@ class Results(Generic[R]):
 
     def record(self, record: R) -> None:
         _append(self._file, self._dump(record))
-        self.last[record.recipe_id] = record
+        self.last[record.key] = record

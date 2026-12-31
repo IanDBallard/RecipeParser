@@ -1,25 +1,17 @@
 """
-scripts/variation_plan.py -- the rules and the files of scripts/find_variations.py: what applying or
-undoing one suggestion does, the plan, and what a line of the results file holds. No database and no model.
+scripts/variation_plan.py -- the files of scripts/find_variations.py: the plan, and what a line of the results
+file holds. No database and no model.
 """
 from __future__ import annotations
 
 from dataclasses import astuple, dataclass
-from typing import Any, Dict, List, Literal, Mapping, NamedTuple, Optional
+from typing import Any, Dict, List, Mapping, NamedTuple
 
-from scripts import results_file
 from scripts.results_file import RefusedError, read_csv
+from scripts.suggestion_rules import STATES
 
 PLAN_COLUMNS = ["user_id", "recipe_id", "title", "original_id", "original_title", "p_variation", "p_original"]
-#: ``begun`` comes before a write, and the next run settles it; the others are settled.
-STATES = ("begun", "done", "skipped", "gone")
-#: Whose results file it is: its first line says so, for the records of the two are alike.
-Command = Literal["apply", "undo"]
 
-
-# ---------------------------------------------------------------------------
-# The rules
-# ---------------------------------------------------------------------------
 
 @dataclass(frozen=True)
 class PlanLine:
@@ -34,6 +26,9 @@ class PlanLine:
     def row(self) -> List[str]:
         return list(astuple(self))
 
+    def begun(self) -> Record:
+        return Record(self.recipe_id, self.user_id, "begun", self.original_id)
+
 
 class Record(NamedTuple):
     """One line of a results file: the suggestion, and what became of it."""
@@ -42,47 +37,14 @@ class Record(NamedTuple):
     state: str
     original_id: str
 
+    @property
+    def key(self) -> str:
+        return self.recipe_id
 
-class Answer(NamedTuple):
-    """A recipe's ``recipe_variations`` row: a suggestion, or what the cook answered."""
-    original_id: str
-    state: str
+    @property
+    def other_id(self) -> str:
+        return self.original_id
 
-
-class Live(NamedTuple):
-    """What the database says of one suggestion now."""
-    both_there: bool  # the recipe and its original, both the account's own
-    answer: Optional[Answer]
-
-
-Action = Literal["write", "done", "skipped", "gone"]  # "write", or the state to record without writing
-
-
-def decide(original_id: str, live: Live, *, begun: bool) -> Action:
-    """What applying one plan line does. ``begun``: an earlier run was stopped at this recipe."""
-    if not live.both_there:
-        return "gone"
-    if live.answer is None:
-        return "write"
-    if begun and live.answer == (original_id, "suggested"):
-        return "done"  # that run's own row: written, not yet recorded
-    return "skipped"
-
-
-def decide_undo(original_id: str, live: Live, *, begun: bool) -> Action:
-    """What undoing one applied line does. Only a suggestion that nobody has answered is taken back."""
-    if not live.both_there:
-        return "gone"
-    if live.answer == (original_id, "suggested"):
-        return "write"
-    if begun and live.answer is None:
-        return "done"  # an earlier run of this undo deleted it, and did not record it
-    return "skipped"
-
-
-# ---------------------------------------------------------------------------
-# The files
-# ---------------------------------------------------------------------------
 
 def read_plan(path: str) -> List[PlanLine]:
     lines: Dict[str, PlanLine] = {}
@@ -98,28 +60,12 @@ def read_plan(path: str) -> List[PlanLine]:
     return list(lines.values())
 
 
-def _parse_record(entry: Mapping[str, Any]) -> Record:
+def parse_record(entry: Mapping[str, Any]) -> Record:
     record = Record(entry["recipe_id"], entry["user_id"], entry["state"], entry["original_id"])
     if record.state not in STATES or not (record.recipe_id and record.user_id and record.original_id):
         raise ValueError("unknown state, or no recipe, account or original")
     return record
 
 
-def _dump_record(record: Record) -> Dict[str, Any]:
+def dump_record(record: Record) -> Dict[str, Any]:
     return record._asdict()
-
-
-def read_results(path: str, command: Command) -> List[Record]:
-    return results_file.read_results(path, _parse_record, command)
-
-
-def undone_by(path: str) -> Optional[str]:
-    """The undo file of the undo that has been run on this apply's results file, or None."""
-    return results_file.undone_by(path, _parse_record, "apply")
-
-
-class Results(results_file.Results[Record]):
-    """This script's results file being added to."""
-
-    def __init__(self, path: str, *, new: bool, command: Command) -> None:
-        super().__init__(path, new=new, parse=_parse_record, dump=_dump_record, command=command)

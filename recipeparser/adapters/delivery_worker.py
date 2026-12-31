@@ -24,6 +24,10 @@ An amount in an old measure of one agreed size ("1 pond", "3 ons") is written in
 An original the numbers check cannot read, or holds a phrase it doubts, stops its delivery as not
 translatable before any call: the check would refuse every translation of it.
 
+Once every row of a poll is settled, the recipes deliver_recipe answered "done" for are handed to ``landed``, one
+cook after another, so that questions can be asked about the new text. A failure there is logged and changes nothing
+about a delivery or the poll.
+
 No log line here holds a recipe's text. The database's errors, and pydantic's, can quote it, so an error
 is logged as its type, its SQLSTATE and where it was raised.
 """
@@ -32,7 +36,7 @@ from __future__ import annotations
 import logging
 import time
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import httpx
 from postgrest.exceptions import APIError
@@ -40,7 +44,7 @@ from postgrest.exceptions import APIError
 from recipeparser import usage
 from recipeparser.adapters.ai_gate import Allowance
 from recipeparser.adapters.error_log import error_name, error_name_and_frames
-from recipeparser.config import HTTP_TIMEOUT_SECS
+from recipeparser.config import HTTP_TIMEOUT_SECS, REFERENCES_AFTER_DELIVERY_SECS
 from recipeparser.core.convention import Convention
 from recipeparser.core.db_text import storable_text
 from recipeparser.core.fixed_measures import restate_fixed_measures
@@ -84,7 +88,11 @@ class DeliveryWorker:
         ai_allowed: Callable[[str], bool] = lambda _u: True,
         allowance: Callable[[str], Optional[Allowance]] = lambda _u: Allowance(0, True, None),
         usage_client: Callable[[], Any] = lambda: None,
+        landed: Optional[Callable[[str, Sequence[str], float], None]] = None,
+        landed_seconds: float = REFERENCES_AFTER_DELIVERY_SECS,
     ) -> None:
+        """``landed`` is called with a cook, the recipes a poll delivered to them and the seconds left for it, of the
+        ``landed_seconds`` a poll's cooks share."""
         self._sb = supabase
         self._client = gemini_client
         self._translate = translate
@@ -94,6 +102,8 @@ class DeliveryWorker:
         self._ai_allowed = ai_allowed
         self._allowance = allowance
         self._usage_client = usage_client
+        self._landed = landed
+        self._landed_seconds = landed_seconds
 
     def run_once(self) -> int:
         from recipeparser.adapters.heavy_slot import run_holding_slot
@@ -118,21 +128,41 @@ class DeliveryWorker:
                 log.info("delivery: %s ended the poll: %s.", rid, error_name(exc))
             else:
                 log.error("delivery: %s ended the poll: %s", rid, error_name_and_frames(exc))
+        self._hand_on([row for row, t in zip(rows, tries) if t.exception() is None and t.result() == "done"])
         for exc in errors.values():
             raise exc  # the first; run_workers counts the poll as failed
         return len(rows)
 
+    def _hand_on(self, delivered: Sequence[Dict[str, Any]]) -> None:
+        """Call ``landed`` for each cook of the *delivered* rows, in the order of the claim, while seconds are left."""
+        if self._landed is None or not delivered:
+            return
+        by_cook: Dict[str, List[str]] = {}
+        for row in delivered:
+            by_cook.setdefault(row["user_id"], []).append(row["id"])
+        started = self._clock()
+        for owner, rids in by_cook.items():
+            left = self._landed_seconds - (self._clock() - started)
+            if left <= 0:
+                log.info("delivery: no time left to ask about %s, delivered to %s.", ", ".join(rids), owner)
+                continue
+            try:
+                self._landed(owner, rids, left)
+            except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: the deliveries are settled and stay as they are, logged  # fail-loud.quota-cancel-ok: the questions raise neither (Decisions client, no Gemini call or job)
+                log.error("delivery: asking about the recipes delivered to %s failed: %s", owner,
+                          error_name_and_frames(exc))
+
     # ── one recipe ───────────────────────────────────────────────────────
 
-    def _process(self, row: Dict[str, Any], claimed: float) -> None:
-        """The steps that cost nothing, then the paid try. A database error in the first is an outage: it propagates."""
+    def _process(self, row: Dict[str, Any], claimed: float) -> Optional[str]:
+        """The steps that cost nothing, then the paid try; deliver_recipe's answer, or None where it gave none.
+        A database error in the first is an outage: it propagates."""
         rid, claimed_at, owner = row["id"], row["claimed_at"], row["user_id"]
         if not row["master_unchanged"]:
-            self._deliver(rid, claimed_at, None)
-            return
+            return self._deliver(rid, claimed_at, None)
         if not translatable(row["original_language"]):
             self._fail(rid, claimed_at, "not_translatable")
-            return
+            return None
         # A pond is 500 g and a pound 454: such an amount is translated, and checked, in grams. The stored original
         # is not touched.
         original = restate_fixed_measures(row["original"], row["original_language"], row["region"])
@@ -143,31 +173,32 @@ class DeliveryWorker:
         except (ValueError, TypeError) as exc:
             log.warning("delivery: %s: the numbers check cannot read the original: %s", rid, error_name(exc))
             self._fail(rid, claimed_at, "not_translatable")
-            return
+            return None
         if doubted:
             log.info("delivery: %s: the numbers check doubts the original's %s.", rid, ", ".join(doubted))
             self._fail(rid, claimed_at, "not_translatable")
-            return
+            return None
         if not row["delivery_free"]:
             allowance = self._allowance(owner)
             if allowance is None or allowance.left == 0:
                 self._fail(rid, claimed_at, "no_allowance")
-                return
+                return None
         if not self._ai_allowed(owner):
             # Paused (AI caps D5): the cook is told it waits, and the lease is left to lapse, so the row
             # is not claimed again at every poll.
             self._release(rid, claimed_at, clear_lease=False)
-            return
+            return None
         age = self._clock() - claimed
         if age > LAST_START_SECONDS:  # nothing is paid for yet, so nothing is paid for twice
             log.info("delivery: %s's claim is %.0f s old — left to its lease.", rid, age)
-            return
+            return None
 
         # What the try is recorded as, unless it settles itself. An error nobody named, a bug, leaves it
         # "failed": the try is counted, so that the call is not paid for at every lease, and it propagates.
         reason: Optional[str] = "failed"
+        answer: Optional[str] = None
         try:
-            reason = self._try(row)
+            answer, reason = self._try(row)
         except ModelUnavailableError as exc:
             # No try is counted (see the module's docstring), and the lease is left to lapse.
             reason = None
@@ -181,9 +212,11 @@ class DeliveryWorker:
         finally:
             if reason is not None:
                 self._fail(rid, claimed_at, reason)
+        return answer
 
-    def _try(self, row: Dict[str, Any]) -> Optional[str]:
-        """Translate, check and land one recipe; the reason to count the try as failed, or None once it is settled."""
+    def _try(self, row: Dict[str, Any]) -> Tuple[Optional[str], Optional[str]]:
+        """Translate, check and land one recipe: deliver_recipe's answer and None, which settles it, or None and the
+        reason to count the try as failed."""
         rid, original = row["id"], row["original"]
         source, target = row["original_language"], row["target_language"]
         try:
@@ -192,7 +225,7 @@ class DeliveryWorker:
         except ModelUnavailableError:
             raise  # _process releases the claim
         except (ModelCallError, TranslationShapeError) as exc:
-            return self._failure(rid, "the translation", exc)
+            return None, self._failure(rid, "the translation", exc)
         # Before the check, so that the text checked is the text stored.
         translation = storable_text(translation)
         try:
@@ -201,16 +234,15 @@ class DeliveryWorker:
                 original, translation, Convention(source, row["region"]), Convention(target, None)
             )
         except (ValueError, TypeError) as exc:
-            return self._failure(rid, "the numbers check", exc)
+            return None, self._failure(rid, "the numbers check", exc)
         if refused:
             log.info("delivery: %s: the numbers differ in %s.", rid, ", ".join(refused))
-            return "numbers_changed"
+            return None, "numbers_changed"
         try:
-            self._deliver(rid, row["claimed_at"], translation)
+            return self._deliver(rid, row["claimed_at"], translation), None
         except (APIError, httpx.HTTPError) as exc:
             # It may have landed and lost only its reply: delivery_failed then answers lost.
-            return self._failure(rid, "deliver_recipe", exc)
-        return None
+            return None, self._failure(rid, "deliver_recipe", exc)
 
     @staticmethod
     def _failure(rid: str, what: str, exc: Exception) -> str:
@@ -219,17 +251,18 @@ class DeliveryWorker:
 
     # ── the database's functions ─────────────────────────────────────────
 
-    def _deliver(self, rid: str, claimed_at: str, text: Optional[Dict[str, Any]]) -> None:
+    def _deliver(self, rid: str, claimed_at: str, text: Optional[Dict[str, Any]]) -> str:
         """
-        Land ``text``, or report a changed master with None. Every answer ends the row. ``lost`` covers a recipe
-        deleted meanwhile and a lease that is another's by now. It also covers two rows that stay pending, their
-        lease cleared, with no try counted and no slot spent: a text for a master that now awaits regeneration,
-        and a None for an edit the cook has undone since the claim.
+        Land ``text``, or report a changed master with None; the function's answer, ``done`` where the text landed.
+        Every answer ends the row. ``lost`` covers a recipe deleted meanwhile and a lease that is another's by now.
+        It also covers two rows that stay pending, their lease cleared, with no try counted and no slot spent: a
+        text for a master that now awaits regeneration, and a None for an edit the cook has undone since the claim.
         """
-        answer = self._sb.rpc(
+        answer: str = self._sb.rpc(
             "deliver_recipe", {"p_id": rid, "p_claimed_at": claimed_at, "p_text": text}
         ).execute().data
         log.info("delivery: %s: deliver_recipe answered %s.", rid, answer)
+        return answer
 
     def _fail(self, rid: str, claimed_at: str, reason: str) -> None:
         answer = self._sb.rpc(

@@ -1,0 +1,654 @@
+# The labels of the paid check of place references (place_goldens.py), from the trial of 2026-12-31. Ids, places and
+# kinds only, since the recipes are a cookbook's: no title and no line of one belongs here, and the loader refuses any
+# other key.
+#
+# at       the line's place in the recipe's ingredient list, from 0
+# kind     result (another recipe's result), either (unclear, or several), absent (a result whose recipe is not in the
+#          library), text (its ingredients or its method), other
+# near     the right recipe is among the five before this one; left out where it is not
+# targets  the recipes that are right; left out where any suggestion is wrong
+
+lines:
+- id: line-01
+  recipe_id: 00ac5aff-60d0-4234-8174-0021626ce478
+  at: 0
+  kind: text
+- id: line-02
+  recipe_id: 024ff314-f6d1-4e8f-9eec-10a5e5e0ec91
+  at: 0
+  kind: text
+- id: line-03
+  recipe_id: 08f174f7-487b-48aa-b67b-b5a197088da0
+  at: 1
+  kind: text
+- id: line-04
+  recipe_id: 132859ce-9d71-435e-9d93-e1a36621cf4d
+  at: 5
+  kind: text
+- id: line-05
+  recipe_id: 150dbd20-4ad4-4b38-a3e4-347d8fd955e2
+  at: 0
+  kind: result
+  near: true
+  targets:
+  - c4a49845-3fd5-43ae-b027-b625f1fa88ac
+- id: line-06
+  recipe_id: 17002809-bda0-4a7f-ae41-b2ee048a1c40
+  at: 0
+  kind: text
+- id: line-07
+  recipe_id: 182c2125-6fbc-4697-a52d-e24f29b24e1e
+  at: 0
+  kind: result
+  near: true
+  targets:
+  - c451f02d-9479-46fa-8513-d78d1eb17ecb
+- id: line-08
+  recipe_id: 1f0e1bd9-21d4-47e1-9d33-4363b5ea0f2d
+  at: 1
+  kind: other
+- id: line-09
+  recipe_id: 2100897a-0c87-4f92-b518-28ffc65bc5ac
+  at: 4
+  kind: text
+- id: line-10
+  recipe_id: 2498eb3c-3d57-4b9a-b9a6-7e03eef03efb
+  at: 16
+  kind: absent
+- id: line-11
+  recipe_id: 2867653d-2a2f-4cc5-96ae-06354da069ab
+  at: 0
+  kind: other
+- id: line-12
+  recipe_id: 29ead777-e59e-4f73-8f92-be0b802315fa
+  at: 5
+  kind: result
+  near: true
+  targets:
+  - d0395b58-500b-4a1c-964b-e0d33142f8da
+- id: line-13
+  recipe_id: 30089c28-9439-45d1-9e3e-72992904bafc
+  at: 0
+  kind: result
+  near: true
+  targets:
+  - 07cd52fd-f092-4974-b50c-ba8d7bfcc614
+- id: line-14
+  recipe_id: 3020d978-2102-4afd-931d-e7e7bc4b0653
+  at: 0
+  kind: text
+- id: line-15
+  recipe_id: 305b4f79-4745-4053-8814-aea32af850c8
+  at: 5
+  kind: other
+- id: line-16
+  recipe_id: 322cefeb-79f5-4634-994b-1a3138a0ca1a
+  at: 2
+  kind: text
+- id: line-17
+  recipe_id: 356ba4b0-6d06-429c-a7bc-b1b33754589a
+  at: 5
+  kind: result
+  near: true
+  targets:
+  - 12903989-0701-4e94-82db-14efd7fa7592
+- id: line-18
+  recipe_id: 37ffd66d-8580-41c2-b534-69001e6ceeaa
+  at: 6
+  kind: text
+- id: line-19
+  recipe_id: 37ffd66d-8580-41c2-b534-69001e6ceeaa
+  at: 9
+  kind: text
+- id: line-20
+  recipe_id: 3a3ebcad-82bd-44cb-9dd3-55daa83a250e
+  at: 2
+  kind: result
+  near: true
+  targets:
+  - 23c4b485-f472-4a14-b21b-042d1f12057f
+- id: line-21
+  recipe_id: 4103a3b1-d826-48f5-af09-4a9724c4959f
+  at: 0
+  kind: result
+  targets:
+  - 85275d00-ce4d-4a74-973e-2e603ab427d9
+- id: line-22
+  recipe_id: 52863a7f-69a6-4b16-ac7e-670db83d57b3
+  at: 0
+  kind: absent
+- id: line-23
+  recipe_id: 5428cf40-66de-4ec5-970f-2bf888258834
+  at: 1
+  kind: result
+  near: true
+  targets:
+  - 2568a3f2-cdae-4a13-9611-aa11fea9d622
+- id: line-24
+  recipe_id: 55b9d319-1686-486f-aafb-78dd3e534a65
+  at: 0
+  kind: text
+- id: line-25
+  recipe_id: 566e6acb-bd30-4ea4-8f2b-cad98221b1b3
+  at: 0
+  kind: other
+- id: line-26
+  recipe_id: 58ae38d3-45aa-40ad-85b6-8dc09cb4db1f
+  at: 9
+  kind: other
+- id: line-27
+  recipe_id: 5b4e491f-9739-4ec1-8567-1ea5ff2c9070
+  at: 2
+  kind: result
+  targets:
+  - 37c281d1-b118-43b1-93e9-37219834ae5d
+- id: line-28
+  recipe_id: 5bc3d285-4511-43d8-aaaa-115b3581b0da
+  at: 4
+  kind: result
+  near: true
+  targets:
+  - 70d92fac-b7bc-4eee-a84e-8dc2d234e2e3
+  - d4a36667-c99b-4a04-9936-63b380539de1
+- id: line-29
+  recipe_id: 5cc46406-3845-4091-89db-c51d46215b47
+  at: 0
+  kind: text
+- id: line-30
+  recipe_id: 5fe2bcd5-0095-4132-93cc-d09cad625b6f
+  at: 1
+  kind: other
+- id: line-31
+  recipe_id: 62b56d67-e853-4956-a1df-cb1639c65f80
+  at: 1
+  kind: result
+  near: true
+  targets:
+  - 0a2d949d-78b9-4e94-87ad-eaecd8b33f3a
+- id: line-32
+  recipe_id: 6499e597-c6da-42d6-ab47-f6feae9437f3
+  at: 0
+  kind: text
+- id: line-33
+  recipe_id: 665e7e7b-c210-4165-8a17-908691af2823
+  at: 0
+  kind: text
+- id: line-34
+  recipe_id: 67d45eda-7169-4a2e-8275-aac8c2df0f8e
+  at: 12
+  kind: result
+  near: true
+  targets:
+  - db31f834-abc9-47ce-9fbf-cb9a4087028b
+- id: line-35
+  recipe_id: 6897a52c-6463-47ec-ac96-b0cf74bf08b0
+  at: 0
+  kind: text
+- id: line-36
+  recipe_id: 69649fe4-6864-479b-8ca9-bba2cad0c715
+  at: 1
+  kind: result
+  near: true
+  targets:
+  - 62b56d67-e853-4956-a1df-cb1639c65f80
+- id: line-37
+  recipe_id: 6a45eeba-edf7-47a5-89ad-a907010ed8a5
+  at: 0
+  kind: result
+  near: true
+  targets:
+  - 73ccb797-77a7-4176-83f6-38576a2821fd
+- id: line-38
+  recipe_id: 6a45eeba-edf7-47a5-89ad-a907010ed8a5
+  at: 1
+  kind: either
+  near: true
+  targets:
+  - 73ccb797-77a7-4176-83f6-38576a2821fd
+- id: line-39
+  recipe_id: 6a45eeba-edf7-47a5-89ad-a907010ed8a5
+  at: 2
+  kind: either
+  near: true
+  targets:
+  - 73ccb797-77a7-4176-83f6-38576a2821fd
+- id: line-40
+  recipe_id: 6ea33a2e-2061-496b-af9e-add6ccc17322
+  at: 0
+  kind: text
+- id: line-41
+  recipe_id: 772e632b-ad0e-4adf-a34f-2c10ba33f82b
+  at: 2
+  kind: other
+- id: line-42
+  recipe_id: 79b881af-e085-4b13-a05d-4a90c4a2ea8b
+  at: 13
+  kind: text
+- id: line-43
+  recipe_id: 7e55a5fd-b173-4ab6-b462-bcdf539ae29d
+  at: 1
+  kind: other
+- id: line-44
+  recipe_id: 824e4f5d-0b3d-4b38-8de3-4d5f7acad5ec
+  at: 3
+  kind: result
+  near: true
+  targets:
+  - db518093-93b8-435a-9ae3-1adb404e5401
+- id: line-45
+  recipe_id: 83454f73-38fd-48f3-8afc-0e432eb6a955
+  at: 0
+  kind: result
+  near: true
+  targets:
+  - 07c8d790-5012-4d20-a619-080bb543d30d
+- id: line-46
+  recipe_id: 84630d24-0098-4197-be27-bc6cdec89522
+  at: 0
+  kind: result
+  near: true
+  targets:
+  - 4d8282bc-5b05-401b-bda1-ace93aa5f600
+- id: line-47
+  recipe_id: 87bdbe68-fd25-4618-85e3-a8ea51edb2f3
+  at: 0
+  kind: other
+- id: line-48
+  recipe_id: 8820e7a7-c49c-4b85-9632-1a389b42af96
+  at: 2
+  kind: result
+  targets:
+  - 15499b5d-e6c8-4dc5-93da-eabc065978f1
+- id: line-49
+  recipe_id: 88be9d79-3617-45b2-8f76-dc66d5800a5a
+  at: 0
+  kind: either
+  near: true
+  targets:
+  - b205cbbb-9ee8-4e42-a7d0-72f1126fc758
+  - 547a5059-ddba-4103-b00a-7848ba0715cf
+- id: line-50
+  recipe_id: 897f5cb3-ad99-45b9-8128-e7ec66867264
+  at: 21
+  kind: text
+- id: line-51
+  recipe_id: 89e55aeb-b7e0-4216-b58c-37cb4ce757bb
+  at: 2
+  kind: text
+- id: line-52
+  recipe_id: 90cac35d-fd6d-4a82-8eaf-904a5d5f09a0
+  at: 4
+  kind: other
+- id: line-53
+  recipe_id: 91984dd4-1ede-4231-b89c-93c087e5941f
+  at: 0
+  kind: text
+- id: line-54
+  recipe_id: 941d9b51-ee85-496d-a370-34872c6ffc26
+  at: 0
+  kind: result
+  near: true
+  targets:
+  - c4a49845-3fd5-43ae-b027-b625f1fa88ac
+- id: line-55
+  recipe_id: 98ef3cec-fe3a-493c-bc89-c6adcc07c719
+  at: 1
+  kind: other
+- id: line-56
+  recipe_id: a2e0d8e2-cf3d-43b9-af66-c87517ee87e1
+  at: 36
+  kind: other
+- id: line-57
+  recipe_id: a5bdce81-abb5-4003-ae8c-ba160f0df650
+  at: 0
+  kind: result
+  near: true
+  targets:
+  - 0c9c868a-c9ef-4496-9fe9-37e88b4f3215
+- id: line-58
+  recipe_id: a94ae36a-0b2d-45ae-9b85-97c81cb9f1be
+  at: 0
+  kind: text
+- id: line-59
+  recipe_id: aafa49b4-3446-4804-8edd-4738558cc91b
+  at: 0
+  kind: either
+- id: line-60
+  recipe_id: ad0aaf31-6f26-487c-b27b-b1d623340b93
+  at: 0
+  kind: absent
+- id: line-61
+  recipe_id: aec67eba-ebc6-4254-b78f-e8d4febd182b
+  at: 5
+  kind: other
+- id: line-62
+  recipe_id: b01c786d-70dd-4dd6-818e-fe9349dcb424
+  at: 8
+  kind: other
+- id: line-63
+  recipe_id: b2760555-b395-4052-bec0-f5ed7b590405
+  at: 1
+  kind: text
+- id: line-64
+  recipe_id: b6bfda59-0658-4f5b-b715-c1d72492636a
+  at: 4
+  kind: other
+- id: line-65
+  recipe_id: b7753020-16a2-4d47-ad3a-02c53c49d928
+  at: 0
+  kind: result
+  near: true
+  targets:
+  - cd797e85-4654-4fd1-ac3c-4b94fcce7cc7
+- id: line-66
+  recipe_id: bd62d846-62d2-43f2-9a18-3971a0c902d3
+  at: 0
+  kind: result
+  near: true
+  targets:
+  - 6cd50de6-01a1-4ba4-bf99-58913a0c8169
+- id: line-67
+  recipe_id: be37b923-6632-442f-943c-4cacdc823cbe
+  at: 0
+  kind: other
+- id: line-68
+  recipe_id: bf96d459-f48c-472a-a32f-bbea44e264b1
+  at: 1
+  kind: result
+  near: true
+  targets:
+  - da267811-e002-4ea1-812b-b5fd4b286218
+- id: line-69
+  recipe_id: c0248416-b342-4473-a37a-9de3160be42c
+  at: 5
+  kind: other
+- id: line-70
+  recipe_id: c05b0253-2026-4ae5-b55c-02c643193116
+  at: 0
+  kind: text
+- id: line-71
+  recipe_id: c08ee564-4a0d-42a5-9dac-0f4087e3ec4c
+  at: 1
+  kind: other
+- id: line-72
+  recipe_id: c4f9e818-8b38-4c0a-bf8e-a5091c99e926
+  at: 0
+  kind: text
+- id: line-73
+  recipe_id: c54e2eb1-6611-4791-b000-b72b9f1821a5
+  at: 0
+  kind: result
+  near: true
+  targets:
+  - d92fcedc-d9e3-47c4-b865-e0d8a05bc108
+- id: line-74
+  recipe_id: c9dd8b83-8e89-43db-9be7-e1cb98755bda
+  at: 0
+  kind: other
+- id: line-75
+  recipe_id: ced12b77-ef97-4f43-b26c-52c70cd36bdf
+  at: 6
+  kind: text
+- id: line-76
+  recipe_id: d00fbed7-440d-45b9-b9fe-ab6fbbde9c62
+  at: 4
+  kind: result
+  near: true
+  targets:
+  - 5dbf814f-365d-4cce-9435-e450463e5303
+- id: line-77
+  recipe_id: d04b8ff8-6ee1-42ed-8a70-ca645d77f25f
+  at: 2
+  kind: text
+- id: line-78
+  recipe_id: d04b8ff8-6ee1-42ed-8a70-ca645d77f25f
+  at: 6
+  kind: text
+- id: line-79
+  recipe_id: d0f14aed-ba87-4b71-99f1-48354cda699e
+  at: 3
+  kind: other
+- id: line-80
+  recipe_id: d1d8d1f4-ce67-4cf9-a0df-69347accc5f8
+  at: 1
+  kind: result
+  near: true
+  targets:
+  - ba35b0c5-b0c9-4469-aab2-0d2106a2bf17
+- id: line-81
+  recipe_id: d3a9f0ff-4a9d-48e8-84b7-4fc62a961855
+  at: 0
+  kind: result
+  near: true
+  targets:
+  - 9fba1fd3-7e93-40c6-820a-f5ab4b40a5c4
+- id: line-82
+  recipe_id: d4a36667-c99b-4a04-9936-63b380539de1
+  at: 0
+  kind: result
+  near: true
+  targets:
+  - 70d92fac-b7bc-4eee-a84e-8dc2d234e2e3
+- id: line-83
+  recipe_id: d5576c7a-fbde-4d24-8fb8-5aa053ae911a
+  at: 0
+  kind: absent
+- id: line-84
+  recipe_id: d9a1e772-49ee-448a-86c6-57c9fcc92075
+  at: 0
+  kind: text
+- id: line-85
+  recipe_id: da952b71-bf1f-4c41-bfab-aae4b40ada71
+  at: 0
+  kind: text
+- id: line-86
+  recipe_id: daf14fff-6cdd-403c-8b30-b3593a2929fe
+  at: 1
+  kind: text
+- id: line-87
+  recipe_id: db16d9e4-c7e3-4d02-b970-cf8332eb2887
+  at: 0
+  kind: text
+- id: line-88
+  recipe_id: e202f982-8a1d-4970-b944-23ef48f2f035
+  at: 1
+  kind: text
+- id: line-89
+  recipe_id: e80eb324-2eab-4f06-a807-ccd90d2a5ad5
+  at: 17
+  kind: result
+  near: true
+  targets:
+  - 6111c156-c2f2-49c6-b995-eabf58bea2f4
+- id: line-90
+  recipe_id: e9c71a97-e2f5-4d4a-9cf4-e26af8dfec7a
+  at: 1
+  kind: result
+  near: true
+  targets:
+  - a9db7429-2ac7-482f-b94c-d7f611a76ada
+- id: line-91
+  recipe_id: ece28f51-9884-4d99-a0f4-f4f3de53766a
+  at: 0
+  kind: text
+- id: line-92
+  recipe_id: ee236c9c-2347-4505-95d3-fce6ba6dd8c2
+  at: 0
+  kind: either
+  near: true
+  targets:
+  - 42542c1f-e4e6-4cfe-bf32-b8393869b3fb
+  - 532a6b6f-f12c-4c7c-9f20-bf1918335192
+- id: line-93
+  recipe_id: f5ccdbf7-4f55-446c-be75-36a21adf6eca
+  at: 0
+  kind: text
+- id: line-94
+  recipe_id: f5e40e81-ff12-404d-8851-c1bc688d1d69
+  at: 0
+  kind: text
+- id: line-95
+  recipe_id: f66adc13-c75c-4ce0-bd20-87e02ff36f2b
+  at: 0
+  kind: result
+  near: true
+  targets:
+  - 495712c5-f1f1-4fca-9339-fbf35bf5af31
+- id: line-96
+  recipe_id: fa1b14f4-d655-4605-96b6-47017611753b
+  at: 2
+  kind: result
+  near: true
+  targets:
+  - 5dbf814f-365d-4cce-9435-e450463e5303
+
+# 100 other recipes, taken at random: none has a line with such words.
+others:
+- 6c6f1bcb-6926-49e0-90a8-2ff8509cbd28
+- 6cd50de6-01a1-4ba4-bf99-58913a0c8169
+- 04a2154d-fa52-410c-b1a2-3e12be11c099
+- ae016f6b-a55b-4dee-af9e-a010c7bf20d7
+- 6999db46-d1b9-4233-b0e6-c854ab4ef622
+- 17e6cb21-39c8-448d-b923-276246adbb84
+- e76dd45c-8541-4934-9e34-e02a251c9fe5
+- 7aef9547-1f6c-4b70-a86a-a501e6669182
+- 4feb1795-e3e1-4890-b1d9-dcc88b696f89
+- 359e405d-6998-4435-ac77-cc4667dbfc4a
+- 32ff1feb-d19d-4664-9e96-3de858bd34c5
+- 061a88ff-be51-4107-9842-0dcfc9779655
+- 68b2c397-f281-47cc-b23c-25cc4c54d06b
+- 908e2f04-9c3c-45e2-973e-0b24ca658aa1
+- cb986870-06ec-40af-bc39-6895b4a59668
+- c6081909-30da-44a7-a3e2-b1fe80a6d50c
+- e9043ae5-b54e-4639-9f3d-f0c1237fd3ed
+- 63854055-8793-4799-b2ed-2cb50278a6b1
+- 7f3b5ca5-18ba-4e67-bf32-f0ba8dd47486
+- cce2a1a9-8e89-4437-94a1-a6bc6d1b4a33
+- 30432a11-a882-4566-8b95-a56ce55b4ed7
+- cf47cd60-20d3-4a6b-b962-3f59c77cbe6c
+- 3bc47db4-7429-4102-b638-ca21e247d265
+- 175b09b4-268b-4787-ae7a-00b3daff2b93
+- c0b4bd5f-6b76-4620-8a33-b71e2d20ef4e
+- 35e6fcd7-ac60-43a1-b3b1-0db3e884aa60
+- 3eecbd8e-0d82-478c-81fb-410319043c10
+- d2aaa026-4301-4e03-9e64-447968eb83a6
+- 041e4153-0b42-4668-890d-a56ccb766096
+- a1315d7d-9ad8-4529-90f1-4a8630d9b915
+- 4cf53a1c-6612-4304-bcf2-068387f2a3b4
+- 57b8a1b1-9fc0-41c3-880c-12b6fc3ceb98
+- 93a3f17b-0b34-4771-b0a0-2357619b59cc
+- 908591bb-8295-46fc-a4fe-7942e098bdd1
+- 7d881c39-557c-4771-a9a9-712056e12e28
+- 08ab5c1a-171c-42e1-862d-a1ee3206249a
+- df05a775-cd0b-44d1-ae2b-b525ab7c2499
+- 7589211a-0a2e-455b-b7ef-7d168db306f4
+- 57b3cb39-3c1f-4901-b40a-041a2cddd0f1
+- 51f9db51-f24c-4812-aee9-b345b59d43ac
+- 1490127c-b60b-408d-9e8a-6ce03977e031
+- 183fff0f-7d17-4e78-8836-505c8f21c5b3
+- f82b385f-8bbf-4501-8bb4-97d5c1d64a1a
+- 91802653-77ce-4a6e-9c44-d878feb60b5d
+- 705e42af-e168-4790-bf1e-6afb20231e54
+- 722e8ce1-ab07-49ee-9b1a-08df92a90b8f
+- 4fcee214-88dd-41bb-af16-9633ca42fd6f
+- e874f79d-ab1f-4f1b-b048-dba1b77e0ac6
+- e3ccba3c-c348-4740-9983-3756d627b07a
+- 15a52353-b56d-47f7-86bb-8b7a5fc7cfe2
+- 7b26c39d-d172-4fac-83c6-79635e2972f5
+- b6e9249b-7cd0-4074-8f5e-cc6a66f20236
+- 06f5c025-593e-4883-ae3e-e2cc88a9697e
+- 23c4b485-f472-4a14-b21b-042d1f12057f
+- 4cfe6665-f8c9-4f6f-9fef-0c12fcda224e
+- 5b839b63-68b9-47fe-a282-46f4e2d3f77a
+- b1092de1-bd18-4fa5-82b2-ef641ce0b795
+- 5eddfdd2-ce10-49df-b488-3fb24ca35ac4
+- 13c89e3f-5e60-4d8a-a166-17a9d51ea510
+- 0c62e5b5-6ae6-4f9d-b710-a266b22354ea
+- b011a929-4653-47f1-8626-3528352a65cb
+- 2b6bea84-2000-40b4-894c-141d6b334050
+- cc40925b-995b-4a45-95b0-3f2215118a0e
+- 3df4763f-1ba6-4d9c-aa64-1eb2df8d92f5
+- b59aa826-05f8-47d5-8056-0faee75edfc3
+- 8fc81427-c547-4645-aa6c-a1205922ae27
+- 09a8da51-fc6b-428d-8e8f-d70a01eed589
+- 89a64cc3-5176-40a8-a5dc-88d6a9280fc6
+- f97217b6-e6ae-413d-81ce-2aace44e24ad
+- 4758c611-8396-479a-ac91-8cbc7e4ba0a6
+- e201f672-a9c6-498d-a1d8-6a4be3d150eb
+- 6fab103d-0a50-4723-beca-175cf8d0e696
+- 75c9e5f2-f7df-40f1-aab3-c47959d12f65
+- e3590ac8-2cc8-44d8-8c21-88ebc539fefb
+- 6e54b968-059c-49d1-bf8a-62c16aeec6c4
+- 438eef52-9c5d-4702-8236-b3963f583e49
+- fc473464-ab8c-43b6-8fb3-5dc747c23c55
+- cbf94e7c-3fbf-4ac1-8f7a-08b39886e648
+- 6cc2fc53-a58a-4300-a2e4-962d36ea8eae
+- 236b07c2-ce41-417f-84be-f4f23719e896
+- c3538e63-50c7-495f-917c-36610d3fc280
+- ea8e2f10-3582-4ce2-90de-e4c160c1048f
+- 4c14b5ef-c2f5-485a-9159-1e7dedab2bfa
+- b2e270d4-e6fe-48a4-923a-1d9ab7e0ab0e
+- 00d82fe0-85da-4a4d-8ec7-c522936f6faf
+- 4f72239c-3f61-49b9-a590-6e7b82cc2b6b
+- 083e3952-d086-4201-8f1d-bf9153c3d4aa
+- 1c3f535c-2004-4f8c-9a1e-0d0ec67d2404
+- 84a3b878-d24c-4455-837c-62601b5af7ba
+- ae14841f-df0a-4976-aaea-6401f8794a18
+- d92fcedc-d9e3-47c4-b865-e0d8a05bc108
+- efbc9c69-9380-476f-a752-0ae6f01ef0de
+- b2b274e3-e3c3-4478-be3d-2419189ec258
+- bd937d5a-ad84-4cdd-bf7e-11907f7a4a74
+- 56e455e1-c070-4899-a475-837ec588aa43
+- 9ff5a7d6-fe7a-4ddc-b2c0-8c41fe45316c
+- 15e648bc-9d74-4d3d-8126-c4395a5b7b96
+- 6c13f3fc-8aab-4a4a-aa54-d8ec2f6635fa
+- f0f7d07e-d590-4ed8-919e-584691bd3dd0
+- 3512a146-8070-43b2-9b75-5d1e3f066678
+
+# Suggestions of the trial on lines with no label, judged right after it.
+also_right:
+- id: also-01
+  recipe_id: 3df4763f-1ba6-4d9c-aa64-1eb2df8d92f5
+  at: 1
+  targets:
+  - f5b8a543-8b07-4ea0-a306-1723c6ea0dc7
+- id: also-02
+  recipe_id: 6999db46-d1b9-4233-b0e6-c854ab4ef622
+  at: 7
+  targets:
+  - 0a2d949d-78b9-4e94-87ad-eaecd8b33f3a
+- id: also-03
+  recipe_id: 772e632b-ad0e-4adf-a34f-2c10ba33f82b
+  at: 1
+  targets:
+  - 8c362b8b-a9ae-4b3b-9391-d9e96705b058
+- id: also-04
+  recipe_id: 772e632b-ad0e-4adf-a34f-2c10ba33f82b
+  at: 3
+  targets:
+  - 1b1a9c25-c4f5-4712-b15c-90bb0d72d594
+- id: also-05
+  recipe_id: aafa49b4-3446-4804-8edd-4738558cc91b
+  at: 1
+  targets:
+  - 7c14e549-935f-4c0b-989e-919d7eb7805d
+- id: also-06
+  recipe_id: c0b4bd5f-6b76-4620-8a33-b71e2d20ef4e
+  at: 0
+  targets:
+  - 73a654d8-9130-4a45-b566-02e9497296e4
+- id: also-07
+  recipe_id: d1d8d1f4-ce67-4cf9-a0df-69347accc5f8
+  at: 2
+  targets:
+  - ece99d11-f261-44db-98bd-b0dc3adb90f0
+- id: also-08
+  recipe_id: f82b385f-8bbf-4501-8bb4-97d5c1d64a1a
+  at: 10
+  targets:
+  - afba5c25-01d0-485e-99d6-55b28ec5a871
+- id: also-09
+  recipe_id: f82b385f-8bbf-4501-8bb4-97d5c1d64a1a
+  at: 11
+  targets:
+  - c4a525b1-8d8d-4063-b0c0-904d48e21b73

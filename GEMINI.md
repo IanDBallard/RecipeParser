@@ -52,7 +52,7 @@ The API never answers with a stored recipe. `POST /jobs` stores a pending `inges
 
 The one exception is `POST /recipes/{id}/full-recipe`: it answers with a draft, a variation and its original written as one recipe, and stores nothing. The app stores it once the cook saves it.
 
-Once an import's row is finished, the variation finder (`adapters/variation_finder.py`, off unless `VARIATION_FINDER_ENABLED` is set) may suggest which of its recipes are variations of another.
+Once an import's row is finished, the variation finder (`adapters/variation_finder.py`, off unless `VARIATION_FINDER_ENABLED` is set) may suggest which of its recipes are variations of another. A second pass (`adapters/place_finder.py`, off unless `PLACE_REFERENCES_ENABLED` is set) may then suggest which recipe an ingredient line such as "the preceding ragout" means. It also runs after a translation has landed. Both passes share one runner (`adapters/suggestion_finder.py`).
 
 ## Development Conventions
 

@@ -443,7 +443,7 @@ def test_a_recipe_that_is_not_the_cooks_stops_the_run_before_it_costs(world: Wor
     assert not (client.requests if isinstance(client, Writer) else client.calls)
 
 
-@pytest.mark.parametrize("frozen", [[], {"a": {"id": CUMIN, "title": "Lentil"}}, {"a": "Lentil"}])
+@pytest.mark.parametrize("frozen", [[], {}, ["Lentil"], {"a": {"id": CUMIN, "title": "Lentil"}}, {"a": "Lentil"}])
 def test_a_frozen_file_of_another_shape_is_refused_without_quoting_it(world: World, frozen: Any) -> None:
     world.frozen = frozen
     with pytest.raises(SystemExit) as refused:
