@@ -37,7 +37,7 @@ recipeparser/
 │   ├── models.py                  # Chunk, InputType, SourceMeta: the reader → pipeline contract
 │   ├── ports.py                   # The CategorySource and ImageStore ports
 │   ├── chunk_recipes.py           # The one way to take the recipes from a chunk's text: EXTRACT and its checks
-│   ├── lost_ingredients.py        # The ingredient lines a page states and its text came without, put back
+│   ├── lost_ingredients.py        # The ingredient lines and amounts a page states and its text came without, put back
 │   ├── placing.py                 # Which of two overlapping parts a recipe is taken from
 │   ├── markdown_links.py          # The links and images of a Markdown text, read in one pass
 │   ├── sites.py                   # Which listed site a host is on, and the social and video sites
