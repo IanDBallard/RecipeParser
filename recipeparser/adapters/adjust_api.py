@@ -123,7 +123,9 @@ def build_router(
                     log.info("Recipe %s: Adjust changed nothing, the country is not in the table.", recipe_id)
                     return AdjustResponse(result="unchanged")
                 try:
-                    answer = write_adjustment(sb, row, result)
+                    answer = write_adjustment(sb, row, result.adjustments, country=row["country"],
+                                              source_country=row["source_region"],
+                                              table_version=result.table_version, expect=None)
                 except TextMismatch:
                     log.info("Recipe %s: Adjust found the lines are not the text the step read.", recipe_id)
                     _conflict("not_ready")

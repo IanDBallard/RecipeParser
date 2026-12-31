@@ -41,7 +41,6 @@ def _verify() -> Dict[str, Any]:
 def _row(**over: Any) -> Dict[str, Any]:
     """region_step_input's row: the candidates' columns, with the original's state and ``ready``."""
     row = _worker_row(R1, user_id=COOK, master_unchanged=True, ready=True)
-    del row["run_id"]
     row.update(over)
     return row
 
@@ -146,6 +145,7 @@ def test_a_cook_set_recipe_is_written() -> None:
         "p_id": R1, "p_body_rev": 3,
         "p_lines": adjusted_lines(row["ingredient_lines"], result.adjustments),
         "p_record": region_record("GB", "US", result.table_version, result.adjustments),
+        "p_expect": None,
     }]
     assert _called(db, "adjust_recipe")[0]["p_lines"] == [
         "3 spring onions", "2 cups plain flour", "3.25 tsp baking powder"]

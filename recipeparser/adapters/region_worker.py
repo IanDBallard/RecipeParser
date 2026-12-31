@@ -3,9 +3,8 @@ recipeparser/adapters/region_worker.py — runs the region step on new recipes (
 slices 3a and 3b), in ``shadow`` or ``on`` mode.
 
 Each poll asks ``region_step_candidates`` for recipes whose lines are settled in their cook's language and that
-have no run yet, or an ``asked`` run the cook has since answered by setting the country. For the first it can
-lease, it inserts a ``region_step_runs`` row with outcome ``started`` (the run row is the lease), or moves the
-answered row from ``asked`` to ``started``. A recipe whose country the cook set runs ``adjust_for_region``; any
+have no run yet. For the first it can lease, it inserts a ``region_step_runs`` row with outcome ``started`` (the
+run row is the lease). A recipe whose country the cook set runs ``adjust_for_region``; any
 other runs ``forecast_for_region``; either under the cook's usage context. The run row is then updated with the
 outcome. It never spends the cook's allowance. While the owner's AI pause is on, a poll reads nothing.
 
@@ -27,10 +26,12 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping, Sequence
 from typing import Any, Callable, Dict, Literal, Optional
+from uuid import uuid4
 
 from recipeparser import usage
 from recipeparser.adapters.error_log import error_name
 from recipeparser.core.clock import utc_timestamp
+from recipeparser.core.region.convert import Adjustment
 from recipeparser.core.region.step import Forecast, RegionInput, RegionResult, adjust_for_region, forecast_for_region
 from recipeparser.core.region.table import FoodTable, load_table
 from recipeparser.core.region.text import TextMismatch, adjusted_lines, region_record
@@ -85,19 +86,146 @@ def region_input(row: Mapping[str, Any]) -> RegionInput:
     )
 
 
-def write_adjustment(sb: Any, row: Mapping[str, Any], result: RegionResult) -> Any:
-    """Call ``adjust_recipe`` with a cook-set recipe's result; its answer, unread. The worker and "Adjust for
-    <country>" (adjust_api.py) each map it to their own outcome.
+def prepared_adjustment(
+    lines: Sequence[str], country: str, source_country: str, table_version: str,
+    adjustments: Sequence[Adjustment],
+) -> tuple[list[str] | None, dict[str, Any]]:
+    """``adjust_recipe``'s ``p_lines`` and ``p_record`` for *adjustments* over *lines*, the master's own.
 
-    The lines are the master's own, in the cook's language, whether or not the master is translated, and are
-    ``None`` where no entry changes the text. ``TextMismatch`` where they are not the text the step read, before
-    any call. ``row`` is a ``region_step_candidates`` or ``region_step_input`` row.
+    ``p_lines`` is ``None`` where no entry changes the text. ``TextMismatch`` where the lines are not the text the
+    step read, before the record is built. The countries are the caller's: the row's for the worker and Adjust, the
+    review's for a Keep.
     """
-    lines = adjusted_lines(row["ingredient_lines"], result.adjustments)
-    record = region_record(row["country"], row["source_region"], result.table_version, result.adjustments)
+    return (adjusted_lines(lines, adjustments),
+            region_record(country, source_country, table_version, adjustments))
+
+
+def write_adjustment(
+    sb: Any, row: Mapping[str, Any], adjustments: Sequence[Adjustment], *,
+    country: str, source_country: str, table_version: str, expect: str | None,
+) -> Any:
+    """Call ``adjust_recipe`` with *adjustments* over the row's lines, naming the pending value it holds
+    (*expect*, ``None`` for nothing); its answer, unread.
+
+    The lines are the master's own, in the cook's language, whether or not the master is translated.
+    ``TextMismatch`` before any call (``prepared_adjustment``). ``row`` is a ``region_step_candidates`` or
+    ``region_step_input`` row.
+    """
+    lines, record = prepared_adjustment(row["ingredient_lines"], country, source_country, table_version,
+                                        adjustments)
     return sb.rpc("adjust_recipe", {
         "p_id": row["id"], "p_body_rev": row["body_rev"], "p_lines": lines, "p_record": record,
+        "p_expect": expect,
     }).execute().data
+
+
+PendingKind = Literal["question", "running", "review", "failed"]
+
+
+def new_pending(kind: PendingKind, country: str, **keys: Any) -> dict[str, Any]:
+    """A ``region_pending`` value with a fresh id. It carries no ``at``: ``hold_region_step`` writes that."""
+    return {"id": str(uuid4()), "kind": kind, "country": country, **keys}
+
+
+def hold(sb: Any, recipe_id: str, expect: str | None, value: dict[str, Any]) -> Any:
+    """Replace the held value *expect* (``None`` for nothing) with *value*; ``hold_region_step``'s answer, unread."""
+    return sb.rpc("hold_region_step", {"p_id": recipe_id, "p_expect": expect, "p_pending": value}).execute().data
+
+
+def hold_question(
+    sb: Any, recipe_id: str, expect: str | None, country: str, *,
+    proposal: str | None, basis: str, evidence: dict[str, Any] | None,
+) -> Any:
+    """Hold a ``question`` for the cook in *country*: is the recipe from *proposal*? The hold's answer, unread."""
+    return hold(sb, recipe_id, expect,
+                new_pending("question", country, proposal=proposal, basis=basis, evidence=evidence))
+
+
+def hold_review(
+    sb: Any, row: Mapping[str, Any], prepared: tuple[list[str] | None, dict[str, Any]], *,
+    country: str, source_country: str, table_version: str, expect: str | None,
+) -> Any:
+    """Hold a ``review`` of *prepared* (``prepared_adjustment``'s result, already checked against the text): its
+    record's ``lines`` are the review's ``entries``. The hold's answer, unread."""
+    _, record = prepared
+    return hold(sb, row["id"], expect, new_pending(
+        "review", country, source_country=source_country, table_version=table_version, entries=record["lines"]))
+
+
+def hold_failed(sb: Any, row: Mapping[str, Any], holding: str) -> Any:
+    """Replace the held ``running`` value *holding* with a ``failed`` one, reason ``error``; the answer, unread."""
+    return hold(sb, row["id"], holding, new_pending("failed", row["country"], reason="error"))
+
+
+def clear(sb: Any, recipe_id: str, expect: str) -> Any:
+    """Clear the held value *expect*; ``clear_region_pending``'s answer, unread."""
+    return sb.rpc("clear_region_pending", {"p_id": recipe_id, "p_expect": expect}).execute().data
+
+
+Exit = Literal["held", "written", "unsupported", "mismatch", "asked", "no_country", "changed", "adjusted",
+               "not_found", "pending"]
+
+# The answers that end a run with what the call refused: R is cleared, the value no longer being the run's to keep.
+_REFUSALS = ("changed", "adjusted", "not_found")
+
+
+def _refused(sb: Any, recipe_id: str, holding: str | None, answer: Any) -> Exit:
+    """A run's exit on an answer that is not its own success: a refusal clears what it holds; ``pending`` leaves the
+    value, which is someone else's; any other answer is ``ValueError``."""
+    if answer in _REFUSALS:
+        if holding is not None:
+            clear(sb, recipe_id, holding)
+        return answer  # type: ignore[no-any-return]  # one of _REFUSALS
+    if answer == "pending":
+        return "pending"
+    raise ValueError("a region function gave an answer the run does not know")
+
+
+def cook_set_exit(sb: Any, row: Mapping[str, Any], result: RegionResult, holding: str | None) -> Exit:
+    """End a run for a cook-set country by the spec's *A run's exits*, holding the ``running`` value *holding*
+    (``None`` on a first run, which holds nothing). Every call names what it holds.
+
+    A change to the text is held as a ``review``; notes alone, or no entry, are written through ``adjust_recipe``.
+    A source country the table lacks, or a ``TextMismatch``, holds ``failed`` where the run holds a value. An
+    ``unconfirmed`` answer re-reads the recipe and holds a fresh question for the cook's country now (nothing where
+    the cook has none). ``ValueError`` on an answer the run does not know.
+    """
+    rid, country, source = row["id"], row["country"], row["source_region"]
+    if result.source.country is None:
+        if holding is not None:
+            hold(sb, rid, holding, new_pending("failed", country, reason="unsupported"))
+        return "unsupported"
+    keys = {"country": country, "source_country": source, "table_version": result.table_version,
+            "expect": holding}
+    try:
+        prepared = prepared_adjustment(row["ingredient_lines"], country, source, result.table_version,
+                                       result.adjustments)
+        if prepared[0] is not None:
+            done, answer = "held", hold_review(sb, row, prepared, **keys)
+        else:
+            done, answer = "written", write_adjustment(sb, row, result.adjustments, **keys)
+    except TextMismatch:
+        if holding is not None:
+            hold_failed(sb, row, holding)
+        return "mismatch"
+    if answer == done:
+        return done  # type: ignore[return-value]  # "held" or "written"
+    if answer != "unconfirmed":
+        return _refused(sb, rid, holding, answer)
+    return _ask_again(sb, row, holding)
+
+
+def _ask_again(sb: Any, row: Mapping[str, Any], holding: str | None) -> Exit:
+    """A country changed under the run: hold a question for the cook's country now, from a fresh read."""
+    rows = sb.rpc("region_step_input", {"p_caller": row["user_id"], "p_id": row["id"]}).execute().data
+    if not rows:
+        return _refused(sb, row["id"], holding, "not_found")
+    fresh = rows[0]
+    if fresh["country"] is None:
+        return "no_country"
+    answer = hold_question(sb, row["id"], holding, fresh["country"],
+                           proposal=fresh["source_region"], basis="stated", evidence=None)
+    return "asked" if answer == "held" else _refused(sb, row["id"], holding, answer)
 
 
 def _is_quota(exc: RegionDecisionError) -> bool:
@@ -158,21 +286,7 @@ class RegionWorker:
         return False
 
     def _start(self, row: Mapping[str, Any]) -> Optional[str]:
-        """Lease the recipe; the run row's id, or None where another worker has it.
-
-        A recipe with no run row gets one, outcome ``started``. An answered question (``run_id``) is taken by
-        moving its row from ``asked`` to ``started``; the update names the state it leaves, so two workers
-        cannot both take it, and it changes the row's outcome and mode only.
-        """
-        if row["run_id"] is not None:
-            res = (
-                self._sb.table(RUNS)
-                .update({"outcome": "started", "mode": self._mode})
-                .eq("id", row["run_id"])
-                .eq("outcome", "asked")
-                .execute()
-            )
-            return row["run_id"] if res.data else None
+        """Lease the recipe: a run row with outcome ``started``; its id, or None where another worker has it."""
         res = (
             self._sb.table(RUNS)
             .upsert(
@@ -251,7 +365,9 @@ class RegionWorker:
         ``TextMismatch`` where the lines are not the text the step read; ``ValueError`` on an answer it does not
         know.
         """
-        answer = write_adjustment(self._sb, row, result)
+        answer = write_adjustment(self._sb, row, result.adjustments, country=row["country"],
+                                  source_country=row["source_region"], table_version=result.table_version,
+                                  expect=None)
         outcome = _ANSWERS.get(answer) if isinstance(answer, str) else None
         if outcome is None:
             raise ValueError("adjust_recipe gave an answer the worker does not know")
