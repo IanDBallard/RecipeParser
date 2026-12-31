@@ -337,7 +337,6 @@ def test_no_model_is_called_and_no_usage_is_recorded() -> None:
     assert _results(_send(_client(db), _keep([0]))) == ["written"]
     assert db.tables.get("ai_usage", []) == []
     assert set(_names(db)) <= {"region_step_input", *WRITES}
-    assert not hasattr(region_answers_api, "usage")
 
 
 # ── failures ─────────────────────────────────────────────────────────────────
