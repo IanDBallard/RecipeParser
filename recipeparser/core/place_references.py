@@ -78,7 +78,8 @@ def result_lines(
 ) -> List[Tuple[str, float]]:
     """The lines of *recipe*, among *lines*, that mean another recipe's result, with the confidence in each.
 
-    One request for all of them, and none for no lines. Raises as ``variations.judge`` does.
+    *lines* are ``askable_lines(recipe)``'s, or some of them. One request for all of them, and none for no lines.
+    Raises as ``variations.judge`` does.
     """
     if not lines:
         return []

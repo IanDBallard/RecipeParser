@@ -57,16 +57,18 @@ def _recipe(id_, title, minutes=0, **columns):
 
 
 class Recording:
-    """Keeps every request whole and answers each question by ``choose(criteria, position)``."""
+    """Keeps every request whole and answers each question by ``choose(criteria, position)``, as sure of it as
+    ``confidence(position)`` says."""
 
-    def __init__(self, choose=lambda criteria, i: next(iter(criteria))):
+    def __init__(self, choose=lambda criteria, i: next(iter(criteria)), confidence=lambda i: 0.9):
         self.choose = choose
+        self.confidence = confidence
         self.sent = []
 
     def create(self, **kwargs):
         self.sent.append(kwargs)
         return {"answers": {
-            key: {"choice": self.choose(question["criteria"], i), "confidence": 0.9}
+            key: {"choice": self.choose(question["criteria"], i), "confidence": self.confidence(i)}
             for i, (key, question) in enumerate(kwargs["questions"].items())
         }}
 
@@ -160,20 +162,26 @@ TART_LINE_JSON = '"1 cup of the preceding \\"risotto\\" br\u00fbl\u00e9"'
 
 
 def test_the_second_question_is_one_request_for_the_recipe_and_gives_the_yeses(recorded):
-    client = Recording(lambda criteria, i: "yes" if i == 0 else "no")
+    client = Recording(lambda criteria, i: "no" if i == 0 else "yes", confidence=lambda i: [0.6, 0.7, 0.8][i])
+    lines = ["1 egg", TART["ingredient_lines"][0], "The master pastry"]
+    recipe_json = (
+        '{"title": "Cr\u00e8me Tart", "ingredients": ["1 egg", ' + TART_LINE_JSON + ', "The master pastry"], '
+        '"directions": ["Fill and bake."], "notes": "Keeps a day."}'
+    )
 
-    found = result_lines(client, TART, TART["ingredient_lines"], timeout=8)
+    found = result_lines(client, {**TART, "ingredient_lines": lines}, lines, timeout=8)
 
     assert client.sent == [{
         "model": GEMINI_DECISION_MODEL,
-        "input": INPUT + "\nRecipe: " + TART_JSON,
+        "input": INPUT + "\nRecipe: " + recipe_json,
         "questions": {
-            "q0": _choice(IS_THE_RESULT + TART_LINE_JSON, YES_NO),
-            "q1": _choice(IS_THE_RESULT + '"1 egg"', YES_NO),
+            "q0": _choice(IS_THE_RESULT + '"1 egg"', YES_NO),
+            "q1": _choice(IS_THE_RESULT + TART_LINE_JSON, YES_NO),
+            "q2": _choice(IS_THE_RESULT + '"The master pastry"', YES_NO),
         },
         "timeout": 8,
     }]
-    assert found == [(TART["ingredient_lines"][0], 0.9)]
+    assert found == [(lines[1], 0.7), (lines[2], 0.8)]
     assert recorded == ["uses_lines"]
 
 
