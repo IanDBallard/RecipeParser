@@ -65,6 +65,7 @@ from recipeparser.core.video import StatedVideo
 from recipeparser.io.readers import RecipeReader
 from recipeparser.io.readers._recipe_text import iso_duration_words
 from recipeparser.io.readers.guarded_fetch import page_get
+from recipeparser.io.readers.page_text import visible_text
 from recipeparser.io.readers.page_video import NodesById, embedded_video, named_video
 from recipeparser.io.readers.tiktok import is_tiktok, post_text
 
@@ -145,6 +146,8 @@ class PageMeta:
     pin_source: Optional[str] = None
     # The whole recipes it states in JSON-LD, as text, for a page whose text came without its method.
     stated_recipe: Optional[str] = None
+    # Its visible text, for a page that states no whole recipe. Set by the fetch, not by page_meta_from_html.
+    visible_text: Optional[str] = None
 
 
 class _Read(NamedTuple):
@@ -392,11 +395,6 @@ def recipe_json_ld_to_text(recipe: Dict[str, Any]) -> str:
     return "\n".join(out).strip()
 
 
-_NON_CONTENT_TAGS = (
-    "script", "style", "noscript", "template", "svg", "iframe", "nav", "header", "footer", "aside", "form",
-)
-
-
 def page_text_from_html(html: str) -> str:
     """The text a reader would get from a page: its Recipe JSON-LD, else its visible article text."""
     recipe = find_json_ld_recipe(html)
@@ -404,11 +402,7 @@ def page_text_from_html(html: str) -> str:
         text = recipe_json_ld_to_text(recipe)
         if text:
             return text
-    soup = BeautifulSoup(html, "html.parser")
-    for tag in soup(_NON_CONTENT_TAGS):
-        tag.decompose()
-    root = soup.find("article") or soup.find("main") or soup.body or soup
-    return str(root.get_text("\n", strip=True))
+    return visible_text(html)
 
 
 _IMAGE_KEYS = ("og:image", "og:image:secure_url", "og:image:url", "twitter:image", "twitter:image:src")

@@ -46,20 +46,20 @@ def chunk_recipes(
     Take the recipes ``chunk``'s text holds. ``said`` is the chunk's settled language (``chunk_language``);
     an ``und`` chunk's figures are read under ``base_language``. Raises what ``extract`` raises.
 
-    Jina can return a page with its Directions section empty (2026-12-30). So where a recipe came without a
-    method, or none came, the recipe the page states for itself is read too, and only what the text lacked is
-    taken from it (``_with_methods``).
+    Jina can return a page with its Directions section empty, or its cookie notice alone (2026-12-30). So where a
+    recipe came without a method, or none came, the page's own text (``Chunk.second_text``) is read too, and only
+    what the text lacked is taken from it (``_with_methods``).
     """
     taken = _recipes_in(chunk.text, chunk, said, base_language, client=client, limiter=limiter)
-    if chunk.stated_recipe is None or (taken.recipes and all(map(_has_method, taken.recipes))):
+    if chunk.second_text is None or (taken.recipes and all(map(_has_method, taken.recipes))):
         return taken
-    logger.warning("A recipe without a method in the text of %s: reading what the page states.", chunk.source_url)
+    logger.warning("A recipe without a method in the text of %s: reading the page's own.", chunk.source_url)
     try:
-        stated = _recipes_in(chunk.stated_recipe, chunk, said, base_language, client=client, limiter=limiter)
+        stated = _recipes_in(chunk.second_text, chunk, said, base_language, client=client, limiter=limiter)
     except (*MODEL_FAILURES, ExtractionParseError, ValueError) as exc:  # a cancel or a spent quota gets out
         if not taken.recipes:
             raise
-        logger.warning("What %s states could not be read (%s: %s).", chunk.source_url, type(exc).__name__, exc)
+        logger.warning("The own text of %s could not be read (%s: %s).", chunk.source_url, type(exc).__name__, exc)
         return taken
     whole = [recipe for recipe in stated.recipes if _has_method(recipe)]
     if not taken.recipes:

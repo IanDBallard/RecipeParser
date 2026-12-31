@@ -432,11 +432,12 @@ def test_youtube_video_kept(world, url, meta):
 
 
 @pytest.mark.parametrize("video", [StatedVideo("https://vimeo.com/1", "Theirs"), StatedVideo(None)])
-def test_page_video_wins(world, video):
-    meta = SourceMeta(video=video, recipe_name="The page's name")
-    world.pages[SOUP] = _page(SOUP, meta=meta)
+def test_the_imported_video_wins_over_one_the_linked_page_plays(world, video):
+    """The cook imported this video, so it is what the recipe is of."""
+    world.pages[SOUP] = _page(SOUP, meta=SourceMeta(video=video, recipe_name="The page's name"))
     world.recipes = {VIDEO: _took(), SOUP: _took(_recipe())}
-    assert world.follow(_youtube()).chunk.meta == meta
+    meta = world.follow(_youtube()).chunk.meta
+    assert (meta.video, meta.recipe_name) == (StatedVideo(VIDEO, "Lemon Lentil Soup"), "Lemon Lentil Soup")
 
 
 def test_a_video_titles_hashtag_is_stored_without_its_address(world):

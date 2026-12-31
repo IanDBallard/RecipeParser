@@ -77,7 +77,7 @@ _STEW = _recipe("Lamb Stew", "1 kg lamb", "2 carrots", steps=["Brown the lamb.",
 
 def _read_with(stated: Optional[str], *answers: Any) -> Tuple[ChunkRecipes, List[str]]:
     """What is taken from a page stating ``stated``, and each text EXTRACT was given."""
-    chunk = Chunk(text=_SOUP_TEXT, input_type=InputType.URL, stated_recipe=stated)
+    chunk = Chunk(text=_SOUP_TEXT, input_type=InputType.URL, second_text=stated)
     with patch("recipeparser.core.chunk_recipes.extract", side_effect=answers) as asked:
         taken = chunk_recipes(chunk, ChunkLanguage("en", None), "en", client=None, limiter=None)
     return taken, [call.kwargs["chunk_text"] for call in asked.call_args_list]

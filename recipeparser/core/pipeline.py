@@ -50,7 +50,7 @@ from recipeparser.core.stages.assemble import assemble
 from recipeparser.core.stages.embed import embed
 from recipeparser.core.stages.refine import refine
 from recipeparser.core.stages.tag import TAG_BATCH_SIZE, JudgeRun, RolesFn, TagFailure, judge_roles, tag_batch
-from recipeparser.core.video import StatedVideo
+from recipeparser.core.video import StatedVideo, canonical_video
 from recipeparser.core.yields import YIELD_KINDS
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
 from recipeparser.gemini import categorize_batch
@@ -712,7 +712,7 @@ class RecipePipeline:
                 grid_categories={},
                 prep_time=raw.prep_time,
                 cook_time=raw.cook_time,
-                meta=_meta_for(chunk.meta, raw.name, found),
+                meta=_meta_for(chunk.meta, raw.name, found, chunk.source_url),
                 ingredient_lines=list(raw.ingredients),
                 direction_steps=list(raw.directions),
                 servings_text=raw.servings,
@@ -778,9 +778,12 @@ class RecipePipeline:
 # Private helpers
 # ──────────────────────────────────────────────────────────────────────────────
 
-def _meta_for(meta: Optional[SourceMeta], title: str, found: int) -> Optional[SourceMeta]:
-    """``meta`` for one of the ``found`` recipes: of several, only the one the page names has its video (R7)."""
-    if meta is None or meta.video is None or found == 1:
+def _meta_for(
+    meta: Optional[SourceMeta], title: str, found: int, source: Optional[str] = None
+) -> Optional[SourceMeta]:
+    """``meta`` for one of the ``found`` recipes: of several, only the one the page names has its video (R7),
+    unless they were all taken from the video itself."""
+    if meta is None or meta.video is None or found == 1 or canonical_video(source or "") is not None:
         return meta
     if meta.recipe_name and normalised_text(meta.recipe_name) == normalised_text(title):
         return meta
