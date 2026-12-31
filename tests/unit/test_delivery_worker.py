@@ -15,13 +15,14 @@ import pytest
 from postgrest.exceptions import APIError
 
 from recipeparser import usage
-from recipeparser.adapters import delivery_worker
+from recipeparser.adapters import api, delivery_worker
 from recipeparser.adapters.ai_gate import AiGate, Allowance
 from recipeparser.adapters.delivery_worker import CLAIM_USABLE_SECONDS, DeliveryWorker
 from recipeparser.adapters.heavy_slot import heavy_slot
 from recipeparser.adapters.regen_worker import run_workers
 from recipeparser.config import HTTP_TIMEOUT_SECS
 from recipeparser.core.numbers_check import read_side
+from recipeparser.core.place_references import reference_id
 from recipeparser.core.translation import translate_recipe
 from recipeparser.exceptions import (
     AiPaymentRequiredError,
@@ -32,6 +33,8 @@ from recipeparser.exceptions import (
     TranslationShapeError,
 )
 from tests.unit.delivery_fakes import SOURCE_COLUMNS, FakeDeliveryDb, api_error
+from tests.unit.scripts.fake_supabase import FakeSupabase
+from tests.unit.variation_fakes import VariationDecisions
 
 SECRET = "zafferanone"
 ITALIAN = {"title": f"Risotto allo {SECRET}", "ingredient_lines": ["320 g di riso", "1,5 dl di vino"],
@@ -637,6 +640,42 @@ def test_it_is_asked_after_every_row_is_settled_and_before_the_poll_s_error(erro
     assert raised.value is error
     assert landed.calls == [("u1", ["r1"], 30.0)]
     assert seen == [("done", None, True)]
+
+
+def test_a_recipe_that_has_landed_is_asked_about_as_translated_and_one_whose_delivery_stopped_is_not(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The worker, what the API joins to it and the finder with its real pass, over one set of rows."""
+    line = "The preceding risotto"
+    book = {"source_key": "book:rice", "created_at": "2026-12-28T10:00:00+00:00"}
+    text = {"title": "Corona", "ingredient_lines": ["Il risotto precedente"], "direction_steps": ["Servire."]}
+    db = FakeDeliveryDb()
+    db.slots["u1"] = 3
+    db.add("landed", text)
+    db.add("stopped", {**text, "title": "Coroa", "ingredient_lines": [line]}, language="pt")
+    risotto = {**db.recipes["landed"], "id": "risotto", "title": "Risotto", "ingredient_lines": ["Rice"]}
+    rows = [risotto, *db.recipes.values()]
+    for row in rows:
+        row.update(book)
+    # The same row objects behind the delivery's functions and the finder's queries.
+    tables = FakeSupabase(rows, list(db.originals.values()))
+    tables.tables.update(recipe_uses_suggested=[], ai_usage=[])
+    model = VariationDecisions(references={title: {line: "Risotto"} for title in ("Ring", "Coroa")})
+    monkeypatch.setenv("PLACE_REFERENCES_ENABLED", "1")
+    monkeypatch.setattr(api, "_get_supabase_service_client", lambda **_: tables)
+    monkeypatch.setattr(api, "_role_judge_client", lambda: model)
+    monkeypatch.setattr(api._ai_gate, "ai_allowed", lambda _user: True)
+
+    def translate(original: Dict[str, Any], *_: Any, **__: Any) -> Dict[str, Any]:
+        return {**original, "title": "Ring", "ingredient_lines": [line], "direction_steps": ["Serve."]}
+
+    assert _worker(db, _translate(translate), landed=api._asking_after_delivery()).run_once() == 2
+    assert (_state(db, "landed")[0], _state(db, "stopped")[0]) == ("done", "stopped")
+    assert model.asked == [("uses_judge", ["Ring"]), ("uses_lines", [line]), ("uses_recipe", [line])]
+    assert tables.tables["recipe_uses_suggested"] == [{
+        "id": reference_id("u1", "landed", line), "user_id": "u1", "recipe_id": "landed", "line_text": line,
+        "target_id": "risotto",
+    }]
 
 
 @pytest.mark.parametrize("fault", [

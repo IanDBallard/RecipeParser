@@ -20,6 +20,7 @@ from recipeparser.adapters.error_log import error_name
 from recipeparser.adapters.suggestion_run import DATABASE_ERRORS, is_usable
 from recipeparser.core.stages.categorize import chunked
 from scripts.category_links import paged
+from scripts.results_file import outside_git
 
 GOLDENS = Path(__file__).with_name("variation_goldens.yaml")
 
@@ -91,12 +92,6 @@ def load_goldens(path: Path = GOLDENS) -> List[Golden]:
 # The command line
 # ---------------------------------------------------------------------------
 
-def _outside_git(path: Path, holds: str) -> None:
-    """Refuse a path inside any git checkout, this one, another worktree or another repository."""
-    if any((folder / ".git").exists() for folder in path.resolve().parents):
-        raise SystemExit(f"{path} is in a git checkout, and {holds} a cookbook's text; name a file outside.")
-
-
 def arguments(description: Optional[str], argv: Optional[Sequence[str]]) -> argparse.Namespace:
     """The command line the scripts take, its paths checked before anything is read or spent."""
     parser = argparse.ArgumentParser(description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -106,13 +101,13 @@ def arguments(description: Optional[str], argv: Optional[Sequence[str]]) -> argp
     parser.add_argument("--recipes", type=Path, help="frozen recipe texts to use over the live ones, outside git")
     parser.add_argument("--yes", action="store_true", help="go ahead: this costs money")
     args = parser.parse_args(argv)
-    _outside_git(args.out, "the report holds")
+    outside_git(args.out, "the report holds")
     if not args.out.resolve().parent.is_dir():
         raise SystemExit(f"The folder of {args.out} is not there.")
     if args.out.exists():
         raise SystemExit(f"{args.out} is there already; name another file to write.")
     if args.recipes is not None:
-        _outside_git(args.recipes, "it holds")
+        outside_git(args.recipes, "it holds")
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)  # a line per request would bury the results
     return args

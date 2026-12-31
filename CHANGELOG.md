@@ -11,12 +11,12 @@ An ingredient line that names another recipe by its place ("the preceding ragout
 
 ### ✨ Added
 - **The place references** (`core/place_references.py`, `adapters/place_finder.py`), off unless `PLACE_REFERENCES_ENABLED` is set. The Decisions API is asked whether a recipe has such a line, which line it is, and which recipe of the same cook and source it means. Each answer is stored as a suggestion for the cook, whose answers it never touches. The switch is apart from `VARIATION_FINDER_ENABLED`: either works without the other.
-- **They are asked for after an import**, once the variations are done, in what is left of the same 60 seconds, so the next import waits no longer than before. A recipe still to be translated is left out, and is asked about once its translation has landed. That takes about 30 seconds, in which imports and the other background workers wait. Neither can change the result of the import or the delivery.
+- **They are asked for after an import**, once the variations are done, in what is left of the same 60 seconds: the limit on the next import's wait is what it was. A recipe still to be translated is left out, and is asked about once its translation has landed. That takes about 30 seconds, in which imports and the other background workers wait. Neither can change the result of the import or the delivery.
 - **`scripts/find_references.py`** makes the same suggestions for the libraries as they are, line by line: `plan`, `apply` and `undo`.
 - **A paid check, run by hand:** `scripts/place_goldens.py` asks about the recipes of the trial, with 96 labelled lines and 100 recipes taken at random, and holds the suggestions to three marks.
 
 ### 🔄 Changed
-- The variation finder's time limit, threads, reads and writing are now shared by both kinds of suggestion (`adapters/suggestion_finder.py`, `adapters/suggestion_run.py`), and so are the two operator scripts' `plan`, `apply` and `undo` (`scripts/suggestion_pass.py`). The variation questions are what they were, and a results file written before this release is still read.
+- The variation finder's time limit, threads, reads and writing are now shared by both kinds of suggestion (`adapters/suggestion_finder.py`, `adapters/suggestion_run.py`), and so are the two operator scripts' `plan`, `apply` and `undo` (`scripts/suggestion_pass.py`). The variation questions are what they were, and a results file written before this release is still read. Both scripts now refuse to write a plan inside a git checkout, since it holds recipe text.
 
 **Deploy notes:** Cayenne's `20270103120000_recipe_uses_suggested.sql` (Cayenne#953) must be live first, and has been since 2026-12-31. Without it no such suggestion can be stored; imports and deliveries are not affected. Leave `PLACE_REFERENCES_ENABLED` unset until Cayenne shows the suggestions. The paid check has not been run: run it, and have it pass, before the switch is set.
 

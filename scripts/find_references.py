@@ -40,8 +40,8 @@ cooks' answers are in ``recipe_uses``, which this script never touches. ``undo``
 results file, naming its own file: an apply that has been undone does not resume, and it is undone with that one
 file only.
 
-Titles and lines go only into the plan's CSV: most recipes belong to other households, so what is logged, and what
-the results file holds, is ids, counts and error names.
+Titles and lines go only into the plan's CSV, which must stand outside every git checkout: most recipes belong
+to other households, so what is logged, and what the results file holds, is ids, counts and error names.
 """
 from __future__ import annotations
 

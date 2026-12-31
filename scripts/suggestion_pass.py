@@ -7,8 +7,8 @@ A pass asks the questions its finder asks after an import, and suggests nothing 
 Each suggestion has a ``key``, the same in every run, by which its state is kept. Its state is on disk before
 the write it announces, and each is read again just before it is written, since its cook may be using the app.
 
-Titles and lines go only into the plan's CSV: most recipes belong to other households, so what is logged is
-ids, counts and error names.
+Titles and lines go only into the plan's CSV, which must stand outside every git checkout: most recipes belong
+to other households, so what is logged is ids, counts and error names.
 """
 from __future__ import annotations
 
@@ -53,6 +53,7 @@ from scripts.results_file import (
     Results,
     fold,
     mark_undone,
+    outside_git,
     read_results,
     undone_by,
     unless_in_use,
@@ -396,6 +397,8 @@ def _parser(kind: Kind[L, R]) -> argparse.ArgumentParser:
 def _check(args: argparse.Namespace) -> None:
     out = args.results if args.command == "apply" else args.out
     source = {"plan": None, "apply": "plan", "undo": "results"}[args.command]
+    if args.command == "plan":  # the other files hold ids and states alone
+        outside_git(Path(out), "the plan holds")
     if not Path(out).resolve().parent.is_dir():
         raise SystemExit(f"The folder of {out} is not there.")
     if source is not None and Path(out).resolve() == Path(getattr(args, source)).resolve():

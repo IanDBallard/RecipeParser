@@ -63,6 +63,12 @@ R = TypeVar("R", bound=HasKey)
 Parse = Callable[[Mapping[str, Any]], R]
 
 
+def outside_git(path: Path, holds: str) -> None:
+    """Refuse a path inside any git checkout, this one, another worktree or another repository."""
+    if any((folder / ".git").exists() for folder in path.resolve().parents):
+        raise SystemExit(f"{path} is in a git checkout, and {holds} a cookbook's text; name a file outside.")
+
+
 def read_csv(path: str, columns: Sequence[str], *, exact: bool = True) -> List[Dict[str, str]]:
     """The rows of a CSV with these columns, and no others when ``exact``. A byte order mark is allowed."""
     try:

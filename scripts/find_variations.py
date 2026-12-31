@@ -36,8 +36,8 @@ and the state ``suggested``, so an answer that arrives at that moment stands. It
 the results file, naming its own file: an apply that has been undone does not resume, and it is undone
 with that one file only.
 
-Titles go only into the plan's CSV: most recipes belong to other households, so what is logged is ids,
-counts and error names.
+Titles go only into the plan's CSV, which must stand outside every git checkout: most recipes belong to other
+households, so what is logged is ids, counts and error names.
 """
 from __future__ import annotations
 

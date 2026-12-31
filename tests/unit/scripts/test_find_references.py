@@ -164,7 +164,7 @@ class TestPlan:
 
     def test_a_recipe_whose_translation_has_landed_is_asked_about(self, w):
         w.library()
-        w.db.tables["recipe_originals"].append({"id": "b", "user_id": "u1", "delivery": "delivered"})
+        w.db.tables["recipe_originals"].append({"id": "b", "user_id": "u1", "delivery": "done"})
         assert w.plan() == 0 and len(w.pairs()) == 2
 
     def test_what_waits_for_its_translation_is_read_a_hundred_at_a_time(self, w):
@@ -376,10 +376,11 @@ class TestApply:
         assert w.rows == [*([_row(SAUCE, "a")] if written else []), _row(RICE, "r")]
         assert w.undo() == 0 and w.rows == []
 
-    def test_a_recipe_whose_ingredients_are_no_list_any_more_holds_no_line(self, w, caplog):
+    @pytest.mark.parametrize("column", [json.dumps([SAUCE]), None], ids=["a string", "null"])
+    def test_a_recipe_whose_ingredients_are_no_list_any_more_holds_no_line(self, w, caplog, column):
         w.library()
         w.write_plan(_line())
-        next(r for r in w.db.tables["recipes"] if r["id"] == "b")["ingredient_lines"] = json.dumps([SAUCE])
+        next(r for r in w.db.tables["recipes"] if r["id"] == "b")["ingredient_lines"] = column
         assert w.apply() == 0 and w.rows == [] and w.states() == {S: "gone"}
         assert "sauce" not in caplog.text
 
@@ -533,6 +534,18 @@ class TestTheFiles:
                 script.main(["--all-users", command, *args])
             assert theirs.read_bytes() == before
         assert not (tmp_path / "new.jsonl").exists()
+
+    @pytest.mark.parametrize("script", [find_references, find_variations])
+    def test_a_plan_may_not_stand_in_a_git_checkout(self, w, monkeypatch, script):
+        """It holds titles and lines. A worktree's ``.git`` is a file."""
+        w.library()
+        (w.tmp / "repo" / "deep").mkdir(parents=True)
+        (w.tmp / "repo" / ".git").write_text("gitdir: elsewhere", "utf-8")
+        monkeypatch.setattr(suggestion_pass, "supabase_client", lambda: pytest.fail("connected"))
+        monkeypatch.setattr(suggestion_pass, "DecisionsClient", lambda key: pytest.fail("a client was made"))
+        with pytest.raises(SystemExit, match="git checkout"):
+            script.main(["--all-users", "plan", "--out", str(w.tmp / "repo" / "deep" / "plan.csv")])
+        assert list((w.tmp / "repo" / "deep").iterdir()) == []
 
     def test_the_other_scripts_plan_is_refused(self, w, tmp_path, monkeypatch):
         folder = tmp_path / "variations"
