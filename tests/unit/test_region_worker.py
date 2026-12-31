@@ -1,7 +1,8 @@
 """RegionWorker: region_step_candidates -> a started run row -> the step -> the row's outcome.
 
-Cayenne's regional ingredients slices 3a and 3b. In shadow the worker writes only region_step_runs; in ``on`` a
-cook-set recipe is written through adjust_recipe, and any other whose forecast changes text is asked.
+Cayenne's regional ingredients slices 3a, 3b and 4a. In shadow the worker writes only region_step_runs; in ``on`` a
+first run holds a review of a cook-set recipe's text change, or a question where a forecast changes text, and an
+answered question is taken and run, writing no run row.
 """
 from __future__ import annotations
 
@@ -20,7 +21,7 @@ from recipeparser.core.region.convert import Adjustment
 from recipeparser.core.region.source import SourceCountry
 from recipeparser.core.region.step import RegionResult
 from recipeparser.core.region.table import load_table
-from recipeparser.core.region.text import TextMismatch, adjusted_lines, region_record
+from recipeparser.core.region.text import TextMismatch, region_record
 from recipeparser.decisions import DecisionsAPIError
 from recipeparser.exceptions import RegionDecisionError
 from recipeparser.models import StructuredIngredient
@@ -226,7 +227,7 @@ def test_ran_row_shape() -> None:
     wrote = _worker(fake, client).run_once()
 
     assert wrote is True
-    assert fake.rpcs == [("region_step_candidates", {"p_limit": 5})]
+    assert fake.rpcs == [("region_step_candidates", {"p_limit": 5, "p_on": False})]
     (insert,) = fake.writes("upsert")
     assert insert.table == "region_step_runs"
     (_, (started,), options) = insert.ops[0]
@@ -242,7 +243,6 @@ def test_ran_row_shape() -> None:
         "decided": True,
         "adjustments": [a.model_dump(mode="json") for a in expected.adjustments],
         "table_version": TABLE.version,
-        "evidence": None,
         "finished_at": FINISHED,
     }
     assert len(client.calls) == 1
@@ -439,42 +439,51 @@ def test_candidates_limit() -> None:
 
     _worker(fake, ScriptedDecisions()).run_once()
 
-    assert fake.rpcs == [("region_step_candidates", {"p_limit": 5})]
+    assert fake.rpcs == [("region_step_candidates", {"p_limit": 5, "p_on": False})]
 
 
-# --- on: the write, and the question ---------------------------------------------------------------------------
+@pytest.mark.parametrize(("mode", "on"), [("shadow", False), ("on", True)])
+def test_candidates_are_read_with_p_on(mode: Literal["shadow", "on"], on: bool) -> None:
+    fake = FakeSupabase()
+
+    _worker(fake, ScriptedDecisions(), mode).run_once()
+
+    assert fake.rpcs == [("region_step_candidates", {"p_limit": 5, "p_on": on})]
+
+
+# --- on: a first run holds, and an answered question is taken -------------------------------------------------
 
 NOT_COOK_SET = {"source_region": None, "source_region_from": None}
 
 
-def _expected_write(row: Dict[str, Any]) -> tuple:
-    result = region_worker.adjust_for_region(region_input(row), ScriptedDecisions(*TWO_CHANGES), TABLE)
-    record = region_record(row["country"], row["source_region"], result.table_version, result.adjustments)
-    return result, ("adjust_recipe", {
-        "p_id": row["id"], "p_body_rev": row["body_rev"],
-        "p_lines": adjusted_lines(row["ingredient_lines"], result.adjustments), "p_record": record,
-        "p_expect": None,
-    })
+def _names(fake: FakeSupabase) -> List[str]:
+    return [name for name, _ in fake.rpcs]
 
 
-def test_on_writes_a_cook_set_recipe() -> None:
+def _held(fake: FakeSupabase, at: int = -1) -> Dict[str, Any]:
+    """The ``hold_region_step`` call at *at*: its params."""
+    name, params = fake.rpcs[at]
+    assert name == "hold_region_step"
+    return params
+
+
+def test_on_holds_a_review_on_a_first_run() -> None:
     fake = FakeSupabase(_row())
     client = ScriptedDecisions(*TWO_CHANGES)
 
     assert _worker(fake, client, "on").run_once() is True
 
-    result, call = _expected_write(_row())
-    assert fake.rpcs[-1] == call
-    (_, params) = fake.rpcs[-1]
-    assert params["p_body_rev"] == 3
-    assert params["p_lines"] == ["3 spring onions", "2 cups plain flour", "3.25 tsp baking powder"]
-    assert set(params["p_record"]) == {"country", "source_country", "table_version", "lines"}
-    assert (params["p_record"]["country"], params["p_record"]["source_country"]) == ("GB", "US")
+    result = region_worker.adjust_for_region(region_input(_row()), ScriptedDecisions(*TWO_CHANGES), TABLE)
+    assert _names(fake) == ["region_step_candidates", "hold_region_step"]
+    params = _held(fake)
+    assert (params["p_id"], params["p_expect"]) == ("r1", None)
+    review = params["p_pending"]
+    assert (review["kind"], review["country"], review["source_country"]) == ("review", "GB", "US")
+    assert review["entries"] == region_record("GB", "US", result.table_version, result.adjustments)["lines"]
     (insert,) = fake.writes("upsert")
     assert insert.ops[0][1][0]["mode"] == "on"
     update = _update(fake)
-    assert update["outcome"] == "ran"
-    assert update["evidence"] is None
+    assert update["outcome"] == "held"
     assert update["adjustments"] == [a.model_dump(mode="json") for a in result.adjustments]
     assert len(client.calls) == 1
 
@@ -484,11 +493,21 @@ def test_shadow_never_calls_adjust_recipe() -> None:
 
     assert _worker(fake, ScriptedDecisions(*TWO_CHANGES)).run_once() is True
 
-    assert [name for name, _ in fake.rpcs] == ["region_step_candidates"]
+    assert _names(fake) == ["region_step_candidates"]
     assert _update(fake)["outcome"] == "ran"
 
 
-def test_on_asks_where_the_forecast_changes_text() -> None:
+@pytest.mark.parametrize("over", [{}, NOT_COOK_SET], ids=["cook_set", "forecast"])
+def test_shadow_holds_nothing(over: Dict[str, Any]) -> None:
+    fake = FakeSupabase(_row(**over))
+
+    assert _worker(fake, ScriptedDecisions(*TWO_CHANGES)).run_once() is True
+
+    assert _names(fake) == ["region_step_candidates"]
+    assert _update(fake)["outcome"] == "ran"
+
+
+def test_on_holds_a_question_where_the_forecast_changes_text() -> None:
     row = _row(**NOT_COOK_SET)
     fake = FakeSupabase(row)
     client = ScriptedDecisions(*TWO_CHANGES)
@@ -497,7 +516,14 @@ def test_on_asks_where_the_forecast_changes_text() -> None:
 
     forecast = region_worker.forecast_for_region(region_input(row), ScriptedDecisions(*TWO_CHANGES), TABLE)
     assert forecast.changes_text
-    assert [name for name, _ in fake.rpcs] == ["region_step_candidates"]
+    assert _names(fake) == ["region_step_candidates", "hold_region_step"]
+    params = _held(fake)
+    assert (params["p_id"], params["p_expect"]) == ("r1", None)
+    question = dict(params["p_pending"])
+    assert _is_uuid(question.pop("id"))
+    assert question == {"kind": "question", "country": "GB", "proposal": "US", "basis": "text",
+                        "evidence": forecast.evidence.as_json()}
+    assert question["evidence"] == {"stated": None, "measures": None, "votes": {"US": 5, "CA": 1}}
     assert _update(fake) == {
         "outcome": "asked",
         "target_country": "GB", "target_language": "en-GB", "uom_system": "UK",
@@ -505,10 +531,21 @@ def test_on_asks_where_the_forecast_changes_text() -> None:
         "decided": True,
         "adjustments": [a.model_dump(mode="json") for a in forecast.adjustments or ()],
         "table_version": TABLE.version,
-        "evidence": {"stated": None, "measures": None, "votes": {"US": 5, "CA": 1}},
         "finished_at": FINISHED,
     }
     assert len(client.calls) == 1
+
+
+@pytest.mark.parametrize(("answer", "error"), [("pending", "pending"), ("changed", "changed"),
+                                               ("not_found", "not_found")])
+def test_a_question_the_hold_refuses_is_refused(answer: str, error: str) -> None:
+    fake = FakeSupabase(_row(**NOT_COOK_SET), answers={"hold_region_step": answer})
+
+    assert _worker(fake, ScriptedDecisions(*TWO_CHANGES), "on").run_once() is True
+
+    assert _names(fake) == ["region_step_candidates", "hold_region_step"]
+    update = _update(fake)
+    assert (update["outcome"], update["error"]) == ("refused", error)
 
 
 def test_shadow_records_ran_where_on_would_ask() -> None:
@@ -518,9 +555,9 @@ def test_shadow_records_ran_where_on_would_ask() -> None:
 
     update = _update(fake)
     assert update["outcome"] == "ran"
-    assert update["evidence"] is None
+    assert "evidence" not in update
     assert update["source_country"] == "US"
-    assert [name for name, _ in fake.rpcs] == ["region_step_candidates"]
+    assert _names(fake) == ["region_step_candidates"]
 
 
 def test_on_records_ran_where_the_forecast_changes_no_text() -> None:
@@ -531,10 +568,10 @@ def test_on_records_ran_where_the_forecast_changes_no_text() -> None:
 
     update = _update(fake)
     assert update["outcome"] == "ran"
-    assert update["evidence"] is None
+    assert "evidence" not in update
     assert update["adjustments"] == []
     assert client.calls == []
-    assert [name for name, _ in fake.rpcs] == ["region_step_candidates"]
+    assert _names(fake) == ["region_step_candidates"]
 
 
 def test_a_forecast_with_no_proposal_records_null_adjustments() -> None:
@@ -551,10 +588,12 @@ def test_a_forecast_with_no_proposal_records_null_adjustments() -> None:
 
 @pytest.mark.parametrize("answer", ["adjusted", "not_found"])
 def test_adjusted_is_refused_with_the_answer(answer: str) -> None:
-    fake = FakeSupabase(_row(), answers={"adjust_recipe": answer})
+    fake = FakeSupabase(_row(), answers={"hold_region_step": answer})
 
     assert _worker(fake, ScriptedDecisions(*TWO_CHANGES), "on").run_once() is True
 
+    # A first run holds nothing, so nothing is cleared.
+    assert _names(fake) == ["region_step_candidates", "hold_region_step"]
     update = _update(fake)
     assert update["outcome"] == "refused"
     assert update["error"] == answer
@@ -563,28 +602,47 @@ def test_adjusted_is_refused_with_the_answer(answer: str) -> None:
 
 
 def test_changed_is_recorded() -> None:
-    fake = FakeSupabase(_row(), answers={"adjust_recipe": "changed"})
+    fake = FakeSupabase(_row(), answers={"hold_region_step": "changed"})
 
     assert _worker(fake, ScriptedDecisions(*TWO_CHANGES), "on").run_once() is True
 
+    assert _names(fake) == ["region_step_candidates", "hold_region_step"]
     update = _update(fake)
     assert update["outcome"] == "changed"
     assert "error" not in update
     assert update["table_version"] == TABLE.version
 
 
-def test_unconfirmed_returns_the_row_to_asked() -> None:
-    fake = FakeSupabase(_row(), answers={"adjust_recipe": "unconfirmed"})
+def test_a_first_run_that_meets_pending_is_refused() -> None:
+    fake = FakeSupabase(_row(), answers={"hold_region_step": "pending"})
 
     assert _worker(fake, ScriptedDecisions(*TWO_CHANGES), "on").run_once() is True
 
+    assert _names(fake) == ["region_step_candidates", "hold_region_step"]
     update = _update(fake)
-    assert update["outcome"] == "asked"
-    assert update["source_country"] == "US"
+    assert (update["outcome"], update["error"]) == ("refused", "pending")
+
+
+@pytest.mark.parametrize(("second", "outcome", "error"), [("held", "asked", None), ("pending", "refused", "pending")])
+def test_unconfirmed_on_a_first_run_holds_a_question_and_records_asked(
+    second: str, outcome: str, error: Optional[str],
+) -> None:
+    fake = FakeSupabase(_row(), answers={"hold_region_step": _in_turn("unconfirmed", second)})
+
+    assert _worker(fake, ScriptedDecisions(*TWO_CHANGES), "on").run_once() is True
+
+    assert _names(fake) == ["region_step_candidates", "hold_region_step", "region_step_input", "hold_region_step"]
+    params = _held(fake)
+    assert params["p_expect"] is None
+    assert {k: v for k, v in params["p_pending"].items() if k != "id"} == {
+        "kind": "question", "country": "GB", "proposal": "US", "basis": "stated", "evidence": None}
+    update = _update(fake)
+    assert update["outcome"] == outcome
+    assert update.get("error") == error
 
 
 def test_an_unknown_answer_fails() -> None:
-    fake = FakeSupabase(_row(), answers={"adjust_recipe": "surprise"})
+    fake = FakeSupabase(_row(), answers={"hold_region_step": "surprise"})
 
     assert _worker(fake, ScriptedDecisions(*TWO_CHANGES), "on").run_once() is True
 
@@ -598,13 +656,13 @@ def test_a_text_mismatch_fails_and_writes_nothing() -> None:
 
     assert _worker(fake, ScriptedDecisions(*TWO_CHANGES), "on").run_once() is True
 
-    assert [name for name, _ in fake.rpcs] == ["region_step_candidates"]
+    assert _names(fake) == ["region_step_candidates"]
     update = _update(fake)
     assert update["outcome"] == "failed"
     assert update["error"] == "TextMismatch"
 
 
-def test_a_note_only_result_is_written_with_no_lines(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_on_writes_notes_only_on_a_first_run(monkeypatch: pytest.MonkeyPatch) -> None:
     result = region_worker.adjust_for_region(region_input(_row()), ScriptedDecisions(*TWO_CHANGES), TABLE)
     note = result.adjustments[1].model_copy(update={"new_line": None, "added_line": None})
     noted = RegionResult(source=result.source, adjustments=(note,), table_version=TABLE.version, decided=True)
@@ -616,6 +674,7 @@ def test_a_note_only_result_is_written_with_no_lines(monkeypatch: pytest.MonkeyP
     (name, params) = fake.rpcs[-1]
     assert name == "adjust_recipe"
     assert params["p_lines"] is None
+    assert params["p_expect"] is None
     assert len(params["p_record"]["lines"]) == 1
     assert _update(fake)["outcome"] == "ran"
 
@@ -626,7 +685,7 @@ def test_a_country_the_table_does_not_hold_writes_nothing() -> None:
 
     assert _worker(fake, client, "on").run_once() is True
 
-    assert [name for name, _ in fake.rpcs] == ["region_step_candidates"]
+    assert _names(fake) == ["region_step_candidates"]
     update = _update(fake)
     assert update["outcome"] == "ran"
     assert (update["source_country"], update["source_basis"]) == (None, "unknown")
@@ -644,10 +703,157 @@ def test_a_translated_master_is_written_in_its_own_lines() -> None:
 
     assert _worker(fake, ScriptedDecisions(*TWO_CHANGES), "on").run_once() is True
 
-    (name, params) = fake.rpcs[-1]
+    # The review is checked against the master's own lines: the original's would be a TextMismatch.
+    review = _held(fake)["p_pending"]
+    assert review["kind"] == "review"
+    assert [entry["was"]["fallback_string"] for entry in review["entries"]] == row["ingredient_lines"]
+    assert _update(fake)["outcome"] == "held"
+
+
+# Every outcome the worker reaches, each with the fake and the worker that reach it.
+_OUTCOMES: Dict[str, Callable[[], tuple]] = {
+    "ran": lambda: (FakeSupabase(_row()), ScriptedDecisions(*TWO_CHANGES), "shadow"),
+    "asked": lambda: (FakeSupabase(_row(**NOT_COOK_SET)), ScriptedDecisions(*TWO_CHANGES), "on"),
+    "held": lambda: (FakeSupabase(_row()), ScriptedDecisions(*TWO_CHANGES), "on"),
+    "changed": lambda: (FakeSupabase(_row(), answers={"hold_region_step": "changed"}),
+                        ScriptedDecisions(*TWO_CHANGES), "on"),
+    "refused": lambda: (FakeSupabase(_row(), answers={"hold_region_step": "pending"}),
+                        ScriptedDecisions(*TWO_CHANGES), "on"),
+    "no_country": lambda: (FakeSupabase(_row(country=None)), ScriptedDecisions(), "on"),
+    "quota": lambda: (FakeSupabase(_row()), ScriptedDecisions(error=DecisionsAPIError(429, "q")), "on"),
+    "failed": lambda: (FakeSupabase(_row(ingredient_lines=MISMATCHED)), ScriptedDecisions(*TWO_CHANGES), "on"),
+}
+
+
+@pytest.mark.parametrize("outcome", list(_OUTCOMES))
+def test_no_outcome_writes_evidence(outcome: str) -> None:
+    fake, client, mode = _OUTCOMES[outcome]()
+
+    assert _worker(fake, client, mode).run_once() is True
+
+    update = _update(fake)
+    assert update["outcome"] == outcome
+    assert "evidence" not in update
+
+
+# --- an answered question ----------------------------------------------------------------------------------------
+
+QUESTION = {"id": "q1", "kind": "question", "country": "GB", "at": "2026-12-30T10:00:00+00:00",
+            "proposal": "US", "basis": "text", "evidence": None}
+
+
+def _answered(rid: str = "r1", **over: Any) -> Dict[str, Any]:
+    return _row(rid, kind="answered", region_pending={**QUESTION, "id": f"q-{rid}"}, **over)
+
+
+def _take(fake: FakeSupabase, at: int = 1) -> Dict[str, Any]:
+    name, params = fake.rpcs[at]
+    assert name == "take_region_question"
+    return params
+
+
+def test_an_answered_question_is_taken_and_writes_no_run_row() -> None:
+    fake = FakeSupabase(_answered())
+    client = ScriptedDecisions(*TWO_CHANGES)
+
+    assert _worker(fake, client, "on").run_once() is True
+
+    assert _names(fake) == ["region_step_candidates", "take_region_question", "hold_region_step"]
+    take = _take(fake)
+    assert (take["p_id"], take["p_expect"]) == ("r1", "q-r1")
+    running = dict(take["p_running"])
+    assert _is_uuid(running.pop("id"))
+    assert running == {"kind": "running", "country": "GB"}
+    hold = _held(fake)
+    assert hold["p_expect"] == take["p_running"]["id"]
+    assert hold["p_pending"]["kind"] == "review"
+    assert fake.writes("upsert") == []
+    assert fake.writes("update") == []
+    assert len(client.calls) == 1
+
+
+def test_an_answered_notes_only_run_writes_naming_what_it_holds(monkeypatch: pytest.MonkeyPatch) -> None:
+    result = region_worker.adjust_for_region(region_input(_row()), ScriptedDecisions(*TWO_CHANGES), TABLE)
+    note = result.adjustments[1].model_copy(update={"new_line": None, "added_line": None})
+    noted = RegionResult(source=result.source, adjustments=(note,), table_version=TABLE.version, decided=True)
+    monkeypatch.setattr(region_worker, "adjust_for_region", lambda *_a, **_k: noted)
+    fake = FakeSupabase(_answered())
+
+    assert _worker(fake, ScriptedDecisions(), "on").run_once() is True
+
+    name, params = fake.rpcs[-1]
     assert name == "adjust_recipe"
-    assert params["p_lines"] == ["3 spring onions", "2 cups plain flour", "3.25 tsp baking powder"]
-    assert _update(fake)["outcome"] == "ran"
+    assert params["p_expect"] == _take(fake)["p_running"]["id"]
+    assert fake.writes("upsert") == [] and fake.writes("update") == []
+
+
+def test_an_answered_question_another_worker_took_is_skipped() -> None:
+    fake = FakeSupabase(_answered("r1"), _answered("r2"),
+                        answers={"take_region_question": _in_turn("pending", "taken")})
+    client = ScriptedDecisions(*TWO_CHANGES)
+
+    assert _worker(fake, client, "on").run_once() is True
+
+    assert _names(fake) == ["region_step_candidates", "take_region_question", "take_region_question",
+                            "hold_region_step"]
+    assert _take(fake, 1)["p_id"] == "r1"
+    assert _take(fake, 2)["p_id"] == "r2"
+    assert _held(fake)["p_id"] == "r2"
+    assert len(client.calls) == 1
+
+
+def test_a_take_that_raises_ends_the_poll(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG)
+
+    def boom(_params: Dict[str, Any]) -> Any:
+        raise RuntimeError("Failing row contains (1 cup secret sauce)")
+
+    fake = FakeSupabase(_answered("r1"), _answered("r2"), answers={"take_region_question": boom})
+    client = ScriptedDecisions(*TWO_CHANGES)
+
+    assert _worker(fake, client, "on").run_once() is False
+
+    assert _names(fake) == ["region_step_candidates", "take_region_question"]
+    assert client.calls == []
+    _no_secret(caplog, "secret sauce")
+
+
+@pytest.mark.parametrize("case", ["decisions_error", "quota", "text_mismatch"])
+def test_an_answered_run_that_fails_holds_failed(case: str) -> None:
+    row = _answered(ingredient_lines=MISMATCHED) if case == "text_mismatch" else _answered()
+    client = {
+        "decisions_error": ScriptedDecisions(error=DecisionsAPIError(500, "secret")),
+        "quota": ScriptedDecisions(error=DecisionsAPIError(429, "secret")),
+        "text_mismatch": ScriptedDecisions(*TWO_CHANGES),
+    }[case]
+    fake = FakeSupabase(row)
+
+    assert _worker(fake, client, "on").run_once() is True
+
+    assert _names(fake) == ["region_step_candidates", "take_region_question", "hold_region_step"]
+    hold = _held(fake)
+    assert hold["p_expect"] == _take(fake)["p_running"]["id"]
+    assert {k: v for k, v in hold["p_pending"].items() if k != "id"} == {
+        "kind": "failed", "country": "GB", "reason": "error"}
+    assert fake.writes("upsert") == [] and fake.writes("update") == []
+
+
+def test_an_answered_run_whose_failed_hold_raises_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    import httpx
+
+    caplog.set_level(logging.DEBUG)
+
+    def boom(_params: Dict[str, Any]) -> Any:
+        raise httpx.ConnectError("1 cup secret sauce")
+
+    fake = FakeSupabase(_answered(), answers={"hold_region_step": boom})
+
+    assert _worker(fake, ScriptedDecisions(error=DecisionsAPIError(500, "x")), "on").run_once() is True
+
+    assert _names(fake) == ["region_step_candidates", "take_region_question", "hold_region_step"]
+    warnings = [r for r in caplog.records if r.levelno == logging.WARNING and r.name == region_worker.__name__]
+    assert any("ConnectError" in r.getMessage() for r in warnings)
+    _no_secret(caplog, "secret sauce")
 
 
 def test_a_row_that_does_not_validate_fails() -> None:
