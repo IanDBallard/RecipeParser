@@ -245,19 +245,26 @@ def check_draft(raw: RawDraft, original: SourceRecipe, variation: SourceRecipe) 
     def checked_line(line: RawLine, part: Part, number: int) -> dict[str, str]:
         where = f"{part} {number}"
         named = {id_: source(id_, where) for id_ in line.from_}
-        # C1: an ingredient that a step alone names is not used.
-        used.update(id_ for id_, s in named.items() if part == "ingredient" or s.part == "step")
+        same = line.mark == "same"
+        # C1: an ingredient that a step alone names is not used. Nor is a step of the original that a "same"
+        # ingredient names: that line is the ingredient's own text, so the step's words are not in it.
+        used.update(
+            id_ for id_, s in named.items()
+            if s.part == part or (part == "ingredient" and not (same and s.recipe == "original"))
+        )
         originals = [s for s in named.values() if s.recipe == "original"]
         read = read_factor(line.factor)
         factor = 1.0 if read is None else read  # the figures of a sum that cannot be followed are then a check
-        if line.mark == "same":
-            if len(originals) != 1 or originals[0].part != part:
+        if same:
+            # Lines of the other part may be named beside it: an import can put a book's method among its ingredients.
+            copied = [s.text for s in originals if s.part == part]
+            if len(copied) != 1:
                 raise FullRecipeUnusable(f"{where} is marked same and does not name one {part} of the original")
             if factor != 1:
-                amounts.append(originals[0].text)  # the answer says both "as it was" and "multiplied"
+                amounts.append(copied[0])  # the answer says both "as it was" and "multiplied"
             if part == "ingredient":
-                held.append(_Listed(originals[0].text, readings["original"]))
-            return {"text": originals[0].text, "mark": "same", "was": ""}
+                held.append(_Listed(copied[0], readings["original"]))
+            return {"text": copied[0], "mark": "same", "was": ""}
         if not line.text.strip():
             raise FullRecipeUnusable(f"{where} is marked {line.mark} and has no text")
         if part == "ingredient" and not named:

@@ -386,16 +386,35 @@ def test_a_same_line_that_names_its_line_twice_names_one_line():
     assert draft["ingredients"] == [{"text": "1 egg", "mark": "same", "was": ""}]
 
 
-@pytest.mark.parametrize("from_", [[], ["VI1"], ["OI1", "OI2"], ["OS1"], ["OI1", "OS1"]])
+@pytest.mark.parametrize("from_", [[], ["VI1"], ["OI1", "OI2"], ["OS1"]])
 def test_a_same_ingredient_that_does_not_name_one_ingredient_of_the_original_is_unusable(from_):
     raw = _raw([_same(*from_)], [_same("OS1")])
     with pytest.raises(FullRecipeUnusable, match="ingredient 1 is marked same"):
         check_draft(raw, _recipe(["1 egg", "salt"], ["Beat."]), _recipe(["salt"]))
 
 
-def test_a_same_step_that_names_an_ingredient_is_unusable():
+@pytest.mark.parametrize("from_", [["OI1"], ["OS1", "OS2"], ["OS1", "OS2", "OI1"]])
+def test_a_same_step_that_does_not_name_one_step_of_the_original_is_unusable(from_):
     with pytest.raises(FullRecipeUnusable, match="step 1 is marked same"):
-        check_draft(_raw([_same("OI1")], [_same("OI1")]), _recipe(["1 egg"]), _recipe())
+        check_draft(_raw([_same("OI1")], [_same(*from_)]), _recipe(["1 egg"], ["Beat.", "Rest."]), _recipe())
+
+
+def test_a_same_step_may_name_ingredients_beside_its_step():
+    """An import can put a book's method among its ingredients, so "Drain." is a step and two ingredients."""
+    original = _recipe(["2 lbs. peas", "Drain.", "Drain."], ["Boil the peas.", "Drain."])
+    raw = _raw([_same("OI1")], [_same("OS1", "OI1"), _same("OS2", "OI2", "OI3")])
+    draft = check_draft(raw, original, _recipe())
+    assert [step["text"] for step in draft["steps"]] == ["Boil the peas.", "Drain."]
+    # What only the step names is still pointed out: the draft's list does not have it.
+    assert draft["checks"] == [{"kind": "not_used", "text": "Drain."}] * 2
+
+
+def test_a_step_that_only_a_same_ingredient_names_is_a_not_used_check():
+    """The line's text is the ingredient's own, so the step's words are nowhere in the draft."""
+    original = _recipe(["1 egg"], ["Beat the egg.", "Rest."])
+    draft = check_draft(_raw([_same("OI1", "OS1")], [_same("OS2")]), original, _recipe())
+    assert draft["ingredients"] == [{"text": "1 egg", "mark": "same", "was": ""}]
+    assert draft["checks"] == [{"kind": "not_used", "text": "Beat the egg."}]
 
 
 @pytest.mark.parametrize("mark", ["added", "changed"])
