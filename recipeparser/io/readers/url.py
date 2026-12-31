@@ -59,11 +59,11 @@ from bs4 import BeautifulSoup  # type: ignore[import-untyped]
 
 from recipeparser.core.citation import host_of, web_citation
 from recipeparser.core.language import parse_language_tag
-from recipeparser.core.models import Chunk, InputType
+from recipeparser.core.models import Chunk, InputType, StatedIngredients
 from recipeparser.core.sites import site_of
 from recipeparser.core.video import StatedVideo
 from recipeparser.io.readers import RecipeReader
-from recipeparser.io.readers._recipe_text import iso_duration_words
+from recipeparser.io.readers._recipe_text import iso_duration_words, readable_lines
 from recipeparser.io.readers.guarded_fetch import page_get
 from recipeparser.io.readers.page_video import NodesById, embedded_video, named_video
 from recipeparser.io.readers.tiktok import is_tiktok, post_text
@@ -145,6 +145,8 @@ class PageMeta:
     pin_source: Optional[str] = None
     # The whole recipes it states in JSON-LD, as text, for a page whose text came without its method.
     stated_recipe: Optional[str] = None
+    # The same recipes' ingredient lines, for a page whose text came without some of them.
+    stated_ingredients: Tuple[StatedIngredients, ...] = ()
     # Its visible text, for a page that states no whole recipe. Set by the fetch, not by page_meta_from_html.
     visible_text: Optional[str] = None
 
@@ -498,12 +500,14 @@ def page_meta_from_html(html: str) -> PageMeta:
     recipe = next(iter(recipes), None)
     prep, cook, total = json_ld_times(recipe)
     language, region = stated_language_of_html(html, recipe)
+    stated_recipe, stated_ingredients = _stated_recipes(recipes)
     return PageMeta(
         image_url=image, description=description, images=_json_ld_images(recipe),
         prep_time=prep, cook_time=cook, total_time=total,
         stated_language=language, stated_region=region,
         video=_page_video(html, recipe), recipe_name=_page_recipe_name(recipe),
-        og_title=tags.get("og:title"), pin_source=pin_source, stated_recipe=_stated_recipe(recipes),
+        og_title=tags.get("og:title"), pin_source=pin_source, stated_recipe=stated_recipe,
+        stated_ingredients=stated_ingredients,
     )
 
 
@@ -624,9 +628,10 @@ def _page_recipe(html: str) -> Optional[Dict[str, Any]]:
     return next(iter(_page_recipes(html)), None)
 
 
-def _stated_recipe(recipes: List[Dict[str, Any]]) -> Optional[str]:
-    """The whole ones of a page's Recipes as text, each once; None for one that cannot be read, or when the first
-    is not whole: the page's video, times and pictures are that one's, and would go on another dish."""
+def _stated_recipes(recipes: List[Dict[str, Any]]) -> Tuple[Optional[str], Tuple[StatedIngredients, ...]]:
+    """The whole ones of a page's Recipes, each once: as text, and the ingredient lines of each. None and none for
+    one that cannot be read, or when the first is not whole: the page's video, times and pictures are that one's,
+    and would go on another dish."""
     whole: Dict[Tuple[str, ...], str] = {}
     try:
         for recipe in filter(is_whole_recipe, recipes):
@@ -634,11 +639,12 @@ def _stated_recipe(recipes: List[Dict[str, Any]]) -> Optional[str]:
             if stated not in whole:
                 whole[stated] = recipe_json_ld_to_text(recipe)
         if not any(name == recipe_name(recipes[0]) for name, *_ in whole):
-            return None
+            return None, ()
     except ValueError:  # an entity that cannot be decoded
         log.warning("Could not read the page's stated recipe.", exc_info=True)
-        return None
-    return "\n\n".join(whole.values())
+        return None, ()
+    lists = tuple(StatedIngredients(name, readable_lines(lines)) for name, *lines in whole)
+    return "\n\n".join(whole.values()), lists
 
 
 def _page_video(html: str, recipe: Optional[Dict[str, Any]]) -> Optional[StatedVideo]:

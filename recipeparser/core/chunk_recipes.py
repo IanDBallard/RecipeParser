@@ -12,12 +12,11 @@ from typing import Any, Dict, List, NamedTuple, Optional
 
 from recipeparser.core.headings import is_bold_heading
 from recipeparser.core.language import ChunkLanguage, checking_convention
+from recipeparser.core.lost_ingredients import food_lines, same_ingredients, same_name, with_lost_ingredients
 from recipeparser.core.models import Chunk
 from recipeparser.core.placing import owned_recipes
-from recipeparser.core.post_recipe import telling_words
 from recipeparser.core.present_recipes import present_recipes
 from recipeparser.core.rate_limiter import GlobalRateLimiter
-from recipeparser.core.recipe_words import words_of
 from recipeparser.core.stages.extract import extract
 from recipeparser.exceptions import ExtractionParseError
 from recipeparser.gemini import MODEL_FAILURES
@@ -48,11 +47,17 @@ def chunk_recipes(
 
     Jina can return a page with its Directions section empty, or its cookie notice alone (2026-12-30). So where a
     recipe came without a method, or none came, the page's own text (``Chunk.second_text``) is read too, and only
-    what the text lacked is taken from it (``_with_methods``).
+    what the text lacked is taken from it (``_with_methods``). Ingredient lines the page states and the text came
+    without are put back without a reading (``with_lost_ingredients``). Not after the second one: it was shown them
+    all, so one it left out was no ingredient.
     """
     taken = _recipes_in(chunk.text, chunk, said, base_language, client=client, limiter=limiter)
+    restored = with_lost_ingredients(
+        taken.recipes, chunk.stated_ingredients, chunk.text, checking_convention(said, base_language),
+        only_one=taken.found == 1,
+    )
     if chunk.second_text is None or (taken.recipes and all(map(_has_method, taken.recipes))):
-        return taken
+        return taken._replace(recipes=restored)
     logger.warning("A recipe without a method in the text of %s: reading the page's own.", chunk.source_url)
     try:
         stated = _recipes_in(chunk.second_text, chunk, said, base_language, client=client, limiter=limiter)
@@ -60,7 +65,7 @@ def chunk_recipes(
         if not taken.recipes:
             raise
         logger.warning("The own text of %s could not be read (%s: %s).", chunk.source_url, type(exc).__name__, exc)
-        return taken
+        return taken._replace(recipes=restored)
     whole = [recipe for recipe in stated.recipes if _has_method(recipe)]
     if not taken.recipes:
         return ChunkRecipes(whole, stated.skipped, stated.found) if whole else taken
@@ -86,8 +91,8 @@ def _with_methods(
     for recipe in recipes:
         match = None
         if not _has_method(recipe):
-            match = next((other for other in unused if _same_name(recipe, other)), None)
-            if match is None and alone and _same_ingredients(recipe, stated[0]):
+            match = next((other for other in unused if same_name(recipe.name, other.name)), None)
+            if match is None and alone and same_ingredients(recipe.ingredients, stated[0].ingredients):
                 match = stated[0]
         if match is not None:
             unused = [other for other in unused if other is not match]
@@ -99,24 +104,9 @@ def _with_methods(
 def _completed(recipe: RecipeExtraction, stated: RecipeExtraction) -> RecipeExtraction:
     """``recipe`` with the stated method, and with the stated ingredients when the text lost some of them too."""
     found: Dict[str, List[str]] = {"directions": stated.directions}
-    if len(_food_lines(stated)) > len(_food_lines(recipe)):
+    if len(food_lines(stated.ingredients)) > len(food_lines(recipe.ingredients)):
         found["ingredients"] = stated.ingredients
     return recipe.model_copy(update=found)
-
-
-def _food_lines(recipe: RecipeExtraction) -> List[str]:
-    return [line for line in recipe.ingredients if line.strip() and not is_bold_heading(line)]
-
-
-def _same_name(recipe: RecipeExtraction, other: RecipeExtraction) -> bool:
-    words = set(telling_words(recipe.name))
-    return bool(words) and words == set(telling_words(other.name))
-
-
-def _same_ingredients(recipe: RecipeExtraction, other: RecipeExtraction) -> bool:
-    """Whether ``other``'s ingredients hold three quarters of the words of ``recipe``'s, or more."""
-    words = words_of("\n".join(_food_lines(recipe)))
-    return bool(words) and 4 * len(words & words_of("\n".join(other.ingredients))) >= 3 * len(words)
 
 
 def _recipes_in(

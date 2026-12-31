@@ -7,8 +7,11 @@ states ("Servings: 4"), the ingredients, then the directions.
 """
 from __future__ import annotations
 
+import html
 import re
-from typing import Optional, Sequence, Tuple
+from typing import Iterable, Optional, Sequence, Tuple
+
+from recipeparser.core.db_text import storable_text
 
 UNTITLED = "Untitled recipe"
 
@@ -39,6 +42,11 @@ def recipe_text(
     lines = [f"{label}: {value}" for label, value in facts if value]
     block = "\n".join(lines) + "\n\n" if lines else ""
     return f"{title}\n\n{block}Ingredients:\n{ingredients}\n\nDirections:\n{directions}"
+
+
+def readable_lines(lines: Iterable[str]) -> Tuple[str, ...]:
+    """Stated lines as a recipe can hold them, for no model reads them: some sites escape their entities twice."""
+    return tuple(storable_text(html.unescape(line)).strip() for line in lines)
 
 
 _ISO_DURATION_RE = re.compile(

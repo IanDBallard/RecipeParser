@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Dict, List, NamedTuple, Optional, Tuple
 
 from recipeparser.core.citation import Citation
 from recipeparser.core.picture_loss import LostPicture
@@ -22,6 +22,13 @@ if TYPE_CHECKING:
     # Avoid circular imports at runtime; only used for type hints.
     from recipeparser.core.chunk_recipes import ChunkRecipes
     from recipeparser.models import CayenneRecipe
+
+
+class StatedIngredients(NamedTuple):
+    """The ingredient lines a web page states in its JSON-LD for one recipe, as it writes them."""
+
+    name: str
+    lines: Tuple[str, ...]
 
 
 class InputType(Enum):
@@ -234,6 +241,10 @@ class Chunk:
         visible text. ``chunk_recipes`` reads it only when ``text`` gave a recipe without
         a method, or none: the page reader can drop a page's steps, or bring back only its
         cookie notice, without a word. None when there is nothing more to read.
+    stated_ingredients:
+        The ingredient lines of each whole recipe a web page states in its JSON-LD. A recipe
+        whose text came without some of them gets them back (``core/lost_ingredients.py``).
+        Empty when the page states none.
     own:
         The stretch of ``text`` whose recipes this chunk gives, as (start, end), when the text is one of the
         overlapping parts of a longer one (``io/readers/parts.py``); the rest is its neighbours', there so that a
@@ -258,6 +269,7 @@ class Chunk:
     meta: Optional[SourceMeta] = None
     skip_reason: Optional[str] = None
     second_text: Optional[str] = None
+    stated_ingredients: Tuple[StatedIngredients, ...] = ()
     restore: Optional[RestoreFields] = None
     settled_picture_loss: Optional[LostPicture] = None
     stated_language: Optional[str] = None
