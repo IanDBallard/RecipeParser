@@ -54,6 +54,14 @@ from recipeparser.adapters import auth as _auth
 from recipeparser.adapters.adjust_api import build_router as _build_adjust_router
 from recipeparser.adapters.ai_gate import AiGate
 from recipeparser.adapters.auth import TRUTHY, SignInBeforeBody, check_service_key_name, verify_supabase_jwt
+from recipeparser.adapters.contract import (
+    API_CONTRACT,
+    BUILD_HEADER,
+    CONTRACT_HEADER,
+    RELEASE,
+    VERSION_HEADER,
+    ContractMiddleware,
+)
 from recipeparser.adapters.full_recipe_api import build_router as _build_full_recipe_router
 from recipeparser.adapters.help_api import build_router as _build_help_router
 from recipeparser.adapters.help_corpus import HelpCorpus
@@ -322,7 +330,7 @@ async def _lifespan(_app: FastAPI):
         _close_help_client()
 
 
-app = FastAPI(title="Cayenne Ingestion API", version="1.0.0", lifespan=_lifespan)
+app = FastAPI(title="Cayenne Ingestion API", version=RELEASE, lifespan=_lifespan)
 check_service_key_name()
 
 # ---------------------------------------------------------------------------
@@ -351,6 +359,8 @@ _cors_origins = [
 ]
 # Added before CORS, so inside it: a refusal carries the CORS headers the browser needs to show it.
 app.add_middleware(SignInBeforeBody)
+# Around the sign-in check, so a refusal names the contract too.
+app.add_middleware(ContractMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_cors_origins,
@@ -361,7 +371,8 @@ app.add_middleware(
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     # Idempotency-Key since 9.9.0 (Cayenne F-200): a custom header is preflighted, and a
     # refused preflight fails every import and share from a cross-origin dev server.
-    allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
+    allow_headers=["Authorization", "Content-Type", "Idempotency-Key", CONTRACT_HEADER, BUILD_HEADER],
+    expose_headers=[CONTRACT_HEADER, VERSION_HEADER],
 )
 logger.info("CORS enabled for: %s", ", ".join(_cors_origins))
 
@@ -388,6 +399,8 @@ def health() -> Dict[str, Any]:
     """
     return {
         "status": "ok",
+        "contract": API_CONTRACT,
+        "version": RELEASE,
         "auth_mode": "bypassed" if _auth.DISABLE_AUTH else "verifying",
         "regen_workers": _regen_worker_state,
         "worker_polls": dict(_worker_polls),
