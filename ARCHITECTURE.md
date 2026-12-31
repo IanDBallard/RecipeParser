@@ -37,6 +37,7 @@ recipeparser/
 │   ├── models.py                  # Chunk, InputType, SourceMeta: the reader → pipeline contract
 │   ├── ports.py                   # The CategorySource and ImageStore ports
 │   ├── chunk_recipes.py           # The one way to take the recipes from a chunk's text: EXTRACT and its checks
+│   ├── lost_ingredients.py        # The ingredient lines a page states and its text came without, put back
 │   ├── placing.py                 # Which of two overlapping parts a recipe is taken from
 │   ├── markdown_links.py          # The links and images of a Markdown text, read in one pass
 │   ├── sites.py                   # Which listed site a host is on, and the social and video sites
@@ -240,7 +241,7 @@ List[Chunk]
   TAG        over every five finished recipes, one axis per call (§8); handed to on_tags
 ```
 
-A chunk may bring its recipes with it (`Chunk.carried`): the read of a social post extracts them before the pipeline starts (§10). EXTRACT is still announced for such a chunk, and makes no model call. Either way the recipes come from `core/chunk_recipes.py`, which checks the figures, drops what the text does not hold and says why. Where a web page's text gives a recipe without a method, or none, it also reads the page's own text (`Chunk.second_text`: the recipe it states in its JSON-LD, else its visible text, `io/readers/page_text.py`) and gives that dish the method found there.
+A chunk may bring its recipes with it (`Chunk.carried`): the read of a social post extracts them before the pipeline starts (§10). EXTRACT is still announced for such a chunk, and makes no model call. Either way the recipes come from `core/chunk_recipes.py`, which checks the figures, drops what the text does not hold and says why. Where a web page's text gives a recipe without a method, or none, it also reads the page's own text (`Chunk.second_text`: the recipe it states in its JSON-LD, else its visible text, `io/readers/page_text.py`) and gives that dish the method found there. An ingredient line the page states in its JSON-LD (`Chunk.stated_ingredients`) and the recipe has nothing like is put back without a reading (`core/lost_ingredients.py`).
 
 TAG is not a per-chunk stage: it runs over recipes `on_result` has already received, so a tagging failure never costs a recipe.
 

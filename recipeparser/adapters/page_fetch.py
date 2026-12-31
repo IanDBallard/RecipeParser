@@ -409,5 +409,6 @@ async def read_page(url: str, *, base_language: str) -> ReadPage:
         stated_language=fetched.stated_language or meta.stated_language,
         stated_region=fetched.stated_region if fetched.stated_language else meta.stated_region,
         second_text=_second_text(text, meta),
+        stated_ingredients=meta.stated_ingredients,
     )
     return ReadPage(chunk=chunk, raw=fetched.text, meta=meta)

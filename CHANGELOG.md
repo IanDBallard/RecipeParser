@@ -5,6 +5,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.84.3] — 2026-12-31
+
+An ingredient the page reader dropped is put back from the page's own recipe data.
+
+### 🐛 Fixed
+- **A recipe no longer loses part of its ingredient list without a word** (`core/lost_ingredients.py`, `Chunk.stated_ingredients`). The page reader left a sub-list out of a tapioca pudding, the tapioca among it, and the recipe looked complete. Where a page states its recipe in JSON-LD, each line it states is now compared with the recipe's, and one the recipe has nothing like is put back in its place, as the page writes it. No model is asked, so it costs nothing. It is done only for the same dish with the same ingredients, and in doubt nothing is added: not for a food the recipe already has in other words, a list stated in two measures, or lines that are mostly without a figure (a site's tools). So a lost line without a figure ("Kosher salt") does not come back on its own.
+- Checked against 52 saved recipes and the pages they came from: 47 could be compared, two were given a line, both because the page and the saved recipe now differ, and 92% of the lines taken out in runs of two to five came back.
+- Not covered: a page that states no recipe data, about half of them.
+
+---
+
 ## [9.84.2] — 2026-12-30
 
 A page that states no recipe data is read from its own visible text when the page reader misses its method, and a recipe imported from a video keeps that video.

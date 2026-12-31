@@ -10,7 +10,7 @@ from google.genai.errors import APIError
 
 from recipeparser.core.chunk_recipes import ChunkRecipes, chunk_recipes
 from recipeparser.core.language import ChunkLanguage
-from recipeparser.core.models import Chunk, InputType
+from recipeparser.core.models import Chunk, InputType, StatedIngredients
 from recipeparser.core.stages.extract import Extraction
 from recipeparser.exceptions import DailyQuotaExhaustedError, ExtractionParseError, JobCancelledError
 from recipeparser.models import RecipeExtraction
@@ -204,3 +204,25 @@ def test_what_the_text_gave_stands_when_the_second_reading_fails(error, caplog):
 def test_a_failure_of_the_second_reading_gets_out(first, error):
     with pytest.raises(type(error)):
         _read_with(_STATED, first, error)
+
+
+# --- The ingredients a page states, when its text came without some of them ---
+
+
+def test_a_lost_ingredient_is_taken_from_the_page_without_another_reading():
+    first = _soup().model_copy(update={"ingredients": ["200 g red lentils"]})
+    stated = (StatedIngredients("Lentil Soup", ("200 g red lentils", "1 onion")),)
+    chunk = Chunk(text=_SOUP_TEXT, input_type=InputType.URL, second_text=_STATED, stated_ingredients=stated)
+    with patch("recipeparser.core.chunk_recipes.extract", return_value=Extraction([first], [])) as asked:
+        taken = chunk_recipes(chunk, ChunkLanguage("en", None), "en", client=None, limiter=None)
+    assert asked.call_count == 1
+    assert taken == ChunkRecipes([_soup()], [], 1)
+
+
+def test_a_dropped_recipe_counts_when_the_page_states_one_under_another_name():
+    first = _soup().model_copy(update={"ingredients": ["200 g red lentils"]})
+    stated = (StatedIngredients("Gran's Red Dal", ("200 g red lentils", "1 onion")),)
+    chunk = Chunk(text=_SOUP_TEXT, input_type=InputType.URL, stated_ingredients=stated)
+    with patch("recipeparser.core.chunk_recipes.extract", return_value=Extraction([first], ["Dal"])):
+        taken = chunk_recipes(chunk, ChunkLanguage("en", None), "en", client=None, limiter=None)
+    assert taken.recipes == [first]

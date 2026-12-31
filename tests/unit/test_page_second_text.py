@@ -9,7 +9,7 @@ import pytest
 
 from recipeparser.adapters import page_fetch
 from recipeparser.adapters.page_fetch import read_page
-from recipeparser.core.models import Chunk, InputType
+from recipeparser.core.models import Chunk, InputType, StatedIngredients
 from recipeparser.core.video import StatedVideo
 
 PAGE = "https://example.com/soup"
@@ -40,6 +40,11 @@ def test_a_page_that_states_no_recipe_gives_its_own_visible_text(monkeypatch):
 def test_the_recipe_a_page_states_is_preferred_to_its_visible_text(monkeypatch):
     chunk = _read(monkeypatch, f"<body>{JSON_LD}<p>{METHOD}</p></body>")
     assert chunk.second_text is not None and chunk.second_text.startswith("# Lentil Soup")
+
+
+def test_the_ingredients_a_page_states_go_with_its_text(monkeypatch):
+    chunk = _read(monkeypatch, f"<body>{JSON_LD}<p>{METHOD}</p></body>")
+    assert chunk.stated_ingredients == (StatedIngredients("Lentil Soup", ("200 g red lentils",)),)
 
 
 def test_a_page_already_read_from_its_visible_text_is_not_read_twice(monkeypatch):
