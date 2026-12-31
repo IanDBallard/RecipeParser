@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.84.4] — 2026-12-31
+
+A full recipe is no longer refused because an unchanged step also names an ingredient line.
+
+### 🐛 Fixed
+- **A step kept as the original has it may name ingredient lines beside its step** (`core/full_recipe.py`, `check_draft`). An import can put a book's method among its ingredients, so that "Drain." is a step and two ingredients of one recipe. An answer that named all three for the step was refused whole, and the cook was told that the full recipe could not be written. An unchanged line must still name exactly one line of its own part, whose words the program copies.
+- An ingredient that only such a step names, and a step that only an unchanged ingredient names, is still pointed out to the cook as not used. The wording the model is given has not changed.
+
+---
+
 ## [9.84.3] — 2026-12-31
 
 An ingredient the page reader dropped is put back from the page's own recipe data.
