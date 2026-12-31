@@ -173,7 +173,7 @@ Exit = Literal["held", "written", "unsupported", "mismatch", "asked", "no_countr
 
 # The answers that end a run with what the call refused: R is cleared, the value no longer being the run's to keep.
 # ``unconfirmed`` from a question or a failed value: the cook's country is not the one the run read (Cayenne's
-# 20270103120000, owner 2026-12-31). From a review or adjust_recipe it is asked again instead (cook_set_exit).
+# 20270103130000, owner 2026-12-31). From a review or adjust_recipe it is asked again instead (cook_set_exit).
 _REFUSALS = ("changed", "adjusted", "not_found", "unconfirmed")
 
 

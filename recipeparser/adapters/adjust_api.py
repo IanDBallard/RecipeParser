@@ -59,7 +59,7 @@ AdjustResult = Literal["question", "unchanged", "review", "written"]
 _REFUSALS: frozenset[str] = frozenset({"pending", "changed", "adjusted"})
 
 # A refusal answered as another: ``unconfirmed``, a value for a country no longer the cook's (Cayenne's
-# 20270103120000, owner 2026-12-31), is the 409 ``pending`` of any value in the way; the cook presses again.
+# 20270103130000, owner 2026-12-31), is the 409 ``pending`` of any value in the way; the cook presses again.
 _ANSWERED_AS: Dict[str, str] = {"unconfirmed": "pending"}
 
 # The run's exits that answer 200, with the result each answers.
