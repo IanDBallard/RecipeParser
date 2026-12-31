@@ -350,7 +350,7 @@ class VariationFinder:
             if seconds <= 0:
                 return
             try:
-                original_id, _ = pick(model, recipe, offered, timeout=seconds)
+                original_id, _ = pick(model, recipe, offered, others, timeout=seconds)
             except _MODEL_ERRORS as exc:
                 log.warning("Job %s: variations: the original of recipe %s could not be asked for: %s", job_id,
                             recipe["id"], decisions.error_name(exc))

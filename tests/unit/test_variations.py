@@ -11,7 +11,7 @@ from recipeparser.core.variations import candidates, judge, pick
 from recipeparser.decisions import DecisionsAPIError
 from tests.unit.variation_fakes import VariationDecisions
 
-# The wording of the trial of 2026-12-28, which found all 11 known variations with the right original.
+# The first question's wording is that of the trial of 2026-12-28, the second's that of the trial of 2026-12-30.
 # Changing any of it needs a new trial.
 INPUT = (
     "You are filing a household's recipes. Each question is about one recipe, given as JSON; "
@@ -28,7 +28,11 @@ VARIATION_QUESTION = (
 ORIGINAL_QUESTION = (
     "This recipe is written as changes to another recipe from the same book. Which one of these is that other "
     "recipe: the complete one it starts from? Go by names it mentions, the kind of dish, and whether its "
-    "ingredients and steps fit the changes. Choose none when no candidate fits."
+    "ingredients and steps fit the changes. The candidates are listed in the order they were imported, usually "
+    "the book's own, and each says how many recipes before or after this one it comes. An original nearly always "
+    "comes before its variations: \"the preceding recipe\" is usually the nearest one before, and \"the master "
+    "recipe\" is the complete one that opens the run of variations, often with other short variations in between. "
+    "Choose none when no candidate fits."
 )
 
 START = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -51,6 +55,17 @@ SEEDED = _recipe("v", "Seeded Loaf", direction_steps=["Follow the Plain Loaf, bu
 
 def _ids(recipes):
     return [r["id"] for r in recipes]
+
+
+def _pick(client, variation, offered):
+    """``pick`` where everything of the source is offered."""
+    return pick(client, variation, offered, [variation, *offered], timeout=5)
+
+
+def _options(client):
+    [sent] = client.calls
+    [question] = sent["questions"].values()
+    return list(question["criteria"].values())
 
 
 @pytest.fixture(autouse=True)
@@ -102,7 +117,7 @@ def test_both_questions_carry_the_whole_recipe():
     )
     client = VariationDecisions()
     judge(client, [recipe], timeout=5)
-    pick(client, recipe, [_recipe("a", "Plain Loaf")], timeout=5)
+    _pick(client, recipe, [_recipe("a", "Plain Loaf")])
     asked = [q["instructions"] for call in client.calls for q in call["questions"].values()]
     assert len(asked) == 2
     assert all(text.split("\nRecipe: ", 1)[1] == encoded for text in asked)
@@ -141,14 +156,14 @@ def test_a_column_that_is_not_a_list_is_refused_before_anything_is_asked(column)
     with pytest.raises(TypeError):
         judge(client, [plain, broken], timeout=5)
     with pytest.raises(TypeError):
-        pick(client, broken, [plain], timeout=5)
+        _pick(client, broken, [plain])
     assert client.calls == []
 
 
 def test_a_failed_request_is_the_callers_to_handle():
     for ask_one in (
         lambda client: judge(client, [SEEDED], timeout=5),
-        lambda client: pick(client, SEEDED, [_recipe("a", "Plain Loaf")], timeout=5),
+        lambda client: _pick(client, SEEDED, [_recipe("a", "Plain Loaf")]),
     ):
         client = VariationDecisions(errors=[DecisionsAPIError(503, "busy")])
         with pytest.raises(DecisionsAPIError):
@@ -253,18 +268,18 @@ def test_import_times_are_read_as_the_database_writes_them():
 def test_the_original_picked_is_named_by_its_id(recorded):
     offered = [_recipe("a", "Lentil Soup"), _recipe("b", "Plain Loaf"), _recipe("c", "Rye Loaf")]
     client = VariationDecisions({"Seeded Loaf": "Plain Loaf"})
-    assert pick(client, SEEDED, offered, timeout=5) == ("b", 0.9)
+    assert _pick(client, SEEDED, offered) == ("b", 0.9)
     assert recorded == ["variation_original"]
 
 
 def test_none_of_these_is_no_original():
     client = VariationDecisions({"Seeded Loaf": None})
-    assert pick(client, SEEDED, [_recipe("a", "Lentil Soup")], timeout=5) == (None, 0.9)
+    assert _pick(client, SEEDED, [_recipe("a", "Lentil Soup")]) == (None, 0.9)
 
 
 def test_no_candidates_makes_no_call():
     client = VariationDecisions({"Seeded Loaf": "Plain Loaf"})
-    assert pick(client, SEEDED, [], timeout=5) == (None, 0.0)
+    assert _pick(client, SEEDED, []) == (None, 0.0)
     assert client.calls == []
 
 
@@ -272,7 +287,7 @@ def test_no_candidates_makes_no_call():
 def test_a_variation_with_no_ingredients_is_refused_before_its_original_is_asked_for(lines):
     client = VariationDecisions()
     with pytest.raises(ValueError) as refused:
-        pick(client, {**SEEDED, "ingredient_lines": lines}, [_recipe("a", "Plain Loaf")], timeout=5)
+        _pick(client, {**SEEDED, "ingredient_lines": lines}, [_recipe("a", "Plain Loaf")])
     assert client.calls == []
     assert "Seeded" not in str(refused.value)
 
@@ -280,16 +295,49 @@ def test_a_variation_with_no_ingredients_is_refused_before_its_original_is_asked
 def test_the_second_question_and_its_options_are_those_the_trial_measured():
     client = VariationDecisions()
     offered = [
-        _recipe("a", "Plain Loaf", ingredient_lines=[f"{i} eggs" for i in range(1, 11)]),
-        _recipe("b", "Rye Loaf", ingredient_lines=["y" * 300]),
+        _recipe("a", "Plain Loaf", -2, ingredient_lines=[f"{i} eggs" for i in range(1, 11)]),
+        _recipe("b", "Rye Loaf", 1, ingredient_lines=["y" * 300]),
     ]
-    pick(client, SEEDED, offered, timeout=7)
+    pick(client, SEEDED, offered, [*offered, SEEDED], timeout=7)
     [sent] = client.calls
     [question] = sent["questions"].values()
     assert (sent["input"], sent["timeout"]) == (INPUT, 7)
     assert question["instructions"].split("\nRecipe: ")[0] == ORIGINAL_QUESTION
     assert list(question["criteria"].items()) == [
-        ("c0", "Plain Loaf \u2014 1 eggs; 2 eggs; 3 eggs; 4 eggs; 5 eggs; 6 eggs; 7 eggs; 8 eggs"),
-        ("c1", "Rye Loaf \u2014 " + "y" * 260),
+        ("c0", "[1 before] Plain Loaf \u2014 1 eggs; 2 eggs; 3 eggs; 4 eggs; 5 eggs; 6 eggs; 7 eggs; 8 eggs"),
+        ("c1", "[1 after] Rye Loaf \u2014 " + "y" * 260),
         ("none", "None of these"),
     ]
+
+
+def test_the_options_come_in_import_order_and_the_answer_is_still_the_right_recipe():
+    offered = [_recipe("late", "Rye Loaf", 9), _recipe("first", "Plain Loaf", -9), _recipe("near", "Lentil Soup", -1)]
+    client = VariationDecisions({"Seeded Loaf": "Plain Loaf"})
+    assert _pick(client, SEEDED, offered) == ("first", 0.9)
+    assert [o.split(" \u2014 ")[0] for o in _options(client)] == [
+        "[2 before] Plain Loaf", "[1 before] Lentil Soup", "[1 after] Rye Loaf", "None of these"]
+
+
+def test_a_place_counts_the_recipes_that_are_not_offered_but_none_without_ingredients():
+    plain, after = _recipe("a", "Plain Loaf", -9), _recipe("z", "Rye Loaf", 9)
+    between = [_recipe(f"{m}", "Lentil Soup", m) for m in (-3, -2, 2)]
+    a_note = _recipe("note", "About Bread", -1, ingredient_lines=[])
+    client = VariationDecisions()
+    pick(client, SEEDED, [plain, after], [after, a_note, *between, SEEDED, plain], timeout=5)
+    assert [o.split("]")[0] for o in _options(client)[:2]] == ["[3 before", "[2 after"]
+
+
+def test_recipes_imported_at_the_same_moment_are_placed_by_id():
+    offered = [_recipe(id_, "Plain Loaf") for id_ in ("z", "a", "b")]
+    client = VariationDecisions()
+    _pick(client, SEEDED, offered)
+    assert [o.split("]")[0] for o in _options(client)[:3]] == ["[2 before", "[1 before", "[1 after"]
+
+
+def test_places_follow_the_time_and_not_how_it_is_written():
+    # As text, the second of these would come first.
+    earlier = _recipe("e", "Plain Loaf", created_at="2025-12-31T23:30:00+00:00")
+    later = _recipe("l", "Rye Loaf", created_at="2025-12-31T18:45:00-05:00")
+    client = VariationDecisions()
+    _pick(client, SEEDED, [later, earlier])
+    assert [o.split(" \u2014 ")[0] for o in _options(client)[:2]] == ["[2 before] Plain Loaf", "[1 before] Rye Loaf"]

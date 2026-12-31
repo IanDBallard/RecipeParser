@@ -173,10 +173,11 @@ def _ask_ten(client: Any, ten: Sequence[Recipe], by_source: Mapping[str, Sequenc
     lines: List[PlanLine] = []
     without, failed = 0, len(ten) - len(answers)
     for recipe in variations:
-        offered = {r["id"]: r for r in candidates(recipe, by_source[recipe["source_key"]])}
+        same_source = by_source[recipe["source_key"]]
+        offered = {r["id"]: r for r in candidates(recipe, same_source)}
         try:
             original_id, chance = _in_two_tries(
-                lambda: pick(client, recipe, list(offered.values()), timeout=VARIATIONS_TIMEOUT_SECS))
+                lambda: pick(client, recipe, list(offered.values()), same_source, timeout=VARIATIONS_TIMEOUT_SECS))
         except MODEL_ERRORS as exc:
             _list_failed([recipe], f"the original was not asked for ({error_name(exc)})")
             failed += 1

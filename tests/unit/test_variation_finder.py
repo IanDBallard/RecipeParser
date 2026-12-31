@@ -71,6 +71,21 @@ def test_an_original_from_an_earlier_import_is_found_and_only_the_import_is_judg
     assert _pairs(db) == [("b", "a")]
 
 
+def test_the_model_is_told_an_originals_place_in_the_whole_source() -> None:
+    # A hundred recipes stand between the two, more than are offered.
+    between = [_recipe(f"s{i:03}", "Soup", created_at=f"2026-12-28T10:{i // 60:02}:{i % 60:02}+00:00")
+               for i in range(100)]
+    db = _db(
+        _recipe("a", "Lamb Stew", created_at="2026-12-28T09:00:00+00:00"), *between,
+        _recipe("b", "Stew with Prunes", created_at="2026-12-28T11:00:00+00:00"),
+    )
+    model = VariationDecisions({"Stew with Prunes": "Lamb Stew"})
+    _finder(db, model).run(COOK, JOB, ["b"])
+    [question] = model.calls[-1]["questions"].values()
+    assert question["criteria"]["c0"].startswith("[101 before] Lamb Stew ")
+    assert _pairs(db) == [("b", "a")]
+
+
 @pytest.mark.parametrize("original", ["Beef Stew", None], ids=["not offered", "none"])
 def test_a_variation_with_no_original_gets_no_row(original: Optional[str]) -> None:
     db = _db(

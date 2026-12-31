@@ -110,10 +110,11 @@ def _ask_ten(client: Any, ten: Sequence[Found], rows: Mapping[str, Row], by_sour
     for found, recipe, (found.judged, found.chance) in zip(ten, recipes, answers):
         if not found.judged:
             continue
-        offered = {r["id"]: r for r in candidates(recipe, by_source[recipe["source_key"]])}
+        same_source = by_source[recipe["source_key"]]
+        offered = {r["id"]: r for r in candidates(recipe, same_source)}
         try:
             found.original_id, found.original_chance = pick(
-                client, recipe, list(offered.values()), timeout=VARIATIONS_TIMEOUT_SECS)
+                client, recipe, list(offered.values()), same_source, timeout=VARIATIONS_TIMEOUT_SECS)
         except MODEL_ERRORS as exc:
             found.error = error_name(exc)
             continue
