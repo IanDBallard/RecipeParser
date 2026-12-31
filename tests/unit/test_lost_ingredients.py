@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from typing import List, Optional, Sequence
+from unittest.mock import patch
 
 import pytest
 
@@ -215,8 +216,11 @@ def test_a_food_that_came_without_its_amount_is_given_the_line_the_page_states(b
     ([*SOUP, "cream, optional"], [*SOUP, "100 ml cream"]),
     ([*SOUP, "**Stock**", "1 carrot"], [*SOUP, "1 litre stock", "1 carrot"]),
     ([*SOUP, "3 cups stock"], [*SOUP, "2 cups stock"]),
+    (["butter", *SOUP, "butter"], [*SOUP, "200 g butter"]),
+    ([*SOUP, "Rice:", "1 carrot"], [*SOUP, "2 cups rice", "1 carrot"]),
 ], ids=["two amounts for it", "the page gives none", "it is there with its amount", "the food made ready",
-        "another food", "a note the page's line lacks", "a heading", "an amount of its own"])
+        "another food", "a note the page's line lacks", "a heading", "an amount of its own",
+        "two uses and one amount", "a heading that is not bold"])
 def test_a_line_that_the_page_does_not_settle_keeps_its_words(lines, stated):
     assert [line for line in _after(lines, stated) if line in lines] == lines
 
@@ -251,6 +255,42 @@ def test_when_the_dish_and_its_part_both_lack_the_amount_the_dish_is_given_it():
                          [*PUDDING[2:], "large tapioca pearls"])
     assert part == ["large tapioca pearls", "8 cups water"]
     assert dish == [*PUDDING[2:], PUDDING[0]]
+
+
+@pytest.mark.parametrize("first, second", [("Gravy", "Roast Chicken"), ("Roast Chicken", "Gravy")])
+def test_two_parts_that_name_the_food_are_neither_given_its_amount(first, second):
+    parts = {"Gravy": ["2 tbsp flour", "2 cups stock", "butter"], "Roast Chicken": ["1 chicken", "2 onions", "butter"]}
+    dish = ("1 chicken", "2 onions", "2 tbsp flour", "2 cups stock", "4 tbsp butter")
+    recipes = [_recipe(parts[name], name) for name in (first, second)]
+    assert _given(recipes, [StatedIngredients("Roast Chicken with Gravy", dish)], only_one=False) == recipes
+
+
+@pytest.mark.parametrize("stated, has", [
+    ("1/2 cup (113 g) butter", "1/2 cup butter"), ("100 g / 3.5 oz butter", "100 g butter"),
+    ("4 oz butter", "113 g butter"),
+])
+def test_an_amount_the_dish_has_in_other_figures_is_not_given_to_its_part(stated, has):
+    pie = ["6 apples", "100 g sugar", "2 cups flour", "3 tbsp water"]
+    recipes = [_recipe([*pie, has], "Apple Pie with Shortcrust Pastry"),
+               _recipe(["2 cups flour", "butter", "3 tbsp water"], "Shortcrust Pastry")]
+    page = [StatedIngredients("Apple Pie with Shortcrust Pastry", (*pie, stated))]
+    assert _given(recipes, page, only_one=False) == recipes
+
+
+def test_a_recipe_the_page_states_itself_is_not_part_of_another():
+    plain = _recipe(["2 cups flour", "1 cup milk", "maple syrup"], "Pancakes")
+    stated = [StatedIngredients("Pancakes", ("3 cups oats", "2 bananas", "1 tbsp chia seeds", "1 cup yogurt")),
+              StatedIngredients("Blueberry Pancakes", ("2 cups flour", "1 cup milk", "1/4 cup maple syrup"))]
+    assert _given([plain], stated, only_one=False) == [plain]
+
+
+def test_the_text_is_read_once_for_all_recipes():
+    recipes = [_recipe([*SOUP, "rice", figs], f"Soup {word}")
+               for word, figs in (("Red", "5 figs"), ("Green", "6 figs"), ("Blue", "7 figs"))]
+    stated = [StatedIngredients(one.name, (*SOUP, "2 cups rice", one.ingredients[-1], "3 dates")) for one in recipes]
+    with patch("recipeparser.core.lost_ingredients._rows", return_value=[]) as rows:
+        _given(recipes, stated, only_one=False)
+    assert rows.call_count == 1
 
 
 def test_an_amount_given_back_is_logged(caplog):

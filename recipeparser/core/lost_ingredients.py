@@ -14,8 +14,9 @@ amount is given the one the page states for that food (``_with_amounts``). Pure:
 """
 from __future__ import annotations
 
+import functools
 import logging
-from typing import Dict, FrozenSet, Iterable, List, NamedTuple, Sequence, Set, Tuple
+from typing import Callable, Dict, FrozenSet, Iterable, List, NamedTuple, Sequence, Set, Tuple
 
 from recipeparser import config
 from recipeparser.core.convention import Convention
@@ -60,16 +61,17 @@ def with_lost_ingredients(
     """
     alone = only_one and len(recipes) == 1
     recipes = list(recipes)
+    rows = functools.cache(lambda: _rows(text, conv))  # read once, and only when a line may be lost
     lists = [_list_of(recipe, recipes, stated, alone) for recipe in recipes]
     # A dish before its parts: an amount it takes is no longer theirs.
     for at in sorted(range(len(recipes)), key=lambda at: not lists[at]):
         others = [line for other in recipes if other is not recipes[at] for line in other.ingredients]
         lines = lists[at] or _list_of_the_whole(recipes[at], stated, conv)
-        recipes[at] = _with_amounts(recipes[at], lines, others, text, conv)
+        recipes[at] = _with_amounts(recipes[at], lines, others, rows, conv, part=not lists[at])
     result = []
     for recipe in recipes:
         others = [line for other in recipes if other is not recipe for line in other.ingredients]
-        result.append(_completed(recipe, _list_of(recipe, recipes, stated, alone), others, text, conv))
+        result.append(_completed(recipe, _list_of(recipe, recipes, stated, alone), others, rows, conv))
     return result
 
 
@@ -110,7 +112,7 @@ def _list_of_the_whole(
     """
     words = set(telling_words(recipe.name))
     wholes = [one for one in stated if words and words < set(telling_words(one.name))]
-    if len(wholes) != 1 or _too_long(wholes[0]):
+    if len(wholes) != 1 or any(same_name(recipe.name, one.name) for one in stated) or _too_long(wholes[0]):
         return ()
     says = [_read(line, conv) for line in wholes[0].lines]
     measured = [line for line in (_read(line, conv) for line in recipe.ingredients) if line.foods and line.amounts]
@@ -126,15 +128,19 @@ def _too_long(stated: StatedIngredients) -> bool:
 
 
 def _with_amounts(
-    recipe: RecipeExtraction, stated: Sequence[str], others: Sequence[str], text: str, conv: Convention
+    recipe: RecipeExtraction, stated: Sequence[str], others: Sequence[str], rows: Callable[[], List[_Line]],
+    conv: Convention, *, part: bool,
 ) -> RecipeExtraction:
     """``recipe``, a line that names a food and no amount replaced by the page's line for it, where the text lost that.
 
-    Only where one stated line names the food, it names no other, and it says all that the recipe's line does. An
-    amount that a line of ``others`` has, the page's other recipes, is theirs.
+    Only where one stated line names the food, it names no other, and it says all that the recipe's line does. Where
+    another line of the recipe names the food too, the page does not say whose the amount is. A food that ``others``,
+    the page's other recipes, have an amount of is theirs, and so is one they name where this is ``part`` of a dish.
     """
+    if not stated:
+        return recipe
     says = [_read(line, conv) for line in stated]
-    has = [_NOTHING if is_bold_heading(line) else _read(line, conv) for line in recipe.ingredients]
+    has = [_NOTHING if _is_heading(line) else _read(line, conv) for line in recipe.ingredients]
     found: Dict[int, int] = {}
     for place, bare in enumerate(has):
         if not bare.foods or bare.amounts:
@@ -146,15 +152,15 @@ def _with_amounts(
         said = frozenset(plain_words(stated[at]))
         if (says[at].amounts and _all_in(says[at].foods, bare.foods)
                 and _all_in(frozenset(plain_words(recipe.ingredients[place])), said)
-                and not any(line.amounts and _all_in(bare.foods, line.foods) for line in has)):
+                and not any(_all_in(bare.foods, line.foods) and (line.amounts or _all_in(line.foods, bare.foods))
+                            for other, line in enumerate(has) if other != place)):
             found[place] = at
-            has[place] = says[at]
     if not found:
         return recipe
     theirs = [_read(line, conv) for line in others]
-    rows = _rows(text, conv)
-    found = {place: at for place, at in found.items() if not _holds(rows, says[at], apart=True) and not any(
-        _all_in(says[at].foods, line.foods) and says[at].amounts <= line.amounts for line in theirs)}
+    found = {place: at for place, at in found.items() if not any(
+        _all_in(says[at].foods, line.foods) and (line.amounts or (part and _all_in(line.foods, says[at].foods)))
+        for line in theirs) and not _holds(rows(), says[at], apart=True)}
     if not found:
         return recipe
     logger.warning("The text of %r lacked %d amount(s) its page states: they were added.", recipe.name, len(found))
@@ -163,7 +169,8 @@ def _with_amounts(
 
 
 def _completed(
-    recipe: RecipeExtraction, stated: Sequence[str], others: Sequence[str], text: str, conv: Convention
+    recipe: RecipeExtraction, stated: Sequence[str], others: Sequence[str], rows: Callable[[], List[_Line]],
+    conv: Convention,
 ) -> RecipeExtraction:
     if not stated:
         return recipe
@@ -173,9 +180,8 @@ def _completed(
     lost = _lost(says, has, pairs)
     if lost:  # what another recipe of the page has is its own: a frosting beside its cake
         elsewhere = [_read(line, conv).foods for line in others]
-        rows = _rows(text, conv)
         lost = {at for at in lost if not any(_all_in(says[at].foods, foods) for foods in elsewhere)
-                and not _holds(rows, says[at])}
+                and not _holds(rows(), says[at])}
     # A page may state its tools among its ingredients: few of those have a figure.
     if not lost or sum(bool(says[at].amounts) for at in lost) < config.POST_MIN_MEASURED_SHARE * len(lost):
         return recipe
