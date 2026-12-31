@@ -5,6 +5,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.84.1] — 2026-12-30
+
+A variation is matched to its original with the book's order in view.
+
+### 🐛 Fixed
+- **"The master recipe" and "the preceding recipe" are looked for where the book has them.** The question that finds a variation's original listed up to 60 recipes with no word of their order, so a beef stew's variation was given another stew as its original. They are now listed in the order they were imported, usually the book's own, and each says how many recipes before or after the variation it comes (`core/variations.py`). In a trial on 145 variations of one library the right answer rose from 134 to 138, and none that was right became wrong. In sources imported in alphabetical order nothing changed.
+- Not covered: a recipe that is not taken for a variation at all, and most of those whose original was never imported, for which another variation can still be suggested. Suggestions already made stay as they are.
+
+---
+
 ## [9.84.0] — 2026-12-30
 
 The recipes of a long chapter or PDF are no longer cut in two, whatever the book's layout; one longer than about 6,000 characters still can be.
