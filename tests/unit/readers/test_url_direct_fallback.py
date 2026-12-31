@@ -26,6 +26,7 @@ from recipeparser.io.readers.url import (
     UrlReader,
     _duration,
     find_json_ld_recipe,
+    page_text_from_html,
     recipe_json_ld_to_text,
 )
 from tests.page_gets import page_gets
@@ -124,6 +125,11 @@ def test_a_jina_refusal_falls_back_to_the_pages_own_recipe_json_ld(public_dns: A
     assert direct_call.args == (SOURCE,)
     assert "Chrome" in direct_call.kwargs["headers"]["User-Agent"]
     assert direct_call.kwargs["allow_redirects"] is False
+
+
+def test_a_direct_read_does_not_take_a_pages_menu_for_its_text() -> None:
+    menu = "".join(f"<a>Menu entry {n}</a>" for n in range(60))
+    assert page_text_from_html(f"<body><header>{menu}</header><main id=app></main></body>") == ""
 
 
 def test_a_page_without_json_ld_falls_back_to_its_article_text(public_dns: Any) -> None:

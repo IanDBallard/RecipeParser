@@ -229,10 +229,11 @@ class Chunk:
         The region the source states with that language (``de-CH`` gives ``CH``), as
         ISO 3166-1 alpha-2. None when it states none, and always None without a
         stated language.
-    stated_recipe:
-        The whole recipes a web page states in its JSON-LD, as text. ``chunk_recipes``
-        reads it only when ``text`` gave a recipe without a method, or none: the page
-        reader can drop a page's steps without a word. None when the page states none.
+    second_text:
+        A web page's own text: the whole recipes it states in its JSON-LD, else its
+        visible text. ``chunk_recipes`` reads it only when ``text`` gave a recipe without
+        a method, or none: the page reader can drop a page's steps, or bring back only its
+        cookie notice, without a word. None when there is nothing more to read.
     own:
         The stretch of ``text`` whose recipes this chunk gives, as (start, end), when the text is one of the
         overlapping parts of a longer one (``io/readers/parts.py``); the rest is its neighbours', there so that a
@@ -256,7 +257,7 @@ class Chunk:
     label: Optional[str] = None
     meta: Optional[SourceMeta] = None
     skip_reason: Optional[str] = None
-    stated_recipe: Optional[str] = None
+    second_text: Optional[str] = None
     restore: Optional[RestoreFields] = None
     settled_picture_loss: Optional[LostPicture] = None
     stated_language: Optional[str] = None

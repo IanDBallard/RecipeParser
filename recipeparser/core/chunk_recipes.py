@@ -46,39 +46,42 @@ def chunk_recipes(
     Take the recipes ``chunk``'s text holds. ``said`` is the chunk's settled language (``chunk_language``);
     an ``und`` chunk's figures are read under ``base_language``. Raises what ``extract`` raises.
 
-    Jina can return a page with its Directions section empty (2026-12-30). So where a recipe came without a
-    method, or none came, the recipe the page states for itself is read too, and only what the text lacked is
-    taken from it (``_with_methods``).
+    Jina can return a page with its Directions section empty, or its cookie notice alone (2026-12-30). So where a
+    recipe came without a method, or none came, the page's own text (``Chunk.second_text``) is read too, and only
+    what the text lacked is taken from it (``_with_methods``).
     """
     taken = _recipes_in(chunk.text, chunk, said, base_language, client=client, limiter=limiter)
-    if chunk.stated_recipe is None or (taken.recipes and all(map(_has_method, taken.recipes))):
+    if chunk.second_text is None or (taken.recipes and all(map(_has_method, taken.recipes))):
         return taken
-    logger.warning("A recipe without a method in the text of %s: reading what the page states.", chunk.source_url)
+    logger.warning("A recipe without a method in the text of %s: reading the page's own.", chunk.source_url)
     try:
-        stated = _recipes_in(chunk.stated_recipe, chunk, said, base_language, client=client, limiter=limiter)
+        stated = _recipes_in(chunk.second_text, chunk, said, base_language, client=client, limiter=limiter)
     except (*MODEL_FAILURES, ExtractionParseError, ValueError) as exc:  # a cancel or a spent quota gets out
         if not taken.recipes:
             raise
-        logger.warning("What %s states could not be read (%s: %s).", chunk.source_url, type(exc).__name__, exc)
+        logger.warning("The own text of %s could not be read (%s: %s).", chunk.source_url, type(exc).__name__, exc)
         return taken
     whole = [recipe for recipe in stated.recipes if _has_method(recipe)]
     if not taken.recipes:
         return ChunkRecipes(whole, stated.skipped, stated.found) if whole else taken
-    return taken._replace(recipes=_with_methods(taken.recipes, whole))
+    return taken._replace(recipes=_with_methods(taken.recipes, whole, stated.found == 1))
 
 
 def _has_method(recipe: RecipeExtraction) -> bool:
     return any(step.strip() and not is_bold_heading(step) for step in recipe.directions)
 
 
-def _with_methods(recipes: List[RecipeExtraction], stated: List[RecipeExtraction]) -> List[RecipeExtraction]:
+def _with_methods(
+    recipes: List[RecipeExtraction], stated: List[RecipeExtraction], only_one: bool
+) -> List[RecipeExtraction]:
     """``recipes``, each without a method given that of the stated recipe of its dish; each stated one is used once.
 
     The same dish has the same telling words in its name, so a variation never takes its base recipe's method.
-    Where the text and the page have one recipe each, the same ingredients are enough.
+    Where the text and the page have one recipe each, the same ingredients are enough. ``only_one`` says the page
+    has one, those without a method counted: another dish of like ingredients must not stand in for it.
     """
     unused = list(stated)
-    alone = len(recipes) == len(stated) == 1
+    alone = only_one and len(recipes) == len(stated) == 1
     result: List[RecipeExtraction] = []
     for recipe in recipes:
         match = None

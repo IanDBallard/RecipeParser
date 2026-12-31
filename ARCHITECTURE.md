@@ -240,7 +240,7 @@ List[Chunk]
   TAG        over every five finished recipes, one axis per call (§8); handed to on_tags
 ```
 
-A chunk may bring its recipes with it (`Chunk.carried`): the read of a social post extracts them before the pipeline starts (§10). EXTRACT is still announced for such a chunk, and makes no model call. Either way the recipes come from `core/chunk_recipes.py`, which checks the figures, drops what the text does not hold and says why. Where a web page's text gives a recipe without a method, or none, it also reads the recipe the page states in its JSON-LD (`Chunk.stated_recipe`) and gives that dish the method the page states.
+A chunk may bring its recipes with it (`Chunk.carried`): the read of a social post extracts them before the pipeline starts (§10). EXTRACT is still announced for such a chunk, and makes no model call. Either way the recipes come from `core/chunk_recipes.py`, which checks the figures, drops what the text does not hold and says why. Where a web page's text gives a recipe without a method, or none, it also reads the page's own text (`Chunk.second_text`: the recipe it states in its JSON-LD, else its visible text, `io/readers/page_text.py`) and gives that dish the method found there.
 
 TAG is not a per-chunk stage: it runs over recipes `on_result` has already received, so a tagging failure never costs a recipe.
 
@@ -470,7 +470,7 @@ GET /jobs/{job_id}  →  { job_id, status }
 3. It follows up to ten links to the addresses they end at, and chooses one or none.
 4. It reads and extracts the chosen page. A recipe is taken only when it is complete and every telling word of its name is in the post (`core/post_recipe.py`).
 
-The linked page then goes on in the post's place, with the recipe it gave (`Chunk.carried`): the source, the citation, the picture and the stated details are that page's. Only a YouTube post's own video is kept, unless the page states one. When the link gives nothing, the post's own recipe goes on. When the post has none either, the job ends with a `PostLinkError`, whose sentence names the link and says why: the page could not be read, the AI failed on it, it holds no recipe of the dish, or it is a Patreon post for members only. Patreon's own sign-in hop, which a creator's domain sends a new visitor through, is passed (`settled`). Every other address is read as before, with no further fetch or model call. The rules are in `docs/superpowers/specs/2026-12-29-social-post-links-design.md`.
+The linked page then goes on in the post's place, with the recipe it gave (`Chunk.carried`): the source, the citation, the picture and the stated details are that page's. Only a YouTube post's own video is kept, whatever video the page plays. When the link gives nothing, the post's own recipe goes on. When the post has none either, the job ends with a `PostLinkError`, whose sentence names the link and says why: the page could not be read, the AI failed on it, it holds no recipe of the dish, or it is a Patreon post for members only. Patreon's own sign-in hop, which a creator's domain sends a new visitor through, is passed (`settled`). Every other address is read as before, with no further fetch or model call. The rules are in `docs/superpowers/specs/2026-12-29-social-post-links-design.md`.
 
 GET reads the caller's `ingestion_jobs` row; a missing row is 404; a paused controller in this process overlays `paused`, `pausing`, or `cancelling`.
 

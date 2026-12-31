@@ -2250,6 +2250,12 @@ def test_of_several_recipes_another_loses_only_the_video(recipe_name, title):
     assert meta.video is not None  # the chunk's own is shared by every recipe: it is not changed
 
 
+@pytest.mark.parametrize("source,kept", [(_WATCH, True), ("https://example.com/stew", False), (None, False)])
+def test_every_recipe_taken_from_a_video_keeps_that_video(source, kept):
+    meta = _meta_for(_video_meta(None), "Cornbread", 2, source)
+    assert meta is not None and (meta.video is not None) is kept
+
+
 def _videos_of(extraction: Extraction) -> Dict[str, Optional[str]]:
     chunk = Chunk(text="the page", input_type=InputType.URL, meta=_video_meta("Beef Stew"))
     with patch(_PATCH_EXTRACT, return_value=extraction), \

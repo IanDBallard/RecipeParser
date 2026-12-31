@@ -145,6 +145,8 @@ class PageMeta:
     pin_source: Optional[str] = None
     # The whole recipes it states in JSON-LD, as text, for a page whose text came without its method.
     stated_recipe: Optional[str] = None
+    # Its visible text, for a page that states no whole recipe. Set by the fetch, not by page_meta_from_html.
+    visible_text: Optional[str] = None
 
 
 class _Read(NamedTuple):

@@ -77,7 +77,7 @@ _STEW = _recipe("Lamb Stew", "1 kg lamb", "2 carrots", steps=["Brown the lamb.",
 
 def _read_with(stated: Optional[str], *answers: Any) -> Tuple[ChunkRecipes, List[str]]:
     """What is taken from a page stating ``stated``, and each text EXTRACT was given."""
-    chunk = Chunk(text=_SOUP_TEXT, input_type=InputType.URL, stated_recipe=stated)
+    chunk = Chunk(text=_SOUP_TEXT, input_type=InputType.URL, second_text=stated)
     with patch("recipeparser.core.chunk_recipes.extract", side_effect=answers) as asked:
         taken = chunk_recipes(chunk, ChunkLanguage("en", None), "en", client=None, limiter=None)
     return taken, [call.kwargs["chunk_text"] for call in asked.call_args_list]
@@ -165,6 +165,13 @@ def test_of_two_stated_dishes_that_fit_the_one_of_its_own_name_is_taken():
         _STATED, Extraction([_recipe("Red Lentil Soup", "1 onion")], []), Extraction([_soup(), red], []),
     )
     assert taken.recipes == [red]
+
+
+def test_a_like_dish_never_gives_its_method_when_the_page_has_the_dish_itself_without_one():
+    fluffy = _recipe("Fluffy Pancakes", "2 cups flour", "1 cup milk", "2 eggs")
+    banana = _recipe("Banana Pancakes", "2 cups flour", "1 cup milk", "2 eggs", "2 bananas", steps=["Mash them in."])
+    taken, _ = _read_with(_STATED, Extraction([fluffy], []), Extraction([fluffy, banana], []))
+    assert taken.recipes == [fluffy]
 
 
 def test_a_page_whose_recipes_all_have_a_method_is_read_once():

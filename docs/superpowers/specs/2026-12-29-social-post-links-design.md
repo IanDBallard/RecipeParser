@@ -124,8 +124,8 @@ chosen, there is nothing to report and the post's own result stands as today.
 
 **8. What the recipe takes from the linked page.** Everything: source address, citation, picture, description, times,
 language and measuring evidence. The address is the final one after redirects, so a known shortener is never a recipe's
-source. The one thing kept from the post is a YouTube post's own video, unless the linked page states one. "States" is
-what our reader reports: a page with several players, or whose facts could not be fetched, states none. Recipes the page
+source. The one thing kept from the post is a YouTube post's own video,
+whatever video the linked page plays (owner's decision, 2026-12-30: the imported video is what defines the recipe). Recipes the page
 held beside the taken one are logged, not reported to the cook as missed.
 
 **9. An Instagram login page is not a post.** Instagram sometimes answers with its login page, titled

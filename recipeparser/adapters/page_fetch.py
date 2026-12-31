@@ -14,8 +14,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Iterator, List, Optional, Sequence, Tuple, Union
+
+from bs4.exceptions import ParserRejectedMarkup
 
 from recipeparser.core.citation import web_citation
 from recipeparser.core.markdown_links import links, replace_links
@@ -28,13 +30,17 @@ from recipeparser.core.picture_check import (
     picture_header,
 )
 from recipeparser.core.picture_loss import PictureLossCode, code_for_status
+from recipeparser.core.post_links import platform_of
+from recipeparser.core.video import StatedVideo, canonical_video, video_title
 from recipeparser.exceptions import UrlFetchError
 from recipeparser.io.readers import _pictures
 from recipeparser.io.readers.guarded_fetch import page_get
+from recipeparser.io.readers.page_text import visible_text
 from recipeparser.io.readers.url import (
     MAX_PAGE_BYTES,
     PageMeta,
     UrlReader,
+    is_short_page,
     looks_like_badge,
     page_meta_from_html,
 )
@@ -332,7 +338,41 @@ def _get_page_meta_sync(url: str, base_language: str) -> PageMeta:
     if ctype and "html" not in ctype.lower():
         return PageMeta(None, None)
     # A megabyte holds any head; a player in the body past it is missed (video links design §5).
-    return page_meta_from_html(resp.text[:1_000_000])
+    html = resp.text[:1_000_000]
+    meta = page_meta_from_html(html)
+    if meta.stated_recipe is not None or platform_of(url) is not None:  # a post's page shows a browser no recipe
+        return meta
+    try:
+        return replace(meta, visible_text=visible_text(html) or None)
+    except (ParserRejectedMarkup, RecursionError, ValueError):  # the page's other facts stand
+        logger.warning("The visible text of %s could not be read.", url, exc_info=True)
+        return meta
+
+
+# A longer page is not read again: the cost, and a cut could fall inside the recipe and lose half its method.
+_SECOND_TEXT_MAX = 100_000
+
+
+def _second_text(text: str, meta: PageMeta) -> Optional[str]:
+    """The page's own text to read when ``text`` gave no method: the recipe it states, else its visible text.
+
+    None when that is what ``text`` already is, or holds too little for a recipe (a page built by its scripts).
+    """
+    if meta.stated_recipe is not None:
+        return meta.stated_recipe
+    visible = meta.visible_text
+    if visible is None or is_short_page(visible) or html_to_text(visible) == text:
+        return None
+    if len(visible) > _SECOND_TEXT_MAX:
+        logger.info("The visible text of a page is too long to read again (%d characters).", len(visible))
+        return None
+    return visible
+
+
+def _with_own_video(url: str, meta: PageMeta) -> PageMeta:
+    """``meta`` with the video at ``url``, when ``url`` is a video: the cook imported it, so it is its recipe's."""
+    video = canonical_video(url)
+    return meta if video is None else replace(meta, video=StatedVideo(video, video_title(meta.og_title)))
 
 
 @dataclass(frozen=True)
@@ -355,9 +395,10 @@ async def read_page(url: str, *, base_language: str) -> ReadPage:
     # code there until #55 copied it (RecipeParser#57, Fix Roadmap F-014). The reader is synchronous,
     # so it runs in a thread.
     [fetched] = await asyncio.to_thread(UrlReader(base_language).read, url)
-    meta = await fetch_page_meta(url, base_language=base_language)
+    meta = _with_own_video(url, await fetch_page_meta(url, base_language=base_language))
+    text = html_to_text(fetched.text)
     chunk = Chunk(
-        text=html_to_text(fetched.text),
+        text=text,
         input_type=InputType.URL,
         source_url=url,
         citation=web_citation(url),
@@ -367,6 +408,6 @@ async def read_page(url: str, *, base_language: str) -> ReadPage:
         # What the page states: its direct read's, else its head's (foreign-language D1).
         stated_language=fetched.stated_language or meta.stated_language,
         stated_region=fetched.stated_region if fetched.stated_language else meta.stated_region,
-        stated_recipe=meta.stated_recipe,
+        second_text=_second_text(text, meta),
     )
     return ReadPage(chunk=chunk, raw=fetched.text, meta=meta)

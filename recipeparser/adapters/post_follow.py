@@ -226,11 +226,11 @@ def _carrying(page: ReadPage, result: ChunkRecipes) -> ReadPage:
 
 
 def _with_video_of(post_address: str, title: str, page: ReadPage) -> ReadPage:
-    """``page`` with the YouTube post's own video, under the taken recipe's name, unless it states a video itself."""
+    """``page`` with the YouTube post's own video, under the taken recipe's name, whatever video it plays itself."""
     meta = page.chunk.meta or SourceMeta()
     video = canonical_video(post_address)
     carried = page.chunk.carried
-    if meta.video is not None or video is None or carried is None:
+    if video is None or carried is None:
         return page
     meta = replace(meta, video=StatedVideo(video, video_title(title)), recipe_name=carried.recipes[0].name)
     return replace(page, chunk=replace(page.chunk, meta=meta))
