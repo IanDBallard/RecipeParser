@@ -85,9 +85,6 @@ def test_a_page_that_is_no_video_states_none(monkeypatch):
     assert _read(monkeypatch, "<body><p>Soup</p></body>").meta is None
 
 
-def test_a_very_long_page_is_read_again_only_up_to_a_limit(monkeypatch):
+def test_a_page_too_long_to_read_again_is_not_cut_inside_its_recipe(monkeypatch):
     lines = "".join(f"<p>Comment {n} on the soup</p>" for n in range(10_000))
-    chunk = _read(monkeypatch, f"<body><h1>Lentil Soup</h1><p>{METHOD}</p>{lines}</body>")
-    assert chunk.second_text is not None and chunk.second_text.startswith(f"Lentil Soup\n{METHOD.strip()}\n")
-    assert 50_000 < len(chunk.second_text) <= 60_000
-    assert chunk.second_text.endswith("on the soup")  # cut between lines
+    assert _read(monkeypatch, f"<body><h1>Lentil Soup</h1><p>{METHOD}</p>{lines}</body>").second_text is None

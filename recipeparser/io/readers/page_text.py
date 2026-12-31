@@ -5,8 +5,7 @@ from bs4 import BeautifulSoup
 
 # No ``header``, which can hold the recipe's own name, and no ``form``, which can hold the whole page.
 _NON_CONTENT_TAGS = (
-    "script", "style", "noscript", "template", "svg", "iframe", "nav", "footer", "aside",
-    "button", "select", "textarea",
+    "script", "style", "noscript", "template", "svg", "iframe", "nav", "footer", "aside", "select", "textarea",
 )
 
 

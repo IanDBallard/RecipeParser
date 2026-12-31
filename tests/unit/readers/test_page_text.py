@@ -30,9 +30,13 @@ def test_the_recipe_is_read_wherever_the_page_holds_it(html):
 def test_what_is_not_the_pages_content_is_left_out():
     html = (
         "<body><nav>Shop</nav><script>track()</script><style>p{}</style><p>Soup</p>"
-        "<select><option>EN</option></select><button>Buy</button><aside>Offers</aside><footer>Contact</footer></body>"
+        "<select><option>EN</option></select><aside>Offers</aside><footer>Contact</footer></body>"
     )
     assert visible_text(html) == "Soup"
+
+
+def test_an_ingredient_that_is_a_button_is_kept():
+    assert visible_text("<p>200 g <button>red lentils</button></p>") == "200 g\nred lentils"
 
 
 @pytest.mark.parametrize("tag", ["article", "header", "div", "form", "aside"])

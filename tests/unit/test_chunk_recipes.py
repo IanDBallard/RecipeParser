@@ -167,6 +167,13 @@ def test_of_two_stated_dishes_that_fit_the_one_of_its_own_name_is_taken():
     assert taken.recipes == [red]
 
 
+def test_a_like_dish_never_gives_its_method_when_the_page_has_the_dish_itself_without_one():
+    fluffy = _recipe("Fluffy Pancakes", "2 cups flour", "1 cup milk", "2 eggs")
+    banana = _recipe("Banana Pancakes", "2 cups flour", "1 cup milk", "2 eggs", "2 bananas", steps=["Mash them in."])
+    taken, _ = _read_with(_STATED, Extraction([fluffy], []), Extraction([fluffy, banana], []))
+    assert taken.recipes == [fluffy]
+
+
 def test_a_page_whose_recipes_all_have_a_method_is_read_once():
     taken, texts = _read_with(_STATED, Extraction([_soup(), _STEW], []))
     assert texts == [_SOUP_TEXT]

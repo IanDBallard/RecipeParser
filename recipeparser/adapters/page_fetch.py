@@ -349,8 +349,8 @@ def _get_page_meta_sync(url: str, base_language: str) -> PageMeta:
         return meta
 
 
-# About ten long recipes: a page's comments, or a news page, must not make its second reading a costly one.
-_SECOND_TEXT_MAX = 60_000
+# A longer page is not read again: the cost, and a cut could fall inside the recipe and lose half its method.
+_SECOND_TEXT_MAX = 100_000
 
 
 def _second_text(text: str, meta: PageMeta) -> Optional[str]:
@@ -364,7 +364,8 @@ def _second_text(text: str, meta: PageMeta) -> Optional[str]:
     if visible is None or is_short_page(visible) or html_to_text(visible) == text:
         return None
     if len(visible) > _SECOND_TEXT_MAX:
-        visible = visible[:_SECOND_TEXT_MAX + 1].rpartition("\n")[0] or visible[:_SECOND_TEXT_MAX]
+        logger.info("The visible text of a page is too long to read again (%d characters).", len(visible))
+        return None
     return visible
 
 

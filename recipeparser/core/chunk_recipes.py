@@ -64,21 +64,24 @@ def chunk_recipes(
     whole = [recipe for recipe in stated.recipes if _has_method(recipe)]
     if not taken.recipes:
         return ChunkRecipes(whole, stated.skipped, stated.found) if whole else taken
-    return taken._replace(recipes=_with_methods(taken.recipes, whole))
+    return taken._replace(recipes=_with_methods(taken.recipes, whole, stated.found == 1))
 
 
 def _has_method(recipe: RecipeExtraction) -> bool:
     return any(step.strip() and not is_bold_heading(step) for step in recipe.directions)
 
 
-def _with_methods(recipes: List[RecipeExtraction], stated: List[RecipeExtraction]) -> List[RecipeExtraction]:
+def _with_methods(
+    recipes: List[RecipeExtraction], stated: List[RecipeExtraction], only_one: bool
+) -> List[RecipeExtraction]:
     """``recipes``, each without a method given that of the stated recipe of its dish; each stated one is used once.
 
     The same dish has the same telling words in its name, so a variation never takes its base recipe's method.
-    Where the text and the page have one recipe each, the same ingredients are enough.
+    Where the text and the page have one recipe each, the same ingredients are enough. ``only_one`` says the page
+    has one, those without a method counted: another dish of like ingredients must not stand in for it.
     """
     unused = list(stated)
-    alone = len(recipes) == len(stated) == 1
+    alone = only_one and len(recipes) == len(stated) == 1
     result: List[RecipeExtraction] = []
     for recipe in recipes:
         match = None
