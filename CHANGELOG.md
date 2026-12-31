@@ -5,13 +5,34 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
-## [9.83.3] — 2026-12-30
+## [9.83.5] — 2026-12-30
 
 A web page that reaches us without its method is read from the recipe the page states for itself.
 
 ### 🐛 Fixed
 - **A recipe is no longer saved without its steps when the page has them.** Jina, which reads web pages for the importer, returned a page with an empty Directions section and one ingredient missing. Imported by its own link, that page became a recipe with no steps and no warning; linked from a social post, it was refused as incomplete. When a page's text gives a recipe without a method, or no recipe, the recipe the page states in its JSON-LD is now read too, and a recipe of the same dish is given its method, and its ingredients when the text lost some (`core/chunk_recipes.py`). Everything else the text gave stands, also when the second reading fails. The page was already being fetched for its picture and times, so nothing more is downloaded; such a page costs one more extraction.
 - Not covered: a page whose site refuses our own fetch, one whose first stated recipe is not whole, and one that loses only part of its method or its ingredients.
+
+---
+
+## [9.83.4] — 2026-12-30
+
+A step that lost its words to "all" or "rest" gets them back.
+
+### 🐛 Fixed
+- **"Combine all, all and all in a bowl"** (Cayenne F-1163). The model sometimes writes a token's use where its words belong, `{{ing_01|all}}` for `{{ing_01|flour|all}}`. The step is now lined up with the recipe's own directions, and what they have there takes the token's place: "all ingredients", a food's name with its token, or nothing (`core/lost_words.py`). "The rest of the water" stays, since the recipe says so. A step that does not line up stays too, and the log says so.
+
+### ✨ Added
+- `scripts/backfill_lost_words.py` does the same, once, for stored recipes. It is a dry run unless told otherwise.
+
+---
+
+## [9.83.3] — 2026-12-30
+
+The check on a full recipe's amounts no longer mixes up two recipes that write their numbers differently.
+
+### 🐛 Fixed
+- **A step's amount is held to the ingredient list as that list is written.** A step may repeat an amount of the full recipe's own ingredient list. Each line of the list was read by both recipes' number conventions, so where one recipe writes "3,000 g" for three thousand and the other for three, a step that said "3 g" was not doubted. A line is now read by the convention that made it hold. Where a language has no known region, a decimal comma in the line itself ("1,250 l water and 1,5 l milk") now counts too, so a step that repeats "1.25 l" is no longer doubted and one that says "1250 l" is.
 
 ---
 
