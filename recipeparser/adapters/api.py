@@ -616,7 +616,7 @@ _ingest = IngestJobs(
     food_check_for=lambda client: _food_check_for(client),
     model_client=lambda: _get_client(),
     decisions_client=lambda: _role_judge_client(),
-    variation_finder=lambda: _import_finder(),
+    import_finder=lambda: _import_finder(),
 )
 _active_jobs = _ingest.active_jobs
 _job_signals = _ingest.job_signals

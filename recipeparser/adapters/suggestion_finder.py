@@ -5,7 +5,8 @@ It is given its passes, each one kind of suggestion (adapters/variation_finder.p
 adapters/place_finder.py the one for lines that name a recipe by its place). It reads the recipes, chooses which each
 pass asks about, and says in the log what came of it. ``IngestJobs`` runs it once the import's row is finished, while
 it still holds ``heavy_slot``: nothing here can change the import's result, but the next import waits, so the run ends
-at ``VARIATIONS_TIME_SECS``, however many passes it has.
+at ``VARIATIONS_TIME_SECS``, however many passes it has. ``DeliveryWorker`` runs it about the recipes whose
+translation has just landed, in a shorter time of its own.
 
 A failure is logged and not tried again. A recipe the run did not reach has no row, and the operator's pass over the
 library asks about it.

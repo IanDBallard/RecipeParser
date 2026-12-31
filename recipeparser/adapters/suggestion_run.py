@@ -137,7 +137,8 @@ class Pass:
 
     #: In the log: "variations".
     name: str
-    #: In the summary, what a yes to the first question is called: "judged variations".
+    #: In the summary, what the recipes put as a yes are called: "judged variations". The pass says when a
+    #: recipe is one: at the first question's yes, or only once its last question is answered.
     step_yes: str
     #: Whether a recipe, as it is stored, is asked about.
     to_ask: Callable[[Row], bool]
@@ -190,7 +191,8 @@ class SuggestionRun:
         Returns once all are asked about or the time is up. "yes", "failed" and "not reached" count recipes, and
         the last two never the same one; "suggested" counts rows added. A finding that comes with its recipe's
         settling and is not written makes the recipe "failed" or "not reached". One of a recipe still being asked
-        about is counted as "not written", whatever kept it out: its recipe is counted when it is settled.
+        about is counted as "not written", refused or too late: its recipe is counted when it is settled. One that
+        arrives when this no longer waits is dropped and not counted, and its recipe is "not reached".
 
         A request still under way when the time is up is left to end by itself, and its answer is dropped. Asks
         nothing after a pass that did not end whole. A fault in a thread is raised.

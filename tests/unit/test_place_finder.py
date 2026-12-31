@@ -14,7 +14,7 @@ from postgrest.exceptions import APIError
 
 from recipeparser.adapters.place_finder import PLACE_REFERENCES, insert_reference
 from recipeparser.adapters.suggestion_finder import SuggestionFinder, untranslated
-from recipeparser.adapters.suggestion_run import Pass
+from recipeparser.adapters.suggestion_run import WORKER_NAME, Asking, Pass, Row
 from recipeparser.adapters.variation_finder import VARIATIONS
 from recipeparser.core.derived_id import derived_id
 from recipeparser.decisions import DecisionsAPIError
@@ -66,6 +66,14 @@ def _summary(caplog: pytest.LogCaptureFixture, name: str = "place references") -
     messages = [r.getMessage() for r in caplog.records]
     (line,) = [m for m in messages if f"{name}: " in m and " to ask, " in m]
     return line.split(f"{name}: ", 1)[1].rsplit(", ", 1)[0]
+
+
+def _let_threads_end() -> None:
+    """Wait for what the run left under way, so that a request made too late is seen."""
+    for thread in threading.enumerate():
+        if thread.name.startswith(WORKER_NAME):
+            thread.join(30)
+            assert not thread.is_alive()
 
 
 class _Model(VariationDecisions):
@@ -330,6 +338,9 @@ def test_a_run_that_is_cut_short_loses_the_second_pass_not_the_first(caplog: pyt
                    references={title: {LINE: "Risotto"} for title in titles})
     with caplog.at_level(logging.INFO):
         _finder(db, model, VARIATIONS, PLACE_REFERENCES, clock=lambda: now[0]).run(COOK, JOB, ids)
+    _let_threads_end()
+    assert "uses_judge" in [step for step, _ in model.asked]
+    assert "uses_lines" not in [step for step, _ in model.asked]
     assert sorted(row["recipe_id"] for row in db.tables["recipe_variations"]) == ids
     assert _found(db) == []
     assert _summary(caplog, "variations") == (
@@ -359,20 +370,53 @@ def test_with_the_time_up_between_the_passes_the_second_asks_and_reads_nothing(
         "2 to ask, 0 judged to use another recipe, 0 suggested, 2 not reached, 0 failed")
 
 
+def test_after_a_pass_that_did_not_end_whole_nothing_is_read_though_the_clock_has_time(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """As when the wait for the first pass ends a few milliseconds early."""
+    def _settle_nothing(_asking: Asking, _ten: Sequence[Row]) -> None:
+        return
+
+    db, tables = _db(*_book()), []
+    db.about_to_read = lambda table, _filters: tables.append(table)
+    first = Pass(name="first", step_yes="yes", to_ask=lambda _row: True, ask_ten=_settle_nothing,
+                 insert=lambda *_args: True)
+    model = VariationDecisions()
+    with caplog.at_level(logging.INFO):
+        _finder(db, model, first, PLACE_REFERENCES, clock=lambda: 0.0).run(COOK, JOB, ["r"])
+    assert tables == ["recipes"] and model.calls == []
+    assert _summary(caplog) == (
+        "1 to ask, 0 judged to use another recipe, 0 suggested, 1 not reached, 0 failed")
+
+
 def test_a_recipe_whose_time_ran_out_after_a_line_keeps_that_line_and_is_not_reached(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    db, now, first_written = _db(*_book(LINE, SAUCE, "The broth above")), [0.0], threading.Event()
-    db.about_to_write = lambda _op, _row: first_written.set()
+    db, now = _db(*_book(LINE, SAUCE, "The broth above")), [0.0]
+    first_being_written, second_found = threading.Event(), threading.Event()
+
+    def _write(_op: str, _row: Mapping[str, Any]) -> None:
+        # Held until the second finding waits to be written: else the run could stop waiting before it came.
+        first_being_written.set()
+        assert second_found.wait(30)
+
+    db.about_to_write = _write
 
     def _slow(question: str) -> None:
         if question.startswith("An ingredient line") and SAUCE in question.split("\nRecipe: ")[0]:
-            assert first_written.wait(30)
+            assert first_being_written.wait(30)
             now[0] = 61.0
+
+    def _clock() -> float:
+        # The asking thread next looks at the time once it has handed over the second finding.
+        if now[0] and threading.current_thread().name.startswith(WORKER_NAME):
+            second_found.set()
+        return now[0]
 
     model = _Model(_slow, references={"Ring": {LINE: "Risotto", SAUCE: "Sauce", "The broth above": "Sauce"}})
     with caplog.at_level(logging.INFO):
-        _finder(db, model, clock=lambda: now[0]).run(COOK, JOB, ["r"])
+        _finder(db, model, clock=_clock).run(COOK, JOB, ["r"])
+    _let_threads_end()
     assert _found(db) == [("r", LINE, "a")]
     assert model.asked[2:] == [("uses_recipe", [LINE]), ("uses_recipe", [SAUCE])]
     # The second line's answer came too late to be written; the third was not asked about.

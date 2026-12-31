@@ -441,7 +441,7 @@ def test_an_import_is_followed_by_the_passes_whose_switch_is_on(monkeypatch, var
 
     monkeypatch.setenv("VARIATION_FINDER_ENABLED", variations)
     monkeypatch.setenv("PLACE_REFERENCES_ENABLED", places)
-    finder = api._ingest._variation_finder()
+    finder = api._ingest._import_finder()
     expected = ((VARIATIONS,) if variations else ()) + ((PLACE_REFERENCES,) if places else ())
     if not expected:
         assert finder is None
@@ -500,9 +500,9 @@ def test_the_import_jobs_get_a_finder_only_when_the_flag_is_on(monkeypatch):
     from recipeparser.adapters.variation_finder import VARIATIONS
     from recipeparser.config import VARIATIONS_DB_TIMEOUT_SECS
 
-    assert api._ingest._variation_finder() is None
+    assert api._ingest._import_finder() is None
     monkeypatch.setenv("VARIATION_FINDER_ENABLED", "1")
-    finder = api._ingest._variation_finder()
+    finder = api._ingest._import_finder()
     assert isinstance(finder, SuggestionFinder)
     assert finder._passes == (VARIATIONS,)
     # A hanging database may hold the next import only briefly: a short timeout, and no second try.

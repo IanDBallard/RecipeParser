@@ -259,17 +259,17 @@ class IngestJobs:
         food_check_for: Callable[[Any], AskFood],
         model_client: Optional[Callable[[], Any]] = None,
         decisions_client: Callable[[], Optional[Any]] = lambda: None,
-        variation_finder: Callable[[], Optional[SuggestionFinder]] = lambda: None,
+        import_finder: Callable[[], Optional[SuggestionFinder]] = lambda: None,
     ) -> None:
         """``service_client`` returns the service-role client or None; ``ai_gate`` returns the AI gate;
         ``picture_source`` returns the bucket-picture source a restore copies pictures with, or None;
         ``food_check_for`` binds the food check to a job's model client; ``model_client`` returns
         the Gemini client a queued job's read is handed (only ``build_read`` calls it);
         ``decisions_client`` returns the client the Role judge asks, or None to judge nothing;
-        ``variation_finder`` returns the finder to run after an import, or None to run none."""
+        ``import_finder`` returns the finder of suggested links to run after an import, or None to run none."""
         self._model_client = model_client
         self._decisions_client = decisions_client
-        self._variation_finder = variation_finder
+        self._import_finder = import_finder
         self._service_client = service_client
         self._ai_gate = ai_gate
         self._job_rows = job_rows
@@ -729,7 +729,7 @@ class IngestJobs:
         is gone ends the row as interrupted. A read that cannot be built, or a job that cannot be
         registered, ends the row as an error and leaves nothing in the registries.
 
-        Then the variation finder, where there is one, is asked about the recipes the job imported. The
+        Then the finder of suggested links, where there is one, asks about the recipes the job imported. The
         row is finished and the upload gone by then, so it cannot change how the import ended.
         """
         job_id, user_id = job["id"], job["user_id"]
@@ -768,6 +768,6 @@ class IngestJobs:
             # The read removes the upload it has read; a job that ended before its read still has it.
             if params.get("path"):
                 Path(params["path"]).unlink(missing_ok=True)
-        finder = self._variation_finder() if imported else None
+        finder = self._import_finder() if imported else None
         if finder is not None:
             await asyncio.to_thread(finder.run, user_id, job_id, imported)

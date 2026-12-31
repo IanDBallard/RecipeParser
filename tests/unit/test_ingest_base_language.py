@@ -159,7 +159,7 @@ def test_an_import_whose_owners_language_cannot_be_read_fails_and_leaves_no_uplo
 @pytest.mark.parametrize("ending,status", [
     (None, "done"), (JobCancelledError("stop"), "cancelled"), (RuntimeError("boom"), "error"),
 ], ids=["done", "cancelled", "error"])
-def test_the_variation_finder_is_given_what_was_written_once_the_row_is_finished(
+def test_the_import_finder_is_given_what_was_written_once_the_row_is_finished(
     monkeypatch: pytest.MonkeyPatch, pipeline: MagicMock, ending: Any, status: str,
 ) -> None:
     monkeypatch.setattr(ingest_jobs, "write_recipe_to_supabase", lambda recipe, *_a, **_k: f"id-{recipe.title}")
@@ -175,7 +175,7 @@ def test_the_variation_finder_is_given_what_was_written_once_the_row_is_finished
     finder = MagicMock()
     finder.run.side_effect = lambda *args: asked.append((args, [p["status"] for p in rows.finalized]))
     jobs = _jobs(_Profiles([{"base_language": "en"}]), rows)
-    jobs._variation_finder = lambda: finder
+    jobs._import_finder = lambda: finder
     _run(jobs, {"text": "Flour. " * 200})
     assert asked == [(("cook-1", "job-1", ["id-a", "id-b"]), [status])]
 
@@ -183,6 +183,6 @@ def test_the_variation_finder_is_given_what_was_written_once_the_row_is_finished
 def test_an_import_that_fails_before_its_first_recipe_asks_no_finder(pipeline: MagicMock) -> None:
     finder = MagicMock()
     jobs = _jobs(_Profiles(httpx.ConnectError("down")), _Rows())
-    jobs._variation_finder = lambda: finder
+    jobs._import_finder = lambda: finder
     _run(jobs, {"text": "Flour. " * 200})
     finder.run.assert_not_called()
