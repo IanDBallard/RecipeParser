@@ -11,7 +11,7 @@ A page that states no recipe data is read from its own visible text when the pag
 
 ### 🐛 Fixed
 - **A page whose text came back without its method is read again even when it states no JSON-LD** (`io/readers/page_text.py`, `Chunk.second_text`). A cooking school's page came back from Jina as its cookie notice alone, so the video that linked to it was saved with ingredients and no steps. 9.83.5 read such a page again only from its JSON-LD, and this one has none. Its visible text is now read, under the same rules: only the same dish is given a method, and only what was missing is filled in. It costs one more extraction, for a page whose first reading gave a recipe without a method, or none.
-- **A page's article is read, not a teaser on it.** The visible text was that of the page's first `<article>`, which on many sites is a card for another recipe. The longest one is taken, and only when it holds at least half of the page's text; otherwise the page is read whole.
+- **A page's visible text is that of the whole page.** It was that of the first `<article>`, which on many sites is a card for another recipe. A recipe named in a `<header>`, or on a page wrapped in one `<form>`, is no longer lost either. Its second reading stops at 60,000 characters.
 - **A recipe imported from a YouTube or Vimeo address keeps that video.** It was kept only when the recipe came from a page the video linked to. Every recipe taken from the video itself now has it too.
 
 ### 🔧 Changed

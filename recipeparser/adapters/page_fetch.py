@@ -343,10 +343,14 @@ def _get_page_meta_sync(url: str, base_language: str) -> PageMeta:
     if meta.stated_recipe is not None or platform_of(url) is not None:  # a post's page shows a browser no recipe
         return meta
     try:
-        return replace(meta, visible_text=visible_text(html))
+        return replace(meta, visible_text=visible_text(html) or None)
     except (ParserRejectedMarkup, RecursionError, ValueError):  # the page's other facts stand
         logger.warning("The visible text of %s could not be read.", url, exc_info=True)
         return meta
+
+
+# About ten long recipes: a page's comments, or a news page, must not make its second reading a costly one.
+_SECOND_TEXT_MAX = 60_000
 
 
 def _second_text(text: str, meta: PageMeta) -> Optional[str]:
@@ -359,6 +363,8 @@ def _second_text(text: str, meta: PageMeta) -> Optional[str]:
     visible = meta.visible_text
     if visible is None or is_short_page(visible) or html_to_text(visible) == text:
         return None
+    if len(visible) > _SECOND_TEXT_MAX:
+        visible = visible[:_SECOND_TEXT_MAX + 1].rpartition("\n")[0] or visible[:_SECOND_TEXT_MAX]
     return visible
 
 

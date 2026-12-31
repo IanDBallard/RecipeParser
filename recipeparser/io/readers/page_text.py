@@ -3,21 +3,20 @@ from __future__ import annotations
 
 from bs4 import BeautifulSoup
 
+# No ``header``, which can hold the recipe's own name, and no ``form``, which can hold the whole page.
 _NON_CONTENT_TAGS = (
-    "script", "style", "noscript", "template", "svg", "iframe", "nav", "header", "footer", "aside", "form",
+    "script", "style", "noscript", "template", "svg", "iframe", "nav", "footer", "aside",
+    "button", "select", "textarea",
 )
 
 
 def visible_text(html: str) -> str:
-    """The text of the page's article, else of its whole content.
+    """The text of the whole page, without its menus and controls.
 
-    An article is the page's own only when it holds at least half of the content's text: pages also mark their
-    teasers for other recipes as articles, and those must not stand in for the recipe.
+    Not that of its ``<article>`` or ``<main>`` alone: a page also marks its teasers for other recipes as
+    articles, and can set the recipe beside the article or outside the main part.
     """
     soup = BeautifulSoup(html, "html.parser")
     for tag in soup(_NON_CONTENT_TAGS):
         tag.decompose()
-    whole = str((soup.find("main") or soup.body or soup).get_text("\n", strip=True))
-    articles = [str(article.get_text("\n", strip=True)) for article in soup("article")]
-    longest = max(articles, key=len, default="")
-    return longest if 2 * len(longest) >= len(whole) else whole
+    return str((soup.body or soup).get_text("\n", strip=True))
