@@ -616,7 +616,7 @@ def test_no_cook_is_begun_with_no_seconds_left(caplog: pytest.LogCaptureFixture)
     with caplog.at_level(logging.INFO):
         assert worker.run_once() == 3
     assert landed.calls == [("u1", ["r1", "r3"], 5.0)]
-    assert any("r2" in m and "no time" in m for m in caplog.messages)
+    assert any("r2" in m and "u2" in m and "no time" in m for m in caplog.messages)
 
 
 @pytest.mark.parametrize("error", [KeyError("a bug"), DailyQuotaExhaustedError(3600)])

@@ -144,7 +144,7 @@ class DeliveryWorker:
         for owner, rids in by_cook.items():
             left = self._landed_seconds - (self._clock() - started)
             if left <= 0:
-                log.info("delivery: no time left to ask about %s.", ", ".join(rids))
+                log.info("delivery: no time left to ask about %s, delivered to %s.", ", ".join(rids), owner)
                 continue
             try:
                 self._landed(owner, rids, left)

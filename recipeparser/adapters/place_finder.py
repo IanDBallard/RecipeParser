@@ -2,7 +2,9 @@
 recipeparser/adapters/place_finder.py — the pass that suggests links for lines that name a recipe by its place.
 
 "The preceding risotto" in an ingredient list means the result of another recipe of the same cook and source
-(core/place_references.py says what is asked). ``SuggestionFinder`` runs the pass after an import.
+(core/place_references.py says what is asked). ``SuggestionFinder`` runs the pass after an import, under
+``VARIATIONS_TIME_SECS``. ``DeliveryWorker`` has it run about the recipes whose translation has just landed, in the 30
+seconds of ``REFERENCES_AFTER_DELIVERY_SECS``.
 
 It writes one kind of row, a ``recipe_uses_suggested`` row for a line, and never changes one. The cook's answers
 are in another table, which it does not read: the app shows no question where there is an answer.

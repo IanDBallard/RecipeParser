@@ -282,7 +282,8 @@ VARIATIONS_DB_TIMEOUT_SECS: float = 10.0
 VARIATIONS_WORKERS: int = 8
 # The bound on the questions about place references after a poll that delivered translations, in seconds, shared by
 # the poll's cooks. The next import waits for them, and so does every other background worker, the copying of shared
-# recipes included. As above, a database call under way is waited for.
+# recipes included. As above, a database call under way is waited for, and the gate's pause check has the usual,
+# longer timeout.
 REFERENCES_AFTER_DELIVERY_SECS: float = 30.0
 
 
