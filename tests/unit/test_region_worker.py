@@ -537,7 +537,7 @@ def test_on_holds_a_question_where_the_forecast_changes_text() -> None:
 
 
 @pytest.mark.parametrize(("answer", "error"), [("pending", "pending"), ("changed", "changed"),
-                                               ("not_found", "not_found")])
+                                               ("not_found", "not_found"), ("unconfirmed", "unconfirmed")])
 def test_a_question_the_hold_refuses_is_refused(answer: str, error: str) -> None:
     fake = FakeSupabase(_row(**NOT_COOK_SET), answers={"hold_region_step": answer})
 
@@ -1138,7 +1138,7 @@ def test_exit_mismatch_holds_failed_error(holding: Optional[str]) -> None:
     assert (_pending(fake)["kind"], _pending(fake)["reason"]) == ("failed", "error")
 
 
-@pytest.mark.parametrize("answer", ["changed", "adjusted", "not_found"])
+@pytest.mark.parametrize("answer", ["changed", "adjusted", "not_found", "unconfirmed"])
 @pytest.mark.parametrize("case", ["unsupported", "mismatch"])
 def test_exit_a_refused_failed_hold_clears_what_it_holds(case: str, answer: str) -> None:
     fake = FakeSupabase(answers={"hold_region_step": answer})
@@ -1222,6 +1222,15 @@ def test_exit_a_refused_fresh_question_clears_what_it_holds() -> None:
     assert fake.rpcs[-1] == ("clear_region_pending", {"p_id": "r1", "p_expect": "h1"})
 
 
+def test_exit_a_fresh_question_for_another_country_clears_what_it_holds() -> None:
+    # The cook's country changed again between the re-read and the hold (owner, 2026-12-31).
+    fake = FakeSupabase(_row(country="FR"), answers={"hold_region_step": _in_turn("unconfirmed", "unconfirmed")})
+
+    assert region_worker.cook_set_exit(fake, _row(), _step(), "h1") == "unconfirmed"
+
+    assert fake.rpcs[-1] == ("clear_region_pending", {"p_id": "r1", "p_expect": "h1"})
+
+
 def test_exit_pending_does_nothing() -> None:
     fake = FakeSupabase(answers={"hold_region_step": "pending"})
 
@@ -1235,7 +1244,6 @@ def test_exit_pending_does_nothing() -> None:
     {"hold_region_step": "written"},
     {"adjust_recipe": "held"},
     {"hold_region_step": None},
-    {"hold_region_step": _in_turn("unconfirmed", "unconfirmed")},
 ])
 def test_exit_an_unknown_answer_raises(answers: Dict[str, Any]) -> None:
     fake = FakeSupabase(_row(), answers=answers)

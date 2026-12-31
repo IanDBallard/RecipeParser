@@ -256,6 +256,8 @@ def test_a_forecast_with_changes_holds_a_question_and_answers_200_question() -> 
     ("changed", (409, {"detail": {"result": "changed"}})),
     ("adjusted", (409, {"detail": {"result": "adjusted"}})),
     ("not_found", (404, {"detail": "Recipe not found."})),
+    # The cook's country changed since Adjust read it (owner, 2026-12-31): pending, as for any value in the way.
+    ("unconfirmed", (409, {"detail": {"result": "pending"}})),
 ])
 def test_a_refused_question_answers_its_refusal(answer: str, expected: tuple) -> None:
     db = _db(_row(**NOT_COOK_SET), hold_region_step=answer)
@@ -346,7 +348,22 @@ def test_a_refused_running_hold_is_409_pending() -> None:
     assert _functions(db) == ["hold_region_step"] and decisions.calls == []
 
 
-@pytest.mark.parametrize("answer", ["maybe", None, ["written"], "unconfirmed"])
+def test_a_running_hold_for_another_country_is_409_pending() -> None:
+    db, decisions = _db(_row(), hold_region_step="unconfirmed"), ScriptedDecisions(*TWO_CHANGES)
+    response = _press(_client(db, _gate(), decisions))
+    assert _answer(response) == (409, {"detail": {"result": "pending"}})
+    assert _functions(db) == ["hold_region_step"] and decisions.calls == []
+
+
+def test_an_exit_question_for_another_country_is_409_pending_and_clears_r() -> None:
+    db = _db(_row(), hold_region_step=_in_turn("held", "unconfirmed", "unconfirmed"))
+    response = _press(_client(db, _gate(), ScriptedDecisions(*TWO_CHANGES)))
+    assert _answer(response) == (409, {"detail": {"result": "pending"}})
+    running, _review, _question = _held(db)
+    assert _called(db, "clear_region_pending") == [{"p_id": R1, "p_expect": running["id"]}]
+
+
+@pytest.mark.parametrize("answer", ["maybe", None, ["written"]])
 def test_a_running_hold_answer_outside_its_list_is_503(answer: Any) -> None:
     db, decisions = _db(_row(), hold_region_step=answer), ScriptedDecisions(*TWO_CHANGES)
     response = _press(_client(db, _gate(), decisions))
