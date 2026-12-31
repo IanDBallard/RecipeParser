@@ -452,7 +452,8 @@ def _get_decisions_client() -> Any:
 
 
 def _role_judge_client() -> Optional[Any]:
-    """The Decisions client an import's Role judge and variation finder ask, or None without GOOGLE_API_KEY."""
+    """The Decisions client that an import's Role judge, the variation finder and the place references ask, or None
+    without GOOGLE_API_KEY."""
     return _get_decisions_client() if os.environ.get("GOOGLE_API_KEY") else None
 
 

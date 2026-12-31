@@ -270,7 +270,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     sb, client = supabase_client(), model_client()
     ids = {id_ for g in goldens for id_ in (g.recipe_id, g.original_id) if id_ is not None}
-    rows = read_recipes(sb, args.user, goldens, ids, RECIPE_COLUMNS, frozen)
+    rows = read_recipes(sb, args.user, [g.recipe_id for g in goldens], ids, RECIPE_COLUMNS, frozen)
     # All of them before the first is paid for.
     sources: Dict[str, SourceRecipe] = {}
     for id_, row in rows.items():
