@@ -651,6 +651,17 @@ def test_an_unknown_answer_fails() -> None:
     assert update["error"] == "ValueError"
 
 
+@pytest.mark.parametrize("answer", ["surprise", None, "written"])
+def test_a_forecast_question_the_run_does_not_know_fails(answer: Any) -> None:
+    fake = FakeSupabase(_row(**NOT_COOK_SET), answers={"hold_region_step": answer})
+
+    assert _worker(fake, ScriptedDecisions(*TWO_CHANGES), "on").run_once() is True
+
+    assert _names(fake) == ["region_step_candidates", "hold_region_step"]
+    update = _update(fake)
+    assert (update["outcome"], update["error"]) == ("failed", "ValueError")
+
+
 def test_a_text_mismatch_fails_and_writes_nothing() -> None:
     fake = FakeSupabase(_row(ingredient_lines=["3 green onions", "2 cups self-rising flour"]))
 
@@ -1125,6 +1136,29 @@ def test_exit_mismatch_holds_failed_error(holding: Optional[str]) -> None:
     ((_, params),) = fake.rpcs
     assert params["p_expect"] == "h1"
     assert (_pending(fake)["kind"], _pending(fake)["reason"]) == ("failed", "error")
+
+
+@pytest.mark.parametrize("answer", ["changed", "adjusted", "not_found"])
+@pytest.mark.parametrize("case", ["unsupported", "mismatch"])
+def test_exit_a_refused_failed_hold_clears_what_it_holds(case: str, answer: str) -> None:
+    fake = FakeSupabase(answers={"hold_region_step": answer})
+    row, result = (_row(), UNSUPPORTED) if case == "unsupported" else (_row(ingredient_lines=MISMATCHED), _step())
+
+    assert region_worker.cook_set_exit(fake, row, result, "h1") == answer
+
+    assert [name for name, _ in fake.rpcs] == ["hold_region_step", "clear_region_pending"]
+    assert _pending(fake, 0)["kind"] == "failed"
+    assert fake.rpcs[1] == ("clear_region_pending", {"p_id": "r1", "p_expect": "h1"})
+
+
+@pytest.mark.parametrize("case", ["unsupported", "mismatch"])
+def test_exit_a_failed_hold_answering_pending_leaves_the_value(case: str) -> None:
+    fake = FakeSupabase(answers={"hold_region_step": "pending"})
+    row, result = (_row(), UNSUPPORTED) if case == "unsupported" else (_row(ingredient_lines=MISMATCHED), _step())
+
+    assert region_worker.cook_set_exit(fake, row, result, "h1") == case
+
+    assert [name for name, _ in fake.rpcs] == ["hold_region_step"]
 
 
 def test_exit_unconfirmed_holds_a_fresh_question() -> None:

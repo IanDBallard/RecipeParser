@@ -224,7 +224,8 @@ def test_a_429_clears_and_holds_nothing() -> None:
     gate.check.side_effect = HTTPException(429, detail="You can adjust a recipe for your country again in a minute.")
     db = _db(_row(region_pending=_value("failed", reason="error")))
     response = _press(_client(db, gate, decisions))
-    assert response.status_code == 429
+    assert _answer(response) == (
+        429, {"detail": "You can adjust a recipe for your country again in a minute."})
     assert _functions(db) == [] and decisions.calls == []
 
 
@@ -376,7 +377,8 @@ def test_a_value_error_from_the_exit_is_503_and_held_failed(monkeypatch: pytest.
     monkeypatch.setattr(adjust_api, "cook_set_exit", exit_)
     db = _db(_row())
     response = _press(_client(db, _gate(), ScriptedDecisions(*TWO_CHANGES)))
-    assert (response.status_code, response.json()["detail"]) == (503, adjust_api.UNREACHABLE)
+    assert _answer(response) == (503, {"detail": adjust_api.UNREACHABLE})
+    assert _functions(db) == ["hold_region_step", "hold_region_step"]
     _assert_held_failed(db)
 
 
@@ -391,8 +393,40 @@ def test_a_decisions_failure_holds_failed_and_is_503() -> None:
 def test_a_forecast_failure_holds_nothing_and_is_503() -> None:
     db = _db(_row(**NOT_COOK_SET))
     response = _press(_client(db, _gate(), ScriptedDecisions(error=DecisionsAPIError(500, "down"))))
-    assert response.status_code == 503
+    assert _answer(response) == (503, {"detail": adjust_api.UNREACHABLE})
     assert _functions(db) == []
+
+
+@pytest.mark.parametrize("error", [api_error("08006", "connection lost"), httpx.ConnectError("no route")],
+                         ids=["api", "http"])
+def test_a_raise_from_the_review_hold_leaves_r_and_is_503(error: Exception) -> None:
+    # Spec, Adjust: a raise from the exit call itself leaves R, which is stale after 5 minutes.
+    db = _db(_row(), hold_region_step=_in_turn("held", error))
+    response = _press(_client(db, _gate(), ScriptedDecisions(*TWO_CHANGES)))
+    assert _answer(response) == (503, {"detail": adjust_api.UNREACHABLE})
+    assert _functions(db) == ["hold_region_step", "hold_region_step"]
+    assert [value["kind"] for value in _held(db)] == ["running", "review"]
+
+
+@pytest.mark.parametrize("error", [api_error("08006", "connection lost"), httpx.ConnectError("no route")],
+                         ids=["api", "http"])
+def test_a_raise_from_adjust_recipe_leaves_r_and_is_503(error: Exception, monkeypatch: pytest.MonkeyPatch) -> None:
+    row = _row()
+    _noted(monkeypatch, row)
+    db = _db(row, adjust_recipe=_in_turn(error))
+    response = _press(_client(db, _gate(), ScriptedDecisions(*TWO_CHANGES)))
+    assert _answer(response) == (503, {"detail": adjust_api.UNREACHABLE})
+    assert _functions(db) == ["hold_region_step", "adjust_recipe"]
+    assert [value["kind"] for value in _held(db)] == ["running"]
+
+
+def test_an_unsupported_country_whose_failed_hold_is_refused_clears_r() -> None:
+    db = _db(_row(source_region="ZZ"), hold_region_step=_in_turn("held", "changed"))
+    response = _press(_client(db, _gate(), ScriptedDecisions(*TWO_CHANGES)))
+    assert _answer(response) == (409, {"detail": {"result": "changed"}})
+    assert _functions(db) == ["hold_region_step", "hold_region_step", "clear_region_pending"]
+    running, _failed = _held(db)
+    assert _called(db, "clear_region_pending") == [{"p_id": R1, "p_expect": running["id"]}]
 
 
 @pytest.mark.parametrize("error", [api_error("08006", "connection lost"), httpx.ConnectError("no route")],
@@ -504,8 +538,8 @@ def test_no_secret_is_logged(where: str, error: Exception, caplog: pytest.LogCap
     if where == "decisions":
         decisions = ScriptedDecisions(error=error)
     elif where == "hold_region_step":
-        # The review's hold raises (adjust_recipe is not reached for a review), and so does the failure's.
-        db.rpcs[where] = _in_turn("held", error, error)
+        # The review's hold raises (adjust_recipe is not reached for a review); R is left, with no failure held.
+        db.rpcs[where] = _in_turn("held", error)
     else:
         db.rpcs[where] = _raising(error)
     with caplog.at_level(logging.DEBUG):

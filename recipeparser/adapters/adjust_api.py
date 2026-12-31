@@ -143,7 +143,8 @@ def build_router(
         R come after the gate and the Decisions client check, so a 429 or a 503 there clears and holds nothing. A
         database or transport error, or a Decisions failure (its quota included), is a 503 that logs the error's
         name alone: a check violation's message quotes the row, and so the recipe. Where R is held, ``failed`` is
-        held in its place first.
+        held in its place first, except where the run's exit call itself raised: that leaves R, stale after 5
+        minutes.
         """
         sub = user["sub"]
         if mode() != "on":
@@ -200,6 +201,11 @@ def build_router(
                 result = adjust_for_region(inp, client, foods)
                 try:
                     exit_: Exit = cook_set_exit(sb, row, result, holding)
+                except (APIError, httpx.HTTPError) as exc:
+                    # Spec, Adjust: a raise from the exit call itself leaves R, which is stale after 5 minutes.
+                    log.error("Adjust failed for recipe %s in its run's exit: %s; R goes stale.", recipe_id,
+                              error_name(exc))
+                    _unavailable(UNREACHABLE)
                 except ValueError:
                     log.error("Recipe %s: a region function gave an answer the run does not know.", recipe_id)
                     _hold_failed(sb, row, holding)

@@ -187,20 +187,31 @@ def _refused(sb: Any, recipe_id: str, holding: str | None, answer: Any) -> Exit:
     raise ValueError("a region function gave an answer the run does not know")
 
 
+def _failed_held(sb: Any, recipe_id: str, holding: str, answer: Any, done: Exit) -> Exit:
+    """The exit *done* after a ``failed`` value's hold answered *answer*: a refusal clears R and is the exit, as any
+    call's; another answer is unread, the failure being the run's end."""
+    if answer in _REFUSALS:
+        clear(sb, recipe_id, holding)
+        return answer  # type: ignore[no-any-return]  # one of _REFUSALS
+    return done
+
+
 def cook_set_exit(sb: Any, row: Mapping[str, Any], result: RegionResult, holding: str | None) -> Exit:
     """End a run for a cook-set country by the spec's *A run's exits*, holding the ``running`` value *holding*
     (``None`` on a first run, which holds nothing). Every call names what it holds.
 
     A change to the text is held as a ``review``; notes alone, or no entry, are written through ``adjust_recipe``.
-    A source country the table lacks, or a ``TextMismatch``, holds ``failed`` where the run holds a value. An
+    A source country the table lacks, or a ``TextMismatch``, holds ``failed`` where the run holds a value; that hold
+    answering ``changed``, ``adjusted`` or ``not_found`` clears R and is the exit. An
     ``unconfirmed`` answer re-reads the recipe and holds a fresh question for the cook's country now (nothing where
     the cook has none). ``ValueError`` on an answer the run does not know.
     """
     rid, country, source = row["id"], row["country"], row["source_region"]
     if result.source.country is None:
-        if holding is not None:
-            hold(sb, rid, holding, new_pending("failed", country, reason="unsupported"))
-        return "unsupported"
+        if holding is None:
+            return "unsupported"
+        answer = hold(sb, rid, holding, new_pending("failed", country, reason="unsupported"))
+        return _failed_held(sb, rid, holding, answer, "unsupported")
     keys = {"country": country, "source_country": source, "table_version": result.table_version,
             "expect": holding}
     try:
@@ -211,9 +222,9 @@ def cook_set_exit(sb: Any, row: Mapping[str, Any], result: RegionResult, holding
         else:
             done, answer = "written", write_adjustment(sb, row, result.adjustments, **keys)
     except TextMismatch:
-        if holding is not None:
-            hold_failed(sb, row, holding)
-        return "mismatch"
+        if holding is None:
+            return "mismatch"
+        return _failed_held(sb, rid, holding, hold_failed(sb, row, holding), "mismatch")
     if answer == done:
         return done  # type: ignore[return-value]  # "held" or "written"
     if answer != "unconfirmed":
