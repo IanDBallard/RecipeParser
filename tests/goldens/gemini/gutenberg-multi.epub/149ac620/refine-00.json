@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "4688f7632446c085d2bd26c2004d19ebc7172460969637b93c6ab58152a1ff50",
+  "response_text": "{\n  \"title\": \"VEGETABLE DINNER, EASILY DIGESTED\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"GREEN VEGETABLES\",\n      \"fallback_string\": \"GREEN VEGETABLES\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"VERY YOUNG BEETS\",\n      \"fallback_string\": \"VERY YOUNG BEETS\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"WELL MATURED LEEKS\",\n      \"fallback_string\": \"WELL MATURED LEEKS\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CUMIN\",\n      \"fallback_string\": \"CUMIN\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CONDENSED MUST\",\n      \"fallback_string\": \"CONDENSED MUST\",\n      \"line_index\": 6\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"ALL {{ing_01|GREEN VEGETABLES|none}} ARE SUITED FOR THIS PURPOSE {{ing_02|VERY YOUNG BEETS|all}} AND {{ing_03|WELL MATURED LEEKS|all}} ARE PARBOILED; ARRANGE THEM IN A BAKING DISH, GRIND {{ing_04|PEPPER|all}} AND {{ing_05|CUMIN|all}}, ADD {{ing_06|BROTH|all}} AND {{ing_07|CONDENSED MUST|all}}, OR ANYTHING ELSE TO SWEETEN THEM A LITTLE, HEAT AND FINISH THEM ON A SLOW FIRE, AND SERVE.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

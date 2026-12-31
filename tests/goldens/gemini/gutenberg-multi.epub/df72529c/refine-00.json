@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "9d176c0fcf9eb76a3e1eb234815cac88c0808de4f53fe59cbe553b5d0498f97d",
+  "response_text": "{\n  \"title\": \"CHICKEN PARTHIAN STYLE\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CHICKEN\",\n      \"fallback_string\": \"CHICKEN\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"LOVAGE\",\n      \"fallback_string\": \"LOVAGE\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CARRAWAY\",\n      \"fallback_string\": \"CARRAWAY\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"WINE\",\n      \"fallback_string\": \"WINE\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"LASER\",\n      \"fallback_string\": \"LASER\",\n      \"line_index\": 6\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"DRESS THE {{ing_01|CHICKEN|all}} CAREFULLY AND QUARTER IT.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"CRUSH {{ing_02|PEPPER|all}}, {{ing_03|LOVAGE|all}} AND A LITTLE {{ing_04|CARRAWAY|all}} MOISTENED WITH {{ing_05|BROTH|all}}, AND ADD {{ing_06|WINE|all}} TO TASTE.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"[After frying] PLACE THE {{ing_01|CHICKEN|none}} IN AN EARTHEN DISH POUR THE SEASONING OVER IT, ADD {{ing_07|LASER|all}} AND {{ing_06|WINE|none}} LET IT ASSIMILATE WITH THE SEASONING AND BRAISE THE {{ing_01|CHICKEN|none}} TO A POINT.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 4,\n      \"text\": \"WHEN DONE SPRINKLE WITH {{ing_02|PEPPER|none}} AND SERVE.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": {\n    \"kind\": \"servings\"\n  }\n}"
+}

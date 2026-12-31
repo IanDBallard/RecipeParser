@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "73ec59286821cac2cd168338e9ced39fe0285d4b1ba3a5d545e9b2205d85487c",
+  "response_text": "{\n  \"title\": \"Sauce for Mountain Sheep\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"pepper\",\n      \"fallback_string\": \"pepper\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"lovage\",\n      \"fallback_string\": \"lovage\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"cumin\",\n      \"fallback_string\": \"cumin\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"dry mint\",\n      \"fallback_string\": \"dry mint\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"thyme\",\n      \"fallback_string\": \"thyme\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"silphium\",\n      \"fallback_string\": \"silphium\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"wine\",\n      \"fallback_string\": \"wine\",\n      \"state\": \"liquid\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"stewed Damascus prunes\",\n      \"fallback_string\": \"stewed Damascus prunes\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"honey\",\n      \"fallback_string\": \"honey\",\n      \"state\": \"liquid\",\n      \"line_index\": 8\n    },\n    {\n      \"id\": \"ing_10\",\n      \"kind\": \"ingredient\",\n      \"name\": \"broth\",\n      \"fallback_string\": \"broth\",\n      \"state\": \"liquid\",\n      \"line_index\": 9\n    },\n    {\n      \"id\": \"ing_11\",\n      \"kind\": \"ingredient\",\n      \"name\": \"vinegar\",\n      \"fallback_string\": \"vinegar\",\n      \"state\": \"liquid\",\n      \"line_index\": 10\n    },\n    {\n      \"id\": \"ing_12\",\n      \"kind\": \"ingredient\",\n      \"name\": \"raisin wine\",\n      \"fallback_string\": \"raisin wine\",\n      \"state\": \"liquid\",\n      \"line_index\": 11\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_01|pepper|all}}, {{ing_02|lovage|all}}, {{ing_03|cumin|all}}, {{ing_04|dry mint|all}}, {{ing_05|thyme|all}}, {{ing_06|silphium|all}}, moisten with {{ing_07|wine|all}}, add {{ing_08|stewed Damascus prunes|all}}, {{ing_09|honey|all}}, {{ing_07|wine|none}}, {{ing_10|broth|all}}, {{ing_11|vinegar|all}}, {{ing_12|raisin wine|all}}—enough to color—and stir with a whip of origany and {{ing_04|dry mint|none}}.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": []\n}"
+}

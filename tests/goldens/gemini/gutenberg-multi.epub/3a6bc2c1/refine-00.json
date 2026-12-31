@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "3a75e58b293d6836e722cad77cffb390dab07bb8e7bd875fd705a5ff8301aa7a",
+  "response_text": "{\n  \"title\": \"Another Way\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"Cabbage preparation\",\n      \"fallback_string\": \"Cabbage preparation\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Green olives\",\n      \"fallback_string\": \"Green olives\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"To the sprouts or stalks, seasoned and prepared as above, are added {{ing_02|green olives|all}} which are heated likewise.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"pans\": [],\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": {\n    \"kind\": \"servings\"\n  }\n}"
+}

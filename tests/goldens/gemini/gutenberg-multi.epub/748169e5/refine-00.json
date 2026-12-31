@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "019d52faa288011fcc79e80a7b5a19383e92ece4f1ae67db5322a817bda173b5",
+  "response_text": "{\n  \"title\": \"LOBSTER OR CRABMEAT CROQUETTES (ISICIA DE SCILLIS VEL DE CAMMARIS AMPLIS)\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"LOBSTERS OR CRABS\",\n      \"fallback_string\": \"LOBSTERS OR CRABS\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BEST KIND OF BROTH\",\n      \"fallback_string\": \"BEST KIND OF BROTH\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"THE SHELLS OF THE {{ing_01|LOBSTERS OR CRABS|all}} which are cooked ARE BROKEN, THE MEAT EXTRACTED FROM THE HEAD AND POUNDED IN THE MORTAR WITH {{ing_02|PEPPER|all}} AND THE {{ing_03|BEST KIND OF BROTH|all}}.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"THIS PULP is shaped into neat little cakes which are fried AND SERVED UP NICELY.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": {\n    \"kind\": \"pieces\",\n    \"pieces\": {\n      \"count\": null,\n      \"noun\": \"croquette\"\n    }\n  }\n}"
+}

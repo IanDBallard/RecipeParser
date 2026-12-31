@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "71ea6e408bdf2bd83ebff8d9f4727d1dc6a21ea1a41da8643c253adee4bbac46",
+  "response_text": "{\n  \"title\": \"Conditum meliromum\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"pepper\",\n      \"fallback_string\": \"pepper\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"skimmed honey\",\n      \"fallback_string\": \"skimmed honey\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"wine\",\n      \"fallback_string\": \"wine\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Grind the {{ing_01|pepper|all}} with {{ing_02|skimmed honey|all}} and place in a jar instead of the usual condiment.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"When ready to drink, take as much as needed of the mixture, either adding {{ing_02|honey|none}} or {{ing_03|wine|none}}.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"It is advisable to add some {{ing_03|wine|none}} to the meliromum for a more fluid result.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+}

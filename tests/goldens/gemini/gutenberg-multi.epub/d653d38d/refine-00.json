@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "496706f0716773130bf493dbe018c8eda0d3dd7d57c3b77010b3216ad914c6a0",
+  "response_text": "{\n  \"title\": \"ANOTHER WAY FOR SNAILS\",\n  \"base_servings\": 2,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"live snails\",\n      \"fallback_string\": \"live snails\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"milk\",\n      \"fallback_string\": \"milk\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"finest wheat flour\",\n      \"fallback_string\": \"finest wheat flour\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Sprinkle {{ing_01|live snails|all}} with {{ing_02|milk|all}} mixed with the {{ing_03|finest wheat flour|all}}.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"When fat and nice and plump, cook.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

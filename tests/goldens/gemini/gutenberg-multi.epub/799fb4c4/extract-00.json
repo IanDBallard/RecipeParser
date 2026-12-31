@@ -1,0 +1,17 @@
+{
+  "stage": "extract",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "max_output_tokens": 16384,
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "5d8858c33db45b9ab24cd3b9afa1d6c14449c547e1d58f4f1208322037705b28",
+  "response_text": "{\"recipes\":[]}"
+}

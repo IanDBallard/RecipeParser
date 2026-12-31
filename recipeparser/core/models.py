@@ -233,6 +233,10 @@ class Chunk:
         The whole recipes a web page states in its JSON-LD, as text. ``chunk_recipes``
         reads it only when ``text`` gave a recipe without a method, or none: the page
         reader can drop a page's steps without a word. None when the page states none.
+    own:
+        The stretch of ``text`` whose recipes this chunk gives, as (start, end), when the text is one of the
+        overlapping parts of a longer one (``io/readers/parts.py``); the rest is its neighbours', there so that a
+        recipe near a cut is read whole. None when all of the text is the chunk's.
     carried:
         What the read already took from this chunk's text (``chunk_recipes``). The
         pipeline uses it and does not extract again, on a second pass too, and never
@@ -257,4 +261,5 @@ class Chunk:
     settled_picture_loss: Optional[LostPicture] = None
     stated_language: Optional[str] = None
     stated_region: Optional[str] = None
+    own: Optional[Tuple[int, int]] = None
     carried: Optional["ChunkRecipes"] = None

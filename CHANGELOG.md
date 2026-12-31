@@ -5,6 +5,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.84.0] — 2026-12-30
+
+The recipes of a long chapter or PDF are no longer cut in two, whatever the book's layout; one longer than about 6,000 characters still can be.
+
+### 🐛 Fixed
+- **A long text is read in overlapping parts** (#337, `io/readers/parts.py`, `core/placing.py`). A chapter over 30,000 characters is read in parts, and a cut could part a recipe from its name: "Easy Beef Pho" became "Asian-Style Meat Stock", after a link in its headnote. Each part now also holds 7,500 characters of the text on either side, and a recipe is taken only from the part in which its own lines stand together, so one near a cut is taken once, whole. Nothing in this knows a title, a yield line or any other sign of a book's layout. In the reported book 9 of the 149 recipes in long chapters were cut in two, and none is now.
+- **A long PDF is read the same way.** It was cut at the headings its pages showed, which tore recipes in a book that prints "Method" as large as its titles. `pdf_headings.py` and `pdf_chunks.py` are gone.
+
+### 🔧 Changed
+- A long chapter or PDF takes about twice as many tokens to extract, since the text around each cut is read twice. One that fits in one part is read as before.
+- A recipe that stands in two places of a long text (a preserving tip given twice, say) can be given twice: neither part can tell which place is meant, and one given twice is seen where one lost is not.
+- The replies recorded for `gutenberg-multi.epub` and `text-pages.pdf` were made again for the new parts, and their stage goldens now take a chunk's recipes as the pipeline does (`chunk_recipes`).
+
+---
+
 ## [9.83.5] — 2026-12-30
 
 A web page that reaches us without its method is read from the recipe the page states for itself.

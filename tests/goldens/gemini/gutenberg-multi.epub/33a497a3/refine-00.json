@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "f8f630eb9328654322ea0cdec63da495c6c60d9ae15c2f53994b6f31e5298c86",
+  "response_text": "{\n  \"title\": \"PUMPKIN LIKE DASHEENS\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PUMPKIN\",\n      \"fallback_string\": \"PUMPKIN\"\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\"\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CUMIN\",\n      \"fallback_string\": \"CUMIN\"\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"RUE\",\n      \"fallback_string\": \"RUE\"\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"VINEGAR\",\n      \"fallback_string\": \"VINEGAR\"\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BROTH\",\n      \"fallback_string\": \"BROTH\"\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"ROUX\",\n      \"fallback_string\": \"ROUX\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"BOIL THE {{ing_01|PUMPKIN|all}} IN WATER LIKE COLOCASIA; GRIND {{ing_02|PEPPER|all}}, {{ing_03|CUMIN|all}} AND {{ing_04|RUE|all}}, ADD {{ing_05|VINEGAR|all}} AND MEASURE OUT THE {{ing_06|BROTH|all}} IN A SAUCEPAN.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"THE {{ing_01|PUMPKIN|none}} PIECES [nicely cut] WATER PRESSED OUT [are arranged] IN A SAUCEPAN WITH THE {{ing_06|BROTH|none}} AND ARE FINISHED ON THE FIRE WHILE THE JUICE IS BEING TIED WITH A LITTLE {{ing_07|ROUX|all}}.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 3,\n      \"text\": \"BEFORE SERVING SPRINKLE WITH {{ing_02|PEPPER|none}}.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+}

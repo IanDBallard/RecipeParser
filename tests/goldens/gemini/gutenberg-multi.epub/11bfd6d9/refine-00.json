@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "58121bd181d30f27d2c2a3a66c0a966f658a60f84260ea3f93877d0c30223c75",
+  "response_text": "{\n  \"title\": \"Another Way\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"Cabbage preparation\",\n      \"fallback_string\": \"Cabbage preparation\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Parboiled leeks\",\n      \"fallback_string\": \"Parboiled leeks\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"The vegetable, seasoned and prepared in the above way is stewed with {{ing_02|parboiled leeks|all}}.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+}

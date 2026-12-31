@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "1e85a11cb8bbec1475c509b75a36a0b32249de8cb7aeaa483d6b3b9a15ea51cf",
+  "response_text": "{\n  \"title\": \"MAKE A HOT SAUCE FOR ROAST BOAR THUS\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"pepper\",\n      \"fallback_string\": \"pepper\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"cumin\",\n      \"fallback_string\": \"cumin\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"celery seed\",\n      \"fallback_string\": \"celery seed\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"mint\",\n      \"fallback_string\": \"mint\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"thyme\",\n      \"fallback_string\": \"thyme\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"satury\",\n      \"fallback_string\": \"satury\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"saffron\",\n      \"fallback_string\": \"saffron\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"toasted nuts or toasted almonds\",\n      \"fallback_string\": \"toasted nuts or toasted almonds\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"honey\",\n      \"fallback_string\": \"honey\",\n      \"line_index\": 8\n    },\n    {\n      \"id\": \"ing_10\",\n      \"kind\": \"ingredient\",\n      \"name\": \"wine\",\n      \"fallback_string\": \"wine\",\n      \"line_index\": 9\n    },\n    {\n      \"id\": \"ing_11\",\n      \"kind\": \"ingredient\",\n      \"name\": \"broth\",\n      \"fallback_string\": \"broth\",\n      \"line_index\": 10\n    },\n    {\n      \"id\": \"ing_12\",\n      \"kind\": \"ingredient\",\n      \"name\": \"vinegar\",\n      \"fallback_string\": \"vinegar\",\n      \"line_index\": 11\n    },\n    {\n      \"id\": \"ing_13\",\n      \"kind\": \"ingredient\",\n      \"name\": \"oil\",\n      \"fallback_string\": \"oil\",\n      \"line_index\": 12\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Crush {{ing_01|pepper|all}}, {{ing_02|cumin|all}}, {{ing_03|celery seed|all}}, {{ing_04|mint|all}}, {{ing_05|thyme|all}}, {{ing_06|satury|all}}, {{ing_07|saffron|all}}, {{ing_08|toasted nuts or almonds|all}}.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Add {{ing_09|honey|all}}, {{ing_10|wine|all}}, {{ing_11|broth|all}}, {{ing_12|vinegar|all}} and a little {{ing_13|oil|all}}.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "9b4c6535a3ce3303f4d2530ba2bff4ced0ce67c7f23d2cfc9a7440d7d171d83e",
+  "response_text": "{\n  \"title\": \"Veal Steak\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\"id\": \"ing_01\", \"kind\": \"ingredient\", \"name\": \"pepper\", \"fallback_string\": \"pepper\"},\n    {\"id\": \"ing_02\", \"kind\": \"ingredient\", \"name\": \"lovage\", \"fallback_string\": \"lovage\"},\n    {\"id\": \"ing_03\", \"kind\": \"ingredient\", \"name\": \"celery seed\", \"fallback_string\": \"celery seed\"},\n    {\"id\": \"ing_04\", \"kind\": \"ingredient\", \"name\": \"cumin\", \"fallback_string\": \"cumin\"},\n    {\"id\": \"ing_05\", \"kind\": \"ingredient\", \"name\": \"origany\", \"fallback_string\": \"origany\"},\n    {\"id\": \"ing_06\", \"kind\": \"ingredient\", \"name\": \"dry onion\", \"fallback_string\": \"dry onion\"},\n    {\"id\": \"ing_07\", \"kind\": \"ingredient\", \"name\": \"raisins\", \"fallback_string\": \"raisins\"},\n    {\"id\": \"ing_08\", \"kind\": \"ingredient\", \"name\": \"honey\", \"fallback_string\": \"honey\"},\n    {\"id\": \"ing_09\", \"kind\": \"ingredient\", \"name\": \"vinegar\", \"fallback_string\": \"vinegar\"},\n    {\"id\": \"ing_10\", \"kind\": \"ingredient\", \"name\": \"wine\", \"fallback_string\": \"wine\"},\n    {\"id\": \"ing_11\", \"kind\": \"ingredient\", \"name\": \"broth\", \"fallback_string\": \"broth\"},\n    {\"id\": \"ing_12\", \"kind\": \"ingredient\", \"name\": \"oil\", \"fallback_string\": \"oil\"},\n    {\"id\": \"ing_13\", \"kind\": \"ingredient\", \"name\": \"reduced must\", \"fallback_string\": \"reduced must\"}\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_01|pepper|all}}, {{ing_02|lovage|all}}, {{ing_03|celery seed|all}}, {{ing_04|cumin|all}}, {{ing_05|origany|all}}, {{ing_06|dry onion|all}}, {{ing_07|raisins|all}}, {{ing_08|honey|all}}, {{ing_09|vinegar|all}}, {{ing_10|wine|all}}, {{ing_11|broth|all}}, {{ing_12|oil|all}}, and {{ing_13|reduced must|all}}.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "2f3acc3e0a5dbfb451bb960506e6b4260bffeec3d646311b8bc004d49aed930e",
+  "response_text": "{\n  \"title\": \"Varro says of bulbs (Varro si quid de bulbis dixit)\",\n  \"base_servings\": 2,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Bulbs\",\n      \"fallback_string\": \"Bulbs\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"water\",\n      \"fallback_string\": \"water\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"pignolia nut\",\n      \"fallback_string\": \"pignolia nut\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"juice of colewort\",\n      \"fallback_string\": \"juice of colewort\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"mustard\",\n      \"fallback_string\": \"mustard\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"pepper\",\n      \"fallback_string\": \"pepper\",\n      \"line_index\": 5\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Cooked in {{ing_02|water|all}} {{ing_01|Bulbs|all}} they are conducive to love and are therefore also served at wedding feasts, but also seasoned with {{ing_03|pignolia nut|none}} or with the {{ing_04|juice of colewort|none}}, or {{ing_05|mustard|none}}, and {{ing_06|pepper|none}}.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": {\n    \"kind\": \"servings\"\n  }\n}"
+}

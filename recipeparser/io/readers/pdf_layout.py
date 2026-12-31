@@ -1,21 +1,17 @@
-"""Where a PDF page's lines stand and how large they are, whatever the page measures."""
+"""Where a PDF page's lines stand, whatever the page measures."""
 from __future__ import annotations
 
-from typing import Any, Dict, List, NamedTuple
+from typing import Any, List, NamedTuple
 
 import pymupdf  # type: ignore[import-untyped]  # PyMuPDF
 
 
 class Line(NamedTuple):
-    """A line as the PDF holds it. Every measure is a share of the page's height: a scan's page can be any size."""
+    """A line as the PDF holds it. ``top`` is a share of the page's height: a scan's page can be any size."""
 
     index: int
     text: str
-    left: float
-    right: float
     top: float
-    bottom: float
-    size: float
 
 
 def page_lines(page: Any) -> List[Line]:
@@ -24,22 +20,9 @@ def page_lines(page: Any) -> List[Line]:
     found = [line for block in page.get_text("dict", flags=pymupdf.TEXTFLAGS_TEXT)["blocks"]
              for line in block.get("lines", [])]
     return [
-        Line(
-            index,
-            "".join(span["text"] for span in line["spans"]),
-            *(line["bbox"][side] / height for side in (0, 2, 1, 3)),
-            _size(line["spans"]) / height,
-        )
+        Line(index, "".join(span["text"] for span in line["spans"]), line["bbox"][1] / height)
         for index, line in enumerate(found)
     ]
-
-
-def _size(spans: Any) -> float:
-    """The size most of the line's letters are in: a scan's stray mark can be read as one huge glyph."""
-    counts: Dict[float, int] = {}
-    for span in spans:
-        counts[span["size"]] = counts.get(span["size"], 0) + len(letters(span["text"]))
-    return max(counts, key=lambda size: (counts[size], size), default=0.0)
 
 
 def letters(text: str) -> str:

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "adaa56a679759fcdeaea079fae0df3f542dc815a55a6ca305111ce393bfd8945",
+  "response_text": "{\n  \"title\": \"Another sweet (Aliter dulcia)\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Honey\",\n      \"fallback_string\": \"Honey\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"pure wine\",\n      \"fallback_string\": \"pure wine\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"raisin wine\",\n      \"fallback_string\": \"raisin wine\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"rue\",\n      \"fallback_string\": \"rue\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"pine nuts\",\n      \"fallback_string\": \"pine nuts\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"nuts\",\n      \"fallback_string\": \"nuts\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"cooked spelt\",\n      \"fallback_string\": \"cooked spelt\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"crushed and toasted hazelnuts\",\n      \"fallback_string\": \"crushed and toasted hazelnuts\",\n      \"line_index\": 7\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"In a chafing-dish put {{ing_01|honey|all}}, {{ing_02|pure wine|all}}, {{ing_03|raisin wine|all}}, {{ing_04|rue|all}}, {{ing_05|pine nuts|all}}, {{ing_06|nuts|all}}, {{ing_07|cooked spelt|all}}, add {{ing_08|crushed and toasted hazelnuts|all}} and serve.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": {\n    \"kind\": \"servings\"\n  }\n}"
+}

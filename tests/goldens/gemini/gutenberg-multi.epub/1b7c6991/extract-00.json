@@ -1,0 +1,17 @@
+{
+  "stage": "extract",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "max_output_tokens": 16384,
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "f495c867ca68f780510440bbf0990d105aa6b1c23f6a5ea11613f0c7d5b3c8ef",
+  "response_text": "{\n  \"recipes\": [\n    {\n      \"name\": \"RANAE (Frogs)\",\n      \"ingredients\": [\n        \"frogs\",\n        \"flour\",\n        \"oil\",\n        \"fennel flower garnish\",\n        \"SALSA VIRIDA (green sauce)\"\n      ],\n      \"directions\": [\n        \"Skin the frogs.\",\n        \"Turn them in flour.\",\n        \"Fry them in oil.\",\n        \"Serve with fennel blossom garnish and SALSA VIRIDA (green sauce or remoulade) on the side.\"\n      ],\n      \"notes\": \"Platina recommends only frogs living in the water. He rejects those living under the earth as harmful.\"\n    }\n  ]\n}"
+}

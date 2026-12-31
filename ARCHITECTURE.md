@@ -37,6 +37,7 @@ recipeparser/
 │   ├── models.py                  # Chunk, InputType, SourceMeta: the reader → pipeline contract
 │   ├── ports.py                   # The CategorySource and ImageStore ports
 │   ├── chunk_recipes.py           # The one way to take the recipes from a chunk's text: EXTRACT and its checks
+│   ├── placing.py                 # Which of two overlapping parts a recipe is taken from
 │   ├── markdown_links.py          # The links and images of a Markdown text, read in one pass
 │   ├── sites.py                   # Which listed site a host is on, and the social and video sites
 │   ├── post_links.py              # The links in a social post's own text, and which one is its recipe's
@@ -89,9 +90,8 @@ recipeparser/
 │   ├── formats.py                 # The one registry of what an import accepts (§7)
 │   ├── readers/                   # RecipeReader (in __init__.py): source → List[Chunk]
 │   │   ├── epub.py                # EpubReader: text, images and chunking
+│   │   ├── parts.py               # Reads a long text in overlapping parts
 │   │   ├── pdf.py                 # PdfReader: pre-flight, images, pages joined into chunks
-│   │   ├── pdf_chunks.py          # Joins a PDF's pages into chunks, cut where a recipe starts
-│   │   ├── pdf_headings.py        # Finds a PDF's headings by size and white space, by no word
 │   │   ├── pdf_layout.py          # A PDF page's lines, measured as shares of its height
 │   │   ├── running_heads.py       # Leaves a PDF's running headers and page numbers out
 │   │   ├── url.py                 # UrlReader: via r.jina.ai, direct fetch on failure
@@ -317,8 +317,8 @@ class RecipeReader(ABC):
 
 | Reader | Class | Input | Notes |
 |--------|-------|-------|-------|
-| `epub.py` | `EpubReader` | File path | Extracts text + images from EPUB spine |
-| `pdf.py` | `PdfReader` | File path | Extracts text + embedded images from PDF; leaves out running headers and page numbers (`running_heads.py`) and joins the pages into chunks of up to `MAX_CHUNK_CHARS` (`pdf_chunks.py`), cut at headings (`pdf_headings.py`) |
+| `epub.py` | `EpubReader` | File path | Extracts text + images from EPUB spine; a chapter over `MAX_CHUNK_CHARS` is read in overlapping parts (`parts.py`, below) |
+| `pdf.py` | `PdfReader` | File path | Extracts text + embedded images from PDF; leaves out running headers and page numbers (`running_heads.py`) and joins the pages into one chunk; a longer document is read in overlapping parts (`parts.py`, below) |
 | `url.py` | `UrlReader` | URL string | Fetches via `https://r.jina.ai/{url}`; when Jina fails, fetches the page directly, asking for it in the job owner's base language (`profiles.base_language`), and reads its schema.org Recipe JSON-LD, else its article text. A TikTok post is only read directly, for its own caption (`tiktok.py`). Instagram's login page is not read as a post: it is asked for once more past Jina's stored copy, and if it comes back the import fails with a message asking the cook to paste the caption. The page's pictures, video and stated details are fetched beside it (`adapters/page_fetch.py`), and a social post's link to its recipe is followed after it (`adapters/post_follow.py`, §10) |
 | `image.py` | `ImageReader` | File path | A JPEG or PNG photograph of a recipe, transcribed by vision OCR |
 | `paprika.py` | `PaprikaReader` | File path | Handles both Paprika and Cayenne `.paprikarecipes` formats |
@@ -330,6 +330,10 @@ class RecipeReader(ABC):
 | `plan_to_eat.py` | `PlanToEatReader` | File path | Reads a Plan to Eat export (`.csv`), one chunk per row, through the full pipeline |
 | `_pictures.py` | (helpers) | base64 picture | `decode_picture`, which Mela and Crouton share: one picture decoded under a per-entry budget |
 | `_html_library.py` | (helpers) | zip file | The zip-of-HTML helpers Recipe Keeper and Copy Me That share: the export root, the head both format markers read, the capped reader, photo reads and the block walk; each reader passes its own bounds |
+
+### Overlapping parts
+
+A text too long for one call is cut by length, and no rule tries to find where a recipe starts: books are laid out in too many ways. Instead each part also holds `CHUNK_MARGIN_CHARS` (7,500) of the text on either side of it, and owns a stretch of its text (`Chunk.own`); the stretches meet and cover the whole. After EXTRACT, `chunk_recipes` keeps the recipes whose first ingredient stands in that stretch, where the recipe's own lines stand closest together (`core/placing.py`): a place that two parts holding a recipe whole both find, so a recipe near a cut, whole in one part and perhaps torn in the next, is taken once and whole. Parts need nothing from each other and run in parallel as any chunks do. A recipe that cannot be placed is kept. A recipe over about 6,000 characters can still be cut.
 
 ### Paprika Reader — Format Detection
 

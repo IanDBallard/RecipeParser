@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "964ac247450f46fdf33bcdc0b4407352d8bf0998429442be2a2156d93fc87203",
+  "response_text": "{\n  \"title\": \"SHOULDER OF BOAR IS STUFFED IN THIS MANNER\",\n  \"base_servings\": 6,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"shoulder of boar\",\n      \"fallback_string\": \"shoulder of boar\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"crushed pepper\",\n      \"fallback_string\": \"crushed pepper\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"laurel berries\",\n      \"fallback_string\": \"laurel berries\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"rue\",\n      \"fallback_string\": \"rue\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"laser\",\n      \"fallback_string\": \"laser\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"broth\",\n      \"fallback_string\": \"broth\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"reduced must\",\n      \"fallback_string\": \"reduced must\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"fresh oil\",\n      \"fallback_string\": \"fresh oil\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"laurel\",\n      \"fallback_string\": \"laurel\",\n      \"line_index\": 8\n    },\n    {\n      \"id\": \"ing_10\",\n      \"kind\": \"ingredient\",\n      \"name\": \"dill\",\n      \"fallback_string\": \"dill\",\n      \"line_index\": 9\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Loosen {{ing_01|meat|none}} from bones and fill cavity with dressing of {{ing_02|crushed pepper|all}}, {{ing_03|laurel berries|all}}, {{ing_04|rue|all}}, {{ing_05|laser|all}}, {{ing_06|broth|all}}, {{ing_07|reduced must|all}}, and {{ing_08|oil|all}}.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Tie in linen, place in stock pot, and boil in sea water with a sprig of {{ing_09|laurel|all}} and {{ing_10|dill|all}}.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

@@ -1,0 +1,17 @@
+{
+  "stage": "extract",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "max_output_tokens": 16384,
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "f91621bf51ec184f082863c991d34f4ef28936e90c4431bb22648ea53fcf3aee",
+  "response_text": "{\n  \"recipes\": [\n    {\n      \"name\": \"Conditi Paradoxi compositio\",\n      \"ingredients\": [\n        \"15 parts honey\",\n        \"2 sextarii wine\",\n        \"4 unciae pepper, ground\",\n        \"3 scrupuli mastic\",\n        \"1 dragma folium\",\n        \"1 dragma crocus\",\n        \"5 date pits, roasted\",\n        \"dates, softened in wine\",\n        \"18 sextarii mild wine\"\n      ],\n      \"directions\": [\n        \"Place the honey in a bronze vessel with two sextarii of wine to cook.\",\n        \"Boil over a slow fire using dry wood, stirring with a fennel stalk.\",\n        \"If it starts to boil over, add a drop of wine to stop it; it will settle when removed from the fire.\",\n        \"Let it cool, then heat it again; repeat this process a second and third time.\",\n        \"Remove from the fire and skim the foam the next day.\",\n        \"Add the ground pepper, mastic, folium, and crocus.\",\n        \"Soften the roasted date pits and dates with wine until a smooth paste is formed.\",\n        \"Add all these ingredients to the mixture and pour in 18 sextarii of mild wine.\",\n        \"Add two thousand coals to finish.\"\n      ],\n      \"stated_source\": \"Apicii Celii epimeles\"\n    },\n    {\n      \"name\": \"Conditum meliromum\",\n      \"ingredients\": [\n        \"pepper\",\n        \"skimmed honey\",\n        \"wine\"\n      ],\n      \"directions\": [\n        \"Grind the pepper with skimmed honey and place in a jar instead of the usual condiment.\",\n        \"When ready to drink, take as much as needed of the mixture, either adding honey or wine.\",\n        \"It is advisable to add some wine to the meliromum for a more fluid result.\"\n      ]\n    },\n    {\n      \"name\": \"Absynthium romanum\",\n      \"ingredients\": [\n        \"1 uncia absinthium ponthicum, cleaned and ground\",\n        \"3 scrupuli mastic\",\n        \"3 scrupuli folium\",\n        \"3 scrupuli crocus\",\n        \"18 sextarii wine\"\n      ],\n      \"directions\": [\n        \"Follow the instructions for Conditum camerini, substituting absinthium for the flavoring.\",\n        \"Add the absinthium, mastic, folium, crocus, and 18 sextarii of wine.\",\n        \"Bitterness does not require coals.\"\n      ]\n    }\n  ]\n}"
+}

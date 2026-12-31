@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "67a54be17f5495c51c48db49cd45513b6cd72db215bf4b8ad07498d31f3a097a",
+  "response_text": "{\n  \"title\": \"A Harmless Salad\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Ginger\",\n      \"fallback_string\": \"Ginger\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Green rue\",\n      \"fallback_string\": \"Green rue\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Meaty dates\",\n      \"fallback_string\": \"Meaty dates\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Ground pepper\",\n      \"fallback_string\": \"Ground pepper\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Good honey\",\n      \"fallback_string\": \"Good honey\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Ethiopian or Syrian cumin\",\n      \"fallback_string\": \"Ethiopian or Syrian cumin\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Vinegar\",\n      \"fallback_string\": \"Vinegar\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Stock\",\n      \"fallback_string\": \"Stock\",\n      \"line_index\": 7\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Make an infusion of {{ing_01|ginger|all}}, {{ing_02|green rue|all}}, {{ing_03|dates|all}}, {{ing_04|pepper|all}}, {{ing_05|honey|all}} and {{ing_06|cumin|all}} in {{ing_07|vinegar|all}} and strain.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Use a small spoonful mixed with {{ing_08|stock|all}} and a little {{ing_07|vinegar|none}}.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "984f4b38916b5109aa9ea3d949325f971c7884adddfc681625cea1c06bc2bbb0",
+  "response_text": "{\n  \"title\": \"PUMPKIN, SQUASH\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"PUMPKIN/SQUASH\",\n      \"fallback_string\": \"PUMPKIN/SQUASH\"\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PEPPER\",\n      \"fallback_string\": \"PEPPER\"\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CUMIN\",\n      \"fallback_string\": \"CUMIN\"\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SILPHIUM\",\n      \"fallback_string\": \"SILPHIUM\"\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"LASER ROOT\",\n      \"fallback_string\": \"LASER ROOT\"\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"RUE\",\n      \"fallback_string\": \"RUE\"\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"STOCK\",\n      \"fallback_string\": \"STOCK\"\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"VINEGAR\",\n      \"fallback_string\": \"VINEGAR\"\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CONDENSED WINE\",\n      \"fallback_string\": \"CONDENSED WINE\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"SQUEEZE THE WATER OUT OF THE BOILED FRUIT AND ARRANGE [the pieces] IN A BAKING DISH.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"PUT IN THE MORTAR {{ing_02|PEPPER|all}}, {{ing_03|CUMIN|all}} AND {{ing_04|SILPHIUM|all}}, THAT IS, A VERY LITTLE OF THE {{ing_05|LASER ROOT|all}} AND A LITTLE {{ing_06|RUE|all}}, SEASON THIS WITH {{ing_07|STOCK|all}}, MEASURE A LITTLE {{ing_08|VINEGAR|all}} AND MIX IN A LITTLE {{ing_09|CONDENSED WINE|all}}, SO THAT IT CAN BE STRAINED AND POUR THIS LIQUID OVER THE FRUIT IN THE BAKING DISH; LET IT BOIL THREE TIMES, RETIRE FROM THE FIRE AND SPRINKLE WITH VERY LITTLE GROUND {{ing_02|PEPPER|none}}.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": {\n    \"kind\": \"servings\"\n  }\n}"
+}

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "41b01e3db939dc06dc193c0a923b0bf5e5e0528dda64f17be845a427120aba18",
+  "response_text": "{\n  \"title\": \"PUMPKIN PIE (PATINA DE CUCURBITIS)\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"STEWED AND MASHED PUMPKIN\",\n      \"fallback_string\": \"STEWED AND MASHED PUMPKIN\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CUMIN ESSENCE\",\n      \"fallback_string\": \"CUMIN ESSENCE\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"A LITTLE OIL\",\n      \"fallback_string\": \"A LITTLE OIL\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_01|STEWED AND MASHED PUMPKIN|all}} IS PLACED IN THE PAN OR PIE DISH SEASONED WITH A LITTLE {{ing_02|CUMIN ESSENCE|all}}.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"ADD A LITTLE {{ing_03|OIL|all}}; HEAT BAKE AND SERVE.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": \"custard\",\n  \"bake_step\": 1,\n  \"yield_spec\": {\n    \"kind\": \"servings\"\n  }\n}"
+}

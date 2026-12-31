@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "fe6ea984c8c959f08af93c12543010f634c91b5fd3593904dae3a5e981886960",
+  "response_text": "{\n  \"title\": \"Mallows\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Smaller mallows\",\n      \"fallback_string\": \"Smaller mallows\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Larger mallows\",\n      \"fallback_string\": \"Larger mallows\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Garum\",\n      \"fallback_string\": \"Garum\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Stock\",\n      \"fallback_string\": \"Stock\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Oil\",\n      \"fallback_string\": \"Oil\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Vinegar\",\n      \"fallback_string\": \"Vinegar\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Wine sauce\",\n      \"fallback_string\": \"Wine sauce\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Pepper\",\n      \"fallback_string\": \"Pepper\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Condensed wine or raisin wine\",\n      \"fallback_string\": \"Condensed wine or raisin wine\",\n      \"line_index\": 8\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Prepare the {{ing_01|Smaller mallows|all}} with {{ing_03|garum|all}}, {{ing_04|stock|all}}, {{ing_05|oil|all}} and {{ing_06|vinegar|all}}.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Prepare the {{ing_02|Larger mallows|all}} with a {{ing_07|wine sauce|all}}, {{ing_08|pepper|all}} and {{ing_04|stock|none}}, adding {{ing_09|condensed wine or raisin wine|all}}.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+}

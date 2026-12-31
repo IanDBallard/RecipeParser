@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "4f9f667fad9ad7cbc4a82770a898cb5bc71ac9f5b0dcd55746cfdd1f120d3cbb",
+  "response_text": "{\n  \"title\": \"ANOTHER WAY (465)\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"ROUX\",\n      \"fallback_string\": \"ROUX\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"THE ABOVE, WHEN BOILING, MAY BE TIED WITH ROUX.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+}

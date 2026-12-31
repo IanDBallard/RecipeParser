@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "47b8f84100b162a4f40daac10b35870c46b6791643746adfa19af517b9cbfa03",
+  "response_text": "{\n  \"title\": \"HONEY REFRESHER FOR TRAVELERS\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"honey\",\n      \"fallback_string\": \"honey\"\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"ground pepper\",\n      \"fallback_string\": \"ground pepper\"\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"spiced wine\",\n      \"fallback_string\": \"spiced wine\"\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Flavor {{ing_01|honey|all}} with {{ing_02|ground pepper|all}} and skim.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"In the moment of serving put {{ing_01|honey|none}} in a cup, as much as is desired to obtain the right degree of sweetness, and mix {{ing_03|spiced wine|all}} not more than a needed quantity; also add some wine to the spiced {{ing_01|honey|none}} to facilitate its flow and the mixing.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+}

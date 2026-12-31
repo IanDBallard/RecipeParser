@@ -1,10 +1,11 @@
-"""PdfReader cuts a long PDF where a recipe starts, told by the page's shape and by no word on it.
+"""PdfReader gives every recipe of a long PDF whole in the chunk that owns it, however the book is printed.
 
 RecipeParser #311: joined pages were still cut at a page's end, so a recipe that ran on lost its last
 steps. Each layout here is one a cookbook is printed in; none is a copy of a particular book.
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import List, NamedTuple
 
@@ -34,6 +35,7 @@ LAYOUTS = {
     "a large page": Layout(title_size=1.0, gap=0.7, centred=True, scale=4.0),
     "a small page": Layout(title_size=1.5, gap=0.7, scale=0.4),
     "Chinese": Layout(title_size=1.4, gap=0.7, font="china-s"),
+    "titles like the text": Layout(title_size=1.0, gap=0.0),
 }
 
 
@@ -84,21 +86,23 @@ def _cookbook(tmp_path: Path, layout: Layout) -> str:
 
 
 @pytest.mark.parametrize("name", LAYOUTS)
-def test_every_recipe_is_whole_and_under_its_title_in_one_chunk(tmp_path, monkeypatch, name):
+def test_every_recipe_is_whole_and_under_its_title_in_the_chunk_that_owns_it(tmp_path, monkeypatch, name):
     layout = LAYOUTS[name]
     monkeypatch.setattr("recipeparser.io.readers.pdf.MAX_CHUNK_CHARS", 15_000)
-    texts = [c.text for c in PdfReader().read(_cookbook(tmp_path, layout))]
-    assert len(texts) > 3
-    assert all(len(t) <= 15_000 for t in texts)
+    chunks = PdfReader().read(_cookbook(tmp_path, layout))
+    assert len(chunks) > 3
+    assert all(len(c.text) <= 15_000 for c in chunks)
     for n in range(RECIPES):
-        (home,) = [t for t in texts if _title(n, layout) in t]
+        first_food = _recipe(n, layout.font != "helv")[1]
+        (home,) = [c.text for c in chunks if c.own and first_food in c.text[slice(*c.own)]]
         lines = len(_recipe(n, layout.font != "helv")) - (1 if layout.font != "helv" else 2)
+        assert _title(n, layout) in home
         assert home.count(f"{_word(n)}q") == lines, f"{_title(n, layout)} is cut"
 
 
 def test_a_photo_stays_marked_for_the_recipe_that_starts_on_its_page(tmp_path, monkeypatch):
-    # The page's photo is marked before its text; a cut inside the page must not take the mark
-    # away from the recipe that starts there.
+    # The page's photo is marked before its text; the chunk that owns a recipe must hold the mark
+    # of the page the recipe starts on.
     monkeypatch.setattr("recipeparser.io.readers.pdf.MAX_CHUNK_CHARS", 15_000)
     pixmap = pymupdf.Pixmap(pymupdf.csRGB, 160, 160, bytes(range(256)) * 300, False)
     path = _cookbook(tmp_path, LAYOUTS["large titles"])
@@ -109,9 +113,12 @@ def test_a_photo_stays_marked_for_the_recipe_that_starts_on_its_page(tmp_path, m
     doc.save(str(with_photos))
     chunks = PdfReader().read(str(with_photos))
     assert len(chunks) > 3
-    for chunk in chunks:
-        assert chunk.text.startswith("[IMAGE: ")
-        assert chunk.images
+    for n in range(RECIPES):
+        title = _title(n, LAYOUTS["large titles"])
+        first_food = _recipe(n, False)[1]
+        (home,) = [c for c in chunks if c.own and first_food in c.text[slice(*c.own)]]
+        marks = re.findall(r"\[IMAGE: (.+?)\]", home.text[: home.text.index(title)])
+        assert marks and marks[-1] in home.images
 
 
 def test_a_long_pdf_with_no_heading_is_still_cut_within_the_limit(tmp_path):
@@ -124,5 +131,5 @@ def test_a_long_pdf_with_no_heading_is_still_cut_within_the_limit(tmp_path):
     path = tmp_path / "prose.pdf"
     doc.save(str(path))
     chunks = PdfReader().read(str(path))
-    assert 1 < len(chunks) <= 5
-    assert all(len(c.text) <= MAX_CHUNK_CHARS for c in chunks)
+    assert 1 < len(chunks) <= 7
+    assert all(len(c.text) <= MAX_CHUNK_CHARS and c.own for c in chunks)

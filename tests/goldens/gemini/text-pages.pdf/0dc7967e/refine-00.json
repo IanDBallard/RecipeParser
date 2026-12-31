@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "38f7756adbf6dbf0db3b5d5a405ce1c62fd3d123c16bd982ba7c3678df97e8f9",
+  "response_text": "{\n  \"title\": \"ANOTHER WAY OF COOKING MORELS ALITER FUNGI FARNEI\",\n  \"base_servings\": 2,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"MORELS\",\n      \"fallback_string\": \"MORELS\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"SALT WATER\",\n      \"fallback_string\": \"SALT WATER\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"OIL\",\n      \"fallback_string\": \"OIL\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"PURE WINE\",\n      \"fallback_string\": \"PURE WINE\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"CHOPPED CORIANDER\",\n      \"fallback_string\": \"CHOPPED CORIANDER\",\n      \"line_index\": 4\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"IN {{ing_02|SALT WATER|all}}, WITH {{ing_03|OIL|all}}, {{ing_04|PURE WINE|all}}, AND SERVE WITH {{ing_05|CHOPPED CORIANDER|all}}.\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"source_uom_system_detected\": null,\n  \"source_uom_system_evidence\": null,\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": {\n    \"kind\": \"servings\"\n  }\n}"
+}

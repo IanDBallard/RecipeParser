@@ -50,17 +50,18 @@ def _pdf(
 
 
 def _text(path: str) -> str:
-    return "\n".join(chunk.text for chunk in PdfReader().read(path))
+    """The document as its chunks give it: of overlapping ones, each its own stretch."""
+    return "\n".join(chunk.text[slice(*(chunk.own or (None,)))] for chunk in PdfReader().read(path))
 
 
 def test_a_recipe_across_a_page_break_of_a_long_pdf_stays_in_one_chunk(tmp_path):
     chunks = PdfReader().read(_pdf(tmp_path, 30, lambda n: []))
-    # About 95,000 characters: a few full chunks, not thirty pages.
-    assert 1 < len(chunks) <= 5
+    # About 95,000 characters: a few full chunks, not thirty pages. They overlap, so no page break is a cut.
+    assert 1 < len(chunks) <= 6
     assert all(len(c.text) <= MAX_CHUNK_CHARS for c in chunks)
     together = [n for n in range(29)
                 if any(f"Page {n} line 39" in c.text and f"Page {n + 1} line 0" in c.text for c in chunks)]
-    assert len(together) == 29 - (len(chunks) - 1)
+    assert len(together) == 29
 
 
 def test_no_page_is_lost_or_repeated_when_a_long_pdf_is_joined(tmp_path):

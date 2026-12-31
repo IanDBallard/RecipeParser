@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "f0a28a65ad932fb0013d2c9187bdf97425327035d05533c9c01992df8b448123",
+  "response_text": "{\n  \"title\": \"Another Lamb Stew\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"parboiled meat\",\n      \"fallback_string\": \"parboiled meat\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"raw herbs\",\n      \"fallback_string\": \"raw herbs\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Add to the {{ing_01|parboiled meat|all}} the {{ing_02|raw herbs|all}} that have been crushed in the mortar and cook it.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Goat meat is cooked likewise.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+}

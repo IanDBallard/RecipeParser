@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "09c05277dfa77f2b035748b74f8deb5b33c8a2f97fe0de9b8685cbf5e69d789e",
+  "response_text": "{\n  \"title\": \"TO PREVENT BIRDS FROM SPOILING\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"BIRDS\",\n      \"fallback_string\": \"BIRDS\",\n      \"line_index\": 0\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"EMPTY THEM THROUGH THE NECK AND STEAM THEM SUSPENDED OVER A KETTLE WITH WATER [1].\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"pans\": [],\n  \"bake_type\": null\n}"
+}

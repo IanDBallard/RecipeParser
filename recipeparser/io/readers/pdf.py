@@ -22,8 +22,7 @@ from recipeparser.exceptions import PdfExtractionError
 from recipeparser.io.readers import RecipeReader
 from recipeparser.io.readers.book_images import images_named_in, inject_hero_markers
 from recipeparser.io.readers.epub import split_large_chunk
-from recipeparser.io.readers.pdf_chunks import PdfPage, chunk_pages
-from recipeparser.io.readers.pdf_headings import body_size, headings
+from recipeparser.io.readers.parts import Part, overlapping_parts
 from recipeparser.io.readers.pdf_layout import page_lines
 from recipeparser.io.readers.photo_check import keep_as_photo
 from recipeparser.io.readers.running_heads import without_running_lines
@@ -64,8 +63,8 @@ class PdfReader(RecipeReader):
             source: File-system path to the .pdf file.
 
         Returns:
-            List of Chunk objects of at most ``MAX_CHUNK_CHARS`` each, a page's
-            text split only where a recipe starts in it or when it is longer than that.
+            List of Chunk objects of at most ``MAX_CHUNK_CHARS`` each; those of
+            a longer document overlap.
 
         Raises:
             PdfExtractionError: pre-flight checks (encrypted, no pages, too
@@ -81,27 +80,27 @@ class PdfReader(RecipeReader):
 
     def _read_in_dir(self, source: str, output_dir: str) -> List[Chunk]:
         """Internal helper — called with a managed temp directory."""
-        citation, image_dir, _qualifying, pages = _load_pages(source, output_dir, client=self._client)
+        citation, image_dir, _qualifying, pages = load_pdf(source, output_dir, client=self._client)
 
         chunks: List[Chunk] = []
         # A photo-only page's image moves onto the page after it; the bytes are
         # read now because image_dir is deleted when read() returns. The hero
         # pass runs on the pages before they are joined: it is a rule
         # about a page and the page after it.
-        marked = inject_hero_markers([page.text for page in pages])
-        texts, short = _join_pages([page._replace(text=text) for page, text in zip(pages, marked) if text.strip()])
+        parts = _join_pages([text for text in inject_hero_markers(pages) if text.strip()])
         # An untitled PDF of a page or two is a phone scan, not a book the reader
         # knows: "an unknown book" would settle the source (see resolve_citation)
         # and throw away the cookbook the page names. With no citation the model's
         # reading names it, as it does for a photo. A long untitled PDF stays one
         # unknown book, so its recipes keep one source rather than whatever each
         # chunk's model reading says.
-        chunk_citation: Optional[Citation] = None if short and citation.kind == "unknown" else citation
-        for text in texts:
+        chunk_citation: Optional[Citation] = None if len(parts) == 1 and citation.kind == "unknown" else citation
+        for text, own in parts:
             if text.strip():
                 chunks.append(
                     Chunk(
                         text=text,
+                        own=own,
                         input_type=InputType.PDF,
                         source_url=None,
                         citation=chunk_citation,
@@ -116,18 +115,15 @@ class PdfReader(RecipeReader):
         return chunks
 
 
-def _join_pages(pages: List[PdfPage]) -> Tuple[List[str], bool]:
-    """The pages joined into chunks of at most ``MAX_CHUNK_CHARS``; and whether one chunk held them all.
+def _join_pages(pages: List[str]) -> List[Part]:
+    """The pages' texts joined into parts of at most ``MAX_CHUNK_CHARS``.
 
     A recipe that runs onto the next page was cut in two by a page split, and the
     model saw half a recipe each time (#311). A chunk holding several recipes is
     the shape an EPUB chapter and a scan transcript already take. A longer
-    document is cut where a recipe starts (see ``chunk_pages``).
+    document is read in overlapping parts, whatever its pages look like.
     """
-    joined = "\n\n".join(page.text for page in pages)
-    if len(joined) <= MAX_CHUNK_CHARS:
-        return ([joined] if pages else []), True
-    return chunk_pages(pages, MAX_CHUNK_CHARS), False
+    return overlapping_parts("\n\n".join(pages), MAX_CHUNK_CHARS)
 
 
 def load_pdf(path: str, output_dir: str, client: Any = None) -> Tuple[Citation, str, Set[str], List[str]]:
@@ -147,12 +143,6 @@ def load_pdf(path: str, output_dir: str, client: Any = None) -> Tuple[Citation, 
     Returns:
         (citation, image_dir, qualifying_images, raw_chunks)
     """
-    citation, image_dir, qualifying_images, pages = _load_pages(path, output_dir, client)
-    return citation, image_dir, qualifying_images, [page.text for page in pages]
-
-
-def _load_pages(path: str, output_dir: str, client: Any = None) -> Tuple[Citation, str, Set[str], List[PdfPage]]:
-    """``load_pdf``, with each page's headings beside its text; a transcribed scan shows none."""
     try:
         doc = pymupdf.open(path)
     except Exception as e:
@@ -171,7 +161,7 @@ def _load_pages(path: str, output_dir: str, client: Any = None) -> Tuple[Citatio
             from recipeparser.gemini import extract_text_via_vision  # noqa: PLC0415
 
             transcript = extract_text_via_vision(doc, client)
-            split_chunks = [PdfPage(part) for part in split_large_chunk(transcript) if part.strip()]
+            split_chunks = [part for part in split_large_chunk(transcript) if part.strip()]
             return citation, image_dir, set(), split_chunks
 
         qualifying_images: Set[str] = set()
@@ -185,20 +175,12 @@ def _load_pages(path: str, output_dir: str, client: Any = None) -> Tuple[Citatio
 
         pages = []
         kept = without_running_lines([page_lines(page) for page in doc])
-        body = body_size(kept)
         for page_num, lines in enumerate(kept):
             text = "".join(line.text + "\n" for line in lines).rstrip()
-            opens = headings(lines, body, kept[page_num - 1] if page_num else ())
-            starts = []
-            at = 0
-            for line in lines:
-                if line.index in opens:
-                    starts.append((len(text) - at, opens[line.index]))
-                at += len(line.text) + 1
             markers = "".join(f"\n[IMAGE: {f}]\n" for f in page_image_lists[page_num])
             chunk = (markers + text).strip() if (markers or text.strip()) else ""
             if chunk:
-                pages.append(PdfPage(chunk, tuple(starts)))
+                pages.append(chunk)
 
         return citation, image_dir, qualifying_images, pages
     finally:

@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "06468fb7de5081aa1b69a11516cb2e03b1d2b20d5cadb13b018102498d7fc1e6",
+  "response_text": "{\n  \"title\": \"Another Way to Cook Leeks\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Leeks\",\n      \"fallback_string\": \"Leeks\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"Cabbage leaves\",\n      \"fallback_string\": \"Cabbage leaves\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Wrap the {{ing_01|leeks|all}} well in {{ing_02|cabbage leaves|all}}, having first cooked them as directed above and then finish them in the above way.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+}

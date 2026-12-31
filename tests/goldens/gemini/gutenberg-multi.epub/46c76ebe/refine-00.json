@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "4a43c0e886e8151b4055ab9f28f1e9009717221df94f7cc0f40160c91beb7113",
+  "response_text": "{\n  \"title\": \"ANOTHER WAY\",\n  \"base_servings\": 2,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"carrots\",\n      \"fallback_string\": \"carrots\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"cumin\",\n      \"fallback_string\": \"cumin\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"oil\",\n      \"fallback_string\": \"oil\",\n      \"line_index\": 2\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"The {{ing_01|carrots|all}} are boiled and sliced, stewed with {{ing_02|cumin|all}} and a little {{ing_03|oil|all}} and are served.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"At the same time make a cumin sauce for those who have the colic.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+}

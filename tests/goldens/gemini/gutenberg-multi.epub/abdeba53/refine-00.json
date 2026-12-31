@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "9df55fec05f1b3833578f12e3356447183afc2e34e0099db55e67d7f196b14a7",
+  "response_text": "{\n  \"title\": \"TO KEEP MEATS FRESH WITHOUT SALT FOR ANY LENGTH OF TIME\",\n  \"base_servings\": 1,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"fresh meat\",\n      \"fallback_string\": \"fresh meat\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"honey\",\n      \"fallback_string\": \"honey\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"Cover {{ing_01|fresh meat|all}} with {{ing_02|honey|all}}, suspend it in a vessel.\",\n      \"kind\": \"step\"\n    },\n    {\n      \"step\": 2,\n      \"text\": \"Use as needed; in winter it will keep but in summer it will last only a few days. Cooked meat may be treated likewise.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+}

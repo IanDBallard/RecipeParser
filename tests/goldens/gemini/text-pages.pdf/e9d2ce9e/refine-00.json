@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "3df67612206979736b0ab9a24e90c7ee492fa4d7da58a732b12c9014fe7c4afc",
+  "response_text": "{\n  \"title\": \"FRIED BULBS BULBOS FRICTOS\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"heading\",\n      \"name\": \"BULBS\",\n      \"fallback_string\": \"BULBS\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"heading\",\n      \"name\": \"WINE SAUCE [Oenogarum]\",\n      \"fallback_string\": \"WINE SAUCE [Oenogarum]\",\n      \"line_index\": 1\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"ARE SERVED WITH WINE SAUCE [Oenogarum].\",\n      \"kind\": \"step\"\n    }\n  ],\n  \"pans\": [],\n  \"filling_quote\": null,\n  \"bake_type\": null,\n  \"bake_step\": null,\n  \"yield_spec\": null\n}"
+}

@@ -12,7 +12,9 @@ import pytest
 from syrupy.assertion import SnapshotAssertion
 
 from recipeparser import gemini
+from recipeparser.core.chunk_recipes import chunk_recipes
 from recipeparser.core.convention import DEFAULT_BASE_LANGUAGE, Convention
+from recipeparser.core.language import ChunkLanguage
 from recipeparser.core.measure_facts import due, due_dicts, dump_lines, fill_dicts
 from recipeparser.core.measure_words import normalise_food, writes_measure
 from recipeparser.core.models import InputType
@@ -23,9 +25,8 @@ from recipeparser.core.stored_facts import BATCH, StoredLine, ask_lines
 from recipeparser.core.unit_kinds import kind
 from recipeparser.io.readers.epub import EpubReader
 from recipeparser.io.readers.paprika import PaprikaReader
-from recipeparser.io.readers.pdf import extract_text_from_pdf
+from recipeparser.io.readers.pdf import PdfReader, extract_text_from_pdf
 from recipeparser.models import MEASURE_FIELDS
-from tests.goldens.conftest import read_pdf_by_page
 from tests.goldens.paths import corpus_path
 
 _BASE = Convention(DEFAULT_BASE_LANGUAGE, None)
@@ -49,10 +50,16 @@ def _chunks_for(fixture: str, monkeypatch):
     if fixture.endswith(".epub"):
         return EpubReader().read(str(corpus_path(fixture)))
     if fixture.endswith(".pdf"):
-        return read_pdf_by_page(str(corpus_path(fixture)))
+        return PdfReader().read(str(corpus_path(fixture)))
     if fixture.endswith(".paprikarecipes"):
         return PaprikaReader().read(str(corpus_path(fixture)))
     raise AssertionError(f"no reader for {fixture}")
+
+
+def _extracted(chunk, client):
+    """The recipes the pipeline takes from a chunk: one of overlapping parts gives only its own, an index none."""
+    said = ChunkLanguage(DEFAULT_BASE_LANGUAGE, None)
+    return chunk_recipes(chunk, said, DEFAULT_BASE_LANGUAGE, client=client, limiter=None).recipes
 
 
 def _refined(fixture: str, client, monkeypatch):
@@ -119,15 +126,7 @@ def test_stage_golden(fixture, golden_client, snapshot: SnapshotAssertion, monke
 
     rendered = []
     for chunk in chunks:
-        text = chunk.text
-        if gemini.needs_table_normalisation(text):
-            text = gemini.normalise_baker_table(text, client)
-        extractions = extract(
-            chunk_text=text,
-            client=client,
-            plain_text_mode=chunk.input_type == InputType.PAPRIKA_LEGACY, conv=_BASE,
-        ).recipes
-        for raw in extractions:
+        for raw in _extracted(chunk, client):
             refined = refine(
                 raw=raw,
                 client=client, conv=_BASE,

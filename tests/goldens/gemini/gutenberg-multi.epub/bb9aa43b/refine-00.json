@@ -1,0 +1,16 @@
+{
+  "stage": "refine",
+  "ordinal": 0,
+  "model": "gemini-3.1-flash-lite",
+  "config": {
+    "response_mime_type": "application/json",
+    "http_options": {
+      "timeout": 180000
+    },
+    "thinking_config": {
+      "thinking_level": "minimal"
+    }
+  },
+  "prompt_sha256": "bd6abc768f2039af0a49f11ea4e2245182aaa9330168ec90ad6ec2ae167f0c58",
+  "response_text": "{\n  \"title\": \"Preparation of Venison\",\n  \"base_servings\": 4,\n  \"structured_ingredients\": [\n    {\n      \"id\": \"ing_01\",\n      \"kind\": \"ingredient\",\n      \"name\": \"pepper\",\n      \"fallback_string\": \"pepper\",\n      \"line_index\": 0\n    },\n    {\n      \"id\": \"ing_02\",\n      \"kind\": \"ingredient\",\n      \"name\": \"cumin\",\n      \"fallback_string\": \"cumin\",\n      \"line_index\": 1\n    },\n    {\n      \"id\": \"ing_03\",\n      \"kind\": \"ingredient\",\n      \"name\": \"condiments\",\n      \"fallback_string\": \"condiments\",\n      \"line_index\": 2\n    },\n    {\n      \"id\": \"ing_04\",\n      \"kind\": \"ingredient\",\n      \"name\": \"parsley\",\n      \"fallback_string\": \"parsley\",\n      \"line_index\": 3\n    },\n    {\n      \"id\": \"ing_05\",\n      \"kind\": \"ingredient\",\n      \"name\": \"onion\",\n      \"fallback_string\": \"onion\",\n      \"line_index\": 4\n    },\n    {\n      \"id\": \"ing_06\",\n      \"kind\": \"ingredient\",\n      \"name\": \"rue\",\n      \"fallback_string\": \"rue\",\n      \"line_index\": 5\n    },\n    {\n      \"id\": \"ing_07\",\n      \"kind\": \"ingredient\",\n      \"name\": \"honey\",\n      \"fallback_string\": \"honey\",\n      \"line_index\": 6\n    },\n    {\n      \"id\": \"ing_08\",\n      \"kind\": \"ingredient\",\n      \"name\": \"broth\",\n      \"fallback_string\": \"broth\",\n      \"line_index\": 7\n    },\n    {\n      \"id\": \"ing_09\",\n      \"kind\": \"ingredient\",\n      \"name\": \"mint\",\n      \"fallback_string\": \"mint\",\n      \"line_index\": 8\n    },\n    {\n      \"id\": \"ing_10\",\n      \"kind\": \"ingredient\",\n      \"name\": \"raisin wine\",\n      \"fallback_string\": \"raisin wine\",\n      \"line_index\": 9\n    },\n    {\n      \"id\": \"ing_11\",\n      \"kind\": \"ingredient\",\n      \"name\": \"reduced wine\",\n      \"fallback_string\": \"reduced wine\",\n      \"line_index\": 10\n    },\n    {\n      \"id\": \"ing_12\",\n      \"kind\": \"ingredient\",\n      \"name\": \"a little oil\",\n      \"fallback_string\": \"a little oil\",\n      \"line_index\": 11\n    },\n    {\n      \"id\": \"ing_13\",\n      \"kind\": \"ingredient\",\n      \"name\": \"roux\",\n      \"fallback_string\": \"roux\",\n      \"line_index\": 12\n    }\n  ],\n  \"tokenized_directions\": [\n    {\n      \"step\": 1,\n      \"text\": \"{{ing_01|pepper|all}}, {{ing_02|cumin|all}}, {{ing_03|condiments|all}}, {{ing_04|parsley|all}}, {{ing_05|onion|all}}, {{ing_06|rue|all}}, {{ing_07|honey|all}}, {{ing_08|broth|all}}, {{ing_09|mint|all}}, {{ing_10|raisin wine|all}}, {{ing_11|reduced wine|all}}, and {{ing_12|a little oil|all}}; bind with {{ing_13|roux|all}} when boiling.\",\n      \"kind\": \"step\"\n    }\n  ]\n}"
+}
