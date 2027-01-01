@@ -13,6 +13,12 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
+# The contract number this image speaks, as the label cayenne.contract. The build passes the number
+# scripts/ci/contract_number.py prints; an absent or different one fails here.
+ARG API_CONTRACT
+RUN test -n "$API_CONTRACT" && test "$API_CONTRACT" = "$(python scripts/ci/contract_number.py)"
+LABEL cayenne.contract=$API_CONTRACT
+
 EXPOSE 8000
 
 CMD ["uvicorn", "recipeparser.adapters.api:app", "--host", "0.0.0.0", "--port", "8000"]

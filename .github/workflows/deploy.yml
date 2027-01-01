@@ -65,12 +65,22 @@ jobs:
         id: owner
         run: echo "owner=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
 
+      # The Dockerfile refuses any other number, and labels the image with it.
+      # The assignment stands on its own line because a failure inside
+      # echo "$(...)" does not fail the step.
+      - name: Read the contract number
+        id: contract
+        run: |
+          number="$(python3 scripts/ci/contract_number.py)"
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+
       # On a pull request this builds and does not push, so a broken
       # Dockerfile fails before the merge rather than during a deploy.
       - name: Build and push
         uses: docker/build-push-action@v7
         with:
           context: .
+          build-args: API_CONTRACT=${{ steps.contract.outputs.number }}
           push: ${{ github.event_name == 'push' }}
           tags: |
             ghcr.io/${{ steps.owner.outputs.owner }}/ingestion-api:${{ github.sha }}
