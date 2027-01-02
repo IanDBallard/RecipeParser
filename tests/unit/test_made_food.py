@@ -21,7 +21,9 @@ def test_a_made_food_is_stored_as_an_ingredient():
     line = {"id": "ing_01", "kind": "made_food", "amount": None, "unit": None, "name": "The preceding risotto",
             "fallback_string": "The preceding risotto", "line_index": 0}
     heading = {**line, "id": "ing_02", "kind": "heading", "name": "For the mold", "fallback_string": "For the mold:"}
-    reply = {"title": "Riz", "base_servings": 4, "structured_ingredients": [line, heading], "tokenized_directions": []}
+    reply = {
+        "title": "Riz", "base_servings": 4, "structured_ingredients": [line, heading], "tokenized_directions": [],
+    }
     client = MagicMock()
     client.models.generate_content.return_value.text = json.dumps(reply)
     refined = refine_recipe_for_cayenne(RecipeExtraction(name="Riz", ingredients=[], directions=[]), client)
