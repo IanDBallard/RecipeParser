@@ -67,7 +67,8 @@ def test_the_prompts_are_byte_identical_to_the_ones_scored(host: Any, measures: 
 
 def test_refines_schema_is_the_one_scored_plus_a_required_kind_on_each_direction() -> None:
     # Measure facts step 5's, without the old pair and the Used as answer, with `kind` required on each
-    # tokenized direction (direction headings D1), and "made_food" among an ingredient's kinds (core.made_food). The snapshot compares values, and the order of the keys is sent too.
+    # tokenized direction (direction headings D1), and "made_food" among an
+    # ingredient's kinds (core.made_food). The snapshot compares values, and the order of the keys is sent too.
     assert _sha(json.dumps(gemini.refine_json_schema())) == (
         "514b9370195dc6e66cc17ede0db470acca75e06ed404ecb4a13a84a3e46a7dd0"
     )
