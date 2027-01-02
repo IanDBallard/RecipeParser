@@ -69,6 +69,7 @@ recipeparser/
 │   ├── count_tokens.py            # Counts in the method that must scale with the recipe
 │   ├── headings.py                # The text rules for an ingredient-list heading
 │   ├── numbers.py                 # The numbers a text writes, by value
+│   ├── unreadable_amounts.py      # The amounts a source gives only as a symbol (a PDF's fraction font)
 │   ├── number_words.py            # The number words of recipe text, one table keyed by language
 │   ├── durations.py               # Times and servings as min/max plus a note
 │   ├── temperatures.py            # The temperatures a direction states, each wrapped in a token

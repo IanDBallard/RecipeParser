@@ -22,7 +22,7 @@ import os
 import signal
 import threading
 from pathlib import Path
-from typing import Any, Callable, List, Optional, TypeVar
+from typing import Any, Callable, List, Optional, Sequence, TypeVar
 
 from recipeparser.config import MAX_CONCURRENT_API_CALLS
 from recipeparser.core import quota_wait
@@ -98,6 +98,24 @@ def _run_stoppably(work: Callable[[], T], on_stop: Callable[[int], None]) -> T:
     if "error" in outcome:
         raise outcome["error"]
     return outcome["result"]
+
+
+#: The most recipes the summary of amounts to check names; it says how many more there are.
+_MOST_NAMED = 50
+
+
+def _print_amounts_to_check(recipes: Sequence[IngestResponse]) -> None:
+    """Say which recipes have an amount the source gives only as a symbol (#354); nothing when none has."""
+    named = [f"{recipe.title} ({len(recipe.amounts_to_check)})" for recipe in recipes if recipe.amounts_to_check]
+    if not named:
+        return
+    lines = sum(len(recipe.amounts_to_check) for recipe in recipes)
+    print(
+        f"{len(named)} of {len(recipes)} recipes {'has' if len(named) == 1 else 'have'} amounts to check against the "
+        f"source ({lines} line{'' if lines == 1 else 's'}). See each recipe's notes:"
+    )
+    more = f", and {len(named) - _MOST_NAMED} more" if len(named) > _MOST_NAMED else ""
+    print(f"  {', '.join(named[:_MOST_NAMED])}{more}", flush=True)
 
 
 def run_cli_pipeline(
@@ -228,6 +246,7 @@ def run_cli_pipeline(
             log.exception("Could not save the partial archive %s.", partial_path)
             return
         print(f"{why} Saved {len(recipes)} recipe(s) to {partial_path}", flush=True)
+        _print_amounts_to_check(recipes)
 
     def _on_quota_pause(delay: float) -> None:
         with made_lock:
@@ -270,4 +289,5 @@ def run_cli_pipeline(
     writer.write(results)
 
     log.info("Export written to: %s", out_path)
+    _print_amounts_to_check(results)
     return str(out_path)

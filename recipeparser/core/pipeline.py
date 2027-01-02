@@ -730,6 +730,7 @@ class RecipePipeline:
                 stated_region=language.region,
             )
             result.attach_photo(photo)
+            result.attach_amounts_to_check(raw.amounts_to_check)
             return result, notes
 
         # One recipe failing costs that recipe, not its chunk (RecipeParser #149: a run lost four

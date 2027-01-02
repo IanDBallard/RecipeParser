@@ -87,6 +87,16 @@ def _readings(token: str, conv: Convention, comma_seen: bool) -> List[float]:
     return values
 
 
+def plain_figures(text: str) -> str:
+    """``text`` with each fraction glyph and script digit in plain figures, and each run of white space one space."""
+    return _normalise(text)
+
+
+def figures_written(plain: str, conv: Convention) -> List[Tuple[str, int]]:
+    """Each number of a ``plain_figures`` text as it is written ("1 1/2"), and where it ends."""
+    return [(match.group(0), match.end()) for match in _number(conv).finditer(plain)]
+
+
 def written_values(text: str, conv: Convention) -> List[float]:
     """
     Every number ``text`` writes, by value, in order, read under ``conv``. A mixed number counts whole and then
