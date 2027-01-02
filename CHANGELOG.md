@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.87.2] — 2027-01-02
+
+An ingredient line that stands for another recipe's result stays an ingredient.
+
+### 🐛 Fixed
+- **"The preceding risotto" and "White-braised onions" are ingredients, not headings.** REFINE took a food with no amount, above lines that do not make it, for the name of a part of the recipe. Such a line got no checkbox, and Cayenne shows no suggested recipe link on a heading (Cayenne bug report 126099c1). REFINE is now told that a plain line naming a food is a heading only when the lines after it are what that food is made of. Recipes already stored are not changed.
+
+---
+
 ## [9.87.0] — 2026-12-31
 
 The API and its image name the contract number they speak, so that the app and Cayenne's deploy can read it. No call is refused for it.

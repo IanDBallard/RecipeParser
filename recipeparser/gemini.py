@@ -1214,8 +1214,8 @@ RULES:
      and "line_index" is that line's 0-based position in the RAW RECIPE ingredients list.
    - "kind": "heading" for a line that names a part of the recipe and lists nothing to buy:
      "For the sauce:", "PUDDING", "To serve:", "Garnish", a bold phase such as "**Phase 1**".
-     "kind": "ingredient" for every other line, including a food with no amount
-     ("Butter for greasing", "Salt to taste", "To serve: crusty bread").
+     "kind": "ingredient" for every other line, including a food with no amount ("Butter for greasing", "Salt to taste", "To serve: crusty bread") and a food another recipe makes ("The preceding risotto", "Baked tart shell").
+     A plain line that names a food is a heading only when the lines after it are what that food is made of: "Pie dough" above flour, butter and water is a heading; above sliced apples and sugar it is an ingredient, even first in the list.
    - A heading has "name" set to its words without emphasis or a trailing colon, "fallback_string"
      the line unchanged, and "amount", "unit", "state" null.
      Number headings in the same ing_01, ing_02 sequence as ingredients.
