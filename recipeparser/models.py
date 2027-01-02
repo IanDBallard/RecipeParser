@@ -19,6 +19,21 @@ SOURCE_SYSTEMS = ("US", "UK", "EU", "AU", "Imperial")  # verbatim-ingestion D4
 
 
 class RecipeExtraction(BaseModel):
+    # The ingredient lines whose amount the source gives only as a symbol (core.unreadable_amounts, #354). Set by
+    # extract(), never by the model: private, so it is no part of the schema the model answers.
+    _amounts_to_check: Tuple[str, ...] = PrivateAttr(default=())
+
+    @property
+    def amounts_to_check(self) -> Tuple[str, ...]:
+        """The ingredient lines whose amount the cook must check against the source."""
+        return self._amounts_to_check
+
+    def with_amounts_to_check(self, lines: Tuple[str, ...], notes: str) -> "RecipeExtraction":
+        """A copy with ``lines`` to check, and the ``notes`` that name them."""
+        copy = self.model_copy(update={"notes": notes})
+        copy._amounts_to_check = lines
+        return copy
+
     name: str = Field(description="The name or title of the recipe.")
     photo_filename: Optional[str] = Field(
         default=None,
@@ -800,6 +815,18 @@ class IngestResponse(CayenneRecipe):
 
     def attach_photo(self, photo: Optional[Photo]) -> None:
         self._photo = photo
+
+    # The ingredient lines whose amount the source gives only as a symbol (#354), for a run's summary. Private as
+    # the photo is: what the cook keeps is the recipe's notes, which name the same lines.
+    _amounts_to_check: Tuple[str, ...] = PrivateAttr(default=())
+
+    @property
+    def amounts_to_check(self) -> Tuple[str, ...]:
+        """The ingredient lines whose amount the cook must check against the source."""
+        return self._amounts_to_check
+
+    def attach_amounts_to_check(self, lines: Tuple[str, ...]) -> None:
+        self._amounts_to_check = lines
 
     @model_validator(mode="after")
     def _no_origin_without_a_region(self) -> "IngestResponse":

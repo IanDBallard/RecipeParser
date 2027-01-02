@@ -16,6 +16,7 @@ def _make_fake_result(title: str = "Pasta"):
     """Return a minimal IngestResponse-like mock."""
     r = MagicMock()
     r.title = title
+    r.amounts_to_check = ()
     return r
 
 
@@ -282,3 +283,65 @@ def test_the_quota_wait_is_on_during_a_cli_run_and_off_after(tmp_path):
     assert seen[0] is not None, "the CLI waits out a used-up daily quota"
     assert quota_wait.current() is None, "and leaves nothing behind for the next caller"
     assert _written(MockWriter) == [("Food Lab.paprikarecipes", ["Roast Chicken"])]
+
+
+# ---------------------------------------------------------------------------
+# run_cli_pipeline — the amounts to check (#354, #355)
+# ---------------------------------------------------------------------------
+
+def _with_amounts(title: str, count: int):
+    result = _make_fake_result(title)
+    result.amounts_to_check = ("1/2 c. flour",) * count
+    return result
+
+
+def _run_with(tmp_path, results, stop: Exception | None = None):
+    """A run whose pipeline finishes ``results``, then returns them or raises ``stop``."""
+    from recipeparser.adapters.cli import run_cli_pipeline
+    book = tmp_path / "book.epub"
+    book.write_bytes(b"PK")
+
+    def run(_chunks, *, on_result, **_kwargs):
+        for result in results:
+            on_result(result, True)
+        if stop is not None:
+            raise stop
+        return results
+
+    with patch("recipeparser.io.formats.EpubReader") as MockReader, \
+         patch("recipeparser.adapters.cli.RecipePipeline") as MockPipeline, \
+         patch("recipeparser.adapters.cli.PaprikaWriter"):
+        MockReader.return_value.read.return_value = [MagicMock()]
+        MockPipeline.return_value.run.side_effect = run
+        run_cli_pipeline(str(book), str(tmp_path), client=MagicMock(), base_language="en", verbose=False)
+
+
+def test_the_run_ends_with_the_recipes_whose_amounts_need_a_check(tmp_path, capsys):
+    _run_with(tmp_path, [_with_amounts("Samosas", 4), _with_amounts("Tea", 0), _with_amounts("Dal", 3)])
+    assert capsys.readouterr().out.splitlines() == [
+        "2 of 3 recipes have amounts to check against the source (7 lines). See each recipe's notes:",
+        "  Samosas (4), Dal (3)",
+    ]
+
+
+def test_one_recipe_with_one_amount_is_told_in_the_singular(tmp_path, capsys):
+    _run_with(tmp_path, [_with_amounts("Samosas", 1), _with_amounts("Tea", 0)])
+    assert "1 of 2 recipes has amounts to check against the source (1 line)." in capsys.readouterr().out
+
+
+def test_a_run_with_no_amount_to_check_says_nothing(tmp_path, capsys):
+    _run_with(tmp_path, [_with_amounts("Tea", 0)])
+    assert capsys.readouterr().out == ""
+
+
+def test_a_long_list_of_recipes_is_cut_with_how_many_more(tmp_path, capsys):
+    _run_with(tmp_path, [_with_amounts(f"R{n}", 1) for n in range(53)])
+    out = capsys.readouterr().out
+    assert "53 of 53 recipes have" in out
+    assert "R49 (1), and 3 more" in out and "R50" not in out
+
+
+def test_a_run_that_stops_early_names_them_for_the_partial_archive(tmp_path, capsys):
+    with pytest.raises(RuntimeError, match="boom"):
+        _run_with(tmp_path, [_with_amounts("Samosas", 4)], stop=RuntimeError("boom"))
+    assert "Samosas (4)" in capsys.readouterr().out

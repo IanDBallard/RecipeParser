@@ -165,3 +165,55 @@ def test_with_no_limiter_extract_still_runs():
     # The goldens and the CLI's direct callers pass none.
     with patch(_EXTRACT, return_value=_carbonara(VERBATIM)):
         assert extract(NYT_PAGE, client=MagicMock(), conv=_BASE).recipes
+
+
+# A PDF's fraction font draws "1/2" and its text says "¥" (#354, #355). The source gives an amount there that
+# cannot be read, so the line is no rewrite: the recipe is kept, and its notes name the line to check.
+_SYMBOLS_PAGE = "Sweet Rice\n1¥ c. milk\n∏ tsp. ground nutmeg\n2 c. rice\n"
+
+
+def _sweet_rice(*lines, notes=None):
+    return RecipeList(
+        recipes=[RecipeExtraction(name="Sweet Rice", ingredients=list(lines), directions=["Cook."], notes=notes)]
+    )
+
+
+def test_a_recipe_whose_fractions_the_source_cannot_show_is_kept_and_its_notes_name_them():
+    answer = _sweet_rice("1 1/2 c. milk", "1/8 tsp. ground nutmeg", "2 c. rice", notes="Serve warm.")
+    with patch(_EXTRACT, return_value=answer) as fn:
+        result = extract(_SYMBOLS_PAGE, client=MagicMock(), conv=_BASE)
+    assert fn.call_count == 1
+    assert result.rewritten == []
+    recipe = result.recipes[0]
+    assert recipe.ingredients == ["1 1/2 c. milk", "1/8 tsp. ground nutmeg", "2 c. rice"]
+    assert recipe.notes.startswith("Serve warm.\n\n")
+    assert "1 1/2 c. milk" in recipe.notes and "1/8 tsp. ground nutmeg" in recipe.notes
+    assert "2 c. rice" not in recipe.notes
+
+
+def test_a_readable_fraction_elsewhere_does_not_hide_an_unreadable_one():
+    # #354: the guess passed the number guard, because the chunk wrote that number somewhere else.
+    with patch(_EXTRACT, return_value=_sweet_rice("1/4 tsp. ground nutmeg")):
+        result = extract(_SYMBOLS_PAGE + "1/4 c. raisins\n", client=MagicMock(), conv=_BASE)
+    assert "1/4 tsp. ground nutmeg" in result.recipes[0].notes
+
+
+def test_a_number_that_stands_for_no_symbol_is_still_a_rewrite():
+    wrong = _sweet_rice("1 1/2 c. milk", "340 g rice")
+    with patch(_EXTRACT, side_effect=[wrong, wrong]):
+        result = extract(_SYMBOLS_PAGE, client=MagicMock(), conv=_BASE)
+    assert result.recipes == []
+    assert result.rewritten == ["Sweet Rice"]
+
+
+def test_a_whole_number_beside_the_symbol_must_still_be_the_sources():
+    wrong = _sweet_rice("7 1/2 c. milk")
+    with patch(_EXTRACT, side_effect=[wrong, wrong]):
+        result = extract(_SYMBOLS_PAGE, client=MagicMock(), conv=_BASE)
+    assert result.rewritten == ["Sweet Rice"]
+
+
+def test_a_readable_source_adds_no_note():
+    with patch(_EXTRACT, return_value=_carbonara(VERBATIM)):
+        result = extract(NYT_PAGE, client=MagicMock(), conv=_BASE)
+    assert result.recipes[0].notes is None

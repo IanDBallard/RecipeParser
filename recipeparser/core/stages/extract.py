@@ -9,15 +9,20 @@ one is taken. A recipe the model translated breaks the rule too (``is_translated
 recipe in the same place, since its name was translated with it. Every failed recipe the retry does
 not recover is dropped and named, so no drop is silent (D2). A recipe only the retry found is ignored.
 
+Where the source itself has a symbol in place of a fraction (``unreadable_amounts``), the fraction a line writes there
+can be neither confirmed nor refused. It is no rewrite: the recipe is kept, and its notes name the line to check.
+
 No imports from recipeparser.io or recipeparser.adapters are permitted here.
 """
 import logging
+from collections import Counter
 from typing import Any, List, NamedTuple, Optional, Tuple
 
 from recipeparser.core.convention import Convention
 from recipeparser.core.language import is_translated
 from recipeparser.core.numbers import unmatched_numbers
 from recipeparser.core.rate_limiter import GlobalRateLimiter
+from recipeparser.core.unreadable_amounts import UnreadableAmounts
 from recipeparser.exceptions import DailyQuotaExhaustedError, JobCancelledError
 from recipeparser.gemini import (
     extract_recipe_from_text,
@@ -36,6 +41,41 @@ class Extraction(NamedTuple):
     recipes: List[RecipeExtraction]
     rewritten: List[str]
     translated: Tuple[str, ...] = ()
+
+
+#: Heads the lines a recipe's notes name, one to a line, where the source's amount could not be read.
+_CHECK_AMOUNTS = (
+    "Check these amounts against the source. Its text has a symbol where each number belongs, "
+    "so the number here may be wrong:"
+)
+
+
+def _rewritten_numbers(
+    recipe: RecipeExtraction, source_text: str, unreadable: UnreadableAmounts, conv: Convention
+) -> List[str]:
+    """The numbers ``recipe``'s lines write that the source never does, but for a fraction it gives as a symbol.
+
+    The whole number beside such a fraction is readable, so it must still be the source's.
+    """
+    missing = unmatched_numbers(source_text, recipe.ingredients, conv)
+    if not missing:
+        return []
+    excused = Counter(
+        figure for line in recipe.ingredients for figure in unreadable.in_line(line)
+        if "/" in figure and not unmatched_numbers(source_text, figure.split()[:-1], conv)
+    )
+    return list((Counter(missing) - excused).elements())
+
+
+def _with_amounts_to_check(recipe: RecipeExtraction, unreadable: UnreadableAmounts) -> RecipeExtraction:
+    """``recipe``, its notes naming each line whose amount the source gives as a symbol."""
+    lines = tuple(line for line in recipe.ingredients if unreadable.in_line(line))
+    if not lines:
+        return recipe
+    log.warning("extract(): %r — the source has a symbol for %d amount(s); its notes name them.",
+                recipe.name, len(lines))
+    check = "\n".join([_CHECK_AMOUNTS, *(f"- {line}" for line in lines)])
+    return recipe.with_amounts_to_check(lines, f"{recipe.notes}\n\n{check}" if recipe.notes else check)
 
 
 def _slot(limiter: Optional[GlobalRateLimiter]) -> None:
@@ -109,13 +149,18 @@ def extract(
     def translated(recipe: RecipeExtraction) -> bool:
         return is_translated(source_text, "\n".join([*recipe.ingredients, *recipe.directions]))
 
+    unreadable = UnreadableAmounts(source_text, conv)
+
+    def rewritten_numbers(recipe: RecipeExtraction) -> List[str]:
+        return _rewritten_numbers(recipe, source_text, unreadable, conv)
+
     def clean(recipe: RecipeExtraction) -> bool:
-        return not unmatched_numbers(source_text, recipe.ingredients, conv) and not translated(recipe)
+        return not rewritten_numbers(recipe) and not translated(recipe)
 
     first = _run(chunk_text, client, plain_text_mode, limiter)
     if all(clean(r) for r in first):
         log.info("extract(): kept %d recipe(s).", len(first))
-        return Extraction(first, [])
+        return Extraction([_with_amounts_to_check(r, unreadable) for r in first], [])
 
     log.warning("extract(): a recipe did not match the source — extracting once more.")
     # Only a clean retry recipe of a failed recipe's exact name replaces it; each is used once.
@@ -151,9 +196,9 @@ def extract(
             continue
         log.warning(
             "extract(): dropped %r — its ingredient lines write %s, which the source never does.",
-            recipe.name, ", ".join(unmatched_numbers(source_text, recipe.ingredients, conv)),
+            recipe.name, ", ".join(rewritten_numbers(recipe)),
         )
         rewritten.append(recipe.name)
     log.info("extract(): kept %d recipe(s), dropped %d as rewritten and %d as translated.",
              len(kept), len(rewritten), len(in_translation))
-    return Extraction(kept, rewritten, tuple(in_translation))
+    return Extraction([_with_amounts_to_check(r, unreadable) for r in kept], rewritten, tuple(in_translation))

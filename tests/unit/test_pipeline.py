@@ -39,6 +39,7 @@ from recipeparser.models import (
     CayenneRefinement,
     IngestResponse,
     RecipeExtraction,
+    RecipeList,
     StructuredIngredient,
     TokenizedDirection,
 )
@@ -2368,3 +2369,20 @@ def test_another_apps_export_sets_no_video(tmp_path):
     [chunk] = PaprikaReader().read(str(archive))
     assert chunk.input_type == InputType.PAPRIKA_LEGACY
     assert _video_columns(chunk) == (None, None)
+
+
+def test_the_lines_with_an_unreadable_amount_reach_the_result_and_no_dump():
+    # #354: the export's summary counts them, and an API response or an archive never carries them.
+    found = RecipeList(recipes=[
+        RecipeExtraction(name="Rice", ingredients=["1/2 c. rice flour", "1 tsp. salt"], directions=["Cook."]),
+        RecipeExtraction(name="Tea", ingredients=["2 c. water"], directions=["Boil."]),
+    ])
+    with patch("recipeparser.core.stages.extract.extract_recipes", return_value=found), \
+         patch(_PATCH_REFINE, side_effect=lambda raw, **_: _make_refinement(raw.name)), \
+         patch(_PATCH_EMBED, return_value=FAKE_EMBEDDING):
+        results = _make_pipeline().run(
+            [Chunk(text="Rice\n¥ c. rice flour\n1 tsp. salt\nTea\n2 c. water\n", input_type=InputType.PDF)],
+            base_language="en",
+        )
+    assert {r.title: r.amounts_to_check for r in results} == {"Rice": ("1/2 c. rice flour",), "Tea": ()}
+    assert all("amounts_to_check" not in r.model_dump() for r in results)

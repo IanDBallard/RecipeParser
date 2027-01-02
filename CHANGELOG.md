@@ -5,6 +5,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ---
 
+## [9.87.1] — 2027-01-02
+
+A recipe is no longer dropped because its source has a symbol where a fraction belongs.
+
+### 🐛 Fixed
+- **A fraction the source gives only as a symbol is flagged, not refused** (`core/unreadable_amounts.py`, #354, #355). Some PDF fonts draw "1/2 c. flour" where the text says "¥ c. flour". The model's fraction there matched no number of the source, so the whole recipe was dropped, a right fraction included; or it matched one written elsewhere, and a wrong fraction passed unseen. Now the recipe is kept, and its notes name each such ingredient line to check against the source. The fraction itself is still the model's reading and may be wrong. The command line ends its run with the recipes that have such lines, and how many. A number that stands for no symbol is refused as before. Amounts in the directions are not checked.
+
+---
+
 ## [9.87.0] — 2026-12-31
 
 The API and its image name the contract number they speak, so that the app and Cayenne's deploy can read it. No call is refused for it.
