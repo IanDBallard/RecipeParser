@@ -9,6 +9,7 @@ No imports from recipeparser.io or recipeparser.adapters are permitted here.
 """
 import logging
 import re
+from collections import Counter
 from typing import Any, Dict, List, Optional, Set
 
 from recipeparser.core.convention import Convention
@@ -41,6 +42,7 @@ from recipeparser.utils import title_case
 log = logging.getLogger(__name__)
 
 _ID_NUMBER = re.compile(r"^ing_(\d+)$")
+_CHOICE_RE = re.compile(r"\bor\b", re.IGNORECASE)
 
 
 def _ensure_unique_ids(refinement: CayenneRefinement) -> None:
@@ -84,6 +86,38 @@ def _ensure_unique_ids(refinement: CayenneRefinement) -> None:
         ing.id = fresh
     if renamed:
         log.warning("refine(): '%s': ingredient IDs made unique: %s", refinement.title, "; ".join(renamed))
+
+
+def _join_split_choices(refinement: CayenneRefinement, raw: RecipeExtraction) -> List[StructuredIngredient]:
+    """
+    Keep one entry for a line that offers a choice ("3 Tb coffee beans OR, 1 Tb instant coffee"), in
+    place: the model may give each food its own, and the cook would see, and buy, both. The first stays, and
+    a Fat Token that names another names it. Lines with no "or" are left as the model gave them.
+
+    Returns the entries as REFINE numbered them, for the yield's positions: a dropped one is the one kept.
+    """
+    kept: Dict[str, StructuredIngredient] = {}
+    left = Counter(raw.ingredients)
+    instead: Dict[str, str] = {}
+    numbered: List[StructuredIngredient] = []
+    for ing in refinement.structured_ingredients:
+        line = ing.fallback_string
+        if line in kept and left[line] < 1 and _CHOICE_RE.search(line):
+            instead[ing.id] = kept[line].id
+            numbered.append(kept[line])
+            continue
+        left[line] -= 1
+        kept.setdefault(line, ing)
+        numbered.append(ing)
+    if not instead:
+        return numbered
+    refinement.structured_ingredients = [i for i in refinement.structured_ingredients if i.id not in instead]
+    for step in refinement.tokenized_directions:
+        step.text = TOKEN_RE.sub(
+            lambda m: "{{" + instead.get(m.group(1), m.group(1)) + m.group(0)[2 + len(m.group(1)):], step.text
+        )
+    log.warning("refine(): '%s': %d line(s) offering a choice kept to one entry", refinement.title, len(instead))
+    return numbered
 
 
 def _normalise_headings(refinement: CayenneRefinement) -> None:
@@ -629,6 +663,7 @@ def refine(
     # the stored title and the embedded one agree.
     result.title = title_case(_source_title(result.title, raw))
     _ensure_unique_ids(result)
+    numbered = _join_split_choices(result, raw)
     _normalise_headings(result)
     # Which repeats show an amount is known once each token has its ingredient and each line its amount.
     _repair_token_ids(result)
@@ -657,7 +692,7 @@ def refine(
     # The yield's positions count in the ingredient list REFINE wrote, so it is checked against that list.
     # check_yield is not meant to raise; if it does, the slip costs the yield, never the recipe.
     try:
-        result.yield_checked, yield_warnings = check_yield(result.yield_spec, result.structured_ingredients)
+        result.yield_checked, yield_warnings = check_yield(result.yield_spec, numbered)
     except Exception as exc:  # noqa: BLE001  # fail-loud.bare-except-ok: any failure here is the field's, not the recipe's
         log.warning("refine(): '%s': yield check failed (%r); no yield_spec", result.title, exc)
         result.yield_checked, yield_warnings = None, []

@@ -66,6 +66,7 @@ recipeparser/
 │   │
 │   ├── fat_tokens.py              # The Fat Token grammar and the checks on REFINE's output
 │   ├── lost_words.py              # A token that holds its use where its words belong gets them back from the source
+│   ├── made_food.py               # REFINE's third answer for an ingredient line, a food made beforehand, stored as an ingredient
 │   ├── count_tokens.py            # Counts in the method that must scale with the recipe
 │   ├── headings.py                # The text rules for an ingredient-list heading
 │   ├── numbers.py                 # The numbers a text writes, by value

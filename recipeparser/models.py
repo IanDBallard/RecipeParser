@@ -167,8 +167,7 @@ class StructuredIngredient(BaseModel):
         description=(
             "\"heading\" for a line that names a part of the recipe and lists nothing to buy "
             "(\"For the sauce:\", \"PUDDING\", \"To serve:\"); \"ingredient\" for every other line, "
-            "including a food with no amount (\"Butter for greasing\") and a food another recipe makes "
-            "(\"The preceding risotto\")."
+            "including a food with no amount (\"Butter for greasing\")."
         ),
     )
     amount: Optional[float] = Field(

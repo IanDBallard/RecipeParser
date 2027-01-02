@@ -36,6 +36,7 @@ from recipeparser.config import (
     VISION_TIMEOUT_SECS,
 )
 from recipeparser.core import job_signal, quota_wait
+from recipeparser.core.made_food import ask_made_food, made_food_as_ingredient
 from recipeparser.core.pans import BAKE_TYPES, HINT_KEYS, PAN_FAMILIES, PAN_SHAPES
 from recipeparser.core.picture_check import FoodVerdict
 from recipeparser.exceptions import (
@@ -1215,7 +1216,7 @@ RULES:
    - "kind": "heading" for a line that names a part of the recipe and lists nothing to buy:
      "For the sauce:", "PUDDING", "To serve:", "Garnish", a bold phase such as "**Phase 1**".
      "kind": "ingredient" for every other line, including a food with no amount ("Butter for greasing", "Salt to taste", "To serve: crusty bread") and a food another recipe makes ("The preceding risotto", "Baked tart shell").
-     A plain line that names a food is a heading only when the lines after it are what that food is made of: "Pie dough" above flour, butter and water is a heading; above sliced apples and sugar it is an ingredient, even first in the list.
+     "kind": "made_food" for a plain line with no amount that names a dish, dough, sauce, meat or other food the cook has made beforehand, by another recipe: "The preceding risotto"; "Braised leeks" above butter and chives; "The cooked tongue" above mustard and cream; "Cheese sauce" above cooked pasta; "Basic custard formula" above egg whites. It is often the first line, above what is added to it: a line above what is ADDED to a food is made_food, a line above what the food is MADE OF is a heading ("Pie dough" above flour, butter and water).
    - A heading has "name" set to its words without emphasis or a trailing colon, "fallback_string"
      the line unchanged, and "amount", "unit", "state" null.
      Number headings in the same ing_01, ing_02 sequence as ingredients.
@@ -1300,10 +1301,9 @@ RAW RECIPE:
 
 def refine_json_schema() -> dict:
     """
-    The schema REFINE's reply is held to: CayenneRefinement's, with additionalProperties
-    stripped (the Gemini API rejects response_schema when Pydantic emits them for Dict
-    types) and without ``grid_categories``, whose description asked the model to
-    classify against axes the prompt no longer gives it (Cayenne Fix Roadmap F-246).
+    The schema REFINE's reply is held to: CayenneRefinement's, with additionalProperties stripped (the
+    Gemini API rejects them), the "made_food" answer added (core.made_food), and no ``grid_categories``,
+    which the prompt no longer asks for (Cayenne Fix Roadmap F-246).
     """
     json_schema = _schema_for_gemini(CayenneRefinement)
     json_schema["properties"].pop("grid_categories", None)
@@ -1312,7 +1312,7 @@ def refine_json_schema() -> dict:
     # Asked only as refine_measures_schema appends them, which is what the benchmark scored.
     for name in MEASURE_FIELDS:
         del json_schema["$defs"]["StructuredIngredient"]["properties"][name]
-    return schema_without_client_fields(json_schema)
+    return ask_made_food(schema_without_client_fields(json_schema))
 
 
 def refine_measures_schema() -> dict:
@@ -1403,7 +1403,7 @@ def refine_recipe_for_cayenne(
         raw_data = json.loads(response.text)
         # REFINE asks for no tags (F-246); a reply that carries some anyway, or a
         # recording made before the change, must not leak them past the TAG stage.
-        return schema.model_validate(raw_data).model_copy(update={"grid_categories": {}})
+        return schema.model_validate(made_food_as_ingredient(raw_data)).model_copy(update={"grid_categories": {}})
     except ValueError as e:  # json.JSONDecodeError and pydantic's ValidationError
         name = getattr(raw_recipe, "name", None) or "a recipe"
         log.error("Cayenne refinement reply for '%s' could not be parsed: %s", name, e)

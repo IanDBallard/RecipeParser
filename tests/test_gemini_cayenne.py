@@ -177,7 +177,7 @@ def test_refine_schema_requires_kind():
     schema = refine_json_schema()
     ingredient = schema["$defs"]["StructuredIngredient"]
     assert "kind" in ingredient["required"]
-    assert ingredient["properties"]["kind"]["enum"] == ["ingredient", "heading"]
+    assert ingredient["properties"]["kind"]["enum"] == ["ingredient", "made_food", "heading"]
 
 
 def test_refine_prompt_gives_every_line_an_entry():
@@ -186,16 +186,6 @@ def test_refine_prompt_gives_every_line_an_entry():
     assert "gets no entry" not in prompt
     assert '"kind": "heading"' in prompt
     assert "Every line of the ingredients list gets exactly one entry" in prompt
-
-
-def test_refine_prompt_keeps_a_food_another_recipe_makes_an_ingredient():
-    """Cayenne bug report 126099c1: "The preceding risotto" came back as a heading, with no checkbox or link."""
-    prompt = build_refine_prompt("RAW", None)
-    assert "a food another recipe makes" in prompt
-    assert '"The preceding risotto"' in prompt
-    assert '"Pie dough" above flour, butter and water is a heading' in prompt
-    kind = CayenneRefinement.model_json_schema()["$defs"]["StructuredIngredient"]["properties"]["kind"]
-    assert "a food another recipe makes" in kind["description"]
 
 
 def test_mentions_prompt_marks_headings_unmentionable():

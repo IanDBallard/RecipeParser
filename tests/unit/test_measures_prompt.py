@@ -48,14 +48,14 @@ def _sha(text: str) -> str:
 @pytest.mark.parametrize(
     ("host", "measures", "sha"),
     [
-        (None, True, "008d103de0b17497b805d84ae525b76fa2dfc3a1f72bcec6b908388dd29758c2"),
-        ("taste.com.au", True, "b115dd6c9165e3f31f38f1c2661bca0877f433c74e3ee4478ca76704163919bb"),
-        (None, False, "8559d0b907c576c1922820dd5c75f5b628dc9b3b62117e6d858fbd177d0d2f50"),
-        ("taste.com.au", False, "d0c6f6bc24269f7ec9269b2be0f55e38b58ff7b535412cd2ad6d5bf5a492deea"),
+        (None, True, "0bbe17ba5c010ed188235191151655cd682f0b605d8e4ec359bf91c876004ee6"),
+        ("taste.com.au", True, "3e821bf726a0f48bbcc2d37ffa9dd5e39c90d212af429d00852954a59a6f0847"),
+        (None, False, "3e1f2bd7023cf5d7a4b726eb1b9a5d8bb1c3a88a8e21072838adaf87581aaaae"),
+        ("taste.com.au", False, "0b98b7b14c7393b1a8c2b9f3f0ad31ace126bcff39809666422f86d647ff8fda"),
     ],
 )
 def test_the_prompts_are_byte_identical_to_the_ones_scored(host: Any, measures: bool, sha: str) -> None:
-    # Taken when REFINE was first asked for servings outright (role tags): the facts ask, and REFINE's own.
+    # Taken when REFINE was first offered "made_food" (core.made_food): the facts ask, and REFINE's own.
     raw = RecipeExtraction(name="Pantry", ingredients=["1 cup flour", "2 onions"], directions=["Put everything away."])
     assert _sha(gemini.build_refine_prompt(raw, host, measures=measures)) == sha
 
@@ -66,16 +66,16 @@ def test_the_prompts_are_byte_identical_to_the_ones_scored(host: Any, measures: 
 
 
 def test_refines_schema_is_the_one_scored_plus_a_required_kind_on_each_direction() -> None:
-    # Measure facts step 5's, without the old pair and the Used as answer, and with `kind` required on each
-    # tokenized direction (direction headings D1). The snapshot compares values, and the order of the keys is sent too.
+    # Measure facts step 5's, without the old pair and the Used as answer, with `kind` required on each
+    # tokenized direction (direction headings D1), and "made_food" among an ingredient's kinds (core.made_food). The snapshot compares values, and the order of the keys is sent too.
     assert _sha(json.dumps(gemini.refine_json_schema())) == (
-        "096d5a83c50596489133b6d8fab8b7bd1aa90f96c3167f3fc54ac530021c673a"
+        "514b9370195dc6e66cc17ede0db470acca75e06ed404ecb4a13a84a3e46a7dd0"
     )
 
 
 def test_the_facts_asks_schema_is_the_one_scored_plus_kind_on_each_direction() -> None:
     assert _sha(json.dumps(gemini.refine_measures_schema())) == (
-        "5b7b2da85b82c7f4427f022635b47507a9ba858fd92710a3d94fb9d030dc0496"
+        "7a5cf9c69618524b372d332926f4624b72092992e7e41110b7b1262b8e7b33d8"
     )
 
 

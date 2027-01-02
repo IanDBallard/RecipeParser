@@ -267,7 +267,7 @@
      - "kind": "heading" for a line that names a part of the recipe and lists nothing to buy:
        "For the sauce:", "PUDDING", "To serve:", "Garnish", a bold phase such as "**Phase 1**".
        "kind": "ingredient" for every other line, including a food with no amount ("Butter for greasing", "Salt to taste", "To serve: crusty bread") and a food another recipe makes ("The preceding risotto", "Baked tart shell").
-       A plain line that names a food is a heading only when the lines after it are what that food is made of: "Pie dough" above flour, butter and water is a heading; above sliced apples and sugar it is an ingredient, even first in the list.
+       "kind": "made_food" for a plain line with no amount that names a dish, dough, sauce, meat or other food the cook has made beforehand, by another recipe: "The preceding risotto"; "Braised leeks" above butter and chives; "The cooked tongue" above mustard and cream; "Cheese sauce" above cooked pasta; "Basic custard formula" above egg whites. It is often the first line, above what is added to it: a line above what is ADDED to a food is made_food, a line above what the food is MADE OF is a heading ("Pie dough" above flour, butter and water).
      - A heading has "name" set to its words without emphasis or a trailing colon, "fallback_string"
        the line unchanged, and "amount", "unit", "state" null.
        Number headings in the same ing_01, ing_02 sequence as ingredients.
@@ -521,7 +521,7 @@
      - "kind": "heading" for a line that names a part of the recipe and lists nothing to buy:
        "For the sauce:", "PUDDING", "To serve:", "Garnish", a bold phase such as "**Phase 1**".
        "kind": "ingredient" for every other line, including a food with no amount ("Butter for greasing", "Salt to taste", "To serve: crusty bread") and a food another recipe makes ("The preceding risotto", "Baked tart shell").
-       A plain line that names a food is a heading only when the lines after it are what that food is made of: "Pie dough" above flour, butter and water is a heading; above sliced apples and sugar it is an ingredient, even first in the list.
+       "kind": "made_food" for a plain line with no amount that names a dish, dough, sauce, meat or other food the cook has made beforehand, by another recipe: "The preceding risotto"; "Braised leeks" above butter and chives; "The cooked tongue" above mustard and cream; "Cheese sauce" above cooked pasta; "Basic custard formula" above egg whites. It is often the first line, above what is added to it: a line above what is ADDED to a food is made_food, a line above what the food is MADE OF is a heading ("Pie dough" above flour, butter and water).
      - A heading has "name" set to its words without emphasis or a trailing colon, "fallback_string"
        the line unchanged, and "amount", "unit", "state" null.
        Number headings in the same ing_01, ing_02 sequence as ingredients.
@@ -976,9 +976,10 @@
             'type': 'string',
           }),
           'kind': dict({
-            'description': '"heading" for a line that names a part of the recipe and lists nothing to buy ("For the sauce:", "PUDDING", "To serve:"); "ingredient" for every other line, including a food with no amount ("Butter for greasing") and a food another recipe makes ("The preceding risotto").',
+            'description': '"heading" for a line that names a part of the recipe and lists nothing to buy ("For the sauce:", "PUDDING", "To serve:"); "ingredient" for every other line, including a food with no amount ("Butter for greasing") "made_food" for a food the cook has made beforehand by another recipe, above what is added to it and not what it is made of ("The preceding risotto"; "Braised leeks" above butter and chives).',
             'enum': list([
               'ingredient',
+              'made_food',
               'heading',
             ]),
             'title': 'Kind',
