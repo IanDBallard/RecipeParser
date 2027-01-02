@@ -177,7 +177,7 @@ def test_refine_schema_requires_kind():
     schema = refine_json_schema()
     ingredient = schema["$defs"]["StructuredIngredient"]
     assert "kind" in ingredient["required"]
-    assert ingredient["properties"]["kind"]["enum"] == ["ingredient", "heading"]
+    assert ingredient["properties"]["kind"]["enum"] == ["ingredient", "made_food", "heading"]
 
 
 def test_refine_prompt_gives_every_line_an_entry():

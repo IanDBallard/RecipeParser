@@ -257,7 +257,7 @@ The launcher runs the verifying configuration — the same one the Cayenne clien
 expects in production. `GET /health` reports, for example:
 
 ```json
-{"status":"ok","contract":1,"version":"9.87.0","auth_mode":"verifying","regen_workers":"started","worker_polls":{"RegenWorker":"2026-09-30T19:05:28.123456+00:00","RecatWorker":"2026-09-30T19:05:31.004211+00:00"}}
+{"status":"ok","contract":1,"version":"9.87.2","auth_mode":"verifying","regen_workers":"started","worker_polls":{"RegenWorker":"2026-09-30T19:05:28.123456+00:00","RecatWorker":"2026-09-30T19:05:31.004211+00:00"}}
 ```
 
 `contract` is the contract number this API speaks and `version` is its release. Answers carry the
